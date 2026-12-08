@@ -1,0 +1,101 @@
+name: Fork Windows release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Vatthanachai/rustyfiles' && !github.event.deleted
+    runs-on: windows-latest
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Validate release tag
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_NAME -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$') {
+            throw "Expected a tag such as v1.1.2 or v1.1.2-beta.1"
+          }
+          $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $app = $metadata.packages | Where-Object name -eq 'rf-app'
+          if ($env:GITHUB_REF_NAME -cne "v$($app.version)") {
+            throw "Tag $env:GITHUB_REF_NAME does not match rf-app version $($app.version)"
+          }
+          $commit = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "commit=$commit" >> $env:GITHUB_OUTPUT
+      - name: Build Windows x64
+        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
+      - name: Package portable build
+        shell: pwsh
+        run: |
+          $files = @(
+            'target/release/rustyfiles.exe'
+            'target/release/directlook.exe'
+            'target/release/rustyfiles-shellguard.exe'
+            'target/release/rustyfiles_dialog.dll'
+            'LICENSE'
+          )
+          $archive = "rustyfiles-${env:GITHUB_REF_NAME}-win-x64-portable.zip"
+          New-Item -ItemType Directory -Path release-assets | Out-Null
+          Compress-Archive -LiteralPath $files -DestinationPath "release-assets/$archive"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$archive").Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "release-assets/$archive.sha256" -Value "$hash  $archive`n" -Encoding ascii -NoNewline
+      - name: Upload release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: windows-x64-release
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download release assets
+        uses: actions/download-artifact@9000827ccba6bdab643e8d6fd33ac0654aef8333
+        with:
+          name: windows-x64-release
+          path: release-assets/
+      - name: Publish GitHub release
+        working-directory: release-assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_COMMIT: ${{ needs.build.outputs.commit }}
+        run: |
+          archive="rustyfiles-${GITHUB_REF_NAME}-win-x64-portable.zip"
+          sha256sum --check --strict "$archive.sha256"
+          tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          if [[ "$tagged_commit" != "$BUILT_COMMIT" ]]; then
+            echo "Tag $GITHUB_REF_NAME no longer points to the built commit." >&2
+            exit 1
+          fi
+          release_options=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            release_options+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "rustyfiles $GITHUB_REF_NAME" \
+            --notes 'Extract the Windows x64 ZIP and open `rustyfiles.exe`. This portable build is unsigned and has in-app updates disabled.' \
+            --generate-notes "${release_options[@]}"
