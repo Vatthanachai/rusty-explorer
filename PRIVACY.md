@@ -13,7 +13,7 @@ installing or operating it. The connections it can make are listed here, each wi
 | **Weather in the Dock** from Open-Meteo (`api.open-meteo.com`, `geocoding-api.open-meteo.com`) | Only when the experimental Dock is on AND you typed a city, or turned on "Use my location" (both off by default); every 30 minutes | The city you typed, or your position rounded to about a kilometre | Leave the city empty and "Use my location" off |
 | **Web search** in HyperSearch | Only when you pick "Search the web" | Your search text, to the search engine you chose, in your browser | Do not pick a web result |
 | **Ferry** (files to your other computers) | Only when you turn Ferry on (off by default) | Device discovery and the files you send, on your local network only, directly between your devices | Leave Ferry off |
-| **Links** (GitHub, the website, Discord, donations, the speed test's share link) | Only when you click them | Your browser opens the page | Do not click them |
+| **Links** (GitHub, the website, Discord, donations) | Only when you click them | Your browser opens the page | Do not click them |
 
 Network folders, FTP servers and phones you open are reached because you opened them, with the credentials you gave Windows or the app.
 

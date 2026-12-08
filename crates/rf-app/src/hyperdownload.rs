@@ -150,8 +150,32 @@ pub struct Browser {
 /// The Chromium browsers installed here (the ones the host is registered for and Windows knows a program path of). Firefox is
 /// not among them: it takes the extension as a package of its own, another way (the add-on's README).
 pub fn browsers() -> Vec<Browser> {
-    const KNOWN: [(&str, &str); 3] = [("Chrome", "chrome.exe"), ("Edge", "msedge.exe"), ("Brave", "brave.exe")];
-    KNOWN.iter().filter_map(|&(name, exe)| app_path(exe).map(|exe| Browser { name, exe })).collect()
+    // (name, program, a folder its path must have, for a program name that is not the browser's own)
+    // Yandex Browser, Vivaldi, Opera and Opera GX read the hosts from Chromium's and Chrome's keys (both in [`HOST_KEYS`]; their
+    // DLLs name those two, and each one's extension said "Connected" in a profile of its own), so they only lacked a button here.
+    // Yandex Browser's program is plain `browser.exe`.
+    const KNOWN: [(&str, &str, Option<&str>); 6] = [
+        ("Chrome", "chrome.exe", None),
+        ("Edge", "msedge.exe", None),
+        ("Brave", "brave.exe", None),
+        ("Yandex Browser", "browser.exe", Some("yandex")),
+        ("Vivaldi", "vivaldi.exe", None),
+        ("Opera", "opera.exe", None),
+    ];
+    KNOWN
+        .iter()
+        .filter_map(|&(name, exe, folder)| app_path(exe).filter(|p| in_folder(p, folder)).map(|exe| Browser { name: opera_name(name, &exe), exe }))
+        .collect()
+}
+
+/// Opera GX is `opera.exe` too, and Windows keeps one entry for the name: the one installed last. Its folder tells which. Pure.
+fn opera_name(name: &'static str, exe: &Path) -> &'static str {
+    if name == "Opera" && (in_folder(exe, Some("opera gx")) || in_folder(exe, Some("operagx"))) { "Opera GX" } else { name }
+}
+
+/// Whether a program's path has a folder named like `folder` (any case), or `folder` is none. Pure.
+fn in_folder(path: &Path, folder: Option<&str>) -> bool {
+    folder.is_none_or(|f| path.components().any(|c| c.as_os_str().to_string_lossy().to_lowercase().starts_with(f)))
 }
 
 /// A program's path from Windows' "App Paths" (the user's entry first, then the machine's), when the file is there.
@@ -380,51 +404,21 @@ pub fn is_link(text: &str) -> bool {
 /// ones suggested, and where the answer goes (`None`: cancelled).
 type Ask = (String, Vec<(String, u64)>, Vec<usize>, std::sync::mpsc::Sender<Option<Vec<usize>>>);
 
-/// Shows the file list with check boxes in the window in front (the suggested files ticked); "İndir" sends the ticked ones.
+/// Shows the torrent's files as a folder tree with check boxes over a main window (the one in front when it is one); "İndir" sends
+/// the ticked ones (`torrent_choice`). Without a main window the suggested files are taken.
 fn ask_files(name: String, files: Vec<(String, u64)>, suggested: Vec<usize>, reply: std::sync::mpsc::Sender<Option<Vec<usize>>>, cx: &mut gpui_kit::App) {
-    use crate::prompt::{Button, Check, Kind};
-    use std::cell::{Cell, RefCell};
-    use std::rc::Rc;
-    let Some(win) = cx.active_window().or_else(|| cx.windows().first().copied()) else {
+    let mains = crate::workspace::main_windows(cx);
+    // (only a main window paints the choice: one in front that is Settings or DirectLook would leave the download waiting)
+    let win = cx.active_window().filter(|w| mains.iter().any(|m| m.window_id() == w.window_id())).or_else(|| mains.first().copied());
+    let Some(win) = win else {
         let _ = reply.send(Some(suggested));
         return;
     };
-    let cells: Vec<Rc<Cell<bool>>> = (0..files.len()).map(|i| Rc::new(Cell::new(suggested.contains(&i)))).collect();
-    let checks: Vec<Check> = files
-        .iter()
-        .zip(&cells)
-        .map(|((path, len), on)| Check { label: path.clone().into(), note: rf_core::format::size(*len).into(), on: on.clone() })
-        .collect();
-    let reply = Rc::new(RefCell::new(Some(reply)));
-    let (r1, r2) = (reply.clone(), reply.clone());
-    let picked = cells.clone();
-    let _ = win.update(cx, move |_, window, cx| {
-        crate::prompt::show_checks(
-            name,
-            Some(crate::t!("İndirilecek dosyaları seçin").to_string()),
-            checks,
-            vec![
-                Button::new(crate::t!("İndir"), Kind::Primary, move |_, _, _| {
-                    let chosen: Vec<usize> = picked.iter().enumerate().filter(|(_, c)| c.get()).map(|(i, _)| i).collect();
-                    if chosen.is_empty() {
-                        return Err(crate::t!("En az bir dosya seçin").to_string());
-                    }
-                    if let Some(tx) = r1.borrow_mut().take() {
-                        let _ = tx.send(Some(chosen));
-                    }
-                    Ok(())
-                }),
-                Button::new(crate::t!("İptal"), Kind::Normal, move |_, _, _| {
-                    if let Some(tx) = r2.borrow_mut().take() {
-                        let _ = tx.send(None);
-                    }
-                    Ok(())
-                }),
-            ],
-            window,
-            cx,
-        );
-    });
+    let fallback = reply.clone();
+    let shown = win.update(cx, move |_, window, cx| crate::torrent_choice::open(name, files, suggested, reply, window, cx));
+    if shown.is_err() {
+        let _ = fallback.send(None);
+    }
 }
 
 /// What is downloaded: a link (http, https, magnet) or a `.torrent` file.
@@ -434,6 +428,16 @@ pub enum Source {
     TorrentFile(PathBuf),
     /// A download HyperDownload already has (one the browser extension handed it), by its GID.
     Follow(String),
+}
+
+/// Where a finished download came from, kept for the Downloads page's tooltip. A download the browser extension handed over is
+/// followed by its GID, so its address is the one the add-on's status names; the GID itself was kept before, and the tooltip
+/// showed `0000000000000006` (hyperdownload issue 8). Pure.
+fn history_source(source: &Source, url: &str, status: &Value) -> String {
+    match source {
+        Source::Follow(_) => status.pointer("/files/0/uris/0/uri").and_then(Value::as_str).unwrap_or_default().to_string(),
+        _ => url.to_string(),
+    }
 }
 
 /// Standard base64 (with padding), as aria2's `addTorrent` takes the torrent file.
@@ -582,6 +586,15 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
                     .and_then(|p| p.file_name())
                     .map(|n| n.to_string_lossy().into_owned())
                     .or_else(|| v.pointer("/bittorrent/info/name").and_then(Value::as_str).map(str::to_string));
+                // a magnet still getting its file list says so, instead of standing at 0 with nothing going on
+                let name = if crate::downloads_view::is_searching(&v) {
+                    Some(match name {
+                        Some(n) if !n.is_empty() => format!("{n} · {}", crate::t!("Eşler aranıyor…")),
+                        _ => crate::t!("Eşler aranıyor…").to_string(),
+                    })
+                } else {
+                    name
+                };
                 (t.on_progress)(1, 0, name);
                 // a torrent whose file list waits for the user's choice
                 if s.status == "waiting" && v.get("hdChoice").and_then(Value::as_bool) == Some(true) && !asked {
@@ -648,7 +661,7 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
                                 name,
                                 path: place,
                                 size: s.total.max(s.done),
-                                source: url.clone(),
+                                source: history_source(&source, &url, &v),
                                 torrent,
                                 finished_ms: crate::hd_history::now_ms(),
                             });
@@ -677,6 +690,17 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A download taken from the browser keeps its address, not its GID; a link or a torrent file keeps what it was started with.
+    #[test]
+    fn a_download_from_the_browser_keeps_its_address_not_its_id() {
+        let status = json!({ "files": [{ "uris": [{ "uri": "https://example.com/a/photo.jpg", "status": "used" }] }] });
+        let follow = Source::Follow("0000000000000006".into());
+        assert_eq!(history_source(&follow, "0000000000000006", &status), "https://example.com/a/photo.jpg");
+        assert_eq!(history_source(&follow, "0000000000000006", &json!({ "hdKind": "torrent" })), "");
+        let link = Source::Link("https://example.com/b.zip".into());
+        assert_eq!(history_source(&link, "https://example.com/b.zip", &status), "https://example.com/b.zip");
+    }
 
     /// The store's extension can only talk to the program when the manifest names its id: a manifest an older rustyfiles wrote
     /// (the unpacked id alone) is found wanting, one with every id is not.
@@ -725,6 +749,24 @@ mod tests {
         assert_eq!(base64(b"foo"), "Zm9v");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
         assert_eq!(base64(&[0xff, 0xfe, 0xfd]), "//79");
+    }
+
+    #[test]
+    fn a_plain_browser_exe_counts_only_from_yandex_s_folder() {
+        use std::path::Path;
+        assert!(super::in_folder(Path::new(r"C:\Program Files\Yandex\YandexBrowser\Application\browser.exe"), Some("yandex")));
+        assert!(super::in_folder(Path::new(r"C:\Users\a\AppData\Local\Yandex\YandexBrowser\Application\browser.exe"), Some("yandex")));
+        assert!(!super::in_folder(Path::new(r"C:\Program Files\Other\browser.exe"), Some("yandex")), "another program called browser.exe");
+        assert!(super::in_folder(Path::new(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), None));
+    }
+
+    #[test]
+    fn opera_gx_is_told_from_opera_by_its_folder() {
+        use std::path::Path;
+        assert_eq!(super::opera_name("Opera", Path::new(r"C:\Users\a\AppData\Local\Programs\Opera GX\opera.exe")), "Opera GX");
+        assert_eq!(super::opera_name("Opera", Path::new(r"D:\Browsers\OperaGX\opera.exe")), "Opera GX");
+        assert_eq!(super::opera_name("Opera", Path::new(r"C:\Users\a\AppData\Local\Programs\Opera\opera.exe")), "Opera");
+        assert_eq!(super::opera_name("Vivaldi", Path::new(r"D:\Opera GX\vivaldi.exe")), "Vivaldi");
     }
 
     #[test]
