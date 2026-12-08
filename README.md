@@ -393,7 +393,7 @@ git tag v1.1.5
 git push origin v1.1.5
 ```
 
-The **Fork Windows release** workflow runs workspace tests, builds the unsigned portable ZIP and publishes it with a SHA-256
+The **Compress Release** workflow runs workspace tests, builds the unsigned portable ZIP and publishes it with a SHA-256
 checksum on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.1.5-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
