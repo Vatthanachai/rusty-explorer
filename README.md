@@ -38,6 +38,11 @@ The English and Thai pages document this fork. The other translations describe t
   <a href="LICENSE">MIT license</a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/Vatthanachai/rustyfiles/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Vatthanachai/rustyfiles"></a>
+  <a href="https://github.com/Vatthanachai/rustyfiles/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frustyfiles%2Fbadges%2Fdownloads.json"></a>
+</p>
+
 This fork of [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) documents a local Windows 11 x64 build. The `develop`
 branch includes the `no-app-updates` build option and points the Windows app's repository links and add-ons manifest to
 [Vatthanachai/rustyfiles](https://github.com/Vatthanachai/rustyfiles).
