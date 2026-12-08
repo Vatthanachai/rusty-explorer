@@ -14,6 +14,8 @@ rustyfiles คือโปรแกรมจัดการไฟล์ที่
 
 [วิธี build บน Windows](#build-windows) · [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) · [แจ้งปัญหาหรือเสนอไอเดีย](https://github.com/Vatthanachai/rustyfiles/issues)
 
+[![รุ่นล่าสุด](https://img.shields.io/github/v/release/Vatthanachai/rustyfiles)](https://github.com/Vatthanachai/rustyfiles/releases) [![ยอดดาวน์โหลด](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frustyfiles%2Fbadges%2Fdownloads.json)](https://github.com/Vatthanachai/rustyfiles/releases)
+
 ## คุณสมบัติ
 
 - **เรียกดูไฟล์** จัดแท็บหรือแยกแท็บออกเป็นหน้าต่างใหม่ บันทึกและเปิดเซสชันเดิม ใช้มุมมองรายละเอียด ตาราง รายการ คอลัมน์ หรือสองพาเนล พร้อมแท็กสีและแถบแสดงตัวอย่าง
