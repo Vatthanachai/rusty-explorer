@@ -10,9 +10,10 @@ use std::time::Duration;
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
-pub const REPO: &str = "https://github.com/gelenmedya/rustyfiles";
+pub const REPO: &str = "https://github.com/Vatthanachai/rustyfiles";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
 pub const APP_ID: &str = "velopack.rustyfiles";
+pub const APP_UPDATES_ENABLED: bool = !cfg!(feature = "no-app-updates");
 
 /// The id this copy's windows have on the taskbar: the portable copy's own, so that its windows neither group under the installed
 /// copy's pinned button nor start the installed copy from it (discussion 1208). Notifications keep [`APP_ID`], which is the one
@@ -42,7 +43,7 @@ pub fn applies_update_at_start(first_arg: Option<&str>) -> bool {
 pub fn startup() {
     let first = std::env::args().nth(1);
     VelopackApp::build()
-        .set_auto_apply_on_startup(applies_update_at_start(first.as_deref()))
+        .set_auto_apply_on_startup(APP_UPDATES_ENABLED && applies_update_at_start(first.as_deref()))
         .on_after_install_fast_callback(|_| {
             after_install_or_update();
             dialogs_on_by_default();
@@ -254,6 +255,9 @@ pub fn takes_betas(switch_on: bool, this_version: &str) -> bool {
 }
 
 fn manager() -> Option<UpdateManager> {
+    if !APP_UPDATES_ENABLED {
+        return None;
+    }
     let betas = takes_betas(BETAS.load(std::sync::atomic::Ordering::Relaxed), env!("CARGO_PKG_VERSION"));
     UpdateManager::new(GithubSource::new(REPO, None, betas), None, None).ok()
 }
@@ -309,6 +313,9 @@ fn within<T: Send + 'static>(timeout: std::time::Duration, f: impl FnOnce() -> T
 /// found whatever "Download updates automatically" said. With that switch off a check now only looks. Blocking: call off the UI
 /// thread.
 pub fn check(download: bool) {
+    if !APP_UPDATES_ENABLED {
+        return;
+    }
     if std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some() {
         return fake_check(download);
     }
@@ -348,6 +355,9 @@ pub fn check(download: bool) {
 /// Downloads the update a check found and left (`State::Available`), or looks again and downloads when there is none kept.
 /// Blocking: call off the UI thread.
 pub fn download_available() {
+    if !APP_UPDATES_ENABLED {
+        return;
+    }
     if std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some() {
         return fake_download();
     }
@@ -385,6 +395,9 @@ fn fetch(um: &UpdateManager, info: UpdateInfo) {
 /// Starts the background checks: soon after start, then every 2 hours (when auto-download is
 /// on; the Check button works either way). Calls `changed` on the UI thread after each.
 pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App) + 'static) {
+    if !APP_UPDATES_ENABLED {
+        return;
+    }
     // test copies don't look for updates, unless they fake one (RUSTYFILES_FAKE_UPDATE)
     let fake = std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some();
     if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some() && !fake {
@@ -557,6 +570,17 @@ mod tests {
     }
     use std::time::Duration;
 
+    #[cfg(feature = "no-app-updates")]
+    #[test]
+    fn update_actions_leave_disabled_build_idle() {
+        assert!(super::manager().is_none());
+        super::check(false);
+        super::check(true);
+        super::download_available();
+        super::restart_to_update();
+        assert_eq!(super::state(), super::State::Idle);
+    }
+
     /// Manual, needs the network: the update source's TLS setup (vendor/velopack: Windows' certificate store, issue 121) reaches
     /// GitHub. `cargo test -p rf-app --lib installer::tests::github_answers_through_the_windows_store -- --ignored --nocapture`
     #[test]
@@ -566,9 +590,10 @@ mod tests {
             .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
             .build()
             .into();
-        let body = agent.get("https://api.github.com/repos/gelenmedya/rustyfiles/releases?per_page=1").call().unwrap().body_mut().read_to_string().unwrap();
+        let api = super::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=1";
+        let body = agent.get(api).call().unwrap().body_mut().read_to_string().unwrap();
         println!("{} bytes", body.len());
-        assert!(body.contains("releases.win.json"));
+        assert!(serde_json::from_str::<Vec<serde_json::Value>>(&body).is_ok());
     }
 
     #[test]

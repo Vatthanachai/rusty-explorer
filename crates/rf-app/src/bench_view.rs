@@ -20,7 +20,6 @@ use crate::t;
 use crate::theme::{self, Palette};
 
 const SITE: &str = "https://rustyfiles.com";
-const REPO: &str = "https://github.com/gelenmedya/rustyfiles";
 /// One dot of the race track stands for this long.
 const DOT_MS: f64 = 20.0;
 
@@ -1130,7 +1129,7 @@ fn star_card(p: &Palette, r: &Results) -> AnyElement {
                 .gap_2()
                 .flex_wrap()
                 .child(button("bench-star", p, L::Star, t!("Yıldız ver"), true, |_, cx| {
-                    open_url(REPO.into());
+                    open_url(crate::installer::REPO.into());
                     settings::update(cx, |s| s.star_asked = true);
                 }))
                 .child(button("bench-starred", p, L::Check, t!("Verdim"), false, |_, cx| settings::update(cx, |s| s.star_asked = true))),
