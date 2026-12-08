@@ -1,5 +1,6 @@
 <p align="center">
   <b>English</b> ·
+  <a href="README.th.md">ไทย</a> ·
   <a href="README.zh-CN.md">简体中文</a> ·
   <a href="README.zh-TW.md">繁體中文</a> ·
   <a href="README.ja.md">日本語</a> ·
@@ -11,6 +12,8 @@
   <a href="README.tr.md">Türkçe</a>
 </p>
 
+The English and Thai pages document this fork. The other translations describe the upstream project.
+
 <img alt="rustyfiles: a file manager for Windows and macOS that never freezes. Written in Rust. Drawn as a rustyfiles window on a folder of 100,000 files, opened in 105 ms" src="docs/readme/cover.png" width="100%">
 
 <p align="center">
@@ -20,30 +23,15 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest"><img alt="Latest version" src="https://img.shields.io/github/v/release/gelenmedya/rustyfiles?label=download&labelColor=232326&color=ff6a1a"></a>
-  <a href="https://github.com/gelenmedya/rustyfiles/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgelenmedya%2Frustyfiles%2Fbadges%2Fdownloads.json"></a>
-  <img alt="Windows 11, x64 and ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <img alt="macOS 26 on Apple silicon and Intel, beta" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest"><img alt="Every release is scanned on VirusTotal: the reports are linked at the end of its notes" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
-  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
+  <a href="#install">Build for Windows</a> ·
+  <a href="https://github.com/Vatthanachai/rustyfiles/releases">Releases</a> ·
+  <a href="https://github.com/Vatthanachai/rustyfiles/issues">Issues</a> ·
+  <a href="LICENSE">MIT license</a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-win-Setup.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-mac.dmg"><img alt="Download for macOS (beta)" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <br>
-  <a href="https://rustyfiles.com"><img alt="Website" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
-  <a href="https://discord.gg/K2banZ36zJ"><img alt="Join the Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="Sponsor on GitHub" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
-  <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Buy me a coffee" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
-  <br>
-  <sub>Made by one person. If rustyfiles becomes your everyday file manager, please consider supporting it.</sub>
-</p>
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="rustyfiles on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="rustyfiles on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
-</p>
+This fork of [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) documents a local Windows 11 x64 build. The `develop`
+branch includes the `no-app-updates` build option and points the Windows app's repository links and add-ons manifest to
+[Vatthanachai/rustyfiles](https://github.com/Vatthanachai/rustyfiles).
 
 <table>
   <tr>
@@ -59,8 +47,7 @@
     </td>
     <td width="33%" valign="top">
       <b>Free and yours</b><br>
-      No account, no ads, nothing sent anywhere. MIT licensed, every line here to read.
-      Updates install quietly in the background.
+      No account or ads. The source is available under the MIT license.
     </td>
   </tr>
 </table>
@@ -73,6 +60,8 @@
 <sub>Windows, with the experimental HyperGlass backdrop (Settings › Appearance). The default is Mica, as in Explorer.</sub>
 
 ## How fast
+
+These measurements are from the upstream project. Run Settings › Speed test to measure your own build.
 
 <img alt="Opening folders: rustyfiles against File Explorer, Files, Arke and Sigma" src="docs/readme/compare-speed.png" width="100%">
 
@@ -370,40 +359,52 @@ The same file manager, drawn natively with AppKit and Liquid Glass over the same
 dual pane, every view, Quick Look on <kbd>Space</kbd>, archives as folders, bulk rename, disk usage,
 the Shelf, colour tags, Git status, Connect to Server, Ferry and the same 49 languages. The Dock, the
 desktop, HyperSearch and DirectLook stay on Windows for now, and HyperDownload's Mac build follows in
-its own release. Apple silicon and Intel Macs with macOS 26 (Tahoe). It updates itself like the Windows app.
+its own release. The upstream beta supports Apple silicon and Intel Macs with macOS 26 (Tahoe).
 
 ## Install
 
-**Windows.** [Download rustyfiles-win-Setup.exe](https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-win-Setup.exe)
-(about 50 MB) and open it. If Windows says "Windows protected your PC", click **More info**, then
-**Run anyway**: the installer isn't code-signed yet, and every release is scanned on
-[VirusTotal](https://www.virustotal.com) (the reports are linked at the end of its release notes).
-rustyfiles opens by itself and is in your Start menu. No administrator password; updates install
-quietly in the background.
+### Build from source on Windows
 
-**macOS (beta).** [Download rustyfiles-mac.dmg](https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-mac.dmg),
-open it and drag rustyfiles to Applications. It is signed and notarized by Apple, so it opens like any
-other Mac app.
+Download the portable Windows x64 ZIP from the fork's [GitHub Releases](https://github.com/Vatthanachai/rustyfiles/releases) when a release is available. Extract the ZIP and open `rustyfiles.exe`.
 
-<details>
-<summary><b>Scoop, portable, ARM64, default file manager, uninstalling</b></summary>
-
-**With [Scoop](https://scoop.sh):**
+Build on Windows 11 x64 with [Rust](https://rustup.rs) 1.95 or newer, Visual Studio Build Tools with the
+**Desktop development with C++** workload, and the Windows SDK.
 
 ```powershell
-scoop bucket add rustyfiles https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rustyfiles/rustyfiles
+git clone --branch develop https://github.com/Vatthanachai/rustyfiles.git
+cd rustyfiles
+cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
+.\target\release\rustyfiles.exe
 ```
 
-**Portable or ARM64:** a portable zip and an ARM64 installer (`rustyfiles-win-arm64-Setup.exe`) are
-on the [Releases](https://github.com/gelenmedya/rustyfiles/releases) page. Windows 11 is required
-(Windows 10 is untested). Linux is planned.
+The `no-app-updates` feature removes the manual update controls and prevents background update checks and application of pending
+updates. To move the build to another folder, copy `rustyfiles.exe`, `directlook.exe`, `rustyfiles-shellguard.exe` and
+`rustyfiles_dialog.dll` together from `target/release/`.
+
+### Publish a release of this fork
+
+Push the release commit containing the workflow, then push a tag that matches the workspace version in `Cargo.toml`.
+For version `1.1.2`, run the following from the release commit.
+
+```powershell
+git tag v1.1.2
+git push origin v1.1.2
+```
+
+The **Fork Windows release** workflow builds the unsigned portable ZIP and publishes it with a SHA-256 checksum on the fork's
+Releases page. A matching tag with a prerelease suffix, such as `v1.1.2-beta.1`, publishes a GitHub prerelease.
+
+See the [upstream releases](https://github.com/gelenmedya/rustyfiles/releases) for the original Windows installers, portable downloads
+and macOS beta.
+
+<details>
+<summary><b>Default file manager and Open/Save dialogs</b></summary>
 
 **Folders and <kbd>Win</kbd>+<kbd>E</kbd> in rustyfiles:** turn on Settings › Advanced › Set as
 default file manager. You can turn it off any time.
 
-**Uninstall** like any app, from Windows Settings › Apps. Everything rustyfiles changed goes back to
-File Explorer.
+**Uninstall a copy installed with the upstream installer** from Windows Settings › Apps. The uninstaller restores
+File Explorer and the Windows dialogs.
 
 **Open/Save dialogs in other apps fail or crash** after rustyfiles' files were removed without an
 uninstall (a virus scanner, a broken update)? Starting rustyfiles again fixes it. If it no longer
@@ -415,27 +416,8 @@ Remove-Item -Recurse "HKCU:\Software\Classes\CLSID\{DC1C5A9C-E88A-4dde-A5A1-60F8
 
 </details>
 
-<details>
-<summary><b>Build from source</b></summary>
-
-You need [Rust](https://rustup.rs) 1.95 or newer and the Visual Studio Build Tools with the
-"Desktop development with C++" workload (one dependency, zstd, compiles C code).
-
-```powershell
-git clone https://github.com/gelenmedya/rustyfiles
-cd rustyfiles
-.\scripts\install.ps1            # builds, then installs for your user
-.\scripts\install.ps1 -Default   # also makes it the default file manager
-.\scripts\install.ps1 -Uninstall
-```
-
-`cargo run --release -p rf-app --bin rustyfiles` starts it without installing. The macOS app lives in `macos/` and
-`crates/rf-mac`, outside the Windows workspace.
-
-</details>
-
-**Questions or ideas?** Come say hi on [Discord](https://discord.gg/K2banZ36zJ), or visit
-[rustyfiles.com](https://rustyfiles.com).
+Report bugs and suggest changes for this fork in [Vatthanachai/rustyfiles Issues](https://github.com/Vatthanachai/rustyfiles/issues).
+The original project's website and community are at [rustyfiles.com](https://rustyfiles.com) and on [Discord](https://discord.gg/K2banZ36zJ).
 
 ## Under the hood
 
@@ -525,17 +507,17 @@ Explorer and changes nothing of Windows on disk.
 
 ## Status
 
-rustyfiles is young, and its author uses it every day in place of Explorer. The macOS app is a first
-beta on the same core, and Linux comes after it. Bug reports and pull requests are welcome.
+This fork focuses on the local Windows x64 build. The upstream macOS app is in beta on the same Rust core. Linux is on the upstream
+roadmap.
 
-## Listed on
+## Where the upstream project is listed
 
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), as an alternative to File Explorer
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), in the Productivity section
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), in the File manager section
-- [Scoop](https://scoop.sh), from its own bucket (see [Install](#install))
+- [Scoop](https://github.com/gelenmedya/scoop-rustyfiles), in the upstream project's bucket
 
-## Supporters
+## Upstream supporters
 
 rustyfiles is free and stays free. These people support its work on [GitHub Sponsors](https://github.com/sponsors/gelenmedya) and [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Thank you!
 
@@ -566,20 +548,13 @@ Built with [windows-rs](https://github.com/microsoft/windows-rs), [Velopack](htt
 [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) and
 [Doto](https://fonts.google.com/specimen/Doto).
 
-## Code signing policy
+## Code signing and privacy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+The local Windows build described here is unsigned. The original project's signing process is documented in the
+[upstream code signing policy](https://github.com/gelenmedya/rustyfiles#code-signing-policy).
 
-Only files built from this repository by its GitHub Actions release workflow are signed, and every release is approved by hand before it
-is signed. Programs that come from other projects and ship alongside rustyfiles are not signed by us.
-
-- Committers and reviewers: [gelenmedya](https://github.com/gelenmedya). Pull requests from other contributors are reviewed by them
-  before they are merged.
-- Approvers: [gelenmedya](https://github.com/gelenmedya).
-
-Privacy: rustyfiles has no telemetry. This program will not transfer any information to other networked systems unless specifically
-requested by the user or the person installing or operating it. The connections it can make, and how to turn each off, are listed in
-the [privacy policy](PRIVACY.md).
+The [privacy policy](PRIVACY.md) describes network connections the app can make and how to control them. Builds using
+`no-app-updates` skip the application's GitHub update checks.
 
 ## License
 

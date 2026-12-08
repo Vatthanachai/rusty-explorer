@@ -20,6 +20,7 @@ jobs:
   # neither needs the other. Each hands its program files to the release job below as an artifact.
   build:
     name: build (${{ matrix.arch }})
+    if: github.repository == 'gelenmedya/rustyfiles'
     runs-on: windows-latest
     strategy:
       matrix:

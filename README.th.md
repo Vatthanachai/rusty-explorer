@@ -1,0 +1,99 @@
+<p align="center">
+  <a href="README.md">English</a> · <b>ไทย</b>
+</p>
+
+# rustyfiles
+
+<img alt="หน้าต่าง rustyfiles แสดงโฟลเดอร์ที่มีไฟล์ 100,000 รายการ" src="docs/readme/cover.png" width="100%">
+
+rustyfiles คือโปรแกรมจัดการไฟล์ที่เขียนด้วย Rust รองรับแท็บ มุมมองสองพาเนล การเปิดไฟล์บีบอัดเหมือนโฟลเดอร์ และการดูตัวอย่างด้วย <kbd>Space</kbd>
+งานอ่านดิสก์ โหลดภาพตัวอย่าง และคัดลอกไฟล์ทำงานเบื้องหลัง เพื่อให้หน้าต่างยังตอบสนองระหว่างทำงานกับโฟลเดอร์ขนาดใหญ่หรือไดรฟ์เครือข่าย
+
+คลังนี้เป็น fork ของ [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) สำหรับ build บน Windows 11 x64 ในเครื่อง
+สาขา `develop` มีตัวเลือก `no-app-updates` และตั้งค่าให้ลิงก์ GitHub กับแหล่งรายการ Add-ons ของแอป Windows ชี้มายัง [Vatthanachai/rustyfiles](https://github.com/Vatthanachai/rustyfiles)
+
+[วิธี build บน Windows](#build-windows) · [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) · [แจ้งปัญหาหรือเสนอไอเดีย](https://github.com/Vatthanachai/rustyfiles/issues)
+
+## คุณสมบัติ
+
+- **เรียกดูไฟล์** จัดแท็บหรือแยกแท็บออกเป็นหน้าต่างใหม่ บันทึกและเปิดเซสชันเดิม ใช้มุมมองรายละเอียด ตาราง รายการ คอลัมน์ หรือสองพาเนล พร้อมแท็กสีและแถบแสดงตัวอย่าง
+- **จัดการไฟล์** เปลี่ยนชื่อหลายไฟล์พร้อมกัน ย้อนกลับการคัดลอก ย้าย หรือส่งไฟล์เข้าถังรีไซเคิล คำนวณขนาดโฟลเดอร์ และสำรวจการใช้พื้นที่ดิสก์ด้วยแผนภาพสี่เหลี่ยม (treemap)
+- **ไฟล์บีบอัด** เปิด ZIP, 7z, RAR, tar และ ISO เหมือนโฟลเดอร์ เพิ่ม ลบ และเปลี่ยนชื่อไฟล์ใน ZIP, 7z และ tar ได้
+- **ค้นหา** ค้นหาไฟล์จากดัชนีชื่อไฟล์ หรือกด <kbd>Alt</kbd>+<kbd>Space</kbd> เพื่อค้นหาแอป ไฟล์ บุ๊กมาร์ก และหน้าการตั้งค่า Windows
+- **ทำงานร่วมกับ Windows** ตั้งเป็นโปรแกรมจัดการไฟล์เริ่มต้นสำหรับ <kbd>Win</kbd>+<kbd>E</kbd> และเลือกใช้หน้าต่าง Open/Save ของ rustyfiles ในแอปอื่นได้ที่ Settings › Advanced
+- **เครือข่ายและการจัดระเบียบ** เปิดโฟลเดอร์เครือข่ายและ FTP ใช้กฎจัดไฟล์ที่แสดงผลล่วงหน้าก่อนกดใช้ และดูสถานะ Git ในคอลัมน์ของโฟลเดอร์
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/projects-dark.png">
+  <img alt="โฟลเดอร์ Projects ในมุมมองรายละเอียด พร้อมแท็บ แถบตำแหน่ง และโฟลเดอร์ที่ปักหมุด" src="docs/readme/projects-light.png" width="100%">
+</picture>
+
+### DirectLook
+
+เลือกไฟล์แล้วกด <kbd>Space</kbd> เพื่อดูตัวอย่างภาพ วิดีโอ หรือเอกสารได้ทั้งจาก rustyfiles และ File Explorer
+ไฟล์ `directlook.exe` อยู่ในชุด build สำหรับ Windows
+
+### Ferry
+
+ส่งไฟล์ระหว่างคอมพิวเตอร์ผ่านเครือข่ายท้องถิ่น ใช้ชั้นวางไฟล์ (Shelf) รวบรวมไฟล์ก่อนส่งได้
+
+### HyperDownload
+
+ส่วนเสริมสำหรับดาวน์โหลดไฟล์แบบหยุดและทำต่อได้ ติดตั้งจาก Settings › Add-ons › HyperDownload
+ตัวโปรแกรมเป็น [โปรเจกต์แยก](https://github.com/gelenmedya/hyperdownload) และดาวน์โหลดเมื่อผู้ใช้เลือกติดตั้ง
+
+### ฟีเจอร์ทดลองบน Windows
+
+HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ทดลองใน Settings ส่วน [รุ่นเบต้าของโปรเจกต์ต้นทาง](https://github.com/gelenmedya/rustyfiles/releases) สำหรับ macOS ใช้ AppKit และแกน Rust ร่วมกัน รองรับ macOS 26 ทั้ง Apple silicon และ Intel
+
+## ประสิทธิภาพ
+
+ในการทดสอบของโปรเจกต์ต้นทาง โฟลเดอร์ที่มีไฟล์ 100,000 รายการเปิดได้ใน 105 มิลลิวินาทีเมื่อแอปทำงานอยู่เบื้องหลัง และ 211 มิลลิวินาทีเมื่อเริ่มแอปใหม่
+ทดสอบกับเครื่องของคุณได้ที่ Settings › Speed test และดูตารางเปรียบเทียบใน [README ภาษาอังกฤษ](README.md#how-fast)
+
+<a id="build-windows"></a>
+
+## Build จากซอร์สบน Windows
+
+เมื่อมีรุ่นเผยแพร่ ให้ดาวน์โหลด ZIP แบบพกพาสำหรับ Windows x64 จาก [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) แตกไฟล์แล้วเปิด `rustyfiles.exe`
+
+หากต้องการ build เอง ให้ใช้ Windows 11 x64, [Rust](https://rustup.rs) 1.95 ขึ้นไป, Visual Studio Build Tools ที่ติดตั้ง **Desktop development with C++** และ Windows SDK
+
+```powershell
+git clone --branch develop https://github.com/Vatthanachai/rustyfiles.git
+cd rustyfiles
+cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
+.\target\release\rustyfiles.exe
+```
+
+ตัวเลือก `no-app-updates` ซ่อนปุ่มตรวจอัปเดตในหน้า About ปิดการตรวจอัปเดตเบื้องหลัง และป้องกันการติดตั้งอัปเดตที่ค้างอยู่ตอนเปิดแอป
+หากต้องการย้ายชุดโปรแกรมไปยังโฟลเดอร์อื่น ให้คัดลอกไฟล์ต่อไปนี้จาก `target/release/` ไว้ด้วยกัน
+
+- `rustyfiles.exe`
+- `directlook.exe`
+- `rustyfiles-shellguard.exe`
+- `rustyfiles_dialog.dll`
+
+ไฟล์ที่ build ในเครื่องชุดนี้ไม่มีลายเซ็นดิจิทัล ดูรายละเอียดการเชื่อมต่อเครือข่ายของแอปได้ใน [นโยบายความเป็นส่วนตัว](PRIVACY.md)
+
+## เผยแพร่ Release ของ fork
+
+Push commit ที่มี workflow ขึ้น GitHub ก่อน จากนั้นสร้างและ push tag ที่ตรงกับเวอร์ชันใน `Cargo.toml` ตัวอย่างสำหรับเวอร์ชัน `1.1.2`
+
+```powershell
+git tag v1.1.2
+git push origin v1.1.2
+```
+
+Workflow **Fork Windows release** จะเผยแพร่ไฟล์ ZIP แบบพกพาที่ไม่มีลายเซ็น พร้อม checksum SHA-256 บนหน้า Releases ของ fork
+ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.1.2-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
+
+## แจ้งปัญหาและร่วมพัฒนา
+
+แจ้งปัญหาหรือเสนอการเปลี่ยนแปลงของ fork นี้ได้ที่ [Vatthanachai/rustyfiles Issues](https://github.com/Vatthanachai/rustyfiles/issues)
+แนวทางการร่วมพัฒนาอยู่ใน [CONTRIBUTING.md](CONTRIBUTING.md) ส่วนชุมชนของโปรเจกต์ต้นทางอยู่ที่ [rustyfiles.com](https://rustyfiles.com) และ [Discord](https://discord.gg/K2banZ36zJ)
+
+## เครดิตและสัญญาอนุญาต
+
+ขอบคุณ [gelenmedya และผู้ร่วมพัฒนา rustyfiles](https://github.com/gelenmedya/rustyfiles) สำหรับโปรเจกต์ต้นทาง และทีม [GPUI](https://gpui.rs) กับ [gpui-kit](https://github.com/longbridge/gpui-kit) สำหรับส่วนติดต่อผู้ใช้บน Windows
+rustyfiles ใช้สัญญาอนุญาต MIT ตามไฟล์ [LICENSE](LICENSE)
