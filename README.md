@@ -375,9 +375,13 @@ its own release. The upstream beta supports Apple silicon and Intel Macs with ma
 
 ## Install
 
-### Build from source on Windows
+> **Only download rustyfiles from this repository's Releases, [rustyfiles.com](https://rustyfiles.com), winget or Scoop.** rustyfiles.org and other look-alike sites are not ours: rustyfiles.org serves a copy with a hidden cryptocurrency miner ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
 
-Download the portable Windows x64 ZIP from the fork's [GitHub Releases](https://github.com/Vatthanachai/rustyfiles/releases) when a release is available. Extract the ZIP and open `rustyfiles.exe`.
+### Install on Windows
+
+On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rustyfiles/releases) and run it. The installers are unsigned and in-app updates are disabled.
+
+### Build from source on Windows
 
 Build on Windows 11 x64 with [Rust](https://rustup.rs) 1.95 or newer, Visual Studio Build Tools with the
 **Desktop development with C++** workload, and the Windows SDK.
@@ -403,8 +407,8 @@ git tag v1.1.5
 git push origin v1.1.5
 ```
 
-The **Compress Release** workflow runs workspace tests, builds the unsigned portable ZIP and publishes it with a SHA-256
-checksum on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.1.5-beta.1`, publishes a GitHub
+The **Windows Setup Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers and publishes both with
+SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.1.5-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 See the [upstream releases](https://github.com/gelenmedya/rustyfiles/releases) for the original Windows installers, portable downloads

@@ -51,11 +51,13 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 ในการทดสอบของโปรเจกต์ต้นทาง โฟลเดอร์ที่มีไฟล์ 100,000 รายการเปิดได้ใน 105 มิลลิวินาทีเมื่อแอปทำงานอยู่เบื้องหลัง และ 211 มิลลิวินาทีเมื่อเริ่มแอปใหม่
 ทดสอบกับเครื่องของคุณได้ที่ Settings › Speed test และดูตารางเปรียบเทียบใน [README ภาษาอังกฤษ](README.md#how-fast)
 
+## ติดตั้งบน Windows
+
+บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัลและปิดการอัปเดตในแอป
+
 <a id="build-windows"></a>
 
 ## Build จากซอร์สบน Windows
-
-เมื่อมีรุ่นเผยแพร่ ให้ดาวน์โหลด ZIP แบบพกพาสำหรับ Windows x64 จาก [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) แตกไฟล์แล้วเปิด `rustyfiles.exe`
 
 หากต้องการ build เอง ให้ใช้ Windows 11 x64, [Rust](https://rustup.rs) 1.95 ขึ้นไป, Visual Studio Build Tools ที่ติดตั้ง **Desktop development with C++** และ Windows SDK
 
@@ -78,15 +80,15 @@ cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --feature
 
 ## เผยแพร่ Release ของ fork
 
-Push commit ที่มี workflow ขึ้น GitHub ก่อน จากนั้นสร้างและ push tag ที่ตรงกับเวอร์ชันใน `Cargo.toml` ตัวอย่างสำหรับเวอร์ชัน `1.1.2`
+Push commit ที่มี workflow ขึ้น GitHub ก่อน จากนั้นสร้างและ push tag ที่ตรงกับเวอร์ชันใน `Cargo.toml` ตัวอย่างสำหรับเวอร์ชัน `1.1.5`
 
 ```powershell
-git tag v1.1.2
-git push origin v1.1.2
+git tag v1.1.5
+git push origin v1.1.5
 ```
 
-Workflow **Compress Release** จะเผยแพร่ไฟล์ ZIP แบบพกพาที่ไม่มีลายเซ็น พร้อม checksum SHA-256 บนหน้า Releases ของ fork
-ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.1.2-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
+Workflow **Windows Setup Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น พร้อมไฟล์ SHA-256 ของแต่ละรุ่นบนหน้า Releases ของ fork
+ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.1.5-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา
 

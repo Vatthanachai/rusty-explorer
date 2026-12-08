@@ -1,4 +1,4 @@
-name: Compress Release
+name: Windows Setup Release
 
 on:
   push:
@@ -13,8 +13,17 @@ concurrency:
 
 jobs:
   build:
+    name: Build Windows ${{ matrix.arch }} Setup
     if: github.repository == 'Vatthanachai/rustyfiles' && !github.event.deleted
     runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: x86_64-pc-windows-msvc
+          - arch: arm64
+            target: aarch64-pc-windows-msvc
     outputs:
       commit: ${{ steps.version.outputs.commit }}
     steps:
@@ -25,6 +34,7 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with:
           toolchain: stable
+          targets: ${{ matrix.target }}
       - name: Validate release tag
         id: version
         shell: pwsh
@@ -42,32 +52,43 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "commit=$commit" >> $env:GITHUB_OUTPUT
       - name: Run workspace tests
+        if: matrix.arch == 'x64'
         env:
           RUSTYFILES_CONFIG_DIR: ${{ runner.temp }}\rustyfiles-release-test
           RUSTYFILES_MULTI_INSTANCE: '1'
         run: cargo test --workspace --locked --features rf-app/no-app-updates
-      - name: Build Windows x64
-        run: cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
-      - name: Package portable build
+      - name: Build Windows binaries
+        run: cargo build --release --locked --target ${{ matrix.target }} -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
+      - name: Install Velopack CLI
+        run: dotnet tool install vpk --version 1.2.161 --tool-path .velopack
+      - name: Package Setup
         shell: pwsh
         run: |
+          $build = 'target/${{ matrix.target }}/release'
           $files = @(
-            'target/release/rustyfiles.exe'
-            'target/release/directlook.exe'
-            'target/release/rustyfiles-shellguard.exe'
-            'target/release/rustyfiles-elevated.exe'
-            'target/release/rustyfiles_dialog.dll'
+            "$build/rustyfiles.exe"
+            "$build/directlook.exe"
+            "$build/rustyfiles-shellguard.exe"
+            "$build/rustyfiles-elevated.exe"
+            "$build/rustyfiles_dialog.dll"
             'LICENSE'
           )
-          $archive = "rustyfiles-${env:GITHUB_REF_NAME}-win-x64-portable.zip"
-          New-Item -ItemType Directory -Path release-assets | Out-Null
-          Compress-Archive -LiteralPath $files -DestinationPath "release-assets/$archive"
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$archive").Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "release-assets/$archive.sha256" -Value "$hash  $archive`n" -Encoding ascii -NoNewline
+          New-Item -ItemType Directory -Path publish, release-assets | Out-Null
+          Copy-Item -LiteralPath $files -Destination publish
+          $runtime = 'win-${{ matrix.arch }}'
+          $version = $env:GITHUB_REF_NAME.Substring(1)
+          & ./.velopack/vpk.exe --skip-updates pack -u rustyfiles -v $version -p publish -e rustyfiles.exe `
+            --packTitle rustyfiles --runtime $runtime --channel $runtime --noPortable -o packed `
+            -i crates/rf-app/assets/rustyfiles.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#ff6a1a'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $setup = "rustyfiles-${env:GITHUB_REF_NAME}-$runtime-Setup.exe"
+          Copy-Item -LiteralPath "packed/rustyfiles-$runtime-Setup.exe" -Destination "release-assets/$setup"
+          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$setup").Hash.ToLowerInvariant()
+          Set-Content -LiteralPath "release-assets/$setup.sha256" -Value "$hash  $setup`n" -Encoding ascii -NoNewline
       - name: Upload release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: windows-x64-release
+          name: windows-${{ matrix.arch }}-release
           path: release-assets/
           if-no-files-found: error
           compression-level: 0
@@ -81,8 +102,9 @@ jobs:
       - name: Download release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: windows-x64-release
+          pattern: windows-*-release
           path: release-assets/
+          merge-multiple: true
       - name: Publish GitHub release
         working-directory: release-assets
         shell: bash
@@ -90,8 +112,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILT_COMMIT: ${{ needs.build.outputs.commit }}
         run: |
-          archive="rustyfiles-${GITHUB_REF_NAME}-win-x64-portable.zip"
-          sha256sum --check --strict "$archive.sha256"
+          assets=()
+          for arch in x64 arm64; do
+            setup="rustyfiles-${GITHUB_REF_NAME}-win-$arch-Setup.exe"
+            sha256sum --check --strict "$setup.sha256"
+            assets+=("$setup" "$setup.sha256")
+          done
           tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
           if [[ "$tagged_commit" != "$BUILT_COMMIT" ]]; then
             echo "Tag $GITHUB_REF_NAME no longer points to the built commit." >&2
@@ -101,7 +127,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then
             release_options+=(--prerelease)
           fi
-          gh release create "$GITHUB_REF_NAME" "$archive" "$archive.sha256" \
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "rustyfiles $GITHUB_REF_NAME" \
-            --notes 'Extract the Windows x64 ZIP and open `rustyfiles.exe`. This portable build is unsigned and has in-app updates disabled.' \
+            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64). These installers are unsigned and in-app updates are disabled.' \
             --generate-notes "${release_options[@]}"
