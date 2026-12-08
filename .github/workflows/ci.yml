@@ -1,9 +1,8 @@
 name: CI
 
-# Not on every push to main: the work goes straight to main in many small commits a day, the whole workspace's tests are run on the
-# developer's PC before a push, and a run for each commit only sent mail. It runs for pull requests (contributors' changes) and
-# by hand (Actions > CI > Run workflow).
 on:
+  push:
+    branches: ['**']
   pull_request:
   workflow_dispatch:
 
@@ -19,7 +18,10 @@ jobs:
           # (only read: the caches are made on main by cache.yml, which a pull request or a tag can restore from)
           save-if: false
       - name: Test
-        run: cargo test --workspace
+        env:
+          RUSTYFILES_CONFIG_DIR: ${{ runner.temp }}\rustyfiles-ci-test
+          RUSTYFILES_MULTI_INSTANCE: '1'
+        run: cargo test --workspace --locked
 
   build:
     # The release build on a runner of its own, beside the tests: after them on the same runner it added ~20 minutes to every run

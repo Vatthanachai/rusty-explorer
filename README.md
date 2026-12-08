@@ -385,26 +385,27 @@ Build on Windows 11 x64 with [Rust](https://rustup.rs) 1.95 or newer, Visual Stu
 ```powershell
 git clone --branch develop https://github.com/Vatthanachai/rustyfiles.git
 cd rustyfiles
-cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
+cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
 .\target\release\rustyfiles.exe
 ```
 
 The `no-app-updates` feature removes the manual update controls and prevents background update checks and application of pending
-updates. To move the build to another folder, copy `rustyfiles.exe`, `directlook.exe`, `rustyfiles-shellguard.exe` and
-`rustyfiles_dialog.dll` together from `target/release/`.
+updates. To move the build to another folder, copy `rustyfiles.exe`, `directlook.exe`, `rustyfiles-shellguard.exe`,
+`rustyfiles-elevated.exe` and `rustyfiles_dialog.dll` together from `target/release/`.
 
 ### Publish a release of this fork
 
 Push the release commit containing the workflow, then push a tag that matches the workspace version in `Cargo.toml`.
-For version `1.1.2`, run the following from the release commit.
+For version `1.1.5`, run the following from the release commit.
 
 ```powershell
-git tag v1.1.2
-git push origin v1.1.2
+git tag v1.1.5
+git push origin v1.1.5
 ```
 
-The **Fork Windows release** workflow builds the unsigned portable ZIP and publishes it with a SHA-256 checksum on the fork's
-Releases page. A matching tag with a prerelease suffix, such as `v1.1.2-beta.1`, publishes a GitHub prerelease.
+The **Fork Windows release** workflow runs workspace tests, builds the unsigned portable ZIP and publishes it with a SHA-256
+checksum on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.1.5-beta.1`, publishes a GitHub
+prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 See the [upstream releases](https://github.com/gelenmedya/rustyfiles/releases) for the original Windows installers, portable downloads
 and macOS beta.
