@@ -85,7 +85,7 @@ git tag v1.1.2
 git push origin v1.1.2
 ```
 
-Workflow **Fork Windows release** จะเผยแพร่ไฟล์ ZIP แบบพกพาที่ไม่มีลายเซ็น พร้อม checksum SHA-256 บนหน้า Releases ของ fork
+Workflow **Compress Release** จะเผยแพร่ไฟล์ ZIP แบบพกพาที่ไม่มีลายเซ็น พร้อม checksum SHA-256 บนหน้า Releases ของ fork
 ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.1.2-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา

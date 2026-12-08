@@ -1,4 +1,4 @@
-name: Fork Windows release
+name: Compress Release
 
 on:
   push:
