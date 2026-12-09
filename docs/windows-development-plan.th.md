@@ -8,7 +8,7 @@
 
 **รุ่นแรก** ใช้รายการและลำดับจากแถบบุ๊กมาร์กเดิม ให้เพิ่ม ลบ และจัดลำดับจากหน้าต่างหลัก เมื่อเปิด dialog ครั้งถัดไปให้อ่านรายการล่าสุด [โค้ดแถบบุ๊กมาร์ก](../crates/rf-app/src/bookmarks_bar.rs) · [แผนและรายการตรวจรับ](picker-bookmarks-plan.th.md) · [ค้นหาคำขอใน upstream](https://github.com/gelenmedya/rustyfiles/issues?q=bookmarks+picker)
 
-**สถานะปัจจุบัน (9 ธันวาคม 2026)** พัฒนาและเพิ่ม regression test บน branch `feature/picker-bookmarks` เสร็จแล้ว (`cargo test --locked -p rf-app --lib bookmarks` และ `picker` ผ่าน, build `rustyfiles` ผ่าน) เหลือทดสอบคลิกตรวจรับบนหน้าต่างจริงด้วยโปรไฟล์ชั่วคราวก่อนรวมกลับ `develop`
+**สถานะปัจจุบัน (9 ธันวาคม 2026)** เสร็จสมบูรณ์และรวมเข้า `develop` แล้ว — พัฒนาบน `feature/picker-bookmarks` พร้อม regression test (`bookmarks` 6 ข้อ, `picker` 17 ข้อ) และผ่านการตรวจรับบนหน้าต่างจริงของ Windows ด้วยโปรไฟล์ชั่วคราวครบทุกหัวข้อแล้ว ดูรายละเอียดใน [picker-bookmarks-plan.th.md](picker-bookmarks-plan.th.md)
 
 **เกณฑ์รับงาน**
 
