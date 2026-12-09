@@ -15,6 +15,12 @@ Branch `feature/picker-bookmarks` แตกจาก `develop` ด้วย Git 
 - [x] ใช้แถบและเมนูกลุ่มเดิม เปิดปลายทางในแท็บปัจจุบัน กันการลากเพื่อแก้ไขรายการใน dialog และกันไม่ให้ส่งกลับโฟลเดอร์ที่ถูกย้ายจนเปิดไม่สำเร็จ
 - [x] เพิ่ม regression test สำหรับลำดับ กลุ่มซ้อน โฟลเดอร์หาย ไฟล์ เว็บลิงก์ และโฟลเดอร์ที่ถูกย้ายหลังเปิด dialog
 
+ไฟล์ที่แก้ไขบน `feature/picker-bookmarks`:
+- [bookmarks.rs](../crates/rf-app/src/bookmarks.rs): เพิ่ม `read_saved`, `picker_folders` และชุดทดสอบการกรองโฟลเดอร์และกลุ่มซ้อน
+- [bookmarks_bar.rs](../crates/rf-app/src/bookmarks_bar.rs): แสดงแถบและเมนูรายการล้นในโหมด picker เปิดปลายทางในแท็บปัจจุบัน และปิดการลาก/เมนูแก้ไข
+- [picker.rs](../crates/rf-app/src/picker.rs): โหลดรายการบุ๊กมาร์กเบื้องหลังแบบจำกัดเวลา คงชื่อไฟล์ใน Save As (`entering_bookmark`) และกันการส่งกลับโฟลเดอร์ที่เปิดไม่สำเร็จ (`usable_picker_dir`)
+- [workspace.rs](../crates/rf-app/src/workspace.rs): ปรับเส้นขอบด้านบนของ command bar ให้สอดคล้องเมื่อ picker มีแถบบุ๊กมาร์ก
+
 ## การตรวจรับบน Windows
 
 ใช้โปรไฟล์ชั่วคราวผ่าน `RUSTYFILES_CONFIG_DIR` และ `RUSTYFILES_MULTI_INSTANCE=1`

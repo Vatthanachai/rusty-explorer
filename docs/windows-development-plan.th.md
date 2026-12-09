@@ -6,7 +6,9 @@
 
 **ผลที่ต้องการ** เมื่อผู้ใช้ปักหมุดโฟลเดอร์งานไว้ใน rustyfiles แล้ว ผู้ใช้สามารถไปยังโฟลเดอร์นั้นขณะเปิดหรือบันทึกไฟล์จากโปรแกรมอื่นผ่าน dialog ของ rustyfiles ได้ในคลิกเดียว
 
-**รุ่นแรก** ใช้รายการและลำดับจากแถบบุ๊กมาร์กเดิม ให้เพิ่ม ลบ และจัดลำดับจากหน้าต่างหลัก เมื่อเปิด dialog ครั้งถัดไปให้อ่านรายการล่าสุด [โค้ดแถบบุ๊กมาร์ก](../crates/rf-app/src/bookmarks_bar.rs) · [ค้นหาคำขอใน upstream](https://github.com/gelenmedya/rustyfiles/issues?q=bookmarks+picker)
+**รุ่นแรก** ใช้รายการและลำดับจากแถบบุ๊กมาร์กเดิม ให้เพิ่ม ลบ และจัดลำดับจากหน้าต่างหลัก เมื่อเปิด dialog ครั้งถัดไปให้อ่านรายการล่าสุด [โค้ดแถบบุ๊กมาร์ก](../crates/rf-app/src/bookmarks_bar.rs) · [แผนและรายการตรวจรับ](picker-bookmarks-plan.th.md) · [ค้นหาคำขอใน upstream](https://github.com/gelenmedya/rustyfiles/issues?q=bookmarks+picker)
+
+**สถานะปัจจุบัน (9 ธันวาคม 2026)** พัฒนาและเพิ่ม regression test บน branch `feature/picker-bookmarks` เสร็จแล้ว (`cargo test --locked -p rf-app --lib bookmarks` และ `picker` ผ่าน, build `rustyfiles` ผ่าน) เหลือทดสอบคลิกตรวจรับบนหน้าต่างจริงด้วยโปรไฟล์ชั่วคราวก่อนรวมกลับ `develop`
 
 **เกณฑ์รับงาน**
 
