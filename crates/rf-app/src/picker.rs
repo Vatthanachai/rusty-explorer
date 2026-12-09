@@ -40,6 +40,7 @@ pub struct PickSession {
     /// the name the app gave: a file the list selected by itself (the one saved last time, say) took its place, and a browser's
     /// next download was saved over the file before it (issue 389).
     pub touched: Cell<bool>,
+    pub(crate) bookmarks: RefCell<Vec<crate::bookmarks::Bookmark>>,
     _sub: RefCell<Option<Subscription>>,
     /// Where the Open / Save button was last drawn, for Windows' "Snap To" (issue 148).
     pub ok_at: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -54,6 +55,15 @@ impl PickSession {
 
     pub fn folders_only(&self) -> bool {
         self.req.mode == Mode::Folder
+    }
+
+    pub(crate) fn entering_bookmark(&self, window: &mut Window, cx: &mut App) {
+        self.last_selection.borrow_mut().clear();
+        self.touched.set(false);
+        // A Save name belongs to the document. The old selection belongs to the folder we left.
+        if self.req.mode != Mode::Save {
+            self.name.update(cx, |st, cx| st.set_value("", window, cx));
+        }
     }
 
     /// Written right here, before the window closes: when rustyfiles was started only for this
@@ -458,6 +468,7 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
                 name: name.clone(),
                 last_selection: RefCell::new(Vec::new()),
                 touched: Cell::new(false),
+                bookmarks: RefCell::new(Vec::new()),
                 _sub: RefCell::new(None),
                 ok_at: Rc::new(Cell::new(None)),
                 uia: uia.clone(),
@@ -507,6 +518,22 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
             }
             let save = session.req.mode == Mode::Save;
             let ok_at = session.ok_at.clone();
+            if cx.global::<crate::settings::Settings>().bookmarks_bar {
+                use crate::bookmarks::{Bookmarks, picker_folders, read_saved};
+                let current = cx.try_global::<Bookmarks>().map(|b| b.0.clone());
+                let folders = cx.background_spawn(async move {
+                    picker_folders(current.unwrap_or_else(read_saved), &Path::is_dir)
+                });
+                cx.spawn(async move |ws, cx| {
+                    let folders = folders.await;
+                    let _ = ws.update(cx, |ws: &mut Workspace, cx| {
+                        if let Some(s) = ws.picker() {
+                            *s.bookmarks.borrow_mut() = folders;
+                            cx.notify();
+                        }
+                    });
+                }).detach();
+            }
             ws.set_picker(session, window, cx);
             // Windows' "Snap To" (Mouse settings: "Automatically move pointer to the default button in a dialog box"): its own Open
             // and Save dialogs put the pointer on their Open / Save button, and a browser's "Save as" through ours did not (issue 148,
