@@ -265,13 +265,22 @@ mod tests {
     fn picker_bookmarks_keep_folder_order_and_drop_empty_groups() {
         use super::{Bookmark, picker_folders};
         let link = |s: &str| Bookmark::Link { name: s.into(), target: s.into() };
-        let group = |children| Bookmark::Folder { name: "Projects".into(), children };
+        let group = |name: &str, children| Bookmark::Folder { name: name.into(), children };
         let input = vec![
-            link(r"C:\z"), group(vec![link("https://example.org"), link(r"C:\a")]),
-            group(vec![link(r"C:\missing")]), link(r"C:\file.txt"),
+            link(r"C:\z"),
+            group("Projects", vec![link("https://example.org"), group("Nested", vec![link(r"\\nas\team")]), link(r"C:\a")]),
+            group("EmptyNested", vec![group("Gone", vec![link(r"C:\missing"), link("https://example.org")])]),
+            link(r"C:\file.txt"),
         ];
-        let folders = picker_folders(input, &|p| p == std::path::Path::new(r"C:\z") || p == std::path::Path::new(r"C:\a"));
-        assert_eq!(folders, vec![link(r"C:\z"), group(vec![link(r"C:\a")])]);
+        let valid = [std::path::Path::new(r"C:\z"), std::path::Path::new(r"\\nas\team"), std::path::Path::new(r"C:\a")];
+        let folders = picker_folders(input, &|p| valid.contains(&p));
+        assert_eq!(
+            folders,
+            vec![
+                link(r"C:\z"),
+                group("Projects", vec![group("Nested", vec![link(r"\\nas\team")]), link(r"C:\a")]),
+            ]
+        );
     }
 
     // (not `super::*`: GPUI's own `test` attribute would come with it and stand for the standard one)
