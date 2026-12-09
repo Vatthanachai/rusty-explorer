@@ -4633,7 +4633,7 @@ impl Workspace {
         let menu_name = crate::i18n::tx("Özel komutlar", "Custom commands");
         let bar_border = self.bar_border(p, windows_theme);
         // under the bookmarks bar its line is the bar's top edge (two lines made the top a pixel thicker)
-        let bookmarks_above = self.picker.is_none() && cx.global::<crate::settings::Settings>().bookmarks_bar;
+        let bookmarks_above = cx.global::<crate::settings::Settings>().bookmarks_bar && self.picker.as_ref().is_none_or(|s| !s.bookmarks.borrow().is_empty());
 
         h_flex()
             .h(px(theme::command_bar_h(windows_theme)))
