@@ -63,13 +63,53 @@ pub struct Cleared {
 struct Registry {
     caches: Vec<(WeakEntity<ImageCache>, Arc<CacheStats>)>,
     last_clear: Option<Cleared>,
+    tracing: bool,
 }
 impl Global for Registry {}
 
 pub fn register(cache: WeakEntity<ImageCache>, stats: Arc<CacheStats>, cx: &mut App) {
-    let r = cx.default_global::<Registry>();
-    r.caches.retain(|(w, _)| w.upgrade().is_some());
-    r.caches.push((cache, stats));
+    let start_trace = {
+        let r = cx.default_global::<Registry>();
+        r.caches.retain(|(w, _)| w.upgrade().is_some());
+        r.caches.push((cache, stats));
+        if crate::preview_trace::on() && !r.tracing {
+            r.tracing = true;
+            true
+        } else {
+            false
+        }
+    };
+    if start_trace {
+        cx.spawn(async move |cx| {
+            let mut last = (usize::MAX, 0, 0, 0, 0, 0, 0, 0);
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(200)).await;
+                cx.update(|cx| {
+                    let (charged, ready, caches) = totals(cx);
+                    let live: Vec<Entity<ImageCache>> = cx
+                        .try_global::<Registry>()
+                        .map(|r| r.caches.iter().filter_map(|(w, _)| w.upgrade()).collect())
+                        .unwrap_or_default();
+                    let mut seen = std::collections::HashSet::new();
+                    let mut uniq_cache_bytes = 0usize;
+                    for c in &live {
+                        uniq_cache_bytes += c.read(cx).unique_ready_bytes(&mut seen);
+                    }
+                    let uniq_cache_imgs = seen.len();
+                    let (shared_bytes, shared_imgs, extra_shared) = crate::image_cache::shared_thumbs_stats(&mut seen);
+                    let uniq_all = uniq_cache_bytes + extra_shared;
+                    let snap = (caches, charged, ready, uniq_cache_bytes, uniq_cache_imgs, shared_bytes, shared_imgs, uniq_all);
+                    if snap != last {
+                        last = snap;
+                        crate::preview_trace::mark(&format!(
+                            "thumb-stats caches={caches} charged_bytes={charged} ready_images={ready} unique_cache_bytes={uniq_cache_bytes} unique_cache_images={uniq_cache_imgs} shared_bytes={shared_bytes} shared_images={shared_imgs} unique_all_bytes={uniq_all}"
+                        ));
+                    }
+                });
+            }
+        })
+        .detach();
+    }
 }
 
 /// The byte budget a cache works with (the default when there is no setting yet, e.g. in a process

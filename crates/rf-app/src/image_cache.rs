@@ -148,6 +148,18 @@ fn shared_thumb(key: u64) -> Option<(Arc<RenderImage>, usize)> {
     SHARED_THUMBS.lock().ok()?.as_ref()?.map.get(&key).cloned()
 }
 
+pub(crate) fn shared_thumbs_stats(seen: &mut HashSet<usize>) -> (usize, usize, usize) {
+    let Ok(g) = SHARED_THUMBS.lock() else { return (0, 0, 0) };
+    let Some(t) = g.as_ref() else { return (0, 0, 0) };
+    let mut extra = 0usize;
+    for (img, b) in t.map.values() {
+        if seen.insert(Arc::as_ptr(img) as usize) {
+            extra += *b;
+        }
+    }
+    (t.bytes, t.map.len(), extra)
+}
+
 fn share_thumb(key: u64, img: &Arc<RenderImage>, bytes: usize) {
     if bytes > SHARED_THUMBS_BYTES / 8 {
         return;
@@ -334,6 +346,18 @@ impl ImageCache {
     /// Tells the settings page how much this cache holds (two relaxed stores).
     fn publish(&self) {
         self.stats.set(self.thumb_cost, self.thumb_ready);
+    }
+
+    pub(crate) fn unique_ready_bytes(&self, seen: &mut HashSet<usize>) -> usize {
+        let mut sum = 0usize;
+        for (k, &(_, b)) in &self.thumb_use {
+            if let Some(Slot::Ready(img)) = self.map.get(k)
+                && seen.insert(Arc::as_ptr(img) as usize)
+            {
+                sum += b;
+            }
+        }
+        sum
     }
 
     /// "Önbelleği temizle": drops every picture held (thumbnails, per-file and generic icons), so the
