@@ -47,11 +47,25 @@ fn file() -> Option<PathBuf> {
     crate::settings::app_dir().map(|d| d.join("bookmarks.json"))
 }
 
+pub(crate) fn read_saved() -> Vec<Bookmark> {
+    file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Keeps the picker in folders even when a browser bookmark file contains files or websites.
+pub(crate) fn picker_folders(list: Vec<Bookmark>, is_dir: &impl Fn(&Path) -> bool) -> Vec<Bookmark> {
+    list.into_iter().filter_map(|item| match item {
+        Bookmark::Link { ref target, .. } => local_path(target).is_some_and(|p| is_dir(&p)).then_some(item),
+        Bookmark::Folder { name, children } => {
+            let children = picker_folders(children, is_dir);
+            (!children.is_empty()).then_some(Bookmark::Folder { name, children })
+        }
+    }).collect()
+}
+
 /// The bar's bookmarks (read from the file the first time).
 pub fn items(cx: &mut App) -> Vec<Bookmark> {
     if !cx.has_global::<Bookmarks>() {
-        let read = file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str::<Vec<Bookmark>>(&t).ok());
-        cx.set_global(Bookmarks(read.unwrap_or_default()));
+        cx.set_global(Bookmarks(read_saved()));
     }
     cx.global::<Bookmarks>().0.clone()
 }
@@ -247,6 +261,28 @@ pub fn to_html(items: &[Bookmark]) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn picker_bookmarks_keep_folder_order_and_drop_empty_groups() {
+        use super::{Bookmark, picker_folders};
+        let link = |s: &str| Bookmark::Link { name: s.into(), target: s.into() };
+        let group = |name: &str, children| Bookmark::Folder { name: name.into(), children };
+        let input = vec![
+            link(r"C:\z"),
+            group("Projects", vec![link("https://example.org"), group("Nested", vec![link(r"\\nas\team")]), link(r"C:\a")]),
+            group("EmptyNested", vec![group("Gone", vec![link(r"C:\missing"), link("https://example.org")])]),
+            link(r"C:\file.txt"),
+        ];
+        let valid = [std::path::Path::new(r"C:\z"), std::path::Path::new(r"\\nas\team"), std::path::Path::new(r"C:\a")];
+        let folders = picker_folders(input, &|p| valid.contains(&p));
+        assert_eq!(
+            folders,
+            vec![
+                link(r"C:\z"),
+                group("Projects", vec![group("Nested", vec![link(r"\\nas\team")]), link(r"C:\a")]),
+            ]
+        );
+    }
+
     // (not `super::*`: GPUI's own `test` attribute would come with it and stand for the standard one)
     use super::{Bookmark, parse_html, to_html};
 

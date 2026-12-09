@@ -87,16 +87,27 @@ pub(super) struct DropPreview {
 }
 
 impl Workspace {
-    /// The bar, when Settings has it on (not in the Open / Save dialog).
+    fn bar_bookmarks(&self, cx: &mut App) -> Vec<Bookmark> {
+        match &self.picker {
+            Some(session) => session.bookmarks.borrow().clone(),
+            None => bookmarks::items(cx),
+        }
+    }
+
+    /// Pickers use the same bar for navigation, with editing confined to the main window.
     pub(super) fn render_bookmarks_bar(&mut self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let s = cx.global::<crate::settings::Settings>();
-        if !s.bookmarks_bar || self.picker.is_some() {
+        let picker = self.picker.is_some();
+        if !s.bookmarks_bar {
             return None;
         }
         let explorer_look = s.windows_file_explorer_theme;
         let live = s.bookmarks_live_drag;
         let m = Measures::now(window, cx);
-        let items = bookmarks::items(cx);
+        let items = self.bar_bookmarks(cx);
+        if picker && items.is_empty() {
+            return None;
+        }
         // (a drag that ended anywhere but on the bar leaves nothing behind)
         if !live || !cx.has_active_drag() || self.bookmark_drop.as_ref().is_some_and(|pv| pv.from.is_some_and(|f| f >= items.len())) {
             self.bookmark_drop = None;
@@ -117,58 +128,61 @@ impl Workspace {
             .when(explorer_look, |d| d.bg(p.toolbar_bg))
             .border_b_1()
             // (the command bar's top edge when it comes right under: the same grey as its other edges)
-            .border_color(self.bar_border(p, explorer_look))
-            // (without live dragging: the whole bar tinted, and a line by the bookmark it goes next to)
-            .when(!live, |d| {
-                d.drag_over::<ExternalPaths>(move |st, _, _, _| st.bg(drop_bg))
-                    .drag_over::<BookmarkDrag>(move |st, _, _, _| st.bg(drop_bg))
-                    .drag_over::<PinDrag>(move |st, _, _, _| st.bg(drop_bg))
-            })
-            // live: what comes over the bar gets a place on it, which follows the pointer (`bookmark_drop_over`)
-            .when(live, |d| {
-                d.on_drag_move::<BookmarkDrag>(cx.listener(|this, ev: &DragMoveEvent<BookmarkDrag>, _, cx| {
-                    let inside = ev.bounds.contains(&ev.event.position);
-                    let from = ev.drag(cx).ix;
-                    this.bookmark_drop_track(inside, Some(from), || (None, 1), cx);
-                }))
-                .on_drag_move::<PinDrag>(cx.listener(|this, ev: &DragMoveEvent<PinDrag>, _, cx| {
-                    let inside = ev.bounds.contains(&ev.event.position);
-                    let path = ev.drag(cx).path.clone();
-                    this.bookmark_drop_track(inside, None, || (Some(Bookmark::for_path(&path)), 1), cx);
-                }))
-                .on_drag_move::<ExternalPaths>(cx.listener(|this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
-                    let inside = ev.bounds.contains(&ev.event.position);
-                    let paths = ev.drag(cx).paths().to_vec();
-                    this.bookmark_drop_track(inside, None, || (paths.first().map(|p| Bookmark::for_path(p)), paths.len()), cx);
-                }))
-            })
-            // Let go of on the bar: folders and files (from the list, the desktop, Explorer) and the sidebar's pinned folders become
-            // bookmarks, a bookmark changes place. Where: the place shown while dragging, else the bar's end (without live dragging, a
-            // bookmark takes what is let go of on it).
-            .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                let at = this.bookmark_drop.take().filter(|pv| pv.from.is_none()).map(|pv| pv.to);
-                let list: Vec<Bookmark> = paths.paths().iter().map(|p| Bookmark::for_path(p)).collect();
-                bookmarks::update(cx, |b| {
-                    let at = at.unwrap_or(b.len()).min(b.len());
-                    b.splice(at..at, list);
-                });
-            }))
-            .on_drop(cx.listener(|this, d: &BookmarkDrag, _, cx| {
-                let from = d.ix;
-                let at = this.bookmark_drop.take().filter(|pv| pv.from == Some(from)).map(|pv| pv.to);
-                bookmarks::update(cx, |b| {
-                    if from < b.len() {
-                        let item = b.remove(from);
-                        b.insert(at.unwrap_or(b.len()).min(b.len()), item);
-                    }
+            .border_color(self.bar_border(p, explorer_look));
+        if !picker {
+            bar = bar
+                // (without live dragging: the whole bar tinted, and a line by the bookmark it goes next to)
+                .when(!live, |d| {
+                    d.drag_over::<ExternalPaths>(move |st, _, _, _| st.bg(drop_bg))
+                        .drag_over::<BookmarkDrag>(move |st, _, _, _| st.bg(drop_bg))
+                        .drag_over::<PinDrag>(move |st, _, _, _| st.bg(drop_bg))
                 })
-            }))
-            .on_drop(cx.listener(|this, d: &PinDrag, _, cx| {
-                let at = this.bookmark_drop.take().filter(|pv| pv.from.is_none()).map(|pv| pv.to);
-                let b = Bookmark::for_path(&d.path);
-                bookmarks::update(cx, |list| list.insert(at.unwrap_or(list.len()).min(list.len()), b));
-            }))
-            .on_mouse_down(MouseButton::Right, cx.listener(|this, ev: &MouseDownEvent, window, cx| this.bookmarks_bar_menu(None, ev.position, window, cx)));
+                // live: what comes over the bar gets a place on it, which follows the pointer (`bookmark_drop_over`)
+                .when(live, |d| {
+                    d.on_drag_move::<BookmarkDrag>(cx.listener(|this, ev: &DragMoveEvent<BookmarkDrag>, _, cx| {
+                        let inside = ev.bounds.contains(&ev.event.position);
+                        let from = ev.drag(cx).ix;
+                        this.bookmark_drop_track(inside, Some(from), || (None, 1), cx);
+                    }))
+                    .on_drag_move::<PinDrag>(cx.listener(|this, ev: &DragMoveEvent<PinDrag>, _, cx| {
+                        let inside = ev.bounds.contains(&ev.event.position);
+                        let path = ev.drag(cx).path.clone();
+                        this.bookmark_drop_track(inside, None, || (Some(Bookmark::for_path(&path)), 1), cx);
+                    }))
+                    .on_drag_move::<ExternalPaths>(cx.listener(|this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
+                        let inside = ev.bounds.contains(&ev.event.position);
+                        let paths = ev.drag(cx).paths().to_vec();
+                        this.bookmark_drop_track(inside, None, || (paths.first().map(|p| Bookmark::for_path(p)), paths.len()), cx);
+                    }))
+                })
+                // Let go of on the bar: folders and files (from the list, the desktop, Explorer) and the sidebar's pinned folders become
+                // bookmarks, a bookmark changes place. Where: the place shown while dragging, else the bar's end (without live dragging, a
+                // bookmark takes what is let go of on it).
+                .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| {
+                    let at = this.bookmark_drop.take().filter(|pv| pv.from.is_none()).map(|pv| pv.to);
+                    let list: Vec<Bookmark> = paths.paths().iter().map(|p| Bookmark::for_path(p)).collect();
+                    bookmarks::update(cx, |b| {
+                        let at = at.unwrap_or(b.len()).min(b.len());
+                        b.splice(at..at, list);
+                    });
+                }))
+                .on_drop(cx.listener(|this, d: &BookmarkDrag, _, cx| {
+                    let from = d.ix;
+                    let at = this.bookmark_drop.take().filter(|pv| pv.from == Some(from)).map(|pv| pv.to);
+                    bookmarks::update(cx, |b| {
+                        if from < b.len() {
+                            let item = b.remove(from);
+                            b.insert(at.unwrap_or(b.len()).min(b.len()), item);
+                        }
+                    })
+                }))
+                .on_drop(cx.listener(|this, d: &PinDrag, _, cx| {
+                    let at = this.bookmark_drop.take().filter(|pv| pv.from.is_none()).map(|pv| pv.to);
+                    let b = Bookmark::for_path(&d.path);
+                    bookmarks::update(cx, |list| list.insert(at.unwrap_or(list.len()).min(list.len()), b));
+                }))
+                .on_mouse_down(MouseButton::Right, cx.listener(|this, ev: &MouseDownEvent, window, cx| this.bookmarks_bar_menu(None, ev.position, window, cx)));
+        }
         let preview = self.bookmark_drop.clone();
         if items.is_empty() && preview.is_none() {
             bar = bar.child(
@@ -197,7 +211,7 @@ impl Workspace {
                 bar = bar.child(hole);
             }
             if let Some(&i) = others.get(k) {
-                let slot = live.then_some((k, k + 1 == n));
+                let slot = (live && !picker).then_some((k, k + 1 == n));
                 let edge = edges.clone();
                 let button = div()
                     .relative()
@@ -261,8 +275,8 @@ impl Workspace {
             .child(Icon::new(L::ChevronRight).size(px(16.)).text_color(p.text_secondary))
             .child(div().ml(px(-10.)).child(Icon::new(L::ChevronRight).size(px(16.)).text_color(p.text_secondary)))
             .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Daha fazla yer imi")).build(w, cx))
-            .on_click(cx.listener(move |_, ev: &ClickEvent, window, cx| {
-                let items = bookmarks::items(cx);
+            .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
+                let items = this.bar_bookmarks(cx);
                 let Some(rest) = items.get(from..) else { return };
                 let me = cx.entity().downgrade();
                 let pos = point(ev.position().x - px(8.), ev.position().y + px(16.));
@@ -421,8 +435,8 @@ impl Workspace {
             .child(icon)
             .child(label)
             // dragged along the bar it changes place; onto the sidebar's pinned folders it is pinned
-            .on_drag(drag, |d: &BookmarkDrag, _, _, cx| cx.new(|_| d.clone()));
-        button = match slot {
+            .when(self.picker.is_none(), |b| b.on_drag(drag, |d: &BookmarkDrag, _, _, cx| cx.new(|_| d.clone())));
+        button = button.when(self.picker.is_none(), |button| match slot {
             // live: the place of what is dragged follows the pointer over the bookmarks (the bar takes the drop)
             Some((k, last)) => button
                 .on_drag_move::<BookmarkDrag>(cx.listener(move |this, ev: &DragMoveEvent<BookmarkDrag>, _, cx| this.bookmark_drop_over(k, last, ev.bounds, ev.event.position, cx)))
@@ -450,7 +464,7 @@ impl Workspace {
                     let b = Bookmark::for_path(&d.path);
                     bookmarks::update(cx, |list| list.insert(i.min(list.len()), b));
                 })),
-        };
+        });
         button
             .when(is_folder, |d| d.child(Icon::new(L::ChevronDown).size(px(12.)).text_color(p.text_secondary)))
             // a click opens it here (Ctrl: in a new tab), a folder of bookmarks drops its menu
@@ -470,7 +484,7 @@ impl Workspace {
                 }
             }))
             // the middle button: in a new tab, as in a browser
-            .on_mouse_down(MouseButton::Middle, cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+            .when(self.picker.is_none(), |b| b.on_mouse_down(MouseButton::Middle, cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                 if let Bookmark::Link { target, .. } = &middle {
                     this.open_bookmark(target, Some(ev.modifiers.shift), window, cx);
                 }
@@ -478,13 +492,20 @@ impl Workspace {
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
                 cx.stop_propagation();
                 this.bookmarks_bar_menu(Some(i), ev.position, window, cx);
-            }))
+            })))
             .into_any_element()
     }
 
     /// Opens a bookmark: a folder in this tab (or a new one), a file with its program, a web address in the browser.
     /// `new_tab`: `None` opens it in the active tab, `Some(shift)` in a new tab placed as the setting says (see `open_tab_as_set`).
     pub(super) fn open_bookmark(&mut self, target: &str, new_tab: Option<bool>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(session) = &self.picker {
+            if let Some(path) = bookmarks::local_path(target) {
+                session.entering_bookmark(window, cx);
+                self.navigate(Location::Path(path), window, cx);
+            }
+            return;
+        }
         match bookmarks::local_path(target) {
             Some(path) if !path.is_file() => {
                 let loc = Location::Path(path);
