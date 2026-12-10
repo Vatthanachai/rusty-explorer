@@ -621,6 +621,9 @@ pub struct MenuPrefs {
     /// An item's menu is built in the background once the pointer rests on it, so that a right click on it opens at once (the
     /// shell's handlers then run for items never right-clicked too).
     pub prepare_on_hover: bool,
+    /// Each right click writes how long the menu took, step by step, into the log (Settings › Menu): for a user to attach when
+    /// the menu opens at once but Windows' commands come late. Off by default: a diagnosis, not a feature.
+    pub log_timings: bool,
     /// Show the "Open" item in the context menu.
     pub open: bool,
     /// Show the "Properties" item in the context menu.
@@ -658,6 +661,7 @@ impl Default for MenuPrefs {
             shift_classic: false,
             home_recent_own_menu: false,
             prepare_on_hover: false,
+            log_timings: false,
             open: true,
             properties: true,
             refresh: true,

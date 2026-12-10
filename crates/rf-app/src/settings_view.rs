@@ -1897,6 +1897,13 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("İşaretçi bir öğenin üzerinde durunca menüsü arka planda hazırlanır; sağ tık onu hemen açar. Windows'un kabuk uzantıları sağ tıklanmayan öğeler için de çalışır.")),
         sw("prepare-menu", p, s.menu.prepare_on_hover, |s, v| s.menu.prepare_on_hover = v),
     ));
+    v.push(card(
+        p,
+        L::Gauge,
+        t!("Menü sürelerini günlüğe yaz"),
+        Some(t!("Her sağ tıkta menünün hangi adımda ne kadar beklediği günlük dosyasına bir satır olarak yazılır: menü hemen açılıp Windows'un komutları geç geliyorsa bu satırı hata bildirimine ekleyin.")),
+        sw("menu-timings", p, s.menu.log_timings, |s, v| s.menu.log_timings = v),
+    ));
 
     part_at(v.len(), Sub::Scrolling);
     v.push(section(p, t!("Kaydırma")));
