@@ -424,12 +424,13 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
         Page::Appearance => appearance(p, s, cx),
         Page::Dock => {
             let size = crate::dock::size_slider::control(p, s, cx);
+            let side = crate::dock::side_card::card(p, s, cx);
             // a part of the dock that could not start tells the page so (a look in the background; not while the search builds pages)
             if !collecting() {
                 crate::dock::parts_status::poll(cx);
             }
             // (the weather-from-position card is part of the page, directly under the weather city's row: `dock_page::page`)
-            crate::dock_page::page(p, s, Some(size))
+            crate::dock_page::page(p, s, Some(size), Some(side))
         }
         Page::Desktop => crate::desktop_page::page(p, s),
         Page::Layout => layout(p, s, cx),
@@ -1057,7 +1058,7 @@ fn toolbar_icon_of(key: &str) -> L {
 
 pub(crate) fn section(p: &Palette, title: &str) -> AnyElement {
     // (the sub-page's own title says it already)
-    if CURRENT_PART.with(|c| c.get()).is_some_and(|sub| heading_repeats(title, crate::i18n::t(nav::info(sub).name))) {
+    if CURRENT_PART.with(|c| c.get()).is_some_and(|sub| heading_repeats(title, crate::i18n::t(nav::info(sub).shown_name()))) {
         return div().into_any_element();
     }
     div().pt_5().pb_1().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(title.to_string()).into_any_element()
@@ -1191,7 +1192,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                 if nav::up(at).is_some() {
                     path = Some(path_row(p, at.cat, cat_name));
                 }
-                let name = crate::i18n::t(info.name);
+                let name = crate::i18n::t(info.shown_name());
                 let title = if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() };
                 let mut body = build_sub(sub, p, &s, cx);
                 body.extend(related_rows(p, sub));
@@ -1358,7 +1359,7 @@ fn related_rows(p: &Palette, sub: Sub) -> Vec<AnyElement> {
 fn path_text(sub: Sub) -> String {
     let info = nav::info(sub);
     let cat = nav::CATS.iter().find(|c| c.0 == info.cat).map(|c| crate::i18n::t(c.2)).unwrap_or_default();
-    if nav::subs(info.cat).len() > 1 { format!("{cat} › {}", crate::i18n::t(info.name)) } else { cat.to_string() }
+    if nav::subs(info.cat).len() > 1 { format!("{cat} › {}", crate::i18n::t(info.shown_name())) } else { cat.to_string() }
 }
 
 /// The path above a sub-page's title: its category's name, a click away from the category's cards.
@@ -1383,7 +1384,7 @@ fn path_row(p: &Palette, cat: Cat, cat_name: &str) -> AnyElement {
 /// A sub-page's card in its category: icon, name, one line on what is in it; a click opens it.
 fn sub_card(p: &Palette, i: usize, info: &'static nav::SubInfo) -> AnyElement {
     let sub = info.sub;
-    let name = crate::i18n::t(info.name);
+    let name = crate::i18n::t(info.shown_name());
     let title = if experimental_sub(sub) { format!("{name} ({})", t!("deneysel")) } else { name.to_string() };
     shell(p)
         .id(("settings-sub", i))
@@ -1785,7 +1786,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         None,
         move || {
             type Set = fn(&mut Settings, bool);
-            let rows: [(&str, bool, Set); 18] = [
+            let rows: [(&str, bool, Set); 19] = [
                 (t!("Yeni sekmede aç"), m.open_in_new_tab, |s, v| s.menu.open_in_new_tab = v),
                 (t!("Yeni sekmede arka planda aç"), m.open_in_background_tab, |s, v| s.menu.open_in_background_tab = v),
                 (t!("Yeni pencerede aç"), m.open_in_new_window, |s, v| s.menu.open_in_new_window = v),
@@ -1800,6 +1801,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 (t!("Terminalde aç"), m.terminal, |s, v| s.menu.terminal = v),
                 (t!("Gönder"), m.send_to, |s, v| s.menu.send_to = v),
                 (t!("Yazdır"), m.print, |s, v| s.menu.print = v),
+                (t!("Klasöre taşı"), m.move_to, |s, v| s.menu.move_to = v),
                 (t!("Aç"), m.open, |s, v| s.menu.open = v),
                 (t!("Özellikler"), m.properties, |s, v| s.menu.properties = v),
                 (t!("Yenile"), m.refresh, |s, v| s.menu.refresh = v),
@@ -2548,6 +2550,43 @@ pub(crate) fn slider_for(spec: SliderSpec, p: &Palette, value: u8, focus: FocusH
     .into_any_element()
 }
 
+/// A non-interactive visual-only slider (same track & thumb as [`slider_for`], dimmed and frozen so it cannot be dragged or focused).
+pub(crate) fn slider_frozen(p: &Palette, value: u8, max: u8) -> AnyElement {
+    let frac = if max == 0 { 0.0 } else { (value.min(max) as f32) / (max as f32) };
+    div()
+        .relative()
+        .w(px(SLIDER_W))
+        .h(px(24.))
+        .flex_shrink_0()
+        .opacity(0.42)
+        .child(
+            div()
+                .absolute()
+                .left(px(THUMB / 2.0))
+                .right(px(THUMB / 2.0))
+                .top(px(10.))
+                .h(px(4.))
+                .rounded_full()
+                .bg(p.pressed)
+                .child(div().h_full().rounded_full().bg(p.text_secondary).w(relative(frac))),
+        )
+        .child(
+            div().absolute().top(px(3.)).left_0().right(px(THUMB)).h(px(THUMB)).child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left(relative(frac))
+                    .size(px(THUMB))
+                    .rounded_full()
+                    .bg(p.card_bg)
+                    .border_1()
+                    .border_color(p.border)
+                    .child(div().m(px(4.)).size(px(8.)).rounded_full().bg(p.text_secondary)),
+            ),
+        )
+        .into_any_element()
+}
+
 /// Whether the slider `id` is the one being dragged right now (for the lens thumb). A flag left by a drag that ended without its mouse-up
 /// is cleared here.
 pub(crate) fn slider_dragged(cx: &App, id: usize) -> bool {
@@ -2807,13 +2846,14 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             L::Rows3,
             t!("Kenar çubuğu satırları"),
             Some(t!("Satırlar inceldikçe kaydırmadan daha çok yer görünür")),
-            // (two switches as one choice: normal, medium, compact; discussion 879)
+            // Keep the density flags mutually exclusive when choosing a row size.
             dropdown(
                 "sidebar-compact",
                 p,
-                if s.sidebar_compact { 2u8 } else if s.sidebar_medium { 1 } else { 0 },
-                vec![(0u8, t!("Normal").to_string()), (1, t!("Orta yoğunlukta").to_string()), (2, t!("Sıkışık").to_string())],
+                if s.sidebar_extra_compact { 3u8 } else if s.sidebar_compact { 2 } else if s.sidebar_medium { 1 } else { 0 },
+                vec![(0u8, t!("Normal").to_string()), (1, t!("Orta yoğunlukta").to_string()), (2, t!("Sıkışık").to_string()), (3, t!("Extra compact").to_string())],
                 |s, v| {
+                    s.sidebar_extra_compact = v == 3;
                     s.sidebar_compact = v == 2;
                     s.sidebar_medium = v == 1;
                 },
@@ -3723,6 +3763,15 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         cx,
     ));
     v.push(card(p, L::FileType, t!("Dosya uzantılarını göster"), None, sw("ext", p, s.show_extensions, |s, v| s.show_extensions = v)));
+    if s.show_extensions {
+        v.push(card(
+            p,
+            L::Link,
+            t!("Kısayol uzantılarını gizle"),
+            Some(t!("Dosya uzantıları açıkken bile .lnk, .url, .pif ve .appref-ms uzantılarını gizler")),
+            sw("hide-shortcut-ext", p, s.hide_shortcut_extensions, |s, v| s.hide_shortcut_extensions = v),
+        ));
+    }
     v.push(card(p, L::Image, t!("Küçük resimleri göster"), None, sw("thumbs", p, s.show_thumbnails, |s, v| s.show_thumbnails = v)));
     if s.show_thumbnails {
         v.push(card(p, L::List, t!("Liste düzeninde de küçük resim göster"), None, sw("thumbs-list", p, s.list_thumbnails, |s, v| s.list_thumbnails = v)));
@@ -3868,6 +3917,13 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 })
                 .collect()
         }),
+    ));
+    v.push(card(
+        p,
+        L::Keyboard,
+        t!("Backspace ile üst klasöre git"),
+        Some(t!("Kapalıyken Backspace dosya listesinde geçmişte geri gider. Açıkken filtre boşsa üst klasöre gider.")),
+        sw("backspace-to-parent", p, s.backspace_to_parent, |s, v| s.backspace_to_parent = v),
     ));
     v.push(card(p, L::ArrowUp, t!("Boş alana çift tıklayınca üst klasöre çık"), None, sw("dbl-up", p, s.double_click_up, |s, v| s.double_click_up = v)));
     v.push(card(
@@ -4732,6 +4788,18 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     if !enabled {
         return v;
     }
+    // Opening a picture with a double click: the system's photo viewer was opening instead, and the arrows of the preview window
+    // are how a folder of pictures gets flipped through (asked for)
+    let po = s.look_pictures_open;
+    v.push(card(
+        p,
+        L::Image,
+        t!("Resimleri DirectLook'ta aç"),
+        Some(t!(
+            "Bir resme çift tıklamak ya da Enter onu sistemin fotoğraf görüntüleyicisi yerine önizleme penceresinde gösterir; oklarla klasördeki resimler arasında gezilir."
+        )),
+        switch("dl-pictures-open", p, po, move |_, cx| settings::update(cx, |s| s.look_pictures_open = !po)),
+    ));
     v.push(card(
         p,
         L::Monitor,
@@ -6219,6 +6287,22 @@ mod search_tests {
         assert!(titles("   ").is_empty());
     }
 
+    /// Pull request 1103: "Klasöre taşı" is a new row of the item menu, so its switch is off by default, and the search finds it by
+    /// its name (the row is the menu's own label, translated already), and by its English name in another language (issue 381).
+    #[test]
+    fn the_move_to_a_folder_switch_is_off_by_default_and_found_by_its_name() {
+        assert!(!Settings::default().menu.move_to);
+        let both: &[&str] = &["klasöre taşı", "move to a folder", "move"];
+        for (lang, queries) in [(crate::i18n::Lang::Tr, both), (crate::i18n::Lang::En, &both[1..])] {
+            crate::i18n::set(lang);
+            let entry = Found { title: crate::t!("Klasöre taşı").into(), desc: None, sub: Sub::ContextMenu, expander: Some("ctx") };
+            for &q in queries {
+                assert_eq!(matching(vec![entry.clone()], q).len(), 1, "query {q:?} missed in {lang:?}");
+            }
+        }
+        crate::i18n::set(crate::i18n::Lang::Tr);
+    }
+
     #[test]
     fn sidebar_rail_setting_is_searchable_by_rail_and_sidebar() {
         for lang in [crate::i18n::Lang::Tr, crate::i18n::Lang::En] {
@@ -6240,7 +6324,7 @@ mod search_tests {
     fn noted_on_the_dock_page(s: &Settings, p: &Palette) -> Vec<Found> {
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
         COLLECT_AT.with(|a| a.set((Sub::DockGeneral, None)));
-        let _ = crate::dock_page::page(p, s, None);
+        let _ = crate::dock_page::page(p, s, None, None);
         COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
     }
 
