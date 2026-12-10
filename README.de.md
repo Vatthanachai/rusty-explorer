@@ -56,7 +56,7 @@
 > "Trojan:Win32/Wacatac.B!ml"). Das ist ein Fehlalarm.** Es ist eine Einschätzung per maschinellem Lernen über den kleinen Starter, den
 > das Installationsprogramm (Velopack) neben die App legt. Wir arbeiten daran: Die nächste Version ersetzt diesen Starter durch unseren
 > eigenen, aus diesem Repository gebaut, und wir warten auf ein Code-Signing-Zertifikat der SignPath Foundation, um jedes Release zu
-> signieren. Die Dateien wurden an Microsoft gemeldet. Details und Neuigkeiten in [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> signieren. Die Dateien wurden an Microsoft gemeldet. Details und Neuigkeiten in #1200.
 
 > [!IMPORTANT]
 > **Holen Sie sich Rusty Explorer nur über die [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com) (das hierher verlinkt), aus seinem [Scoop-Bucket](https://github.com/gelenmedya/scoop-rustyfiles) oder von seinem [SourceForge-Spiegel](https://sourceforge.net/projects/rustyfiles/).**
@@ -312,7 +312,7 @@ Derselbe Dateimanager, nativ mit AppKit und Liquid Glass gezeichnet, über demse
 
 ## Installation
 
-> **Lade Rusty Explorer nur aus den Releases dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com), über winget, Scoop oder [SourceForge](https://sourceforge.net/projects/rustyfiles/) herunter.** rustyfiles.org und andere ähnlich aussehende Seiten gehören nicht zu uns: rustyfiles.org verteilt eine Kopie mit verstecktem Krypto-Miner ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Lade Rusty Explorer nur aus den Releases dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com), über winget, Scoop oder [SourceForge](https://sourceforge.net/projects/rustyfiles/) herunter.** rustyfiles.org und andere ähnlich aussehende Seiten gehören nicht zu uns: rustyfiles.org verteilt eine Kopie mit verstecktem Krypto-Miner (#1204).
 
 **Windows.** [rusty-explorer-win-Setup.exe herunterladen](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (etwa 50 MB) und öffnen. Wenn Windows meldet „Windows hat Ihren PC geschützt“, klicken Sie auf **Weitere Informationen** und dann auf

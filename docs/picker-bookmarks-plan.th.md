@@ -4,7 +4,7 @@ Branch `feature/picker-bookmarks` แตกจาก `develop` ด้วย Git 
 
 ## เป้าหมายและขอบเขต
 
-เมื่อเปิด **Settings → Appearance → Bookmarks bar** ผู้ใช้เลือกโฟลเดอร์จากบุ๊กมาร์กเดิมใน dialog ของ Rusty Explorer ได้ในคลิกเดียว สาเหตุที่เดิมไม่เห็นแถบคือ `render_bookmarks_bar` ข้ามการวาดเมื่อ workspace มี picker session ผู้ใช้ upstream เคยขอพฤติกรรมนี้ใน [issue 1535](https://github.com/gelenmedya/rustyfiles/issues/1535) ซึ่งถูกย้ายไป Discussions
+เมื่อเปิด **Settings → Appearance → Bookmarks bar** ผู้ใช้เลือกโฟลเดอร์จากบุ๊กมาร์กเดิมใน dialog ของ Rusty Explorer ได้ในคลิกเดียว สาเหตุที่เดิมไม่เห็นแถบคือ `render_bookmarks_bar` ข้ามการวาดเมื่อ workspace มี picker session ผู้ใช้ upstream เคยขอพฤติกรรมนี้ใน issue 1535 ซึ่งถูกย้ายไป Discussions
 
 ใช้รายการจากหน้าต่างหลักเมื่ออยู่ในโปรเซสเดียวกัน หรืออ่านรายการที่บันทึกไว้เมื่อ picker ทำงานแยกโปรเซส กรองไฟล์ เว็บลิงก์ โฟลเดอร์ที่เข้าไม่ถึง และกลุ่มที่ว่างออก คงลำดับ กลุ่มย่อย และปุ่มดูรายการล้นไว้ รุ่นแรกใช้การตั้งค่าเดิมและให้จัดการบุ๊กมาร์กจากหน้าต่างหลัก
 

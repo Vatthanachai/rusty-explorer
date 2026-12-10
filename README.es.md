@@ -56,7 +56,7 @@
 > positivo.** Es una estimación por aprendizaje automático sobre el pequeño lanzador que el instalador (Velopack) coloca junto a la
 > aplicación. Estamos trabajando en ello: la próxima versión sustituye ese lanzador por uno propio, compilado desde este repositorio, y
 > estamos esperando un certificado de firma de código de SignPath Foundation para firmar cada versión. Los archivos se han notificado a
-> Microsoft. Detalles y novedades en [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> Microsoft. Detalles y novedades en #1200.
 
 > [!IMPORTANT]
 > **Obtén Rusty Explorer solo desde las [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de este repositorio, desde
@@ -381,7 +381,7 @@ Apple silicon e Intel, con macOS 26 (Tahoe). Se actualiza sola, igual que la app
 
 ## Instalación
 
-> **Descarga Rusty Explorer solo desde las Releases de este repositorio, [rustyfiles.com](https://rustyfiles.com), winget, Scoop o [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org y otros sitios parecidos no son nuestros: rustyfiles.org distribuye una copia con un minero de criptomonedas oculto ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Descarga Rusty Explorer solo desde las Releases de este repositorio, [rustyfiles.com](https://rustyfiles.com), winget, Scoop o [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org y otros sitios parecidos no son nuestros: rustyfiles.org distribuye una copia con un minero de criptomonedas oculto (#1204).
 
 **Windows.** [Descargar rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (unos 50 MB) y ábrelo. Si Windows dice «Windows protegió su PC», haz clic en **Más información** y luego en

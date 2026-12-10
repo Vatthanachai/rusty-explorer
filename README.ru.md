@@ -56,7 +56,7 @@
 > ложное срабатывание.** Это оценка на основе машинного обучения, и относится она к небольшому загрузчику, который установщик (Velopack)
 > кладёт рядом с приложением. Мы над этим работаем: в следующей версии этот загрузчик заменён нашим собственным, собранным из этого
 > репозитория, а для подписи каждого выпуска мы ждём сертификат подписи кода от SignPath Foundation. Файлы отправлены в Microsoft.
-> Подробности и новости в [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> Подробности и новости в #1200.
 
 > [!IMPORTANT]
 > **Скачивайте Rusty Explorer только из [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) этого репозитория, с [rustyfiles.com](https://rustyfiles.com) (он ведёт сюда), из его [Scoop-корзины](https://github.com/gelenmedya/scoop-rustyfiles) или с [зеркала на SourceForge](https://sourceforge.net/projects/rustyfiles/).**
@@ -372,7 +372,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 
 ## Установка
 
-> **Скачивайте Rusty Explorer только из Releases этого репозитория, с [rustyfiles.com](https://rustyfiles.com), через winget, Scoop или с [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org и другие похожие сайты не наши: rustyfiles.org раздаёт копию со скрытым криптомайнером ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Скачивайте Rusty Explorer только из Releases этого репозитория, с [rustyfiles.com](https://rustyfiles.com), через winget, Scoop или с [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org и другие похожие сайты не наши: rustyfiles.org раздаёт копию со скрытым криптомайнером (#1204).
 
 **Windows.** [Скачайте rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (около 50 МБ) и откройте его. Если Windows пишет «Windows защитила ваш ПК», нажмите **Подробнее**, затем

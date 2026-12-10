@@ -56,7 +56,7 @@
 > "Trojan:Win32/Wacatac.B!ml"). C'est un faux positif.** Il s'agit d'une estimation par apprentissage automatique concernant le petit
 > lanceur que l'installateur (Velopack) place à côté de l'application. Nous y travaillons : la prochaine version remplace ce lanceur par
 > le nôtre, compilé à partir de ce dépôt, et nous attendons un certificat de signature de code de SignPath Foundation pour signer chaque
-> version. Les fichiers ont été signalés à Microsoft. Détails et suivi dans [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> version. Les fichiers ont été signalés à Microsoft. Détails et suivi dans #1200.
 
 > [!IMPORTANT]
 > **Téléchargez Rusty Explorer uniquement depuis les [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de ce dépôt, depuis
@@ -315,7 +315,7 @@ Le même gestionnaire de fichiers, dessiné nativement avec AppKit et Liquid Gla
 
 ## Installation
 
-> **Téléchargez Rusty Explorer uniquement depuis les Releases de ce dépôt, [rustyfiles.com](https://rustyfiles.com), winget, Scoop ou [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org et les autres sites qui lui ressemblent ne sont pas à nous : rustyfiles.org distribue une copie contenant un mineur de cryptomonnaie caché ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Téléchargez Rusty Explorer uniquement depuis les Releases de ce dépôt, [rustyfiles.com](https://rustyfiles.com), winget, Scoop ou [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org et les autres sites qui lui ressemblent ne sont pas à nous : rustyfiles.org distribue une copie contenant un mineur de cryptomonnaie caché (#1204).
 
 **Windows.** [Télécharger rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (environ 50 MB), puis ouvrez-le. Si Windows affiche « Windows a protégé votre PC », cliquez sur **Informations complémentaires**, puis sur

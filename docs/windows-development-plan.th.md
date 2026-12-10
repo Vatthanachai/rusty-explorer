@@ -6,7 +6,7 @@
 
 **ผลที่ต้องการ** เมื่อผู้ใช้ปักหมุดโฟลเดอร์งานไว้ใน Rusty Explorer แล้ว ผู้ใช้สามารถไปยังโฟลเดอร์นั้นขณะเปิดหรือบันทึกไฟล์จากโปรแกรมอื่นผ่าน dialog ของ Rusty Explorer ได้ในคลิกเดียว
 
-**รุ่นแรก** ใช้รายการและลำดับจากแถบบุ๊กมาร์กเดิม ให้เพิ่ม ลบ และจัดลำดับจากหน้าต่างหลัก เมื่อเปิด dialog ครั้งถัดไปให้อ่านรายการล่าสุด [โค้ดแถบบุ๊กมาร์ก](../crates/rf-app/src/bookmarks_bar.rs) · [แผนและรายการตรวจรับ](picker-bookmarks-plan.th.md) · [ค้นหาคำขอใน upstream](https://github.com/gelenmedya/rustyfiles/issues?q=bookmarks+picker)
+**รุ่นแรก** ใช้รายการและลำดับจากแถบบุ๊กมาร์กเดิม ให้เพิ่ม ลบ และจัดลำดับจากหน้าต่างหลัก เมื่อเปิด dialog ครั้งถัดไปให้อ่านรายการล่าสุด [โค้ดแถบบุ๊กมาร์ก](../crates/rf-app/src/bookmarks_bar.rs) · [แผนและรายการตรวจรับ](picker-bookmarks-plan.th.md) · คำขอใน upstream (ค้นด้วย "bookmarks picker")
 
 **สถานะปัจจุบัน (9 ธันวาคม 2026)** เสร็จสมบูรณ์และรวมเข้า `develop` แล้ว — พัฒนาบน `feature/picker-bookmarks` พร้อม regression test (`bookmarks` 6 ข้อ, `picker` 17 ข้อ) และผ่านการตรวจรับบนหน้าต่างจริงของ Windows ด้วยโปรไฟล์ชั่วคราวครบทุกหัวข้อแล้ว ดูรายละเอียดใน [picker-bookmarks-plan.th.md](picker-bookmarks-plan.th.md)
 

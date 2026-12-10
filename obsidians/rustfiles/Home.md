@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # Rusty Explorer (เดิม rustyfiles)
 
-ตัวจัดการไฟล์บน Windows เขียนด้วย Rust (GPUI) fork จาก `gelenmedya/rustyfiles` ไปที่ `Vatthanachai/rusty-explorer`
+ตัวจัดการไฟล์บน Windows เขียนด้วย Rust (GPUI) fork จาก gelenmedya/rustyfiles ไปที่ `Vatthanachai/rusty-explorer`
 
 ## Repository (2026-12-10)
 - `Vatthanachai/rusty-explorer` (remote `origin`) = repo หลักของเรา (เดิมชื่อ `Vatthanachai/rustyfiles` เปลี่ยนชื่อ 2026-12-10) ไม่ใช่ GitHub fork; ลิงก์ในโค้ด/README/`fork-release.yml` เปลี่ยนแล้ว (`9d6a4389`)
@@ -22,7 +22,7 @@ updated: 2026-12-10
 - [[Menu timings]] — ✅ เวลาโหลดเมนูคลิกขวา รวมเข้า `develop` แล้ว (2026-12-10) ยังไม่ได้ลองในหน้าต่างจริง
 
 ## แก้ไข
-- [[rf-win test fixes]] — [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) statepipe ✅ merged, [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) island ✅ merged, [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) pdf ปิดเอง (2026-12-10) — โค้ดอยู่ใน `develop` แล้ว
+- [[rf-win test fixes]] — #1818 statepipe ✅ merged, #1820 island ✅ merged, #1819 pdf ปิดเอง (2026-12-10) — โค้ดอยู่ใน `develop` แล้ว
 
 ## อ้างอิง
 - [[Crate layout]]

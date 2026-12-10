@@ -55,7 +55,7 @@
 > "Trojan:Win32/Wacatac.B!ml"). Bu bir yanlış pozitif.** Makine öğrenmesine dayanan bu tahmin, kurulum programının (Velopack)
 > uygulamanın yanına koyduğu küçük başlatıcıyla ilgili. Üzerinde çalışıyoruz: sonraki sürüm bu başlatıcının yerine bu depodan
 > derlenen kendi başlatıcımızı koyuyor, her sürümü imzalamak için de SignPath Foundation'dan kod imzalama sertifikası bekliyoruz.
-> Dosyalar Microsoft'a bildirildi. Ayrıntılar ve gelişmeler [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200) numaralı başlıkta.
+> Dosyalar Microsoft'a bildirildi. Ayrıntılar ve gelişmeler #1200 numaralı başlıkta.
 
 > [!IMPORTANT]
 > **Rusty Explorer'ı yalnızca bu deponun [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden (oradan buraya bağlanır), [Scoop bucket](https://github.com/gelenmedya/scoop-rustyfiles) ya da [SourceForge yansısı](https://sourceforge.net/projects/rustyfiles/) üzerinden edinin.**
@@ -373,7 +373,7 @@ gibi kendini günceller.
 
 ## Kurulum
 
-> **Rusty Explorer'ı yalnızca bu deponun Releases sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden, winget, Scoop ya da [SourceForge](https://sourceforge.net/projects/rustyfiles/) ile indirin.** rustyfiles.org ve benzeri siteler bizim değil: rustyfiles.org gizli bir kripto para madencisi içeren bir kopya dağıtıyor ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Rusty Explorer'ı yalnızca bu deponun Releases sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden, winget, Scoop ya da [SourceForge](https://sourceforge.net/projects/rustyfiles/) ile indirin.** rustyfiles.org ve benzeri siteler bizim değil: rustyfiles.org gizli bir kripto para madencisi içeren bir kopya dağıtıyor (#1204).
 
 **Windows.** [rusty-explorer-win-Setup.exe dosyasını indirin](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (yaklaşık 50 MB) ve açın. Windows, PC'nizi koruduğunu bildiren bir uyarı verirse **Ek bilgi**'ye, sonra **Yine de çalıştır**'a
