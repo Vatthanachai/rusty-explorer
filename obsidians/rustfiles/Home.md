@@ -35,13 +35,13 @@ updated: 2026-12-10
 | Branch | สถานะ |
 |---|---|
 | `develop` | `0ebeccb1` push แล้ว (2026-12-10): merge upstream `0a638aa6` (`87ff1c2f`), งานเปลี่ยนชื่อ, [[Menu timings]] |
-| `feature/rename-rusty-explorer` | รวมเข้า `develop` แล้ว เหลือแค่ใน local (ลบได้) |
+| `feature/rename-rusty-explorer` | รวมเข้า `develop` แล้ว ลบ local แล้ว |
 | `feature/menu-timings` | merge เข้า `develop` แล้ว ลบ local แล้ว (ไม่เคย push) |
 | `feature/picker-bookmarks` | ปิดแล้ว |
 | `feature/shared-thumb-cache` | ปิดด้วย git flow แล้ว (ลบทั้ง local และ remote) |
-| `feature/check-to-update` | ปิดด้วย git flow แล้ว (`--keepremote`): ลบ local, เก็บ branch บน fork ไว้ที่ `0cb58267` |
+| `feature/check-to-update` | ปิดแล้ว ลบ branch บน `origin` แล้ว (2026-12-10) |
 | `fix/statepipe-test-hang` | PR #1818 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
-| `fix/pdf-render-width` | `99a5c6c0` (แก้ตามที่ denfry ถาม: ตัด/เติมขอบแทนการย่อ) PR #1819 เปิดอยู่ CI ผ่าน merge กับ upstream `0a638aa6` ได้ไม่มี conflict test PDF 6/0 |
+| `fix/pdf-render-width` | merge เข้า `develop` แล้ว (`6b4b0f53`) แต่**เก็บ branch ไว้**จนกว่า PR #1819 จะปิด; `99a5c6c0` (แก้ตามที่ denfry ถาม: ตัด/เติมขอบแทนการย่อ) PR #1819 เปิดอยู่ CI ผ่าน merge กับ upstream `0a638aa6` ได้ไม่มี conflict test PDF 6/0 |
 | `fix/island-test-dpi` | PR #1820 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
 
 ## ค้างอยู่ (ตรวจ 2026-12-10 รอบสอง)
@@ -50,7 +50,9 @@ updated: 2026-12-10
 - [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
 - [[Rename to Rusty Explorer]]: ภาพใน `docs/readme` ยังเป็นชื่อเดิม (ต้องถ่ายเอง)
 - ข้อความตุรกีที่ agent เขียน (Check to update, Menu timings) ควรให้คนรู้ตุรกีตรวจ
-- test ของ upstream ที่ไม่ผ่านบนเครื่องนี้: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (รันเดี่ยวผ่าน); `rustdecoder` (ffmpeg); test PDF 2 ตัวจนกว่า #1819 จะเข้า
+- test ของ upstream ที่ไม่ผ่านบนเครื่องนี้: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (รันเดี่ยวผ่าน); `rustdecoder` (ffmpeg) — test PDF ผ่านแล้วบน `develop` (6/0) หลัง merge `fix/pdf-render-width`
+- `badges` (orphan branch บน `origin`) ต้องเก็บไว้: README ใช้ `downloads.json` จากมัน
+- ถ้า build ฟ้อง `rustyfiles-shellguard` ไม่มี bin: cache ชื่อเดิมค้างใน `target` (เช่นจาก worktree ของ upstream) → `cargo clean -p rf-shellguard`
 - ~~โปรเซส test `rf_win` ค้าง~~ หายแล้ว
 
 ## ผล test หลัง merge upstream `0a638aa6` (2026-12-10, `--features rf-app/no-app-updates`)
