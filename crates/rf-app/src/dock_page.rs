@@ -169,8 +169,14 @@ pub(crate) fn intro() -> &'static str {
     t!("Dock, ekranın altındaki üç yüzen adadır: Başlat ve arama, uygulamalar, sistem simgeleri ve saat. Tek anahtarla açılır ve gereken her şeyi birlikte getirir. Varsayılan olarak kapalıdır.")
 }
 
-/// Every dock setting that has a control, in the order of the page.
+/// The dock settings the page shows (and the Settings search reads), in the order of the page: all of them, less the HyperTask
+/// switch while add-ons are off (`addons::ENABLED`): without the add-on it could only ever open Windows' Task Manager.
 pub(crate) fn entries() -> Vec<Entry> {
+    all_entries().into_iter().filter(|e| crate::addons::ENABLED || e.field != "dock_hypertask").collect()
+}
+
+/// Every dock setting that has a control, in the order of the page, whether shown now or not.
+fn all_entries() -> Vec<Entry> {
     use Section::*;
     #[allow(clippy::too_many_arguments)]
     fn e(
@@ -1069,7 +1075,7 @@ mod tests {
     use std::collections::HashSet;
 
     // (not `super::*`: the glob of gpui_kit up there brings a `test` of its own that would shadow `#[test]`)
-    use super::{Control, Entry, Needs, RowState, Section, apps_where_choices, city_line, entries, grouped, intro, magnify_choices, maximized_backdrop_choices, page, search_choices, while_turkish};
+    use super::{Control, Entry, Needs, RowState, Section, all_entries, apps_where_choices, city_line, entries, grouped, intro, magnify_choices, maximized_backdrop_choices, page, search_choices, while_turkish};
     use crate::dock::parts::{self, Part};
     use crate::dock::size_pref::DockSizePref;
     use crate::settings::Settings;
@@ -1077,7 +1083,7 @@ mod tests {
 
     #[test]
     fn ids_and_fields_are_unique() {
-        let all = entries();
+        let all = all_entries();
         let ids: HashSet<_> = all.iter().map(|e| e.id).collect();
         let fields: HashSet<_> = all.iter().map(|e| e.field).collect();
         assert_eq!(ids.len(), all.len(), "an element id is used twice");
@@ -1111,13 +1117,19 @@ mod tests {
 
     #[test]
     fn every_dock_setting_is_on_the_page_and_nothing_else() {
-        let on_page: HashSet<String> = entries().iter().map(|e| e.field.to_string()).collect();
+        let on_page: HashSet<String> = all_entries().iter().map(|e| e.field.to_string()).collect();
         let in_struct = struct_fields();
         assert!(in_struct.len() >= 12, "the source scan found too little: {in_struct:?}");
         let missing: Vec<_> = in_struct.difference(&on_page).collect();
         let unknown: Vec<_> = on_page.difference(&in_struct).collect();
         assert!(missing.is_empty(), "settings with no place on the Dock page: {missing:?}");
         assert!(unknown.is_empty(), "entries for a setting that does not exist: {unknown:?}");
+    }
+
+    #[test]
+    fn the_hypertask_switch_is_shown_only_with_add_ons() {
+        assert!(all_entries().iter().any(|e| e.field == "dock_hypertask"));
+        assert_eq!(entries().iter().any(|e| e.field == "dock_hypertask"), crate::addons::ENABLED);
     }
 
     #[test]
@@ -1166,7 +1178,7 @@ mod tests {
 
     #[test]
     fn every_section_has_entries_and_follows_the_order() {
-        let g = grouped(&entries());
+        let g = grouped(&all_entries());
         let secs: Vec<Section> = g.iter().map(|(s, _)| *s).collect();
         assert_eq!(secs, Section::ALL.to_vec(), "an empty section would be a heading with nothing under it");
         // the sections hold what the page promises
