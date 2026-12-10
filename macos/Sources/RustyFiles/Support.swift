@@ -6,10 +6,10 @@ import AppKit
 /// weeks after each answer, until turned off. Settings › About has both links all the time.
 @MainActor
 enum Support {
-    static let repo = URL(string: "https://github.com/gelenmedya/rustyfiles")!
+    static let repo = URL(string: "https://github.com/Vatthanachai/rusty-explorer")!
     static let donate = URL(string: "https://www.buymeacoffee.com/ozerguzel")!
-    static let issues = URL(string: "https://github.com/gelenmedya/rustyfiles/issues/new")!
-    static let releases = URL(string: "https://github.com/gelenmedya/rustyfiles/releases")!
+    static let issues = URL(string: "https://github.com/Vatthanachai/rusty-explorer/issues/new")!
+    static let releases = URL(string: "https://github.com/Vatthanachai/rusty-explorer/releases")!
 
     private static var d: UserDefaults { .standard }
     private static let day: Double = 24 * 3600

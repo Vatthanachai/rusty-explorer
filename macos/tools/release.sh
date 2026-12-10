@@ -15,7 +15,7 @@
 # Needs vpk 1.2.161, the version release.yml uses: dotnet tool install -g vpk --version 1.2.161
 set -eu
 cd "$(dirname "$0")/.."
-REPO=https://github.com/gelenmedya/rustyfiles
+REPO=https://github.com/Vatthanachai/rusty-explorer
 OUT=build/Releases
 export PATH="$PATH:$HOME/.dotnet/tools"
 # Homebrew's dotnet@8 is keg-only: vpk needs to be told where the runtime is
