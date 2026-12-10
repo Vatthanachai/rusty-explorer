@@ -28,6 +28,7 @@ updated: 2026-12-10
 ## งานเก็บกวาด (2026-12-10)
 - คอมเมนต์ภาษาตุรกีแปลเป็นอังกฤษ (ยกเว้นข้อความ i18n) — merge `c3784656`
 - ลิงก์ดาวน์โหลด/issue/clone ชี้มาที่ rusty-explorer — merge `827ca547`
+- ข้อความที่ fork นี้เขียน (16 ข้อความ) เป็นภาษาอังกฤษทั้งใน `t!()` และ `i18n_en.rs` ไม่มีตุรกี; สวิตช์ HyperTask ซ่อนขณะ add-on ปิด (`dock_page::entries`) — `feature/hide-hypertask`
 - ไม่มีลิงก์ repo ต้นฉบับ, ลบ `release.yml` ของต้นฉบับ, **ปิด add-on** (`addons::ENABLED = false`, HyperDownload/HyperTask), ลบ Sponsor/Scoop/FUNDING — merge `9c20f8c4`
 
 ## แก้ไข
@@ -61,8 +62,6 @@ updated: 2026-12-10
 - [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริงในแอป (ลองได้หลัง v1.2.0 เผยแพร่ ด้วยรุ่นที่เก่ากว่า)
 - การคัดลอกค่าตั้งจาก `%APPDATA%\rustyfiles`: ยังไม่ได้ลองกับโปรไฟล์จริง
 - [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
-- ข้อความตุรกีที่ agent เขียน (Check to update, Menu timings, "Eklentiler bu sürümde kapalı.") ควรให้คนรู้ตุรกีตรวจ
-- สวิตช์ HyperTask ในหน้า Dock ยังแสดงแต่ไม่มีผล (ซ่อนต้องแก้ test ที่บังคับว่าทุกค่า `dock_*` มีปุ่ม)
 - แอป macOS ยังไม่ได้ build หลังแก้ลิงก์ (ต้องใช้ Mac)
 - test ของ upstream ที่ไม่ผ่านบนเครื่องนี้: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (รันเดี่ยวผ่าน); `rustdecoder` (ffmpeg) — test PDF ผ่านแล้วบน `develop` (6/0) หลัง merge `fix/pdf-render-width`
 - `badges` (orphan branch บน `origin`) ต้องเก็บไว้: README ใช้ `downloads.json` จากมัน
