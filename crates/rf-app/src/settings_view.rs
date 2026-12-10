@@ -5703,17 +5703,25 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     v
 }
 
-/// The About page's update card in the builds without Velopack's updater: what the last look at the releases found, and the
-/// installer of a newer one, opened in the browser (`release_check`).
+/// The About page's update card in the builds without Velopack's updater: what the last look at the releases found, the installer of
+/// a newer one downloaded and checked against the SHA-256 the release publishes, and then started or shown (`release_check`).
 fn release_card(p: &Palette) -> AnyElement {
-    use crate::release_check::State;
+    use crate::release_check::{DownloadError, State};
     let state = crate::release_check::state();
     let text = match &state {
         State::Idle => t!("Yeni sürümler bu deponun GitHub sürümlerinden denetlenir.").to_string(),
         State::Checking => t!("Denetleniyor…").to_string(),
         State::UpToDate => t!("rustyfiles güncel.").to_string(),
-        State::Available(r) => format!("{} {}", t!("Yeni sürüm var:"), r.version),
+        State::Available(r) if r.verifiable() => format!("{} {}", t!("Yeni sürüm var:"), r.version),
+        // (nothing to check it against: not downloaded, the page is offered)
+        State::Available(r) => format!("{} {}. {}", t!("Yeni sürüm var:"), r.version, t!("Bu sürüm SHA-256 değeri yayımlamamış; kurulum dosyası indirilmez.")),
         State::Failed(e) => format!("{} {e}", t!("Denetlenemedi:")),
+        State::Downloading(v, pct) => format!("{} {v} · {}", t!("İndiriliyor:"), crate::i18n::pct(*pct as f32)),
+        State::Verified { version, .. } => format!("{} {version}. {}", t!("İndirildi:"), t!("SHA-256 değeri yayımlanan değerle aynı.")),
+        State::DownloadFailed(DownloadError::Mismatch) => t!("İndirilen dosyanın SHA-256 değeri yayımlanan değerle uyuşmuyor; dosya silindi.").to_string(),
+        State::DownloadFailed(DownloadError::NoChecksum) => t!("Bu sürüm okunabilir bir SHA-256 değeri yayımlamamış; kurulum dosyası indirilmedi.").to_string(),
+        State::DownloadFailed(DownloadError::ChangedSince) => t!("Kurulum dosyası doğrulandıktan sonra değişmiş; başlatılmadı.").to_string(),
+        State::DownloadFailed(DownloadError::Other(e)) => format!("{} {e}", t!("İndirilemedi:")),
     };
     let check = |label: &'static str| {
         button("rel-check", p, label, |window, cx| {
@@ -5722,26 +5730,43 @@ fn release_card(p: &Palette) -> AnyElement {
         })
     };
     let control = match state {
-        State::Checking => div().into_any_element(),
+        State::Checking | State::Downloading(..) => div().into_any_element(),
+        State::Available(r) if r.verifiable() => h_flex()
+            .gap_2()
+            .child(check(t!("Yeniden denetle")))
+            .child(button("rel-get", p, t!("İndir ve doğrula"), |window, cx| {
+                crate::release_check::download_now(cx);
+                window.refresh();
+            }))
+            .into_any_element(),
         State::Available(r) => {
-            let target = r.setup.clone().unwrap_or(r.page.clone());
-            let label = if r.setup.is_some() { t!("Kurulum dosyasını indir") } else { t!("Sürümler sayfası") };
+            let page = r.page.clone();
             h_flex()
                 .gap_2()
                 .child(check(t!("Yeniden denetle")))
-                .child(button("rel-get", p, label, move |_, _| {
-                    // (in the browser, off this thread: the user runs the installer as they ran the first one)
-                    let url = target.clone();
+                .child(button("rel-page", p, t!("Sürümler sayfası"), move |_, _| {
+                    // (in the browser, off this thread)
+                    let url = page.clone();
                     std::thread::spawn(move || {
                         let _ = rf_win::shell::open(std::path::Path::new(&url));
                     });
                 }))
                 .into_any_element()
         }
-        State::UpToDate | State::Failed(_) => check(t!("Yeniden denetle")),
+        State::Verified { .. } => h_flex()
+            .gap_2()
+            .child(button("rel-show", p, t!("Klasörde göster"), |_, cx| crate::release_check::show_setup(cx)))
+            .child(button("rel-run", p, t!("Kurulumu başlat"), |_, cx| crate::release_check::run_setup(cx)))
+            .into_any_element(),
+        State::UpToDate | State::Failed(_) | State::DownloadFailed(_) => check(t!("Yeniden denetle")),
         State::Idle => check(t!("Güncellemeleri denetle")),
     };
-    card(p, L::RefreshCw, "rustyfiles", Some(text.as_str()), control)
+    let icon = match crate::release_check::state() {
+        State::Verified { .. } => L::CircleCheck,
+        State::Available(_) | State::Downloading(..) => L::Download,
+        _ => L::RefreshCw,
+    };
+    card(p, icon, "rustyfiles", Some(text.as_str()), control)
 }
 
 /// Shows or hides a section of the Home page (`Settings::home_hidden`).
