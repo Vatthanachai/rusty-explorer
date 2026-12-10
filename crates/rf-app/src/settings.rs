@@ -130,6 +130,20 @@ pub struct NamedSession {
     pub tabs: Vec<String>,
     pub panes: Vec<SessionPane>,
     pub active: usize,
+    /// Which of the tabs were pinned or had a name of their own (see [`SessionTabMark`]).
+    pub marks: Vec<SessionTabMark>,
+}
+
+/// A tab of the saved session that is pinned or has a name of its own. Kept apart from `session_tabs` (a list of places) so a settings
+/// file from before tabs could be pinned or named still loads: it simply has none.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionTabMark {
+    /// The tab it belongs to: an index into `session_tabs`.
+    pub tab: usize,
+    pub pinned: bool,
+    /// The name the user gave the tab ("" = none, the folder's name shows).
+    pub name: String,
 }
 
 /// The second pane of a tab in the saved session (issue 20: a window split in two came back with one pane, at the left pane's
@@ -868,6 +882,8 @@ pub struct Settings {
     /// The tabs of the last session that were split in two: the second pane of each (see [`SessionPane`]). A tab that is not named
     /// here had one pane.
     pub session_panes: Vec<SessionPane>,
+    /// The tabs of the last session that were pinned or named (see [`SessionTabMark`]).
+    pub session_tab_marks: Vec<SessionTabMark>,
     /// Sessions saved by name (the tab strip's menu: "Save session…", "Open session").
     pub saved_sessions: Vec<NamedSession>,
     /// User pins. `None` = the default known folders.
@@ -1222,6 +1238,9 @@ pub struct Settings {
     pub status_clear_hours: u32,
     /// The thumbnail cache's limit in MB (the cache is in memory); `None` = the default, 64 MB, and no key in the file.
     pub thumb_cache_mb: Option<u32>,
+    /// The limit above is one for all windows together instead of one for each window's cache (issue 1342: five windows on five
+    /// picture folders held 314 MB of thumbnails at the default 64 MB). A picture several windows show counts once. Off by default.
+    pub thumb_cache_shared: bool,
     /// Thumbnails are also kept in files of our own under the data folder, so that a folder opened a second time (or after a restart)
     /// reads them instead of making them again (`rf_win::thumb_disk`). On by default: it changes nothing that can be seen but speed,
     /// and the files are bounded (`thumb_disk_mb`) and can be cleared from Settings.
@@ -1273,6 +1292,9 @@ pub struct Settings {
     pub quick_extract: QuickExtract,
     /// What a drag without Ctrl or Shift does (issue 466).
     pub plain_drag: PlainDrag,
+    /// Files dragged over a folder and held there for a moment open that folder (a list row, a sidebar place, a tree row), as in
+    /// Finder, so the drop can go deeper (`spring_load`).
+    pub spring_folders: bool,
     /// Thumbnails of camera JPEGs and RAW files from the preview inside the file (`rf_win::embedded_thumb`) instead of the shell's
     /// decode of the whole picture. On unless the settings file says `own_thumbnails = false` (no switch in Settings: it is the
     /// way back to the shell's thumbnails should a camera's files come out wrong).
@@ -1627,6 +1649,7 @@ impl Default for Settings {
             restore_session: true,
             session_tabs: Vec::new(),
             session_panes: Vec::new(),
+            session_tab_marks: Vec::new(),
             session_active: 0,
             saved_sessions: Vec::new(),
             pinned: None,
@@ -1786,6 +1809,7 @@ impl Default for Settings {
             status_clear_hours: 0,
             transfer_progress: TransferProgress::StatusBar,
             thumb_cache_mb: None,
+            thumb_cache_shared: false,
             thumb_disk_cache: true,
             thumb_disk_mb: None,
             show_libraries: false,
@@ -1805,6 +1829,7 @@ impl Default for Settings {
             quick_compress: QuickCompress::Zip,
             quick_extract: QuickExtract::Named,
             plain_drag: PlainDrag::Auto,
+            spring_folders: false,
             own_thumbnails: true,
             archives_open_in: ArchiveOpen::Here,
             open_after_extract: false,
@@ -2103,6 +2128,14 @@ fn compute_effective_dark() -> bool {
 }
 
 /// The OS appearance changed while the app was open. Only `System` follows it; a fixed choice stays.
+/// Whether the system's light / dark is other than the last one a window reported (the first report counts as a change). Every
+/// window hears the switch, and a window also hears it when it is made: without this a new window cleared every icon cache, the
+/// shared generic icons included, so its first frame drew placeholder icons (the speed test of 2026-12-08).
+pub fn system_dark_changed(dark: bool) -> bool {
+    static LAST: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    LAST.swap(if dark { 2 } else { 1 }, Ordering::Relaxed) != if dark { 2 } else { 1 }
+}
+
 pub fn system_appearance_changed(dark: bool) {
     if theme_override() == ThemePref::System {
         set_effective_dark(dark);

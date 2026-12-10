@@ -47,7 +47,8 @@ pub struct ImageCache {
     /// How many of the `thumb_use` pictures are made (`Slot::Ready`): pending and failed slots are
     /// tracked and charged, but they are not pictures. What the settings page counts.
     thumb_ready: usize,
-    tick: u64,
+    /// A picture was added since the last change was settled: the shared limit is to be looked at (`release_evicted`).
+    grew: bool,
     /// Evicted images whose GPU atlas tiles must be released (see `release_evicted`).
     evicted: Vec<Arc<RenderImage>>,
     /// Pixel budget for thumbnails: Settings → Advanced → thumbnail cache (64 MB unless the user
@@ -59,6 +60,10 @@ pub struct ImageCache {
     _task: Task<()>,
     _settings_sub: Subscription,
 }
+
+/// The clock of the thumbnails' last uses, one for every cache: the shared limit (`thumb_cache::enforce_shared_limit`) compares
+/// the uses of different windows, and a window in the background, which draws nothing, falls behind on it by itself.
+static USE_CLOCK: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn cost(bytes: usize) -> usize {
     rf_core::thumbcache::charge(bytes)
@@ -101,6 +106,103 @@ fn file_picture_key(pane: bool, dir: &Path, name: &str, modified_ms: &impl Hash,
 
 /// Changes when the icons of customised folders are to be asked for again (`refresh_folder_icons`).
 static FOLDER_ICON_GEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// The generic pictures (a file type's icon, a folder's, a shell item's: every key outside the thumbnails' LRU) made in any window,
+/// for the first frame of the next one. Each window keeps a cache of its own, so a new window drew its rows with our placeholder
+/// icons and swapped in Windows' a moment later: the window kept changing for ~30 ms after the list was there (a start handed to the
+/// running app: 95 ms against an empty folder's 55, where Arke took 82; the speed test of 2026-12-08). These are few and small.
+static SHARED_ICONS: Mutex<Option<HashMap<u64, Arc<RenderImage>>>> = Mutex::new(None);
+const SHARED_ICONS_LIMIT: usize = 4096;
+
+fn shared_icon(key: u64) -> Option<Arc<RenderImage>> {
+    SHARED_ICONS.lock().ok()?.as_ref()?.get(&key).cloned()
+}
+
+fn share_icon(key: u64, img: &Arc<RenderImage>) {
+    if let Ok(mut g) = SHARED_ICONS.lock() {
+        let map = g.get_or_insert_with(HashMap::new);
+        if map.len() >= SHARED_ICONS_LIMIT {
+            map.clear();
+        }
+        map.insert(key, img.clone());
+    }
+}
+
+fn forget_shared_icons() {
+    if let Ok(mut g) = SHARED_ICONS.lock() {
+        *g = None;
+    }
+    if let Ok(mut g) = SHARED_THUMBS.lock() {
+        *g = None;
+    }
+}
+
+/// The thumbnails (and per-file icons) made last in any window, for the next window, as [`SHARED_ICONS`] does for the generic ones:
+/// a folder of pictures opened again in a new window drew its tiles a moment after the window was there (the speed test of
+/// 2026-12-08: 90 ms against Arke's 76). These are big, so only the latest `SHARED_THUMBS_BYTES` are kept, the oldest going first;
+/// each window still keeps its own within its budget.
+struct SharedThumbs {
+    map: HashMap<u64, (Arc<RenderImage>, usize)>,
+    order: std::collections::VecDeque<u64>,
+    bytes: usize,
+}
+static SHARED_THUMBS: Mutex<Option<SharedThumbs>> = Mutex::new(None);
+const SHARED_THUMBS_BYTES: usize = 48 << 20;
+
+fn shared_thumb(key: u64) -> Option<(Arc<RenderImage>, usize)> {
+    SHARED_THUMBS.lock().ok()?.as_ref()?.map.get(&key).cloned()
+}
+
+pub(crate) fn shared_thumbs_stats(seen: &mut HashSet<usize>) -> (usize, usize, usize) {
+    let Ok(g) = SHARED_THUMBS.lock() else { return (0, 0, 0) };
+    let Some(t) = g.as_ref() else { return (0, 0, 0) };
+    let mut extra = 0usize;
+    for (img, b) in t.map.values() {
+        if seen.insert(Arc::as_ptr(img) as usize) {
+            extra += *b;
+        }
+    }
+    (t.bytes, t.map.len(), extra)
+}
+
+/// What the next-window cache holds: (picture's identity, pixel bytes), for the shared limit.
+pub(crate) fn shared_thumbs_entries() -> Vec<(usize, usize)> {
+    let Ok(g) = SHARED_THUMBS.lock() else { return Vec::new() };
+    g.as_ref().map_or_else(Vec::new, |t| t.map.values().map(|(img, b)| (Arc::as_ptr(img) as usize, *b)).collect())
+}
+
+/// Lets go of the next-window cache's copies of pictures the shared limit dropped (they would stay in memory through it).
+pub(crate) fn forget_shared_thumbs(pictures: &HashSet<usize>) {
+    let Ok(mut g) = SHARED_THUMBS.lock() else { return };
+    let Some(t) = g.as_mut() else { return };
+    let gone: Vec<u64> = t.map.iter().filter(|(_, (img, _))| pictures.contains(&(Arc::as_ptr(img) as usize))).map(|(k, _)| *k).collect();
+    for k in &gone {
+        if let Some((_, b)) = t.map.remove(k) {
+            t.bytes -= b.min(t.bytes);
+        }
+    }
+    t.order.retain(|k| t.map.contains_key(k));
+}
+
+fn share_thumb(key: u64, img: &Arc<RenderImage>, bytes: usize) {
+    if bytes > SHARED_THUMBS_BYTES / 8 {
+        return;
+    }
+    let Ok(mut g) = SHARED_THUMBS.lock() else { return };
+    let t = g.get_or_insert_with(|| SharedThumbs { map: HashMap::new(), order: std::collections::VecDeque::new(), bytes: 0 });
+    if let Some((_, old)) = t.map.insert(key, (img.clone(), bytes)) {
+        t.bytes -= old.min(t.bytes);
+        t.order.retain(|k| *k != key);
+    }
+    t.order.push_back(key);
+    t.bytes += bytes;
+    while t.bytes > SHARED_THUMBS_BYTES {
+        let Some(k) = t.order.pop_front() else { break };
+        if let Some((_, b)) = t.map.remove(&k) {
+            t.bytes -= b.min(t.bytes);
+        }
+    }
+}
 
 type FolderCheckKey = (PathBuf, i64, u32, u32);
 static FOLDER_CHECK_DONE: OnceLock<Mutex<HashMap<FolderCheckKey, bool>>> = OnceLock::new();
@@ -215,6 +317,12 @@ impl ImageCache {
                                         c.thumb_cost = c.thumb_cost - cost(u.1) + cost(bytes);
                                         u.1 = bytes;
                                         c.thumb_ready += 1;
+                                        c.grew = true;
+                                        // the next window starts with it too (`SHARED_THUMBS`)
+                                        share_thumb(r.key, &img, bytes);
+                                    } else {
+                                        // a generic picture: the next window starts with it (`SHARED_ICONS`)
+                                        share_icon(r.key, &img);
                                     }
                                     Slot::Ready(img)
                                 }
@@ -244,6 +352,8 @@ impl ImageCache {
                 this.release_evicted(cx);
                 cx.notify();
             }
+            // (the shared limit switched on, or lowered: the windows' total is looked at now)
+            crate::thumb_cache::schedule_shared_limit(cx);
         });
         Self {
             pool,
@@ -251,7 +361,7 @@ impl ImageCache {
             thumb_use: HashMap::new(),
             thumb_cost: 0,
             thumb_ready: 0,
-            tick: 0,
+            grew: false,
             evicted: Vec::new(),
             budget: crate::thumb_cache::budget(cx),
             stats,
@@ -265,11 +375,52 @@ impl ImageCache {
         self.stats.set(self.thumb_cost, self.thumb_ready);
     }
 
+    pub(crate) fn unique_ready_bytes(&self, seen: &mut HashSet<usize>) -> usize {
+        let mut sum = 0usize;
+        for (k, &(_, b)) in &self.thumb_use {
+            if let Some(Slot::Ready(img)) = self.map.get(k)
+                && seen.insert(Arc::as_ptr(img) as usize)
+            {
+                sum += b;
+            }
+        }
+        sum
+    }
+
+    /// The made thumbnails: (key, last use, pixel bytes, the picture's identity), for the shared limit.
+    pub(crate) fn ready_pictures(&self) -> Vec<(u64, u64, usize, usize)> {
+        self.thumb_use
+            .iter()
+            .filter_map(|(k, &(tick, b))| match self.map.get(k) {
+                Some(Slot::Ready(img)) => Some((*k, tick, b, Arc::as_ptr(img) as usize)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Drops the thumbnails the shared limit chose, as `evict_over_budget` drops its own.
+    pub(crate) fn drop_pictures(&mut self, keys: &[u64], cx: &mut Context<Self>) {
+        for key in keys {
+            if let Some((_, bytes)) = self.thumb_use.remove(key) {
+                self.thumb_cost -= cost(bytes).min(self.thumb_cost);
+            }
+            if let Some(Slot::Ready(img)) = self.map.remove(key) {
+                self.evicted.push(img);
+                self.thumb_ready = self.thumb_ready.saturating_sub(1);
+            }
+        }
+        self.publish();
+        self.release_evicted(cx);
+        cx.notify();
+    }
+
     /// "Önbelleği temizle": drops every picture held (thumbnails, per-file and generic icons), so the
     /// next draw asks for them again. Pictures still being made stay pending. Returns (pictures
     /// dropped, pixel bytes of the tracked ones). Memory only: no file is touched, and Windows' own
     /// thumbnail cache is not asked about.
     pub fn clear_all(&mut self, cx: &mut Context<Self>) -> (usize, usize) {
+        // (the other windows' generic pictures too: asked again, as this window's are)
+        forget_shared_icons();
         let mut images = 0usize;
         let mut dropped_keys = Vec::new();
         let evicted = &mut self.evicted;
@@ -304,8 +455,7 @@ impl ImageCache {
     fn lookup(&mut self, key: u64, make: impl FnOnce() -> Request, is_thumb: bool) -> Option<Arc<RenderImage>> {
         if is_thumb {
             // every use refreshes recency, so on-screen images are the last to go
-            self.tick += 1;
-            let tick = self.tick;
+            let tick = USE_CLOCK.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
             match self.thumb_use.get_mut(&key) {
                 Some(u) => u.0 = tick,
                 None => {
@@ -317,6 +467,21 @@ impl ImageCache {
         match self.map.get(&key) {
             Some(Slot::Ready(img)) => Some(img.clone()),
             Some(Slot::Pending) | Some(Slot::Failed) => None,
+            None if !is_thumb && let Some(img) = shared_icon(key) => {
+                self.map.insert(key, Slot::Ready(img.clone()));
+                Some(img)
+            }
+            None if is_thumb && let Some((img, bytes)) = shared_thumb(key) => {
+                // charged to this window's budget like one it made itself
+                if let Some(u) = self.thumb_use.get_mut(&key) {
+                    self.thumb_cost = self.thumb_cost - cost(u.1) + cost(bytes);
+                    u.1 = bytes;
+                }
+                self.thumb_ready += 1;
+                self.grew = true;
+                self.map.insert(key, Slot::Ready(img.clone()));
+                Some(img)
+            }
             None => {
                 self.map.insert(key, Slot::Pending);
                 self.pool.request(make());
@@ -347,7 +512,12 @@ impl ImageCache {
     /// Dropping the `Arc` is not enough: GPUI keeps an uploaded image in each window's sprite
     /// atlas until `drop_image`. Do it after the current window update (a window being updated
     /// is temporarily out of the app's window list, so an immediate call would miss it).
+    ///
+    /// Every change of the cache ends here, so this is also where a cache that got a picture asks for the shared limit.
     fn release_evicted(&mut self, cx: &mut Context<Self>) {
+        if std::mem::take(&mut self.grew) {
+            crate::thumb_cache::schedule_shared_limit(cx);
+        }
         if self.evicted.is_empty() {
             return;
         }
