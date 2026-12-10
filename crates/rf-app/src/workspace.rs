@@ -347,7 +347,7 @@ pub(crate) fn save_closed_placement(id: WindowId, cx: &mut App) {
 /// pins or the language change; test runs (several instances) leave the user's list alone.
 fn update_jump_list(places: &crate::places::Places) {
     static LAST: std::sync::Mutex<Option<(Vec<(String, PathBuf)>, Vec<(String, PathBuf)>, [&'static str; 4])>> = std::sync::Mutex::new(None);
-    if !places.loaded || !places.extras_loaded || std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTYFILES_INSTANCE").is_some() {
+    if !places.loaded || !places.extras_loaded || std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTY_EXPLORER_INSTANCE").is_some() {
         return;
     }
     // in the UI language, as the sidebar shows them (a default pin's title is its Turkish name)
@@ -575,7 +575,7 @@ pub const SELECT_TAB_PREFIX: &str = "\u{1}select-tab:";
 
 /// A second launch on a shell folder (a phone, Network…) reaches the running window as this
 /// prefix plus the folder's parsing name (and, in a saved session, a tab and its name).
-pub const SHELL_PREFIX: &str = "rustyfiles-shell:";
+pub const SHELL_PREFIX: &str = "rusty-explorer-shell:";
 
 /// How a tab is kept in the saved session: a folder's path, a search's folder, the Recycle Bin
 /// and shell folders (a phone…) by name; other places come back as Home ("").
@@ -584,7 +584,7 @@ fn session_text(loc: &Location) -> String {
         Location::Path(p) => rf_core::history::redact_credentials(&p.to_string_lossy()),
         Location::Search { root, .. } => root.to_string_lossy().into_owned(),
         Location::RecycleBin => "shell:RecycleBinFolder".into(),
-        Location::Downloads => "rustyfiles:downloads".into(),
+        Location::Downloads => "rusty-explorer:downloads".into(),
         Location::Shell { parsing, name } => format!("{SHELL_PREFIX}{parsing}\t{name}"),
         _ => String::new(),
     }
@@ -1542,7 +1542,7 @@ impl Workspace {
         pk.filter_ix.set(ix);
         let patterns = pk.patterns();
         // Save: the name's extension follows the chosen type, as in Windows' own dialog (issue 424)
-        if pk.req.mode == rustyfiles_dialog::proto::Mode::Save {
+        if pk.req.mode == rusty_explorer_dialog::proto::Mode::Save {
             let typed = pk.name.read(cx).value().to_string();
             if let Some(name) = crate::picker::renamed_for_type(&typed, &before, &patterns) {
                 pk.name.update(cx, |st, cx| st.set_value(name, window, cx));
@@ -6994,7 +6994,7 @@ fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool,
 
 /// The folder under TEMP where drops from archivers are kept (see [`hold_archiver_drop`]).
 fn drops_dir(temp: &Path) -> PathBuf {
-    temp.join("rustyfiles-drops")
+    temp.join("rusty-explorer-drops")
 }
 
 /// Removes the drops kept more than a day ago: what a transfer that never finished left there (at every start and before a new
@@ -7164,7 +7164,7 @@ mod archiver_drop_tests {
         std::fs::write(seven.join("doc.txt"), b"inside the archive").unwrap();
         std::fs::write(seven.join("folder").join("deep.txt"), b"deeper").unwrap();
         let (held, here) = hold_archiver_drop(vec![seven.join("doc.txt"), seven.join("folder")], &temp);
-        assert!(held.iter().all(|p| p.starts_with(temp.join("rustyfiles-drops"))), "{held:?}");
+        assert!(held.iter().all(|p| p.starts_with(temp.join("rusty-explorer-drops"))), "{held:?}");
         let here = here.expect("kept in a folder of its own");
         assert!(held.iter().all(|p| p.starts_with(&here)), "the folder to clean up holds them all");
         // the archiver deletes its folder when the drop returns: what the transfer will read is still there
@@ -7494,7 +7494,7 @@ impl Render for Workspace {
         let strip_due = surface == crate::transfer_view::Surface::Strip && crate::transfer_view::strip_due(&self.ops, cx);
         let show_statusbar = show_statusbar && (strip_due || !matches!(self.active_tab().read(cx).location(), Location::Home | Location::Settings));
         use crate::settings::BackdropPref;
-        // RUSTYFILES_GLASS=1 forces Glass for this run (nothing is saved); a window whose glass failed is on Mica until the setting changes
+        // RUSTY_EXPLORER_GLASS=1 forces Glass for this run (nothing is saved); a window whose glass failed is on Mica until the setting changes
         if self.backdrop_pref_seen != Some(backdrop) {
             if self.backdrop_pref_seen.is_some() {
                 // the user chose again: whatever was said about an earlier failure is old
@@ -7808,7 +7808,7 @@ impl Render for Workspace {
         });
         // Taskbar title follows the active folder. With a plain hyphen, as Windows' own titles have ("Downloads - File Explorer");
         // the em dash was the odd one out on the taskbar and in Alt+Tab (discussion 861).
-        let title = format!("{} - rustyfiles", self.active_tab().read(cx).title(cx));
+        let title = format!("{} - Rusty Explorer", self.active_tab().read(cx).title(cx));
         if title != self.last_title {
             window.set_window_title(&title);
             self.last_title = title;
@@ -8389,7 +8389,7 @@ impl Render for Workspace {
                                         return;
                                     }
                                     let Some(s) = this.picker() else { return };
-                                    use rustyfiles_dialog::proto::Mode;
+                                    use rusty_explorer_dialog::proto::Mode;
                                     match (k.key.as_str(), s.req.mode) {
                                         ("s", Mode::Save | Mode::Folder) | ("o", Mode::Open | Mode::Folder) => {
                                             cx.stop_propagation();

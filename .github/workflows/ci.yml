@@ -19,8 +19,8 @@ jobs:
           save-if: false
       - name: Test
         env:
-          RUSTYFILES_CONFIG_DIR: ${{ runner.temp }}\rustyfiles-ci-test
-          RUSTYFILES_MULTI_INSTANCE: '1'
+          RUSTY_EXPLORER_CONFIG_DIR: ${{ runner.temp }}\rusty-explorer-ci-test
+          RUSTY_EXPLORER_MULTI_INSTANCE: '1'
         run: cargo test --workspace --locked
 
   build:
@@ -60,13 +60,13 @@ jobs:
         run: cargo build --release --locked --target aarch64-pc-windows-msvc -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate -p rf-launcher
       - uses: actions/upload-artifact@v4
         with:
-          name: rustyfiles-arm64
+          name: rusty-explorer-arm64
           path: |
-            target/aarch64-pc-windows-msvc/release/rustyfiles.exe
+            target/aarch64-pc-windows-msvc/release/rusty-explorer.exe
             target/aarch64-pc-windows-msvc/release/directlook.exe
-            target/aarch64-pc-windows-msvc/release/rustyfiles-shellguard.exe
-            target/aarch64-pc-windows-msvc/release/rustyfiles-elevated.exe
-            target/aarch64-pc-windows-msvc/release/rustyfiles-launcher.exe
-            target/aarch64-pc-windows-msvc/release/rustyfiles_dialog.dll
+            target/aarch64-pc-windows-msvc/release/rusty-explorer-shellguard.exe
+            target/aarch64-pc-windows-msvc/release/rusty-explorer-elevated.exe
+            target/aarch64-pc-windows-msvc/release/rusty-explorer-launcher.exe
+            target/aarch64-pc-windows-msvc/release/rusty_explorer_dialog.dll
             LICENSE
           if-no-files-found: error

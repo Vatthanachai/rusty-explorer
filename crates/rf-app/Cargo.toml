@@ -9,7 +9,7 @@ publish.workspace = true
 no-app-updates = []
 
 [[bin]]
-name = "rustyfiles"
+name = "rusty-explorer"
 path = "src/main.rs"
 
 [[bin]]

@@ -257,7 +257,7 @@ fn as_path(q: &str) -> Option<PathBuf> {
 /// typed (at most [`FOLDERS_AMONG_COMMANDS`], a command first when both match as well). Folder mode: past folders only.
 /// The tabs matching `q` (lower case), best first; every tab, open ones first, while nothing is typed.
 /// How well a tab with this name and path matches the lowercase query `q`: the name counts a little more than the path. Words
-/// separated by spaces each have to match the name or the path, in any order (discussion 1101: "llo rld tyf" found nothing, the
+/// separated by spaces each have to match the name or the path, in any order (discussion 1101: "llo rld xpl" found nothing, the
 /// spaces were part of the one piece looked for).
 fn tab_score(label: &str, detail: &str, q: &str) -> Option<i32> {
     let one = |w: &str| score(label, w).map(|s| s + 10).into_iter().chain(score(detail, w)).max();
@@ -554,7 +554,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn visits() -> Vec<Visit> {
-        [r"D:\Projeler\rustyfiles", r"C:\Users\me\Downloads", r"C:\Windows"]
+        [r"D:\Projeler\rusty-explorer", r"C:\Users\me\Downloads", r"C:\Windows"]
             .iter()
             .enumerate()
             .map(|(i, p)| Visit { path: PathBuf::from(p), last_ms: 10 - i as i64, count: 1 })
@@ -589,17 +589,17 @@ mod tests {
     fn folder_mode_lists_past_folders_only_most_recent_first() {
         let (cmds, v) = (commands(), visits());
         let all = filter(PaletteMode::Folders, &cmds, &v, "");
-        assert_eq!(folders(&all), [r"D:\Projeler\rustyfiles", r"C:\Users\me\Downloads", r"C:\Windows"]);
+        assert_eq!(folders(&all), [r"D:\Projeler\rusty-explorer", r"C:\Users\me\Downloads", r"C:\Windows"]);
         assert_eq!(all.len(), 3, "no commands");
-        assert_eq!(folders(&filter(PaletteMode::Folders, &cmds, &v, "rusty")), [r"D:\Projeler\rustyfiles"]);
+        assert_eq!(folders(&filter(PaletteMode::Folders, &cmds, &v, "rusty")), [r"D:\Projeler\rusty-explorer"]);
     }
 
     /// Discussion 1101: words separated by spaces each have to match the tab's name or its path, in any order.
     #[test]
     fn a_tab_is_found_by_several_words_in_any_order() {
-        let path = r"D:\rustyfiles\Hello World";
-        assert!(tab_score("Hello World", path, "llo rld tyf").is_some());
-        assert!(tab_score("Hello World", path, "tyf llo").is_some(), "any order");
+        let path = r"D:\rusty-explorer\Hello World";
+        assert!(tab_score("Hello World", path, "llo rld xpl").is_some());
+        assert!(tab_score("Hello World", path, "xpl llo").is_some(), "any order");
         assert!(tab_score("Hello World", path, "llo xyz").is_none(), "every word must match");
         assert_eq!(tab_score("Downloads", r"C:\Users\me\Downloads", "down"), Some(score("Downloads", "down").unwrap() + 10), "one word as before");
     }

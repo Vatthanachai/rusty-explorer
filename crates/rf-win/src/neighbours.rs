@@ -66,7 +66,7 @@ pub fn sort_property(key: rf_core::sort::SortKey) -> &'static str {
     }
 }
 
-/// The helper process's argument: `rustyfiles.exe --open-with-folder <file> <sort property> <1|0>`.
+/// The helper process's argument: `rusty-explorer.exe --open-with-folder <file> <sort property> <1|0>`.
 pub const ARG: &str = "--open-with-folder";
 
 /// Opens `path` with its default app, telling the app about the other files of its folder in this order. `Err` leaves the opening
@@ -87,7 +87,7 @@ pub fn launch(path: &Path, property: &str, ascending: bool) -> anyhow::Result<()
     use std::os::windows::process::CommandExt;
     let exe = std::env::current_exe()?;
     // (only the file manager's exe answers the argument: DirectLook's would show a window)
-    if !exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("rustyfiles.exe")) {
+    if !exe.file_name().is_some_and(|n| n.eq_ignore_ascii_case("rusty-explorer.exe")) {
         anyhow::bail!("not the file manager's process");
     }
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;

@@ -1,6 +1,6 @@
 //! Starting and stopping the dock process from the main rustyfiles, and the dock's side of that conversation.
 //!
-//! The dock is its own process (`rustyfiles.exe --dock`), a single instance of its own group ("rustyfiles-dock": a named mutex and a
+//! The dock is its own process (`rusty-explorer.exe --dock`), a single instance of its own group ("rustyfiles-dock": a named mutex and a
 //! named pipe, the same plumbing the main app uses, with the settings-folder suffix so a test copy has a dock of its own). The pipe is
 //! also how it is found and told things: a one-word message per line.
 //!
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use crate::settings::Settings;
 
 /// The single-instance group of the dock.
-pub const APP: &str = "rustyfiles-dock";
+pub const APP: &str = "rusty-explorer-dock";
 
 /// What a message on the dock's pipe asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub enum Command {
     Reload,
     /// The size slider moved or was let go.
     Size(rf_win::dock::size_live::Msg),
-    /// A test run only (a dock started with `RUSTYFILES_TOASTS_FAKE`, whose notifications are made up): open or close the bell's
+    /// A test run only (a dock started with `RUSTY_EXPLORER_TOASTS_FAKE`, whose notifications are made up): open or close the bell's
     /// panel. The bell itself follows the real pointer and buttons, so a script cannot press it.
     ToggleNotifications,
     /// A test run only (as `ToggleNotifications`): open or close the clock's panel, which follows the real pointer too.
@@ -66,17 +66,17 @@ pub fn plan(wanted: bool, running: bool) -> Step {
     }
 }
 
-/// `RUSTYFILES_NO_DOCK=1`: this rustyfiles never starts or stops a dock (automated runs, a second copy for testing).
+/// `RUSTY_EXPLORER_NO_DOCK=1`: this rustyfiles never starts or stops a dock (automated runs, a second copy for testing).
 fn disabled_by_environment() -> bool {
-    std::env::var_os("RUSTYFILES_NO_DOCK").is_some_and(|v| !v.is_empty() && v != "0")
+    std::env::var_os("RUSTY_EXPLORER_NO_DOCK").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-/// Whether this process may send the size slider's numbers to a dock: not a side process, not when `RUSTYFILES_NO_DOCK` is set, and not
-/// when `RUSTYFILES_CONFIG_DIR` is (a test copy). WHY THE LAST: the pipe's name is the same for every copy, so a test copy would resize
+/// Whether this process may send the size slider's numbers to a dock: not a side process, not when `RUSTY_EXPLORER_NO_DOCK` is set, and not
+/// when `RUSTY_EXPLORER_CONFIG_DIR` is (a test copy). WHY THE LAST: the pipe's name is the same for every copy, so a test copy would resize
 /// the user's own dock with a number from its own test settings, and the user's dock, reading its real file, would keep that number for
 /// a while. `sync_process` only asks the dock to read the file again, which can do no such harm.
 pub fn may_send_size() -> bool {
-    may_send_size_in(crate::background::side_process(), disabled_by_environment(), std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty()))
+    may_send_size_in(crate::background::side_process(), disabled_by_environment(), std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty()))
 }
 
 fn may_send_size_in(side_process: bool, no_dock: bool, config_dir_override: bool) -> bool {
@@ -259,7 +259,7 @@ fn wait_until_running(started: Option<Instant>) -> bool {
 /// Brings the dock process in line with the settings: starts it when it is wanted and not there, stops it when it is there and not
 /// wanted, tells it to read the file again when it stays and a setting it acts on changed. Blocks briefly (a pipe write, a process
 /// spawn, at most a few seconds when a dock that was just started has to be stopped again): call it off the UI thread.
-/// Does nothing in a side process (DirectLook, the dock itself) or when `RUSTYFILES_NO_DOCK` is set.
+/// Does nothing in a side process (DirectLook, the dock itself) or when `RUSTY_EXPLORER_NO_DOCK` is set.
 pub fn sync_process(s: &Settings) {
     // (nor an Open / Save window another program opened: a helper of a few seconds starts and stops no dock, issue 1459)
     if crate::background::side_process() || disabled_by_environment() || std::env::args().nth(1).as_deref() == Some("--pick") {
@@ -324,7 +324,7 @@ fn tell_to_stop() -> bool {
     false
 }
 
-/// Before an update or an uninstall replaces the program files: a running dock holds `rustyfiles.exe` open (it outlives the
+/// Before an update or an uninstall replaces the program files: a running dock holds `rusty-explorer.exe` open (it outlives the
 /// window), so it is asked to stop and given a moment to let go. The settings switch stays as it is: the new version's start brings
 /// the dock back. Blocks up to a few seconds: call it where waiting is fine (the update's restart, the uninstall hook).
 pub fn stop_for_update() {
@@ -365,7 +365,7 @@ pub fn start_early(s: &Settings) -> bool {
         return false;
     }
     if shell_owns_the_dock(shell_switch_on(), rf_win::shell_switch::explorer_is_shell()) {
-        log::info!("dock: rustyfiles is this session's shell: its guard starts the dock, not the sign-in start");
+        log::info!("dock: rusty-explorer is this session's shell: its guard starts the dock, not the sign-in start");
         return false;
     }
     let _one_at_a_time = BUSY.lock().unwrap_or_else(|p| p.into_inner());
@@ -440,7 +440,7 @@ mod tests {
     fn only_the_real_settings_may_resize_the_real_dock() {
         assert!(may_send_size_in(false, false, false));
         assert!(!may_send_size_in(true, false, false), "a side process");
-        assert!(!may_send_size_in(false, true, false), "RUSTYFILES_NO_DOCK");
+        assert!(!may_send_size_in(false, true, false), "RUSTY_EXPLORER_NO_DOCK");
         assert!(!may_send_size_in(false, false, true), "a test copy with its own settings folder");
     }
 

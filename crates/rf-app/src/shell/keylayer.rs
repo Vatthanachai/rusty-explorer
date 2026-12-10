@@ -21,7 +21,7 @@
 //! screen snip (`crate::snip`). Win+. and Win+V ask the Windows input panel for its emoji and clipboard views (issue 1097).
 //! Beside Explorer these chords are left to it (`combos_wanted`). The list is in docs/design/shell-keys.md.
 //!
-//! LOGGING. Lines say what was DECIDED ("start: toggled", "switcher: opened"), never a key code. `RUSTYFILES_KEYS_LOG_ONLY=1` makes
+//! LOGGING. Lines say what was DECIDED ("start: toggled", "switcher: opened"), never a key code. `RUSTY_EXPLORER_KEYS_LOG_ONLY=1` makes
 //! the layer decide and log but swallow nothing, send nothing and open nothing: the first thing to try (the log says "would ...").
 //!
 //! The decision of what to do with a post is [`handle`], over the [`Actions`] trait; the tests drive it with a fake and with the real
@@ -43,8 +43,8 @@ use super::switcher::{self, Closing, OpenRequest};
 use crate::dock::parts::Part;
 use crate::settings::Settings;
 
-/// `RUSTYFILES_KEYS_LOG_ONLY=1`: decide and log, swallow nothing, send nothing, open nothing.
-pub const ENV_LOG_ONLY: &str = "RUSTYFILES_KEYS_LOG_ONLY";
+/// `RUSTY_EXPLORER_KEYS_LOG_ONLY=1`: decide and log, swallow nothing, send nothing, open nothing.
+pub const ENV_LOG_ONLY: &str = "RUSTY_EXPLORER_KEYS_LOG_ONLY";
 
 /// Whether the value of [`ENV_LOG_ONLY`] switches log-only mode on: exactly "1".
 pub fn log_only_from(value: Option<&str>) -> bool {
@@ -443,7 +443,7 @@ fn apply(cx: &mut App, role: Role) {
             if win_e && !combos {
                 // (with Win+E taken for the default file manager, only the other two chords are left to Explorer)
                 line = line.replace("Win+E, Win+D and Win+Shift+S are left to Explorer", "Win+D and Win+Shift+S are left to Explorer");
-                line = if win || alt { format!("{line}; Win+E opens rustyfiles (the default file manager)") } else { "keys: ready - Win+E opens rustyfiles (the default file manager)".to_string() };
+                line = if win || alt { format!("{line}; Win+E opens rusty-explorer (the default file manager)") } else { "keys: ready - Win+E opens rusty-explorer (the default file manager)".to_string() };
             }
             if line != host.last_ready {
                 log::info!("{line}");
@@ -682,7 +682,7 @@ mod tests {
     fn windows_own_start_is_told_from_any_other_window_in_front() {
         assert!(is_windows_start("0x1a2b StartMenuExperienceHost.exe[4120] Windows.UI.Core.CoreWindow 'Başlat'"));
         assert!(is_windows_start("0x77 SearchHost.exe[991] Windows.UI.Core.CoreWindow 'Ara'"));
-        assert!(!is_windows_start("0x5 rustyfiles.exe[10] Zed::Window ''"));
+        assert!(!is_windows_start("0x5 rusty-explorer.exe[10] Zed::Window ''"));
         assert!(!is_windows_start("0x9 chrome.exe[7] Chrome_WidgetWin_1 'start menu experience host - Google'"), "a title does not make it Start");
         assert!(!is_windows_start("none"));
     }

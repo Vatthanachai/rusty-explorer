@@ -1,7 +1,7 @@
 //! What the dock's clicks start. Each runs on a thread of its own: starting a program or asking the shell can take a moment and
 //! the dock must not stall while it does.
 //!
-//! Opening rustyfiles things goes through the program itself (`rustyfiles.exe <argument>`): the running rustyfiles takes the
+//! Opening rustyfiles things goes through the program itself (`rusty-explorer.exe <argument>`): the running rustyfiles takes the
 //! argument over its single-instance pipe (a new tab, the quick search), and when none runs this starts one, exactly as a shortcut
 //! or the hotkey would.
 
@@ -22,12 +22,12 @@ pub(crate) fn run_rustyfiles(args: Vec<String>) {
         let exe = match std::env::current_exe() {
             Ok(e) => e,
             Err(e) => {
-                log::warn!("dock: cannot find rustyfiles.exe: {e}");
+                log::warn!("dock: cannot find rusty-explorer.exe: {e}");
                 return;
             }
         };
         if let Err(e) = std::process::Command::new(exe).args(&args).spawn() {
-            log::warn!("dock: cannot start rustyfiles {args:?}: {e}");
+            log::warn!("dock: cannot start Rusty Explorer {args:?}: {e}");
         }
     });
 }

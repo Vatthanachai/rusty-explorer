@@ -96,38 +96,38 @@ pub fn leave() -> Option<PathBuf> {
 mod tests {
     use super::*;
 
-    const EXE: &str = r"C:\Users\x\AppData\Local\rustyfiles\current\rustyfiles.exe";
+    const EXE: &str = r"C:\Users\x\AppData\Local\rusty-explorer\current\rusty-explorer.exe";
 
     #[test]
     fn the_installation_is_the_folder_above_current() {
-        assert_eq!(install_root(Path::new(EXE)), Some(PathBuf::from(r"C:\Users\x\AppData\Local\rustyfiles")));
-        assert_eq!(install_root(Path::new(r"C:\Users\x\AppData\Local\rustyfiles\CURRENT\directlook.exe")), Some(PathBuf::from(r"C:\Users\x\AppData\Local\rustyfiles")));
+        assert_eq!(install_root(Path::new(EXE)), Some(PathBuf::from(r"C:\Users\x\AppData\Local\rusty-explorer")));
+        assert_eq!(install_root(Path::new(r"C:\Users\x\AppData\Local\rusty-explorer\CURRENT\directlook.exe")), Some(PathBuf::from(r"C:\Users\x\AppData\Local\rusty-explorer")));
         // a portable copy or a build: the program's own folder
-        assert_eq!(install_root(Path::new(r"D:\tools\rustyfiles\rustyfiles.exe")), Some(PathBuf::from(r"D:\tools\rustyfiles")));
-        assert_eq!(install_root(Path::new(r"C:\dev\rustyfiles\target\release\rustyfiles.exe")), Some(PathBuf::from(r"C:\dev\rustyfiles\target\release")));
+        assert_eq!(install_root(Path::new(r"D:\tools\rusty-explorer\rusty-explorer.exe")), Some(PathBuf::from(r"D:\tools\rusty-explorer")));
+        assert_eq!(install_root(Path::new(r"C:\dev\rusty-explorer\target\release\rusty-explorer.exe")), Some(PathBuf::from(r"C:\dev\rusty-explorer\target\release")));
         // a folder called "current" at the top of a drive is not the updater's layout: the drive is never the installation
-        assert_eq!(install_root(Path::new(r"C:\current\rustyfiles.exe")), Some(PathBuf::from(r"C:\current")));
+        assert_eq!(install_root(Path::new(r"C:\current\rusty-explorer.exe")), Some(PathBuf::from(r"C:\current")));
     }
 
     #[test]
     fn a_process_started_in_its_installation_leaves_and_any_other_stays() {
         let exe = Path::new(EXE);
         // what the shortcut's "Start in" and the updater's restart give
-        assert!(must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rustyfiles\current")));
-        assert!(must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rustyfiles\current\")));
-        assert!(must_leave(exe, Path::new(r"\\?\C:\Users\x\AppData\Local\rustyfiles\current")));
-        assert!(must_leave(exe, Path::new(r"c:\users\X\appdata\local\RUSTYFILES\Current")), "cases are not told apart");
-        assert!(must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rustyfiles")), "the installation itself: an uninstall removes it");
-        assert!(must_leave(exe, Path::new(r"C:/Users/x/AppData/Local/rustyfiles/current")));
+        assert!(must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rusty-explorer\current")));
+        assert!(must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rusty-explorer\current\")));
+        assert!(must_leave(exe, Path::new(r"\\?\C:\Users\x\AppData\Local\rusty-explorer\current")));
+        assert!(must_leave(exe, Path::new(r"c:\users\X\appdata\local\RUSTY-EXPLORER\Current")), "cases are not told apart");
+        assert!(must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rusty-explorer")), "the installation itself: an uninstall removes it");
+        assert!(must_leave(exe, Path::new(r"C:/Users/x/AppData/Local/rusty-explorer/current")));
         // a terminal that starts `rustyfiles .` somewhere else means that folder
         assert!(!must_leave(exe, Path::new(r"C:\Users\x\Documents")));
         assert!(!must_leave(exe, Path::new(r"C:\Users\x\AppData\Local")));
-        assert!(!must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rustyfiles-data")), "a folder that only begins with the same letters");
+        assert!(!must_leave(exe, Path::new(r"C:\Users\x\AppData\Local\rusty-explorer-data")), "a folder that only begins with the same letters");
         assert!(!must_leave(exe, Path::new(r"D:\")));
         // the copy of the program that shows the update window runs from the temporary folder
-        let copy = Path::new(r"C:\Users\x\AppData\Local\Temp\rustyfiles-update\rustyfiles-update.exe");
+        let copy = Path::new(r"C:\Users\x\AppData\Local\Temp\rusty-explorer-update\rusty-explorer-update.exe");
         assert!(!must_leave(copy, Path::new(r"C:\Users\x\AppData\Local\Temp")));
-        assert!(must_leave(copy, Path::new(r"C:\Users\x\AppData\Local\Temp\rustyfiles-update")));
+        assert!(must_leave(copy, Path::new(r"C:\Users\x\AppData\Local\Temp\rusty-explorer-update")));
     }
 
     #[test]

@@ -136,20 +136,20 @@ pub enum Progress {
 /// `%LOCALAPPDATA%/rustyfiles/bench`: local, never the roaming settings folder (a roaming
 /// profile would carry 100 000 test files around).
 pub fn bench_dir() -> PathBuf {
-    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("rustyfiles").join("bench")
+    std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, PathBuf::from).join("rusty-explorer").join("bench")
 }
 
 /// rustyfiles itself, started fresh with its own settings folder.
 pub fn rustyfiles_app() -> App {
-    let exe = std::env::current_exe().map(|p| p.with_file_name("rustyfiles.exe")).unwrap_or_default();
-    let cfg = bench_dir().join("rustyfiles-settings");
+    let exe = std::env::current_exe().map(|p| p.with_file_name("rusty-explorer.exe")).unwrap_or_default();
+    let cfg = bench_dir().join("rusty-explorer-settings");
     App {
         kind: AppKind::Rustyfiles,
         exe,
         env: vec![
-            ("RUSTYFILES_MULTI_INSTANCE".into(), "1".into()),
-            ("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()),
-            ("RUSTYFILES_MUTE".into(), "1".into()),
+            ("RUSTY_EXPLORER_MULTI_INSTANCE".into(), "1".into()),
+            ("RUSTY_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()),
+            ("RUSTY_EXPLORER_MUTE".into(), "1".into()),
         ],
     }
 }
@@ -262,7 +262,7 @@ fn make_open_folder(dir: &Path, t: OpenTest, report: &dyn Fn(f32)) -> anyhow::Re
 }
 
 fn prepare_rustyfiles_settings() -> std::io::Result<()> {
-    let cfg = bench_dir().join("rustyfiles-settings");
+    let cfg = bench_dir().join("rusty-explorer-settings");
     std::fs::create_dir_all(&cfg)?;
     std::fs::write(
         cfg.join("settings.toml"),
@@ -663,9 +663,9 @@ mod live_100k {
     fn open_100k() {
         use rf_win::bench::{App, AppKind};
         let fresh = super::rustyfiles_app();
-        let others = std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq rustyfiles.exe", "/NH"]).output().map(|o| String::from_utf8_lossy(&o.stdout).contains("rustyfiles.exe")).unwrap_or(true);
-        assert!(!others, "a rustyfiles is running: the warm runs would go to it");
-        let cfg = super::bench_dir().join("rustyfiles-warm");
+        let others = std::process::Command::new("tasklist").args(["/FI", "IMAGENAME eq rusty-explorer.exe", "/NH"]).output().map(|o| String::from_utf8_lossy(&o.stdout).contains("rusty-explorer.exe")).unwrap_or(true);
+        assert!(!others, "a rusty-explorer is running: the warm runs would go to it");
+        let cfg = super::bench_dir().join("rusty-explorer-warm");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("settings.toml"), "restore_session = false
 run_in_background = true
@@ -679,11 +679,11 @@ directlook_enabled = false
         let warm = App {
             kind: AppKind::Rustyfiles,
             exe: fresh.exe.clone(),
-            env: vec![("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTYFILES_MUTE".into(), "1".into())],
+            env: vec![("RUSTY_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTY_EXPLORER_MUTE".into(), "1".into())],
         };
         let mut apps = vec![fresh, warm];
         apps.extend(rf_win::bench::detect().into_iter().filter(|a| matches!(a.kind, AppKind::Explorer | AppKind::Files)));
-        let names = ["rustyfiles, from scratch", "rustyfiles, already running", "File Explorer", "Files"];
+        let names = ["rusty-explorer, from scratch", "rusty-explorer, already running", "File Explorer", "Files"];
         let plan = super::Plan { apps, open: vec![super::OpenTest::Files100k], copy: false, engines: false };
         let r = super::run(&plan, &|_| {}, &std::sync::atomic::AtomicBool::new(false)).unwrap();
         for (name, a) in names.iter().zip(&r.open[0].apps) {
@@ -699,7 +699,7 @@ mod live_arke {
     /// from scratch with the test's settings; Arke from scratch (no Arke process left before the start) and Arke already running
     /// (it keeps running in the background by default, so its next start hands the folder to it). Ending Arke between its cold runs
     /// is why this is a test run by hand and not part of Settings › Speed test, which never ends another app's process:
-    /// `RF_BENCH_RUSTYFILES=<rustyfiles.exe> RF_BENCH_ARKE=<arke.exe> cargo test -p rf-app --lib live_arke -- --ignored --nocapture`.
+    /// `RF_BENCH_RUSTYFILES=<rusty-explorer.exe> RF_BENCH_ARKE=<arke.exe> cargo test -p rf-app --lib live_arke -- --ignored --nocapture`.
     /// Opens windows on top for a few minutes; the test folders must exist (one run of the speed test makes them).
     #[test]
     #[ignore]
@@ -721,7 +721,7 @@ mod live_arke {
         super::prepare_rustyfiles_settings().unwrap();
         // rustyfiles kept running in the background with settings of its own (its pipe is named after its settings folder, so a
         // start hands the folder to this copy, never to the user's), as `live_100k`
-        let cfg = super::bench_dir().join("rustyfiles-warm");
+        let cfg = super::bench_dir().join("rusty-explorer-warm");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(cfg.join("settings.toml"), "restore_session = false
 run_in_background = true
@@ -735,7 +735,7 @@ directlook_enabled = false
         let warm = App {
             kind: AppKind::Rustyfiles,
             exe: ours.exe.clone(),
-            env: vec![("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTYFILES_MUTE".into(), "1".into())],
+            env: vec![("RUSTY_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTY_EXPLORER_MUTE".into(), "1".into())],
         };
         // every process of one program (Arke's window and its shell host; the warm rustyfiles copy)
         let end_all = |exe: &std::path::Path| {
@@ -756,7 +756,7 @@ directlook_enabled = false
         };
         let folders = [super::OpenTest::Start, super::OpenTest::Files1k, super::OpenTest::Files10k, super::OpenTest::Files100k, super::OpenTest::Images];
         let end_arke = || end_all(&arke_exe);
-        let names = ["rustyfiles, from scratch", "rustyfiles, already running", "File Explorer", "Arke, from scratch", "Arke, already running"];
+        let names = ["rusty-explorer, from scratch", "rusty-explorer, already running", "File Explorer", "Arke, from scratch", "Arke, already running"];
         for t in folders {
             let dir = super::bench_dir().join(t.folder());
             // (Settings › Speed test removes its folders when it is done: they are made again here)
@@ -819,7 +819,7 @@ mod live_all {
         super::prepare_rustyfiles_settings().unwrap();
         // rustyfiles kept running in the background with settings of its own (its pipe is named after its settings folder, so a
         // start hands the folder to this copy, never to the user's), as `live_arke`
-        let cfg = super::bench_dir().join("rustyfiles-warm");
+        let cfg = super::bench_dir().join("rusty-explorer-warm");
         std::fs::create_dir_all(&cfg).unwrap();
         std::fs::write(
             cfg.join("settings.toml"),
@@ -829,7 +829,7 @@ mod live_all {
         let warm = App {
             kind: AppKind::Rustyfiles,
             exe: ours.exe.clone(),
-            env: vec![("RUSTYFILES_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTYFILES_MUTE".into(), "1".into())],
+            env: vec![("RUSTY_EXPLORER_CONFIG_DIR".into(), cfg.to_string_lossy().into_owned()), ("RUSTY_EXPLORER_MUTE".into(), "1".into())],
         };
         let mut found = rf_win::bench::detect();
         if let Some(exe) = std::env::var_os("RF_BENCH_ARKE").map(PathBuf::from)
@@ -858,7 +858,7 @@ mod live_all {
         };
 
         // (name, app, ended before each run, only the start)
-        let mut entries: Vec<(&str, App, bool, bool)> = vec![("rustyfiles, from scratch", ours.clone(), false, false), ("rustyfiles, already running", warm.clone(), false, false)];
+        let mut entries: Vec<(&str, App, bool, bool)> = vec![("rusty-explorer, from scratch", ours.clone(), false, false), ("rusty-explorer, already running", warm.clone(), false, false)];
         if let Some(a) = get(AppKind::Explorer) {
             entries.push(("File Explorer", a, false, false));
         }

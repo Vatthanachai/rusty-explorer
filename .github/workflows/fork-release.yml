@@ -54,8 +54,8 @@ jobs:
       - name: Run workspace tests
         if: matrix.arch == 'x64'
         env:
-          RUSTYFILES_CONFIG_DIR: ${{ runner.temp }}\rustyfiles-release-test
-          RUSTYFILES_MULTI_INSTANCE: '1'
+          RUSTY_EXPLORER_CONFIG_DIR: ${{ runner.temp }}\rusty-explorer-release-test
+          RUSTY_EXPLORER_MULTI_INSTANCE: '1'
         run: cargo test --workspace --locked --features rf-app/no-app-updates
       - name: Build Windows binaries
         run: cargo build --release --locked --target ${{ matrix.target }} -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
@@ -66,23 +66,23 @@ jobs:
         run: |
           $build = 'target/${{ matrix.target }}/release'
           $files = @(
-            "$build/rustyfiles.exe"
+            "$build/rusty-explorer.exe"
             "$build/directlook.exe"
-            "$build/rustyfiles-shellguard.exe"
-            "$build/rustyfiles-elevated.exe"
-            "$build/rustyfiles_dialog.dll"
+            "$build/rusty-explorer-shellguard.exe"
+            "$build/rusty-explorer-elevated.exe"
+            "$build/rusty_explorer_dialog.dll"
             'LICENSE'
           )
           New-Item -ItemType Directory -Path publish, release-assets | Out-Null
           Copy-Item -LiteralPath $files -Destination publish
           $runtime = 'win-${{ matrix.arch }}'
           $version = $env:GITHUB_REF_NAME.Substring(1)
-          & ./.velopack/vpk.exe --skip-updates pack -u rustyfiles -v $version -p publish -e rustyfiles.exe `
-            --packTitle rustyfiles --runtime $runtime --channel $runtime --noPortable -o packed `
-            -i crates/rf-app/assets/rustyfiles.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#ff6a1a'
+          & ./.velopack/vpk.exe --skip-updates pack -u rusty-explorer -v $version -p publish -e rusty-explorer.exe `
+            --packTitle "Rusty Explorer" --runtime $runtime --channel $runtime --noPortable -o packed `
+            -i crates/rf-app/assets/rusty-explorer.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#ff6a1a'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = "rustyfiles-${env:GITHUB_REF_NAME}-$runtime-Setup.exe"
-          Copy-Item -LiteralPath "packed/rustyfiles-$runtime-Setup.exe" -Destination "release-assets/$setup"
+          $setup = "rusty-explorer-${env:GITHUB_REF_NAME}-$runtime-Setup.exe"
+          Copy-Item -LiteralPath "packed/rusty-explorer-$runtime-Setup.exe" -Destination "release-assets/$setup"
           $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$setup").Hash.ToLowerInvariant()
           Set-Content -LiteralPath "release-assets/$setup.sha256" -Value "$hash  $setup`n" -Encoding ascii -NoNewline
       - name: Upload release assets
@@ -114,7 +114,7 @@ jobs:
         run: |
           assets=()
           for arch in x64 arm64; do
-            setup="rustyfiles-${GITHUB_REF_NAME}-win-$arch-Setup.exe"
+            setup="rusty-explorer-${GITHUB_REF_NAME}-win-$arch-Setup.exe"
             sha256sum --check --strict "$setup.sha256"
             assets+=("$setup" "$setup.sha256")
           done
@@ -128,6 +128,6 @@ jobs:
             release_options+=(--prerelease)
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --title "rustyfiles $GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
             --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64). These installers are unsigned and in-app updates are disabled.' \
             --generate-notes "${release_options[@]}"

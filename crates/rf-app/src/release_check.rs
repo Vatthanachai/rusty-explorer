@@ -144,7 +144,7 @@ pub fn check(betas: bool) {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(LIMIT)).http_status_as_error(false).build().into();
     let answer = agent
         .get(api)
-        .header("User-Agent", format!("rustyfiles/{current}"))
+        .header("User-Agent", format!("rusty-explorer/{current}"))
         .header("Accept", "application/vnd.github+json")
         .call();
     let state = match answer {
@@ -243,7 +243,7 @@ fn download_dir() -> PathBuf {
 /// `State::Downloading` as it goes.
 fn download_verified(r: &Release, dir: &Path) -> Result<(PathBuf, String), DownloadError> {
     let (Some((name, url)), Some(sum_url)) = (&r.setup, &r.checksum) else { return Err(DownloadError::NoChecksum) };
-    let ua = format!("rustyfiles/{}", crate::installer::version());
+    let ua = format!("rusty-explorer/{}", crate::installer::version());
     // (a download takes as long as it takes; only a connection that stops sending is given up on)
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
@@ -353,7 +353,7 @@ pub fn show_setup(cx: &mut gpui_kit::App) {
 /// At start: one check a little after the window is up, when the user turned it on (test copies with a settings folder of their own
 /// never ask).
 pub fn check_at_start(cx: &mut gpui_kit::App) {
-    if !applies() || !cx.global::<crate::settings::Settings>().release_check_at_start || std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some() {
+    if !applies() || !cx.global::<crate::settings::Settings>().release_check_at_start || std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some() {
         return;
     }
     cx.spawn(async move |cx| {
@@ -384,18 +384,18 @@ mod tests {
     #[test]
     fn a_newer_release_is_found_with_the_setup_of_this_architecture() {
         let json = list(vec![
-            release("v1.1.7", false, false, &["rustyfiles-v1.1.7-win-x64-Setup.exe", "rustyfiles-v1.1.7-win-arm64-Setup.exe", "rustyfiles-v1.1.7-win-x64-Setup.exe.sha256"]),
-            release("v1.1.6", false, false, &["rustyfiles-v1.1.6-win-x64-Setup.exe"]),
+            release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Setup.exe", "rusty-explorer-v1.1.7-win-arm64-Setup.exe", "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256"]),
+            release("v1.1.6", false, false, &["rusty-explorer-v1.1.6-win-x64-Setup.exe"]),
         ]);
         let r = newest(&json, "1.1.6", false, "x64").unwrap();
         assert_eq!(r.version, "1.1.7");
         let url = |n: &str| format!("https://github.com/Vatthanachai/rusty-explorer/releases/download/v1.1.7/{n}");
-        assert_eq!(r.setup, Some(("rustyfiles-v1.1.7-win-x64-Setup.exe".to_string(), url("rustyfiles-v1.1.7-win-x64-Setup.exe"))));
-        assert_eq!(r.checksum, Some(url("rustyfiles-v1.1.7-win-x64-Setup.exe.sha256")), "the .sha256 beside it");
+        assert_eq!(r.setup, Some(("rusty-explorer-v1.1.7-win-x64-Setup.exe".to_string(), url("rusty-explorer-v1.1.7-win-x64-Setup.exe"))));
+        assert_eq!(r.checksum, Some(url("rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256")), "the .sha256 beside it");
         assert!(r.verifiable());
         assert_eq!(r.page, "https://github.com/Vatthanachai/rusty-explorer/releases/tag/v1.1.7");
         let arm = newest(&json, "1.1.6", false, "arm64").unwrap();
-        assert_eq!(arm.setup.map(|s| s.1), Some(url("rustyfiles-v1.1.7-win-arm64-Setup.exe")));
+        assert_eq!(arm.setup.map(|s| s.1), Some(url("rusty-explorer-v1.1.7-win-arm64-Setup.exe")));
         assert_eq!(arm.checksum, None, "this release published no .sha256 for ARM64");
         assert!(!newest(&json, "1.1.6", false, "arm64").unwrap().verifiable(), "so it is not downloaded");
     }
@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn a_release_without_a_setup_still_offers_its_page() {
-        let json = list(vec![release("v1.1.7", false, false, &["rustyfiles-v1.1.7-win-x64-Portable.zip"])]);
+        let json = list(vec![release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Portable.zip"])]);
         let r = newest(&json, "1.1.6", false, "x64").unwrap();
         assert_eq!(r.setup, None);
         assert_eq!(r.checksum, None);
@@ -443,8 +443,8 @@ mod tests {
             "tag_name": "v1.1.7", "prerelease": false, "draft": false,
             "html_url": "https://evil.invalid/page",
             "assets": [
-                {"name": "rustyfiles-v1.1.7-win-x64-Setup.exe", "browser_download_url": "https://evil.invalid/setup.exe"},
-                {"name": "rustyfiles-v1.1.7-win-x64-Setup.exe.sha256", "browser_download_url": "https://evil.invalid/setup.exe.sha256"},
+                {"name": "rusty-explorer-v1.1.7-win-x64-Setup.exe", "browser_download_url": "https://evil.invalid/setup.exe"},
+                {"name": "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256", "browser_download_url": "https://evil.invalid/setup.exe.sha256"},
             ],
         })]);
         let r = newest(&json, "1.1.6", false, "x64").unwrap();
@@ -460,7 +460,7 @@ mod tests {
     fn the_real_releases_offer_a_setup() {
         let api = crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
         let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(LIMIT)).build().into();
-        let text = agent.get(api).header("User-Agent", "rustyfiles-test").call().unwrap().body_mut().read_to_string().unwrap();
+        let text = agent.get(api).header("User-Agent", "rusty-explorer-test").call().unwrap().body_mut().read_to_string().unwrap();
         let r = newest(&text, "0.0.1", false, "x64").expect("a release");
         println!("{r:?}");
         assert!(r.setup.as_ref().is_some_and(|(n, _)| n.ends_with("-win-x64-Setup.exe")), "{r:?}");
@@ -474,7 +474,7 @@ mod tests {
     fn the_real_installer_downloads_and_verifies() {
         let current = crate::installer::version();
         let api = crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
-        let mut resp = ureq::get(api).header("User-Agent", format!("rustyfiles/{current}")).call().unwrap();
+        let mut resp = ureq::get(api).header("User-Agent", format!("rusty-explorer/{current}")).call().unwrap();
         let r = newest(&resp.body_mut().read_to_string().unwrap(), "0.0.1", false, "x64").unwrap();
         assert!(r.verifiable(), "{r:?}");
         let dir = std::env::temp_dir().join(format!("rf-release-download-{}", std::process::id()));
@@ -493,7 +493,7 @@ mod tests {
 
     #[test]
     fn the_checksum_file_is_read_as_sha256sum_writes_it() {
-        let name = "rustyfiles-v1.1.6-win-x64-Setup.exe";
+        let name = "rusty-explorer-v1.1.6-win-x64-Setup.exe";
         assert_eq!(parse_checksum(&format!("{HASH}  {name}"), name).as_deref(), Some(HASH));
         assert_eq!(parse_checksum(&format!("{HASH} *{name}\n"), name).as_deref(), Some(HASH), "binary mode");
         assert_eq!(parse_checksum(&format!("{}  {name}", HASH.to_uppercase()), name).as_deref(), Some(HASH), "upper case is the same hash");
@@ -503,8 +503,8 @@ mod tests {
 
     #[test]
     fn a_checksum_for_another_file_or_not_a_hash_is_refused() {
-        let name = "rustyfiles-v1.1.6-win-x64-Setup.exe";
-        assert_eq!(parse_checksum(&format!("{HASH}  rustyfiles-v1.1.6-win-arm64-Setup.exe"), name), None, "another file's");
+        let name = "rusty-explorer-v1.1.6-win-x64-Setup.exe";
+        assert_eq!(parse_checksum(&format!("{HASH}  rusty-explorer-v1.1.6-win-arm64-Setup.exe"), name), None, "another file's");
         assert_eq!(parse_checksum(&format!("{}  {name}", &HASH[..63]), name), None, "too short");
         assert_eq!(parse_checksum(&format!("{}g  {name}", &HASH[..63]), name), None, "not hex");
         assert_eq!(parse_checksum("", name), None);
