@@ -22,7 +22,7 @@ updated: 2026-12-10
 - [[Menu timings]] — ✅ เวลาโหลดเมนูคลิกขวา รวมเข้า `develop` แล้ว (2026-12-10) ยังไม่ได้ลองในหน้าต่างจริง
 
 ## แก้ไข
-- [[rf-win test fixes]] — [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) statepipe ✅ merged, [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) island ✅ merged, [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) pdf รอ review
+- [[rf-win test fixes]] — [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) statepipe ✅ merged, [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) island ✅ merged, [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) pdf ปิดเอง (2026-12-10) — โค้ดอยู่ใน `develop` แล้ว
 
 ## อ้างอิง
 - [[Crate layout]]
@@ -41,11 +41,10 @@ updated: 2026-12-10
 | `feature/shared-thumb-cache` | ปิดด้วย git flow แล้ว (ลบทั้ง local และ remote) |
 | `feature/check-to-update` | ปิดแล้ว ลบ branch บน `origin` แล้ว (2026-12-10) |
 | `fix/statepipe-test-hang` | PR #1818 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
-| `fix/pdf-render-width` | merge เข้า `develop` แล้ว (`6b4b0f53`) แต่**เก็บ branch ไว้**จนกว่า PR #1819 จะปิด; `99a5c6c0` (แก้ตามที่ denfry ถาม: ตัด/เติมขอบแทนการย่อ) PR #1819 เปิดอยู่ CI ผ่าน merge กับ upstream `0a638aa6` ได้ไม่มี conflict test PDF 6/0 |
+| `fix/pdf-render-width` | merge เข้า `develop` (`6b4b0f53`) แล้ว PR #1819 ปิดเอง; ลบ branch ทุกที่แล้ว (2026-12-10) |
 | `fix/island-test-dpi` | PR #1820 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
 
 ## ค้างอยู่ (ตรวจ 2026-12-10 รอบสอง)
-- รอ review PR #1819 (pdf) ที่ upstream — ตอบคำถาม denfry แล้ว ยังไม่มีคำตอบกลับ
 - [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริงในแอป
 - [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
 - [[Rename to Rusty Explorer]]: ภาพใน `docs/readme` ยังเป็นชื่อเดิม (ต้องถ่ายเอง)

@@ -5,7 +5,7 @@ updated: 2026-12-10
 ---
 # rf-win test fixes
 
-> 2026-12-10 รอบสอง: #1818 และ #1820 merged เข้า upstream แล้ว (branch ลบแล้วทุกที่); #1819 ยังเปิด — แก้ตาม review ใน `99a5c6c0` (เรียนตัวคูณแล้วเรนเดอร์ใหม่, เศษ 1–2 px ตัด/เติมขาวแทนการย่อ, +test `a_page_a_pixel_off_is_cut_or_padded_in_white_not_resampled`) โปรเซส test ที่ค้างหายแล้ว
+> 2026-12-10 รอบสอง: #1818 และ #1820 merged เข้า upstream แล้ว (branch ลบแล้วทุกที่); #1819 ปิดเอง (ไม่รอ upstream) โค้ดรวมเข้า `develop` ของเราแล้ว — แก้ตาม review ใน `99a5c6c0` (เรียนตัวคูณแล้วเรนเดอร์ใหม่, เศษ 1–2 px ตัด/เติมขาวแทนการย่อ, +test `a_page_a_pixel_off_is_cut_or_padded_in_white_not_resampled`) โปรเซส test ที่ค้างหายแล้ว
 
 พบตอนรัน `cargo test -p rf-app -p rf-win -p rf-core` ระหว่างทำ [[Shared thumbnail cache]] เครื่องนี้ตั้ง display scale **150 %** (AppliedDPI 144) แยกเป็น 3 branch จาก upstream `main` (`daa67609`) ตามกฎ PR เดียวต่อหนึ่งการเปลี่ยนแปลง push ขึ้น fork แล้ว **ยังไม่เปิด PR** — 2026-12-10 rebase ทั้งสามบน upstream `836cf5ff` (ไม่มี conflict) test ผ่าน เปลี่ยนชื่อ repo เป็น `Vatthanachai/rusty-explorer` แล้วสร้าง fork จริงชื่อ `Vatthanachai/rustyfiles` เปิด PR [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) (statepipe), [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) (pdf), [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) (island); `fix/pdf-render-width` แก้ test ใหม่ของ upstream `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` ด้วย (ผ่าน `Pdf::render` เดียวกัน)
 
