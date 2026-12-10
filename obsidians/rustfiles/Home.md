@@ -8,7 +8,7 @@ updated: 2026-12-10
 
 ## Repository (2026-12-10)
 - `Vatthanachai/rusty-explorer` (remote `origin`) = repo หลักของเรา (เดิมชื่อ `Vatthanachai/rustyfiles` เปลี่ยนชื่อ 2026-12-10) ไม่ใช่ GitHub fork; ลิงก์ในโค้ด/README/`fork-release.yml` เปลี่ยนแล้ว (`9d6a4389`)
-- `Vatthanachai/rustyfiles` (remote `upstream-fork`) = GitHub fork จริงของ `gelenmedya/rustyfiles` ใช้เปิด PR ไป upstream เท่านั้น
+- ไม่มี remote ของ repo ต้นฉบับแล้ว: ลบ `upstream-fork` ออกเมื่อ 2026-12-10 และทำงานเฉพาะใน `Vatthanachai/rusty-explorer`
 - ผลข้างเคียง: v1.1.6 ที่ติดตั้งไปแล้วอ่าน `addons.json` จากชื่อเดิม → ตอนนี้ได้รายการของ upstream (มี HyperTask เพิ่ม) และลิงก์ใน About ของ v1.1.6 ไปที่ fork; v1.1.6 ไม่มีการเช็กรุ่นใหม่
 
 ## เปลี่ยนชื่อ
