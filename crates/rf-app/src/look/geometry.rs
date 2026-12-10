@@ -1,4 +1,4 @@
-//! Önizleme penceresinin boyut ve konum kuralları (saf hesaplar, mantıksal piksel).
+//! The size and position rules of the preview window (pure calculations, in logical pixels).
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rect {
@@ -8,29 +8,29 @@ pub struct Rect {
     pub h: f32,
 }
 
-/// Yapışma eşiği: çalışma alanı boyutunun bu oranından yakın kenara yapışılır.
+/// Snapping threshold: a window nearer to an edge than this fraction of the work area's size snaps to that edge.
 const SNAP: f32 = 0.10;
 
 fn round1(v: f32) -> f32 {
     (v * 10.0).round() / 10.0
 }
 
-/// İçeriğin istediği boyut, en-boy korunarak çalışma alanının `ratio` katına sığdırılır (büyütülmez).
+/// The size the content asks for, fitted into `ratio` of the work area with its aspect ratio kept (never enlarged).
 pub fn fit(preferred: (f32, f32), work: Rect, ratio: f32) -> (f32, f32) {
     let (w, h) = (preferred.0.max(1.0), preferred.1.max(1.0));
     let s = (work.w * ratio / w).min(work.h * ratio / h).min(1.0);
     (round1(w * s), round1(h * s))
 }
 
-/// İlk açılış: çalışma alanında ortalanır.
+/// The first opening: centred in the work area.
 pub fn first_rect(size: (f32, f32), work: Rect) -> Rect {
     clamp(Rect { x: work.x + (work.w - size.0) / 2.0, y: work.y + (work.h - size.1) / 2.0, w: size.0, h: size.1 }, work)
 }
 
-/// Pencere yeni boyuta geçerken: eski merkez korunur; eski pencere bir kenara yakınsa (ve o kenara karşı kenardan belirgin biçimde
-/// daha yakınsa) o kenara yapışır; sonuç çalışma alanına sıkıştırılır.
+/// When the window takes a new size: the old centre is kept; if the old window was near an edge (and clearly nearer to it than to the
+/// opposite edge) it snaps to that edge; the result is kept inside the work area.
 ///
-/// NEDEN "karşı kenardan daha yakın" (issue 178: "the DirectLook window snaps to the top edge of the screen" when going to the next
+/// WHY "nearer than to the opposite edge" (issue 178: "the DirectLook window snaps to the top edge of the screen" when going to the next
 /// picture): a tall picture is fitted to 80% of the screen and opened in the middle, which leaves a gap of 10% above and below, just
 /// at the snapping distance. A pixel less (the frame, the rounding) and the centred window counted as "at the top edge" and stuck to
 /// it with the next picture. A window as far from both edges is in the middle, not at an edge.

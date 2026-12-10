@@ -1,6 +1,6 @@
-//! Bilgi kartı: başka görüntüleyicinin açamadığı her şey (klasör, sürücü, bilinmeyen dosya, sanal
-//! öğe, bulunamayan dosya). Kabuk küçük resmi, ad, değiştirme tarihi, boyut; klasörde arka planda
-//! özyinelemeli sayım; sürücüde boş/toplam alan.
+//! The Info card: everything no other viewer can open (a folder, a drive, an unknown file, a virtual
+//! item, a file that is missing). The shell's thumbnail, the name, the date modified, the size; for a folder a recursive count
+//! in the background; for a drive the free and total space.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -66,9 +66,9 @@ pub struct InfoView {
     exists: bool,
     entry: Option<Entry>,
     images: Entity<ImageCache>,
-    /// Klasör: (dosya, klasör, bayt, bitti mi).
+    /// A folder: (files, folders, bytes, finished).
     folder: Option<(u64, u64, u64, bool)>,
-    /// Sürücü kökü: (boş, toplam, etiket).
+    /// A drive's root: (free, total, label).
     drive: Option<(u64, u64, String)>,
     /// Programs and libraries: version resource and architecture.
     pe: Option<rf_win::pe::PeInfo>,
@@ -192,7 +192,7 @@ impl InfoView {
         v
     }
 
-    /// Klasörün içeriğini arka planda sayar; ara sonuçlar da gösterilir.
+    /// Counts the folder's contents in the background; the results so far are shown too.
     fn count_folder(&mut self, cx: &mut Context<Self>) {
         self.folder = Some((0, 0, 0, false));
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<(u64, u64, u64, bool)>();

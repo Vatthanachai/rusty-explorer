@@ -1,7 +1,7 @@
-//! Metin ve kod görüntüleyici. Dosya parça parça okunur: satır başları arka planda dizinlenir,
-//! yalnız ekrandaki satırlar çözülür ve çizilir (çok büyük günlük dosyaları da anında açılır).
-//! 2 MB'a kadar bilinen kod dosyaları syntect ile arka planda renklendirilir.
-//! Alt+L satır numaraları, Alt+Z sözcük kaydırma (ayar olarak saklanır).
+//! The text and code viewer. The file is read piece by piece: the line starts are indexed in the background,
+//! and only the lines on screen are decoded and drawn (so very large log files open at once too).
+//! Known code files up to 2 MB are highlighted with syntect in the background.
+//! Alt+L line numbers, Alt+Z word wrap (kept as settings).
 
 use std::ops::Range;
 use std::path::Path;
@@ -18,7 +18,7 @@ use crate::look::viewer::{Prepared, Probe, Viewer, looks_like_text};
 use crate::look::config::LookSettings;
 use super::text_select::{self, Pos, Selection};
 
-/// Bilinen metin uzantıları; bunların dışında içerik metne benziyorsa da açılır.
+/// Known text extensions; other files open too when their content looks like text.
 pub const EXTENSIONS: &[&str] = &[
     "txt", "md", "markdown", "log", "ini", "cfg", "conf", "toml", "yaml", "yml", "json", "jsonc", "json5", "xml", "csv", "tsv", "rs", "c",
     "h", "cpp", "hpp", "cc", "cs", "java", "kt", "go", "py", "rb", "php", "js", "mjs", "cjs", "ts", "tsx", "jsx", "css", "scss", "less",
@@ -28,11 +28,11 @@ pub const EXTENSIONS: &[&str] = &[
     "hs", "ml", "fs", "clj", "scala", "groovy", "vb", "vbs", "tcl", "awk", "sed", "csproj", "sln", "props", "targets", "xaml", "plist",
 ];
 
-/// Metin sezgisi yalnız bu boyuta kadar denenir (büyük ikili dosyalar metin sanılmasın).
+/// The text guess is tried only up to this size (so large binary files are not taken for text).
 const SNIFF_MAX: u64 = 64 << 20;
-/// Renklendirme bu boyuta kadar (tüm dosya arka planda işlenir).
+/// Highlighting up to this size (the whole file is processed in the background).
 const HIGHLIGHT_MAX: u64 = 2 << 20;
-/// Bir satırdan en çok bu kadar karakter çizilir.
+/// At most this many characters of a line are drawn.
 const LINE_MAX_CHARS: usize = 20_000;
 /// The most Ctrl+C puts on the clipboard (bytes): Windows keeps it there twice as long again, in UTF-16.
 const COPY_MAX: usize = 128 << 20;
@@ -104,7 +104,7 @@ impl Viewer for TextViewer {
     }
 }
 
-/// Satır başına renk aralıkları (bayt aralığı, renk 0xRRGGBB).
+/// The colour ranges of each line (a byte range, a colour 0xRRGGBB).
 type Spans = Vec<Vec<(Range<usize>, u32)>>;
 
 pub struct TextView {
@@ -177,7 +177,7 @@ impl TextView {
         v
     }
 
-    /// Satır başlarını arka planda dizinler; liste büyüdükçe güncellenir.
+    /// Indexes the line starts in the background; updated as the list grows.
     fn index(&mut self, f: Arc<TextFile>, cx: &mut Context<Self>) {
         let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
         let worker = f.clone();
@@ -244,7 +244,7 @@ impl TextView {
         }));
     }
 
-    /// Satır numarası ya da kaydırma değişti: satırlar yeniden ölçülür.
+    /// Line numbers or wrapping changed: the lines are measured again.
     fn relayout(&mut self, cx: &mut Context<Self>) {
         self.list.remeasure();
         cx.notify();
@@ -450,7 +450,7 @@ fn rtl_row(
     (text, highlights, links)
 }
 
-/// Sekmeleri dört boşluğa açar; renk aralıklarını (özgün satırdaki bayt konumları) buna göre kaydırır.
+/// Expands tabs to four spaces and shifts the colour ranges (byte positions in the original line) to match.
 pub(crate) fn expand_tabs(line: &str, spans: &[(Range<usize>, u32)]) -> (String, Vec<(Range<usize>, u32)>) {
     if !line.contains('\t') {
         return (line.to_string(), spans.to_vec());

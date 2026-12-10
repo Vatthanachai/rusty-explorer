@@ -1,5 +1,5 @@
-//! Hızlı Bakış penceresi: dinamik başlık çubuğu (görsel içerikte içeriğin üstünde durur, fare
-//! durunca gizlenir), eylem düğmeleri, tam ekran, sabitleme.
+//! The Quick Look window: a dynamic title bar (over visual content it floats on top and hides when the mouse
+//! rests), the action buttons, full screen, pinning.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -53,19 +53,19 @@ pub struct LookWindow {
     pub(crate) title: SharedString,
     pub(crate) pinned: bool,
     pub(crate) topmost: bool,
-    /// Başlık çubuğu içeriğin üstünde durur ve kendiliğinden gizlenir (resim, video).
+    /// The title bar floats over the content and hides by itself (pictures, video).
     pub(crate) overlay_titlebar: bool,
     /// The bar over the content is on the screen (only for `overlay_titlebar`; the other bar is always there).
     chrome_shown: bool,
     more_open: bool,
     pub(crate) busy: bool,
-    /// Gövdeden sürükleme dosyayı dışarı sürükler (kendi sürüklemesi olmayan içerikte).
+    /// A drag from the body drags the file out (for content without a drag of its own).
     pub(crate) drag_by_body: bool,
     drag_from: Option<Point<Pixels>>,
     pub(crate) hwnd: isize,
-    /// Her yüklemede artar: içerik geçiş animasyonu yeniden başlar.
+    /// Grows with each load: the content's transition animation starts again.
     load_gen: u64,
-    /// Otomatik yeniden yükleme: dosyanın klasörü izlenir.
+    /// Automatic reload: the file's folder is watched.
     _watch: Option<rf_win::watch::DirWatch>,
     _watch_task: Option<Task<()>>,
     focus: FocusHandle,
@@ -74,16 +74,16 @@ pub struct LookWindow {
     _loading: Option<Task<()>>,
     _subs: Vec<Subscription>,
     viewer: Box<dyn Viewer>,
-    /// Pencerenin bizim verdiğimiz son boyutu (pencerenin bildirdiği haliyle).
+    /// The last size we gave the window (as the window reports it).
     programmatic: (f32, f32),
-    /// Kullanıcı pencereyi elle boyutladıysa o boyut (bu pencere açık kaldıkça korunur).
+    /// The size the user gave the window by hand, if any (kept while this window stays open).
     user_size: Option<(f32, f32)>,
-    /// Az önce biz boyutladık: bu süre içindeki boyut değişikliği bizimdir, kullanıcının değil.
+    /// We just resized it: a size change within this time is ours, not the user's.
     resizing_until: Option<std::time::Instant>,
 }
 
-/// Dosyanın klasöründe değişiklik oldu: yeniden yüklensin mi? Silinme ya da geri gelme her zaman
-/// (Bilgi kartına "dosya yok" ile geçilir); içerik değişikliği yalnız otomatik yeniden yükleme açıksa.
+/// Something changed in the file's folder: reload? A deletion or a return always
+/// (the Info card is shown with "no file"); a change of the content only while automatic reload is on.
 fn should_reload(auto_reload: bool, existed: bool, exists: bool, changed: bool) -> bool {
     existed != exists || (auto_reload && exists && changed)
 }
@@ -140,7 +140,7 @@ impl Viewer for Opening {
     }
 }
 
-/// Dosyaya bakar, görüntüleyiciyi seçer ve hazırlar.
+/// Looks at the file, chooses the viewer and prepares it.
 pub(crate) fn prepare_viewer(path: &std::path::Path, cx: &mut App) -> (Box<dyn Viewer>, Prepared) {
     let probe = Probe::read(path);
     let mut viewer = pick(&probe);
@@ -160,7 +160,7 @@ impl LookWindow {
     ) -> Self {
         let mut subs = vec![cx.observe_window_activation(window, |this: &mut Self, window, cx| {
             if window.is_window_active() {
-                // tıklanınca ya da öne gelince tuşlar (Esc, Boşluk, F11…) bu pencereye gelsin
+                // when clicked or brought to the front, the keys (Esc, Space, F11…) come to this window
                 window.focus(&this.focus, cx);
                 return;
             }
@@ -258,7 +258,7 @@ impl LookWindow {
         v
     }
 
-    /// Dosyayı yeniden okur ve gösterir. `resize`: yeni dosya, pencere içeriğe göre boyutlanır.
+    /// Reads the file again and shows it. `resize`: a new file, the window is sized to the content.
     fn reload_viewer(&mut self, resize: bool, window: &mut Window, cx: &mut Context<Self>) {
         self.viewer.cleanup();
         self._loading = None;
@@ -341,7 +341,7 @@ impl LookWindow {
         self.load(window, cx);
     }
 
-    /// Yeni dosyayı gösterir (aynı pencerede).
+    /// Shows the new file (in the same window).
     fn load(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.set_window_title(&self.title);
         self.more_open = false;
@@ -350,7 +350,7 @@ impl LookWindow {
         cx.notify();
     }
 
-    /// Ayar açıksa dosya değişince yeniden yükler (klasör izlenir, dosyanın zamanı ve boyutu karşılaştırılır).
+    /// With the setting on, reloads when the file changes (the folder is watched; the file's time and size are compared).
     fn watch(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self._watch = None;
         self._watch_task = None;
@@ -396,7 +396,7 @@ impl LookWindow {
         self.reload_viewer(true, window, cx);
     }
 
-    /// F5 / Yeniden yükle: aynı dosya, aynı boyut.
+    /// F5 / Reload: the same file, the same size.
     pub(crate) fn reload(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.reload_viewer(false, window, cx);
     }
@@ -614,7 +614,7 @@ impl LookWindow {
                 v.more_open = false;
                 cx.notify();
             })))
-            // görüntüleyicinin kendi eylemleri
+            // the viewer's own actions
             .children(self.viewer.more_menu().into_iter().enumerate().map(|(i, m)| {
                 let action = m.action.clone();
                 div()
@@ -633,13 +633,13 @@ impl LookWindow {
             }))
     }
 
-    /// Görüntüleyicinin içeriği; gövdeden sürükleme dosyayı dışarı sürükler.
+    /// The viewer's content; a drag from the body drags the file out.
     fn render_content(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let inner = self.viewer.render(window, cx);
         v_flex()
             .id("look-content")
             .size_full()
-            // dosyayı pencereden sürükleyip bırakma (Explorer'a, masaüstüne…)
+            // dragging the file out of the window and dropping it (on Explorer, the desktop…)
             .on_mouse_down(MouseButton::Left, cx.listener(|v, ev: &MouseDownEvent, window, cx| {
                 // a press on text that can be selected (Markdown, an e-mail) selects it: the drag is not the file's
                 let on_text = gpui_kit::base::TextSelection::is_selectable_at(ev.position, window, cx);
@@ -671,7 +671,7 @@ impl Render for LookWindow {
         let overlay = self.overlay_titlebar;
         let show_bar = !overlay || self.chrome_shown || self.more_open;
         let content = self.render_content(window, cx);
-        // geçiş: yeni içerik kısa bir solmayla gelir
+        // the transition: new content comes in with a short fade
         let content = if cx.global::<LookSettings>().look_transition {
             div()
                 .size_full()
@@ -741,7 +741,7 @@ impl Render for LookWindow {
             }))
             .map(|d| {
                 if overlay {
-                    // içerik tüm pencereyi kaplar, çubuk üstünde
+                    // the content fills the whole window, with the bar on top
                     // A press on the bar is not also a press on the content under it (the pin button paused the video). The bar takes
                     // the mouse by OCCLUDING the content, not by stopping the press: a press on the bar's drag area reaches Windows as
                     // a press on a caption only when nobody stopped it (the toolkit answers the message itself otherwise), and with
@@ -791,14 +791,14 @@ mod tests {
 
     #[test]
     fn deleted_or_restored_file_always_reloads() {
-        // dosya silindi: ayar kapalı olsa da Bilgi kartına geçilir
+        // the file was deleted: the Info card is shown even with the setting off
         assert!(should_reload(false, true, false, true));
         // geri geldi
         assert!(should_reload(false, false, true, true));
-        // içerik değişti: yalnız otomatik yeniden yükleme açıksa
+        // the content changed: only while automatic reload is on
         assert!(!should_reload(false, true, true, true));
         assert!(should_reload(true, true, true, true));
-        // klasörde başka bir dosya değişti
+        // another file in the folder changed
         assert!(!should_reload(true, true, true, false));
     }
 }

@@ -1,10 +1,10 @@
-//! rustyfiles ↔ DirectLook iletileri (tek örnek borusu üzerinden, satır başına bir ileti).
+//! The messages between rustyfiles and DirectLook (over the single-instance pipe, one message per line).
 
 use std::path::PathBuf;
 
 use super::ShowOpts;
 
-/// DirectLook'un tek örnek adı (boru ve kilit).
+/// DirectLook's single-instance name (the pipe and the lock).
 pub const APP: &str = "directlook";
 
 /// The single-instance name. `RUSTY_EXPLORER_LOOK_INSTANCE=<x>` gives a test copy its own
@@ -23,19 +23,19 @@ const PAIR: char = '\u{1F}';
 /// DirectLook'a giden ileti.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Msg {
-    /// Göster (komut satırı `--look`).
+    /// Show (the command line's `--look`).
     Show(PathBuf, ShowOpts),
-    /// Açıksa kapat, değilse göster (rustyfiles'ta Boşluk).
+    /// Close if open, else show (Space in rustyfiles).
     Toggle(PathBuf),
-    /// Seçim değişti: açıksa bu dosyaya geç, değilse bir şey yapma.
+    /// The selection changed: if open, go to this file, else do nothing.
     Follow(PathBuf),
     /// Two files side by side (Space on two selected files): left, right.
     Compare(PathBuf, PathBuf),
     Close,
-    /// Ayar dosyası değişti.
+    /// The settings file changed.
     Reload,
     Quit,
-    /// Yalnız çalışsın (arka planda başlatma).
+    /// Only run (a start in the background).
     Wake,
     /// The icon in the notification area is to be looked at again (rustyfiles' own came or went; see `app::sync_tray`).
     TrayAgain,
@@ -95,9 +95,9 @@ impl Msg {
 /// DirectLook'tan rustyfiles'a giden ileti.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToApp {
-    /// Önizleme penceresi kapandı (rustyfiles "açık" bilgisini bırakır).
+    /// The preview window closed (rustyfiles drops its "open" state).
     LookClosed,
-    /// Ayarlar → DirectLook sayfasını aç.
+    /// Open the Settings → DirectLook page.
     OpenSettings,
     /// An arrow key in DirectLook: the list's selection moves to the next (true) or the previous item, and DirectLook shows that.
     Step(bool),
@@ -124,15 +124,15 @@ impl ToApp {
     }
 }
 
-/// directlook.exe: bu programın yanında.
+/// directlook.exe: beside this program.
 pub fn exe() -> Option<PathBuf> {
     let me = std::env::current_exe().ok()?;
     let p = me.with_file_name("directlook.exe");
     p.exists().then_some(p)
 }
 
-/// İletiyi DirectLook'a gönderir; çalışmıyorsa (ve `start` ise) onu bu iletiyle başlatır.
-/// Hiç beklemez: arka planda yapılır.
+/// Sends the message to DirectLook; if it is not running (and `start` is set), starts it with this message.
+/// Never waits: it is done in the background.
 pub fn send(msg: Msg, start: bool) {
     std::thread::spawn(move || {
         let text = msg.encode();
@@ -143,7 +143,7 @@ pub fn send(msg: Msg, start: bool) {
             return;
         }
         let Some(exe) = exe() else {
-            log::warn!("directlook.exe bulunamadı");
+            log::warn!("directlook.exe not found");
             return;
         };
         let mut cmd = std::process::Command::new(exe);
@@ -153,7 +153,7 @@ pub fn send(msg: Msg, start: bool) {
             cmd.args(["--msg", &text]);
         }
         if let Err(e) = cmd.spawn() {
-            log::warn!("directlook başlatılamadı: {e}");
+            log::warn!("directlook could not be started: {e}");
         }
     });
 }
