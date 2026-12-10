@@ -1,5 +1,5 @@
 //! The windows a taskbar shows, found with the same rules as Explorer's taskbar, grouped by
-//! application (first step of our own taskbar, see notes/design: görev çubuğu). Read-only:
+//! application (first step of our own taskbar, see notes/design: görev çubuğu, the taskbar). Read-only:
 //! nothing here changes any window.
 //!
 //! A window is a task when it is visible, not cloaked by DWM (other virtual desktops, suspended

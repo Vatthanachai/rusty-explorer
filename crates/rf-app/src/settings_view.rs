@@ -4739,7 +4739,7 @@ fn menu_button(id: &'static str, p: &Palette, label: impl Into<SharedString>, it
         .into_any_element()
 }
 
-/// DirectLook ayarı anahtarı (ayrı dosya `directlook.toml`; değişince DirectLook'a haber verilir).
+/// A switch of a DirectLook setting (its own file, `directlook.toml`; DirectLook is told when it changes).
 fn lsw(id: &'static str, p: &Palette, on: bool, set: fn(&mut LookSettings, bool)) -> AnyElement {
     switch(id, p, on, move |_, cx| look_update(cx, |s| set(s, !on)))
 }
@@ -4759,10 +4759,10 @@ fn ldropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, curre
     })
 }
 
-/// DirectLook (Hızlı Bakış, ayrı program) ayarları.
+/// The settings of DirectLook (Quick Look, a separate program).
 fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     use crate::settings::{LookBackdrop, LookImageTheme};
-    // DirectLook da yazabilir: sayfa her açılışta dosyadan okunur
+    // DirectLook may write it too: the page reads the file each time it opens
     let l = LookSettings::load();
     let enabled = s.directlook_enabled;
     let mut v = vec![card(

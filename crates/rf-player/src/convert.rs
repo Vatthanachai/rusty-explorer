@@ -1,5 +1,5 @@
-//! Kareyi istenen boyuta ölçekleyerek BGRA'ya çevirir (CPU, satırlar paralel). Parlaklık çift
-//! doğrusal, renk en yakın örnekle; BT.601/709/2020, sınırlı/tam aralık, 8–16 bit.
+//! Converts a frame to BGRA, scaled to the size asked for (CPU, rows in parallel). Luma is
+//! bilinear, chroma nearest-sample; BT.601/709/2020, limited or full range, 8–16 bit.
 
 use filmcraft_color::{Matrix, Range};
 use rayon::prelude::*;
@@ -38,7 +38,7 @@ fn u8c(v: f32) -> u8 {
     (v * 255.0 + 0.5).clamp(0.0, 255.0) as u8
 }
 
-/// Düzlemden normalleştirilmiş örnek okuyucu (boyutlar önceden doğrulanır).
+/// Reads normalised samples from a plane (the sizes are checked beforehand).
 trait Plane: Sync {
     fn len(&self) -> usize;
     fn at(&self, i: usize) -> f32;
@@ -53,7 +53,7 @@ impl Plane for P8<'_> {
     }
     #[inline(always)]
     fn at(&self, i: usize) -> f32 {
-        // SAFETY: çağıran `i < len` olduğunu doğruladı
+        // SAFETY: the caller checked that `i < len`
         unsafe { *self.0.get_unchecked(i) as f32 * (1.0 / 255.0) }
     }
 }
@@ -64,7 +64,7 @@ impl Plane for P16<'_> {
     }
     #[inline(always)]
     fn at(&self, i: usize) -> f32 {
-        // SAFETY: çağıran `i < len` olduğunu doğruladı
+        // SAFETY: the caller checked that `i < len`
         unsafe { *self.0.get_unchecked(i) as f32 * self.1 }
     }
 }
@@ -79,7 +79,7 @@ fn yuv<P: Plane>(frame: &Frame, y: &P, u: &P, v: &P, shifts: (u32, u32), c: &Coe
         return out;
     }
     let (kx, ky) = (fw as f32 / w as f32, fh as f32 / h as f32);
-    // sütun başına: (x0, x1, ağırlık, renk sütunu)
+    // per column: (x0, x1, weight, chroma column)
     let cols: Vec<(usize, usize, f32, usize)> = (0..w as usize)
         .map(|ox| {
             let fx = ((ox as f32 + 0.5) * kx - 0.5).clamp(0.0, (fw - 1) as f32);
@@ -109,7 +109,7 @@ fn yuv<P: Plane>(frame: &Frame, y: &P, u: &P, v: &P, shifts: (u32, u32), c: &Coe
     out
 }
 
-/// `frame`'i `w`×`h` BGRA'ya çevirir (en-boy oranını çağıran korur).
+/// Converts `frame` to `w`×`h` BGRA (the caller keeps the aspect ratio).
 pub fn to_bgra(frame: &Frame, w: u32, h: u32) -> Vec<u8> {
     let (w, h) = (w.max(1), h.max(1));
     // Shrinking: the converter below reads the 2×2 source pixels nearest to each output pixel, so

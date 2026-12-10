@@ -1,6 +1,6 @@
 //! A preview of our own taskbar (`rustyfiles --bar-preview`): the running apps as buttons,
 //! grouped like Explorer's taskbar, live. An ordinary window: it doesn't reserve screen space
-//! and doesn't touch Explorer's taskbar (phase 2 of notes/design: görev çubuğu).
+//! and doesn't touch Explorer's taskbar (phase 2 of notes/design: görev çubuğu, the taskbar).
 
 use std::collections::HashMap;
 use std::path::PathBuf;

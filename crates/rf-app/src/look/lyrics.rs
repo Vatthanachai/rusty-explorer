@@ -1,6 +1,6 @@
-//! Eşzamanlı şarkı sözü (LRC): yandaki aynı adlı `.lrc` dosyası.
+//! Synchronised lyrics (LRC): the `.lrc` file of the same name beside the audio file.
 
-/// LRC metninden (saniye, satır) listesi, zamana göre sıralı. `[offset:±ms]` uygulanır.
+/// A list of (second, line) from an LRC text, sorted by time. `[offset:±ms]` is applied.
 pub fn parse_lrc(text: &str) -> Vec<(f64, String)> {
     let mut offset = 0.0;
     let mut out = Vec::new();
@@ -39,13 +39,13 @@ fn stamp(tag: &str) -> Option<f64> {
     (m >= 0.0 && s >= 0.0).then_some(m * 60.0 + s)
 }
 
-/// `t` anında söylenen satır.
+/// The line sung at time `t`.
 pub fn line_at(lines: &[(f64, String)], t: f64) -> Option<&str> {
     let i = lines.partition_point(|(s, _)| *s <= t);
     (i > 0).then(|| lines[i - 1].1.as_str())
 }
 
-/// Ses dosyasının yanındaki aynı adlı `.lrc` (kodlaması tanınarak).
+/// The `.lrc` of the same name beside the audio file (its encoding detected).
 pub fn sidecar(audio: &std::path::Path) -> Option<Vec<(f64, String)>> {
     let bytes = std::fs::read(audio.with_extension("lrc")).ok()?;
     let (text, _) = rf_core::textload::detect_and_decode(&bytes);
@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn multiple_stamps_and_offset() {
         let l = parse_lrc("[offset:+500]\n[00:02.00][00:10.00]nakarat\n[00:05]ara");
-        // LRC: artı ofset sözleri erken gösterir
+        // LRC: a positive offset shows the lyrics earlier
         assert_eq!(l, vec![(1.5, "nakarat".into()), (4.5, "ara".into()), (9.5, "nakarat".into())]);
     }
 }

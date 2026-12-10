@@ -381,7 +381,7 @@ impl MenuMaterial {
     }
 }
 
-/// Hızlı Bakış penceresinin arka planı.
+/// The background of the Quick Look window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum LookBackdrop {
@@ -389,11 +389,11 @@ pub enum LookBackdrop {
     Mica,
     Acrylic,
     Tabbed,
-    /// Düz renk (tema rengi ya da `look_backdrop_color`).
+    /// A plain colour (the theme's colour or `look_backdrop_color`).
     None,
 }
 
-/// Hızlı Bakış resim görüntüleyicisinin zemini.
+/// The backdrop of the Quick Look picture viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum LookImageTheme {
@@ -1391,8 +1391,8 @@ pub struct Settings {
     // ---- Advanced
     pub show_flatten: bool,
 
-    // ---- DirectLook (Hızlı Bakış, ayrı program): ayarları kendi dosyasında (`look::config`)
-    /// DirectLook kullanılsın mı (kapalıyken rustyfiles onu başlatmaz, Boşluk bir şey yapmaz).
+    // ---- DirectLook (Quick Look, a separate program): its settings are in a file of its own (`look::config`)
+    /// Whether DirectLook is used (off: rustyfiles does not start it, and Space does nothing).
     pub directlook_enabled: bool,
     /// Space hands the file to QuickLook (QL-Win) instead of DirectLook (`quicklook`).
     pub space_quicklook: bool,

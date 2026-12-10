@@ -813,7 +813,7 @@ fn select_in_open_folder(file: &std::path::Path, cx: &mut App) -> bool {
 /// The `/select,` file of the first launch, picked up by the first window.
 pub static START_SELECT: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-/// DirectLook'a en son gönderilen dosya (seçim değişince yalnız yenisi gider).
+/// The file last sent to DirectLook (when the selection changes, only a new one is sent).
 static LOOK_FOLLOWED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
 /// The two files Space compares: exactly two selected, both files. A folder is not compared, nor
@@ -2507,7 +2507,7 @@ impl Workspace {
         .detach();
     }
 
-    /// Boşluk: DirectLook'a (ayrı süreç) aç/kapat iletisi. DirectLook kapalıyken bir şey yapmaz.
+    /// Space: an open/close message to DirectLook (a separate process). Does nothing while DirectLook is off.
     fn toggle_quick_look(&mut self, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         // Settings › DirectLook › "Space opens QuickLook": the file goes to QuickLook (a file inside an archive has no path it can open)
@@ -8316,7 +8316,7 @@ impl Render for Workspace {
         {
             crate::quicklook::selection_is(&path);
         }
-        // Hızlı Bakış penceresi uygulamadan açıldıysa odaktaki öğeyi izler (oklar burada çalışır)
+        // a Quick Look window opened from the app follows the focused item (the arrows work here)
         let look_open = crate::folder_view::QUICK_LOOK_OPEN.load(std::sync::atomic::Ordering::Relaxed);
         if look_open && window.is_window_active() {
             if let Some((path, e)) = self.active_tab().read(cx).preview_target() {

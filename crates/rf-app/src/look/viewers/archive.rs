@@ -1,5 +1,5 @@
-//! Arşiv görüntüleyici: içeriği ağaç olarak (klasörler açılır/kapanır), özet satırı
-//! ("ZIP arşivi, N klasör ve M dosya"), sıkıştırılmış/açılmış boyut; "rustyfiles'ta aç" Diğer'de.
+//! The archive viewer: the contents as a tree (folders open and close), a summary line
+//! ("ZIP arşivi, N klasör ve M dosya"), the compressed and unpacked size; "rustyfiles'ta aç" is under Diğer (More).
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -44,7 +44,7 @@ impl Viewer for ArchiveViewer {
         self.view.as_ref().map_or_else(|| div().into_any_element(), |v| v.clone().into_any_element())
     }
     fn more_menu(&self) -> Vec<MoreItem> {
-        // DirectLook ayrı süreç: çıkarma rustyfiles'ın işlem merkezinde yapılır, arşiv oraya gönderilir.
+        // DirectLook is a separate process: extracting is done in rustyfiles' operations centre, so the archive is sent there.
         let path = self.path.clone();
         vec![MoreItem {
             label: t!("rustyfiles'ta aç").into(),
@@ -59,8 +59,8 @@ impl Viewer for ArchiveViewer {
     }
 }
 
-/// rustyfiles'a gidecek ileti ve (çalışmıyorsa) başlatma argümanı: klasör gibi gezilebilen arşiv
-/// kendisi açılır, ötekiler (.gz gibi) klasöründe seçili gösterilir.
+/// The message for rustyfiles and (if it is not running) the start argument: an archive that can be browsed like a folder
+/// is opened itself; the others (like .gz) are shown selected in their folder.
 pub fn rustyfiles_launch(path: &Path) -> (String, String) {
     let p = path.display().to_string();
     if crate::archive_view::is_browsable(path) {
@@ -81,10 +81,10 @@ fn open_in_rustyfiles(path: PathBuf) {
         match exe {
             Ok(exe) if exe.exists() => {
                 if let Err(e) = std::process::Command::new(exe).arg(arg).spawn() {
-                    log::warn!("Rusty Explorer başlatılamadı: {e}");
+                    log::warn!("Rusty Explorer could not be started: {e}");
                 }
             }
-            _ => log::warn!("rusty-explorer.exe bulunamadı"),
+            _ => log::warn!("rusty-explorer.exe not found"),
         }
     });
 }
@@ -92,7 +92,7 @@ fn open_in_rustyfiles(path: PathBuf) {
 #[derive(Debug, Default)]
 pub struct Node {
     pub name: String,
-    /// Arşiv içindeki yol (`/` ile).
+    /// The path inside the archive (with `/`).
     pub key: String,
     pub is_dir: bool,
     pub size: u64,
@@ -131,7 +131,7 @@ fn finish(name: String, key: String, b: Building) -> Node {
     Node { name, key, is_dir: b.is_dir, size, modified_ms: b.modified_ms, children }
 }
 
-/// Düz girdi listesinden ağaç (ara klasörler kendiliğinden oluşur).
+/// A tree from the flat list of entries (the folders in between are made by themselves).
 pub fn build_tree(entries: &[rf_archive::ArchiveEntry]) -> Tree {
     let mut root = Building { is_dir: true, ..Default::default() };
     let (mut folders, mut files, mut size, mut packed) = (0, 0, 0u64, 0u64);
@@ -176,7 +176,7 @@ pub struct Row<'a> {
     pub node: &'a Node,
 }
 
-/// Görünen satırlar: açık klasörlerin içi.
+/// The visible rows: the insides of the open folders.
 pub fn rows<'a>(root: &'a Node, open: &HashSet<String>) -> Vec<Row<'a>> {
     fn walk<'a>(n: &'a Node, depth: usize, open: &HashSet<String>, out: &mut Vec<Row<'a>>) {
         for c in &n.children {
@@ -217,7 +217,7 @@ impl ArchiveView {
                 v.rows = None;
                 match r {
                     Ok(tree) => {
-                        // tek kök klasörlü arşivde o klasör açık gelir
+                        // in an archive with a single root folder, that folder comes open
                         if tree.root.children.len() == 1 && tree.root.children[0].is_dir {
                             v.open.insert(tree.root.children[0].key.clone());
                         }
@@ -395,7 +395,7 @@ mod tests {
         let (msg, arg) = rustyfiles_launch(gz);
         assert_eq!(msg, format!("{}C:\\a\\log.gz", crate::workspace::SELECT_PREFIX));
         assert_eq!(arg, r"/select,C:\a\log.gz");
-        // ileti rustyfiles tarafında doğru çözülür
+        // the message is parsed correctly on rustyfiles' side
         assert_eq!(crate::workspace::parse_launch(&msg).1.as_deref(), Some("log.gz"));
     }
 

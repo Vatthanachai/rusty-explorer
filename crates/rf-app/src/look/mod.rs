@@ -1,4 +1,4 @@
-//! Hızlı Bakış (QuickLook): Boşluk ile açılan önizleme penceresi ve pencere yöneticisi.
+//! Quick Look (QuickLook): the preview window that Space opens, and its window manager.
 
 pub mod app;
 pub mod config;
@@ -28,12 +28,12 @@ pub struct ShowOpts {
     pub pin: bool,
 }
 
-/// Önizleme pencereleri: sabitlenmemiş tek bir etkin pencere ve sabitlenmişler.
+/// The preview windows: one active window that is not pinned, and the pinned ones.
 #[derive(Default)]
 pub struct LookManager {
     active: Option<WindowHandle<LookWindow>>,
     pinned: Vec<WindowHandle<LookWindow>>,
-    /// Küçük resim/simge önbelleği (önizleme pencereleri paylaşır).
+    /// The thumbnail and icon cache (shared by the preview windows).
     images: Option<Entity<crate::image_cache::ImageCache>>,
 }
 
@@ -68,7 +68,7 @@ impl LookManager {
         i
     }
 
-    /// Etkin pencere hâlâ açıksa onu günceller; kapanmışsa unutur.
+    /// Updates the active window if it is still open; forgets it if it has closed.
     fn with_active<R>(cx: &mut App, f: impl FnOnce(&mut LookWindow, &mut Window, &mut Context<LookWindow>) -> R) -> Option<R> {
         let h = Self::global(cx).active?;
         match h.update(cx, f) {
@@ -81,7 +81,7 @@ impl LookManager {
         }
     }
 
-    /// Kancaya kendi pencerelerimizi bildirir (öndeyken tuşlar geçerli olsun).
+    /// Tells the hook which windows are ours (so that keys count while one is in front).
     fn report_windows(cx: &mut App) {
         let m = Self::global(cx);
         let handles: Vec<_> = m.active.iter().chain(m.pinned.iter()).copied().collect();
@@ -103,7 +103,7 @@ impl LookManager {
 
     pub fn show(path: PathBuf, opts: ShowOpts, cx: &mut App) {
         trace::start();
-        // kabuk API'leri `C:/a/b` biçimini ayrıştıramaz (özellikler, küçük resimler boş gelir)
+        // the shell APIs cannot parse the `C:/a/b` form (properties and thumbnails come back empty)
         let path = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
         if opts.pin {
             Self::pin_current(cx);
@@ -133,7 +133,7 @@ impl LookManager {
         let size = geometry::fit(prepared.preferred, work, prepared.fit_ratio);
         let r = geometry::first_rect(size, work);
         let topmost = opts.topmost || s.look_topmost;
-        // imlecin monitörü: GPUI koordinatları o monitörün ölçeğiyle çevirsin (çok monitörlü, farklı DPI)
+        // the pointer's monitor: GPUI converts the coordinates with that monitor's scale (several monitors with different DPI)
         let display_id = cx
             .displays()
             .into_iter()
@@ -208,7 +208,7 @@ impl LookManager {
         Self::with_active(cx, |_, w, _| w.toggle_fullscreen());
     }
 
-    /// Seçim değişti: açık pencere yeni dosyayı gösterir.
+    /// The selection changed: the open window shows the new file.
     pub fn switch(path: PathBuf, cx: &mut App) {
         let path = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
         if Self::current_path(cx).as_ref() == Some(&path) {
@@ -229,7 +229,7 @@ impl LookManager {
         Self::close(cx);
     }
 
-    /// Etkin pencereyi sabitler: açık kalır, bir sonraki önizleme yeni pencere açar.
+    /// Pins the active window: it stays open, and the next preview opens a new window.
     pub fn pin_current(cx: &mut App) {
         let Some(h) = Self::global(cx).active.take() else { return };
         if h

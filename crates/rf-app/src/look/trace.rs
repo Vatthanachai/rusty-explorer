@@ -1,4 +1,4 @@
-//! `RUSTY_EXPLORER_LOOK_TRACE=1`: gösterimden itibaren geçen süreyi stderr'e yazar (her olay bir kez).
+//! `RUSTY_EXPLORER_LOOK_TRACE=1`: writes the time since the show began to stderr (each event once).
 
 use std::sync::Mutex;
 use std::time::Instant;
@@ -10,14 +10,14 @@ fn on() -> bool {
     *ON.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_LOOK_TRACE").is_some())
 }
 
-/// Yeni gösterim başladı.
+/// A new show began.
 pub fn start() {
     if on() {
         *STATE.lock().unwrap_or_else(|e| e.into_inner()) = Some((Instant::now(), Vec::new()));
     }
 }
 
-/// Olay (bu gösterimde ilk kez görüldüyse yazılır).
+/// An event (written when it is seen for the first time in this show).
 pub fn mark(what: &'static str) {
     if !on() {
         return;
