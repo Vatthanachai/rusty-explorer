@@ -5549,6 +5549,9 @@ fn download_update_now(cx: &mut App) {
     .detach();
 }
 
+/// The About page's "Topluluk" section (the website and the Discord server of the original project). Hidden in this repository's
+/// builds: those places are not ours to send this build's users to. The section is kept, to come back with one switch.
+const SHOW_COMMUNITY: bool = false;
 const SITE_URL: &str = "https://rustyfiles.com";
 const DISCORD_URL: &str = "https://discord.gg/K2banZ36zJ";
 const RELEASES_URL: &str = "https://github.com/Vatthanachai/rustyfiles/releases";
@@ -5620,15 +5623,21 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         link_row(p, "gh-star", L::Star, t!("GitHub'da yıldız ver"), Some(t!("rustyfiles işinize yarıyorsa başkalarının da bulmasına yardım eder.")), |_, _| open_url(crate::installer::REPO)),
         link_row(p, "coffee", L::Coffee, t!("Geliştiriciye bir kahve ısmarla"), Some(t!("rustyfiles'ı tek başıma geliştiriyorum; her destek, devam etmeme yardım eder.")), |_, _| open_url(crate::installer::DONATE)),
         link_row(p, "gh-notes", L::ScrollText, t!("Sürüm notları"), None, |_, _| open_url(RELEASES_URL)),
-        section(p, t!("Topluluk")),
-        link_row(p, "site", L::Globe, t!("Web sitesi"), Some("rustyfiles.com"), |_, _| open_url(SITE_URL)),
-        link_row(p, "discord", L::Users, t!("Discord sunucusu"), Some(t!("Soru sor, fikir paylaş, yeni sürümlerden haberdar ol.")), |_, _| open_url(DISCORD_URL)),
-        div()
-            .px_1()
-            .text_xs()
-            .text_color(p.text_secondary)
-            .child(t!("Rust + GPUI ile yazılmış, hiç donmayan hafif dosya yöneticisi."))
-            .into_any_element(),
+    ];
+    if SHOW_COMMUNITY {
+        v.extend([
+            section(p, t!("Topluluk")),
+            link_row(p, "site", L::Globe, t!("Web sitesi"), Some("rustyfiles.com"), |_, _| open_url(SITE_URL)),
+            link_row(p, "discord", L::Users, t!("Discord sunucusu"), Some(t!("Soru sor, fikir paylaş, yeni sürümlerden haberdar ol.")), |_, _| open_url(DISCORD_URL)),
+            div()
+                .px_1()
+                .text_xs()
+                .text_color(p.text_secondary)
+                .child(t!("Rust + GPUI ile yazılmış, hiç donmayan hafif dosya yöneticisi."))
+                .into_any_element(),
+        ]);
+    }
+    v.extend([
         section(p, t!("Yardım ve destek")),
         // in rustyfiles itself: it is a file manager, and the folder opened in File Explorer even with rustyfiles as the default
         // one (issue 1163)
@@ -5670,7 +5679,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             },
             cx,
         ),
-    ];
+    ]);
     // (after the update card: the wordmark, the version, the update card)
     if crate::installer::APP_UPDATES_ENABLED {
         v.insert(2, update_card(p, &s));
