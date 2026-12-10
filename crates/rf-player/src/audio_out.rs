@@ -1,9 +1,9 @@
-//! Ses çıkışı: WASAPI (paylaşımlı mod) ve testler için sessiz, gerçek zamanlı ilerleyen `NullSink`.
+//! Audio output: WASAPI (shared mode), and for tests a silent `NullSink` that advances in real time.
 
 use std::time::Instant;
 
-/// Oynatıcının sesi yazdığı yer. `write` alabildiği kadarını alır (kare sayısı döner); `played_frames`
-/// hoparlörden çıkmış kare sayısıdır ve oynatma saati bundan hesaplanır.
+/// Where the player writes its sound. `write` takes as much as it can (returns the number of frames); `played_frames`
+/// is the number of frames that have left the speaker, and the playback clock is computed from it.
 pub trait AudioSink: Send {
     fn sample_rate(&self) -> u32;
     fn channels(&self) -> u16;
@@ -11,16 +11,16 @@ pub trait AudioSink: Send {
     fn played_frames(&self) -> u64;
     fn pause(&mut self, on: bool);
     fn set_volume(&mut self, v: f32);
-    /// Kuyruktaki çalınmamış sesi atar (atlamada); `played_frames` sayacı korunur.
+    /// Drops the queued sound not played yet (on a seek); the `played_frames` counter is kept.
     fn flush(&mut self) {}
 }
 
-/// Sessiz çıkış: yazılanı gerçek zamanda "çalar" (yazılandan ileri gitmez). Arabellek 200 ms.
+/// Silent output: "plays" what was written in real time (never ahead of what was written). The buffer is 200 ms.
 pub struct NullSink {
     rate: u32,
     channels: u16,
     written: u64,
-    /// Duraklatıldığında ya da kuyruk bittiğinde donmuş çalınan sayı.
+    /// The played count, frozen while paused or when the queue ran out.
     base: u64,
     since: Option<Instant>,
     manual: u64,
@@ -31,7 +31,7 @@ impl NullSink {
         NullSink { rate, channels, written: 0, base: 0, since: None, manual: 0 }
     }
 
-    /// Testler için: saati elle ilerletir.
+    /// For tests: advances the clock by hand.
     pub fn advance_frames(&mut self, n: u64) {
         self.manual += n;
     }
@@ -55,7 +55,7 @@ impl AudioSink for NullSink {
         let room = (self.rate as u64 / 5).saturating_sub(queued);
         let n = frames.min(room);
         if self.since.is_some() && self.realtime() == self.written {
-            // Kuyruk boşalmıştı: saat yeni veriden başlar.
+            // The queue had run empty: the clock starts from the new data.
             self.base = self.written;
             self.since = Some(Instant::now());
         }
@@ -95,7 +95,7 @@ mod wasapi {
     use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree};
 
     const WAVE_FORMAT_IEEE_FLOAT: u16 = 3;
-    /// Arabellek süresi (100 ns birimi): 100 ms.
+    /// The buffer duration (in 100 ns units): 100 ms.
     const BUFFER_HNS: i64 = 1_000_000;
 
     struct Wasapi {
@@ -109,14 +109,14 @@ mod wasapi {
         volume: f32,
         started: bool,
         paused: bool,
-        /// Atlamada temizlenen kuyruk saat konumunu geri götürmesin diye eklenen düzeltme.
+        /// A correction added so that the queue cleared on a seek does not move the clock back.
         played_offset: u64,
     }
 
-    // WASAPI nesneleri serbest iş parçacıklıdır (MTA); çıkış tek bir iş parçacığından sürülür.
+    // WASAPI objects are free-threaded (MTA); the output is driven from one thread.
     unsafe impl Send for Wasapi {}
 
-    /// Varsayılan hoparlöre paylaşımlı modda açılan çıkış (aygıtın örnekleme hızı ve kanal sayısıyla, 32 bit kayan nokta).
+    /// An output opened on the default speaker in shared mode (with the device's sample rate and channel count, 32-bit float).
     pub fn wasapi_sink() -> anyhow::Result<Box<dyn AudioSink>> {
         unsafe {
             let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -241,7 +241,7 @@ mod wasapi {
                 let _ = self.client.Stop();
                 let _ = self.client.Reset();
             }
-            // Reset aygıt saatini sıfırlar: sayaç geri gitmesin.
+            // Reset zeroes the device clock: the counter must not go back.
             self.played_offset = before.saturating_sub(self.device_played());
             self.started = false;
             if !self.paused {
