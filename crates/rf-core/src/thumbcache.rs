@@ -79,9 +79,104 @@ pub fn eviction_victims(items: &[(u64, u64, usize)], total: usize, budget: usize
     out
 }
 
+/// One picture as the shared limit sees it (`Settings → thumb_cache_shared`): the same decoded picture can be held by several
+/// windows' caches and by the next-window cache at once, and it takes memory once. `last_use` is the newest use in any window
+/// that holds it (0 when no window holds it: kept only for the next window); `protected` when it is among what a window drew
+/// last, which the shared limit does not take (it would be asked for again at the next frame, and taken again).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SharedPicture {
+    pub id: usize,
+    pub last_use: u64,
+    pub bytes: usize,
+    pub protected: bool,
+}
+
+/// Which pictures the shared limit drops. `total` is the memory the pictures take, each counted once. Within the budget nothing
+/// goes; over it, the least recently used of the unprotected ones go (those no window holds first) until the total is down to
+/// 90 % of the budget, as [`eviction_victims`] does for one cache. When the protected ones alone pass the budget it stays passed:
+/// a window's own pictures on screen are not taken from it.
+pub fn shared_victims(pictures: &[SharedPicture], total: usize, budget: usize) -> Vec<usize> {
+    if total <= budget {
+        return Vec::new();
+    }
+    let target = budget / 10 * 9;
+    let mut order: Vec<&SharedPicture> = pictures.iter().filter(|p| !p.protected).collect();
+    order.sort_unstable_by_key(|p| p.last_use);
+    let mut left = total;
+    let mut out = Vec::new();
+    for p in order {
+        if left <= target {
+            break;
+        }
+        left -= p.bytes.min(left);
+        out.push(p.id);
+    }
+    out
+}
+
+/// How many bytes of a cache's most recently used pictures the shared limit leaves alone: what one window shows at once is
+/// below this at every tile size (a 4K screen of the largest tiles is about 60 tiles of 256 × 256), and it is never more than
+/// the cache's share of the budget, so the protected pictures of a few windows cannot hold the whole limit.
+pub fn protected_bytes(budget: usize, caches: usize) -> usize {
+    (MIN_MB as usize * 1024 * 1024).min(budget / caches.max(1))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+
+    fn pic(id: usize, last_use: u64, bytes: usize) -> SharedPicture {
+        SharedPicture { id, last_use, bytes, protected: false }
+    }
+
+    #[test]
+    fn the_shared_limit_takes_nothing_within_the_budget() {
+        assert!(shared_victims(&[pic(1, 1, 100)], 100, 100).is_empty());
+        assert!(shared_victims(&[], 0, 100).is_empty());
+    }
+
+    #[test]
+    fn the_shared_limit_takes_the_oldest_across_windows_down_to_ninety_percent() {
+        // ten pictures of 100 000 bytes; uses from two windows interleave in one clock
+        let pics: Vec<SharedPicture> = (0..10).map(|k| pic(k, k as u64 + 1, 100_000)).collect();
+        assert_eq!(shared_victims(&pics, 1_000_000, 900_000), vec![0, 1]);
+    }
+
+    #[test]
+    fn pictures_no_window_holds_go_before_any_window_loses_one() {
+        let mut pics: Vec<SharedPicture> = (0..4).map(|k| pic(k, k as u64 + 10, 100_000)).collect();
+        pics.push(pic(99, 0, 100_000));
+        let gone = shared_victims(&pics, 500_000, 400_000);
+        assert_eq!(gone[0], 99);
+    }
+
+    #[test]
+    fn what_a_window_shows_is_not_taken_even_over_the_budget() {
+        let pics = vec![
+            SharedPicture { id: 1, last_use: 1, bytes: 600_000, protected: true },
+            SharedPicture { id: 2, last_use: 2, bytes: 600_000, protected: true },
+            pic(3, 3, 100_000),
+        ];
+        // 1.3 MB against 1 MB: only the unprotected one can go, and it does
+        assert_eq!(shared_victims(&pics, 1_300_000, 1_000_000), vec![3]);
+    }
+
+    #[test]
+    fn a_picture_shared_by_two_windows_is_counted_and_freed_once() {
+        // the caller groups by picture: one entry of 300 000 bytes, not two
+        let pics = vec![pic(1, 5, 300_000), pic(2, 9, 300_000)];
+        assert_eq!(shared_victims(&pics, 600_000, 500_000), vec![1]);
+    }
+
+    #[test]
+    fn the_protected_part_is_at_most_a_share_of_the_budget() {
+        let mb = 1024 * 1024;
+        assert_eq!(protected_bytes(64 * mb, 1), 16 * mb);
+        assert_eq!(protected_bytes(64 * mb, 8), 8 * mb);
+        assert_eq!(protected_bytes(16 * mb, 4), 4 * mb);
+        assert_eq!(protected_bytes(64 * mb, 0), 16 * mb, "no cache counts as one");
+    }
 
     #[test]
     fn the_disk_limit_defaults_to_512_and_stores_nothing_for_the_default() {

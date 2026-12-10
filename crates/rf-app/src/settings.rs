@@ -1238,6 +1238,9 @@ pub struct Settings {
     pub status_clear_hours: u32,
     /// The thumbnail cache's limit in MB (the cache is in memory); `None` = the default, 64 MB, and no key in the file.
     pub thumb_cache_mb: Option<u32>,
+    /// The limit above is one for all windows together instead of one for each window's cache (issue 1342: five windows on five
+    /// picture folders held 314 MB of thumbnails at the default 64 MB). A picture several windows show counts once. Off by default.
+    pub thumb_cache_shared: bool,
     /// Thumbnails are also kept in files of our own under the data folder, so that a folder opened a second time (or after a restart)
     /// reads them instead of making them again (`rf_win::thumb_disk`). On by default: it changes nothing that can be seen but speed,
     /// and the files are bounded (`thumb_disk_mb`) and can be cleared from Settings.
@@ -1806,6 +1809,7 @@ impl Default for Settings {
             status_clear_hours: 0,
             transfer_progress: TransferProgress::StatusBar,
             thumb_cache_mb: None,
+            thumb_cache_shared: false,
             thumb_disk_cache: true,
             thumb_disk_mb: None,
             show_libraries: false,

@@ -2193,6 +2193,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Aşılınca en eskiden kullanılan dosyalar silinir.", "When it is passed the least recently used files are deleted."),
     ("Diskte", "On disk"),
     ("önbellek toplamı", "caches in total"),
+    ("Sınır tüm pencereler için ortak", "One limit for all windows"),
+    ("Açıkken sınır her pencereye ayrı ayrı değil, tüm pencerelerin önbelleklerine birlikte uygulanır; birkaç pencerenin gösterdiği bir resim bir kez sayılır. Arka plandaki pencerelerin resimleri önce atılır.", "When on, the limit applies to the caches of all windows together instead of to each window on its own; a picture several windows show counts once. Pictures of windows in the background go first."),
     ("Önerilenler", "Recommended"),
     ("Tümü", "All"),
     ("Az önce", "Just now"),
