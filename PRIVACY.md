@@ -29,4 +29,4 @@ Rusty Explorer is removed with Windows Settings › Apps › Installed apps › 
 Scoop copy). Your settings stay in `%APPDATA%\rusty-explorer` until you delete that folder. Anything Rusty Explorer changed in
 Windows on your request (default file manager, Open / Save dialogs, the Dock) is given back when you turn it off in Settings.
 
-Questions: open an issue at https://github.com/gelenmedya/rustyfiles/issues.
+Questions: open an issue at https://github.com/Vatthanachai/rusty-explorer/issues.

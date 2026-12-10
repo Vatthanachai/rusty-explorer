@@ -233,7 +233,7 @@ enum SettingsContent {
                 .card(
                     title: String(localized: "Links"), detail: nil, icon: "globe",
                     control: .buttons([
-                        ("GitHub", open("https://github.com/gelenmedya/rustyfiles")),
+                        ("GitHub", open("https://github.com/Vatthanachai/rusty-explorer")),
                         (String(localized: "Website"), open("https://rustyfiles.com")),
                         ("Discord", open("https://discord.gg/K2banZ36zJ")),
                     ])),

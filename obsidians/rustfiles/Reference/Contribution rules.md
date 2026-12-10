@@ -7,7 +7,7 @@ updated: 2026-12-10
 
 สรุปจาก `AGENTS.md` (ต้นฉบับเข้มกว่า)
 
-- ทำงานจาก `main` ล่าสุดของ `gelenmedya/rustyfiles`; ตรวจ issue/PR ว่ายังเปิดอยู่
+- ทำงานจาก `develop` ล่าสุดของ `Vatthanachai/rusty-explorer`; ตรวจ issue/PR ว่ายังเปิดอยู่
 - หาสาเหตุก่อนแก้ และเขียนสาเหตุใน PR
 - PR เดียว = การเปลี่ยนแปลงเดียว; **ห้าม `cargo fmt`**
 - ไม่มี dependency ใหม่โดยไม่ถามก่อน; setting ใหม่ปิดโดยค่าเริ่มต้นและมีสวิตช์ใน Settings
