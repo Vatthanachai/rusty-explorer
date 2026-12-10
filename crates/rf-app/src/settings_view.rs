@@ -5870,7 +5870,8 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Available(_) | State::Downloading(..) => L::Download,
         _ => L::RefreshCw,
     };
-    card(p, icon, "Rusty Explorer", Some(text.as_str()), control)
+    // (not the program's name: the version card right above already carries it)
+    card(p, icon, t!("Güncellemeler"), Some(text.as_str()), control)
 }
 
 /// Shows or hides a section of the Home page (`Settings::home_hidden`).
