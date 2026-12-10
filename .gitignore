@@ -10,3 +10,9 @@
 /macos/Sources/rf_macFFI/include/
 /crates/rf-mac/target/
 /.agent-screenshots/
+
+# graft's local graph cache — regenerable, not committed (run `graft build`).
+/graft/
+
+# Obsidian's open panes and tabs: rewritten whenever the vault is used, personal to each machine.
+/obsidians/*/.obsidian/workspace.json

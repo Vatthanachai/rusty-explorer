@@ -109,7 +109,7 @@ pub fn set_min_size(hwnd: isize, size: Option<(u16, u16)>) {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::UI::WindowsAndMessaging::{RemovePropW, SetPropW};
     let h = HWND(hwnd as *mut _);
-    let name = windows::core::w!("rustyfiles.MinSize");
+    let name = windows::core::w!("rusty-explorer.MinSize");
     unsafe {
         match size {
             Some((w, hh)) => {
@@ -160,6 +160,15 @@ pub fn set_dark_mode(hwnd: isize, dark: bool) {
     let v: i32 = dark as i32;
     unsafe {
         let _ = DwmSetWindowAttribute(HWND(hwnd as *mut _), DWMWA_USE_IMMERSIVE_DARK_MODE, &v as *const _ as _, std::mem::size_of::<i32>() as u32);
+    }
+}
+
+/// A cloaked window counts as visible to its app (it is drawn and laid out) but DWM does not put it on screen.
+pub fn set_cloaked(hwnd: isize, cloaked: bool) {
+    use windows::Win32::Graphics::Dwm::{DWMWA_CLOAK, DwmSetWindowAttribute};
+    let v: i32 = cloaked as i32;
+    unsafe {
+        let _ = DwmSetWindowAttribute(HWND(hwnd as *mut _), DWMWA_CLOAK, &v as *const _ as _, std::mem::size_of::<i32>() as u32);
     }
 }
 

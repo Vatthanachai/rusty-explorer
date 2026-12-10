@@ -1,5 +1,5 @@
 //! Add-ons: separate programs rustyfiles can install on the user's click and talk to (the first: HyperDownload, the download
-//! manager, `gelenmedya/hyperdownload`). An add-on is never code loaded into rustyfiles: it is a program of its own in its own
+//! manager). An add-on is never code loaded into rustyfiles: it is a program of its own in its own
 //! folder, so its licence and its crashes stay apart.
 //!
 //! WHERE THEY COME FROM. The list is `addons.json` in rustyfiles' own repository: each add-on's version and, for each processor,
@@ -10,7 +10,7 @@
 //! `data` folder), with `<local data>\addons\<id>\installed.json` naming the version that is in use. An update unpacks the new
 //! version beside the old one and then switches `installed.json`, so a failed update leaves the old one working.
 //!
-//! `RUSTYFILES_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing.
+//! `RUSTY_EXPLORER_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -18,7 +18,13 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/Vatthanachai/rustyfiles/main/addons.json";
+/// Whether add-ons exist in this build. OFF for now: the add-ons the list offered (HyperDownload, HyperTask) are programs from
+/// another author's repositories, and this fork ships nothing from them. While off, no list is fetched, no add-on counts as
+/// installed (so nothing that leans on one, from the download menu items to HyperTask in the Dock, appears or runs) and the
+/// Add-ons page says so. Turning it back on needs a list with add-ons again (`addons.json`).
+pub const ENABLED: bool = false;
+
+pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/Vatthanachai/rusty-explorer/main/addons.json";
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Manifest {
@@ -82,6 +88,10 @@ pub(crate) fn dir_of(id: &str) -> Option<PathBuf> {
 
 /// The version of `id` that is installed, if one is.
 pub fn installed(id: &str) -> Option<Installed> {
+    // (the tests still try the store itself: installing, switching versions, removing)
+    if !ENABLED && !cfg!(test) {
+        return None;
+    }
     let d = dir_of(id)?;
     let i: Installed = serde_json::from_slice(&std::fs::read(d.join("installed.json")).ok()?).ok()?;
     d.join(&i.version).join(&i.exe).is_file().then_some(i)
@@ -171,18 +181,73 @@ fn agent() -> ureq::Agent {
 }
 
 fn agent_with(body_limit: std::time::Duration) -> ureq::Agent {
-    ureq::Agent::config_builder()
+    let mut config = ureq::Agent::config_builder()
         .timeout_connect(Some(std::time::Duration::from_secs(15)))
         .timeout_recv_body(Some(body_limit))
         .http_status_as_error(false)
-        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
-        .build()
-        .into()
+        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build());
+    if let Some(proxy) = proxy() {
+        config = config.proxy(Some(proxy));
+    }
+    config.build().into()
+}
+
+/// The proxy the user's own traffic goes through, if there is one. ureq reads only the environment on its own (issue 1477: with
+/// a global proxy on, the add-on list still ended in "timeout: connect", because that proxy lives in Windows' settings). The
+/// environment still comes first (ALL_PROXY, HTTPS_PROXY, HTTP_PROXY; a SOCKS5 URL passes as it is), as ureq would take it, so
+/// that Windows' system proxy from the registry never overrides it.
+fn proxy() -> Option<ureq::Proxy> {
+    if let Some(from_env) = ureq::Proxy::try_from_env() {
+        return Some(from_env);
+    }
+    #[cfg(windows)]
+    {
+        windows_proxy().and_then(|server| ureq::Proxy::new(&server).ok())
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
+/// Windows' system proxy as a URL for [`proxy`]: `ProxyEnable` switches it on, `ProxyServer` is either `host:port` for every
+/// protocol or a `;`-separated list of `protocol=host:port`. A proxy entry is reached as plain HTTP (or SOCKS5, for `socks=`),
+/// whatever protocol it serves.
+#[cfg(windows)]
+fn windows_proxy() -> Option<String> {
+    let key = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Internet Settings").ok()?;
+    if key.get_u32("ProxyEnable").ok()? == 0 {
+        return None;
+    }
+    proxy_url(&key.get_string("ProxyServer").ok()?)
+}
+
+/// The proxy address out of a `ProxyServer` value: the first entry that names a usable protocol, or the bare `host:port`
+/// that counts for every protocol.
+fn proxy_url(server: &str) -> Option<String> {
+    for part in server.split(';') {
+        let (protocol, address) = match part.trim().split_once('=') {
+            Some((p, a)) => (p.trim().to_ascii_lowercase(), a.trim()),
+            None => ("http".to_string(), part.trim()),
+        };
+        let scheme = match protocol.as_str() {
+            "http" | "https" => "http",
+            "socks" | "socks5" => "socks5",
+            _ => continue,
+        };
+        if !address.is_empty() {
+            return Some(format!("{scheme}://{address}"));
+        }
+    }
+    None
 }
 
 /// Reads the list (blocking: call it off the UI thread).
 pub fn fetch_manifest() -> Result<Manifest, String> {
-    let from = std::env::var("RUSTYFILES_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
+    if !ENABLED {
+        return Err("add-ons are off in this build".to_string());
+    }
+    let from = std::env::var("RUSTY_EXPLORER_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
     let bytes = if from.starts_with("http://") || from.starts_with("https://") {
         let resp = agent().get(&from).call().map_err(|e| e.to_string())?;
         if resp.status().as_u16() != 200 {
@@ -550,9 +615,22 @@ mod tests {
     }
 
     #[test]
+    fn the_registry_proxy_value_turns_into_a_proxy_url() {
+        // one proxy for every protocol
+        assert_eq!(proxy_url("127.0.0.1:7890").as_deref(), Some("http://127.0.0.1:7890"));
+        // per-protocol entries: the proxy itself is still plain HTTP
+        assert_eq!(proxy_url("http=10.0.0.2:8080;https=10.0.0.2:8080").as_deref(), Some("http://10.0.0.2:8080"));
+        // SOCKS5, as WinINET writes it
+        assert_eq!(proxy_url("socks=10.0.0.3:1080").as_deref(), Some("socks5://10.0.0.3:1080"));
+        // entries of protocols we cannot speak are skipped
+        assert_eq!(proxy_url("ftp=10.0.0.4:21;http=10.0.0.4:8080").as_deref(), Some("http://10.0.0.4:8080"));
+        assert!(proxy_url(";=;").is_none());
+    }
+
+    #[test]
     fn a_list_is_read_and_the_machines_file_is_picked() {
         let m: Manifest = serde_json::from_str(
-            r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://github.com/gelenmedya/hyperdownload",
+            r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://example.com/hyperdownload",
                "files":{"x64":{"url":"https://x/a-x64.zip","sha256":"ab","size":10},"arm64":{"url":"https://x/a-arm64.zip","sha256":"cd"}}}]}"#,
         )
         .unwrap();
@@ -568,8 +646,8 @@ mod tests {
         let tmp = std::env::temp_dir().join(format!("rf-addons-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
-        // SAFETY of the env change: this test is the only one that reads RUSTYFILES_CONFIG_DIR in this module's tests
-        unsafe { std::env::set_var("RUSTYFILES_CONFIG_DIR", tmp.join("cfg")) };
+        // SAFETY of the env change: this test is the only one that reads RUSTY_EXPLORER_CONFIG_DIR in this module's tests
+        unsafe { std::env::set_var("RUSTY_EXPLORER_CONFIG_DIR", tmp.join("cfg")) };
         // a zip with the program in it
         let src = tmp.join("src");
         std::fs::create_dir_all(&src).unwrap();
@@ -593,7 +671,7 @@ mod tests {
         assert!(!root().unwrap().join("demo").join("0.1.0").exists());
         remove("demo").unwrap();
         assert!(installed("demo").is_none());
-        unsafe { std::env::remove_var("RUSTYFILES_CONFIG_DIR") };
+        unsafe { std::env::remove_var("RUSTY_EXPLORER_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

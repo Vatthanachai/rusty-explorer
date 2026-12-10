@@ -1,7 +1,9 @@
-//! Görüntüleyiciler. Öncelikler QuickLook'unkiler: Resim 0, Video −3, Arşiv −5, Metin −5,
-//! Bilgi kartı en son. Eşit öncelikte kayıt sırası geçerli (arşiv metinden önce).
+//! The viewers. The priorities are QuickLook's: picture 0, video −3, archive −5, text −5,
+//! the Info card last. For equal priority the registration order counts (archive before text).
 
 pub mod archive;
+/// (not in `all`: made for two files, see `LookManager::compare`)
+pub mod compare;
 pub mod csv;
 pub mod document;
 pub mod email;
@@ -12,7 +14,9 @@ pub mod info;
 pub mod markdown;
 pub mod pdf;
 pub mod rd_video;
+pub(crate) mod rtl_markdown;
 pub mod text;
+mod text_select;
 pub mod video;
 pub mod zoom;
 

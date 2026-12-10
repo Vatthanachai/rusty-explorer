@@ -1,6 +1,6 @@
 //! Starting and stopping the dock process from the main rustyfiles, and the dock's side of that conversation.
 //!
-//! The dock is its own process (`rustyfiles.exe --dock`), a single instance of its own group ("rustyfiles-dock": a named mutex and a
+//! The dock is its own process (`rusty-explorer.exe --dock`), a single instance of its own group ("rustyfiles-dock": a named mutex and a
 //! named pipe, the same plumbing the main app uses, with the settings-folder suffix so a test copy has a dock of its own). The pipe is
 //! also how it is found and told things: a one-word message per line.
 //!
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use crate::settings::Settings;
 
 /// The single-instance group of the dock.
-pub const APP: &str = "rustyfiles-dock";
+pub const APP: &str = "rusty-explorer-dock";
 
 /// What a message on the dock's pipe asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +28,7 @@ pub enum Command {
     Reload,
     /// The size slider moved or was let go.
     Size(rf_win::dock::size_live::Msg),
-    /// A test run only (a dock started with `RUSTYFILES_TOASTS_FAKE`, whose notifications are made up): open or close the bell's
+    /// A test run only (a dock started with `RUSTY_EXPLORER_TOASTS_FAKE`, whose notifications are made up): open or close the bell's
     /// panel. The bell itself follows the real pointer and buttons, so a script cannot press it.
     ToggleNotifications,
     /// A test run only (as `ToggleNotifications`): open or close the clock's panel, which follows the real pointer too.
@@ -66,17 +66,17 @@ pub fn plan(wanted: bool, running: bool) -> Step {
     }
 }
 
-/// `RUSTYFILES_NO_DOCK=1`: this rustyfiles never starts or stops a dock (automated runs, a second copy for testing).
+/// `RUSTY_EXPLORER_NO_DOCK=1`: this rustyfiles never starts or stops a dock (automated runs, a second copy for testing).
 fn disabled_by_environment() -> bool {
-    std::env::var_os("RUSTYFILES_NO_DOCK").is_some_and(|v| !v.is_empty() && v != "0")
+    std::env::var_os("RUSTY_EXPLORER_NO_DOCK").is_some_and(|v| !v.is_empty() && v != "0")
 }
 
-/// Whether this process may send the size slider's numbers to a dock: not a side process, not when `RUSTYFILES_NO_DOCK` is set, and not
-/// when `RUSTYFILES_CONFIG_DIR` is (a test copy). WHY THE LAST: the pipe's name is the same for every copy, so a test copy would resize
+/// Whether this process may send the size slider's numbers to a dock: not a side process, not when `RUSTY_EXPLORER_NO_DOCK` is set, and not
+/// when `RUSTY_EXPLORER_CONFIG_DIR` is (a test copy). WHY THE LAST: the pipe's name is the same for every copy, so a test copy would resize
 /// the user's own dock with a number from its own test settings, and the user's dock, reading its real file, would keep that number for
 /// a while. `sync_process` only asks the dock to read the file again, which can do no such harm.
 pub fn may_send_size() -> bool {
-    may_send_size_in(crate::background::side_process(), disabled_by_environment(), std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty()))
+    may_send_size_in(crate::background::side_process(), disabled_by_environment(), std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty()))
 }
 
 fn may_send_size_in(side_process: bool, no_dock: bool, config_dir_override: bool) -> bool {
@@ -141,6 +141,8 @@ pub struct Keys {
     pub status: [Vec<String>; 2],
     /// The side islands are as tall as the middle one: the running dock lays its islands out again.
     pub side_tall: bool,
+    pub side_same: bool,
+    pub side_size: u8,
     /// The compact tray: the running dock lays its tray strip out again.
     pub tray_compact: bool,
     /// The tray in two rows: the same.
@@ -156,8 +158,12 @@ pub struct Keys {
     /// The previews and the menu of the middle island's icons: read from the file when they are asked for.
     pub hover_previews: bool,
     pub app_menu: bool,
+    /// The room between the islands opens the dock's menu on a right click: the running dock makes or removes the windows for it.
+    pub gap_menu: bool,
     /// The middle island is thin while a window is maximised: the running dock starts or stops following the windows when it reads the file.
     pub thin_when_maximized: bool,
+    /// The thin middle island is also narrower (issue 998): the running dock lays itself out again when it reads the file.
+    pub compact_when_thin: bool,
     /// Backdrop strip behind the Dock while a window is maximised and space is reserved.
     pub maximized_backdrop: crate::settings::DockMaximizedBackdrop,
     /// Keep the backdrop bar active even without a maximised window (issue 984).
@@ -182,6 +188,8 @@ pub struct Keys {
     pub corner_radius: u8,
     /// The previews' size: read when a preview opens.
     pub preview_size: u8,
+    /// Transparent desktop cover + shell-mode wallpaper host (issues #1310, #961, #332): must reach the running cover immediately.
+    pub desktop_live_wallpaper: bool,
 }
 
 impl Keys {
@@ -200,6 +208,8 @@ impl Keys {
             own_notifications: s.dock_own_notifications,
             status: [s.dock_status_order.clone(), s.dock_status_hidden.clone()],
             side_tall: s.dock_side_tall,
+            side_same: s.dock_side_same,
+            side_size: s.dock_side_size,
             tray_compact: s.dock_tray_compact,
             tray_two_rows: s.dock_tray_two_rows,
             show_desktop: s.dock_show_desktop,
@@ -209,7 +219,9 @@ impl Keys {
             pins_left: s.dock_pins_left,
             hover_previews: s.dock_hover_previews,
             app_menu: s.dock_app_menu,
+            gap_menu: s.dock_gap_menu,
             thin_when_maximized: s.dock_thin_when_maximized,
+            compact_when_thin: s.dock_compact_when_thin,
             maximized_backdrop: s.dock_maximized_backdrop,
             backdrop_always: s.dock_backdrop_always,
             start_recommended: s.dock_start_recommended,
@@ -221,6 +233,7 @@ impl Keys {
             shell: super::parts::run_flags(s),
             corner_radius: s.dock_corner_radius,
             preview_size: s.dock_preview_size,
+            desktop_live_wallpaper: s.desktop_live_wallpaper,
         }
     }
 }
@@ -256,7 +269,7 @@ fn wait_until_running(started: Option<Instant>) -> bool {
 /// Brings the dock process in line with the settings: starts it when it is wanted and not there, stops it when it is there and not
 /// wanted, tells it to read the file again when it stays and a setting it acts on changed. Blocks briefly (a pipe write, a process
 /// spawn, at most a few seconds when a dock that was just started has to be stopped again): call it off the UI thread.
-/// Does nothing in a side process (DirectLook, the dock itself) or when `RUSTYFILES_NO_DOCK` is set.
+/// Does nothing in a side process (DirectLook, the dock itself) or when `RUSTY_EXPLORER_NO_DOCK` is set.
 pub fn sync_process(s: &Settings) {
     // (nor an Open / Save window another program opened: a helper of a few seconds starts and stops no dock, issue 1459)
     if crate::background::side_process() || disabled_by_environment() || std::env::args().nth(1).as_deref() == Some("--pick") {
@@ -321,7 +334,7 @@ fn tell_to_stop() -> bool {
     false
 }
 
-/// Before an update or an uninstall replaces the program files: a running dock holds `rustyfiles.exe` open (it outlives the
+/// Before an update or an uninstall replaces the program files: a running dock holds `rusty-explorer.exe` open (it outlives the
 /// window), so it is asked to stop and given a moment to let go. The settings switch stays as it is: the new version's start brings
 /// the dock back. Blocks up to a few seconds: call it where waiting is fine (the update's restart, the uninstall hook).
 pub fn stop_for_update() {
@@ -362,7 +375,7 @@ pub fn start_early(s: &Settings) -> bool {
         return false;
     }
     if shell_owns_the_dock(shell_switch_on(), rf_win::shell_switch::explorer_is_shell()) {
-        log::info!("dock: rustyfiles is this session's shell: its guard starts the dock, not the sign-in start");
+        log::info!("dock: rusty-explorer is this session's shell: its guard starts the dock, not the sign-in start");
         return false;
     }
     let _one_at_a_time = BUSY.lock().unwrap_or_else(|p| p.into_inner());
@@ -437,7 +450,7 @@ mod tests {
     fn only_the_real_settings_may_resize_the_real_dock() {
         assert!(may_send_size_in(false, false, false));
         assert!(!may_send_size_in(true, false, false), "a side process");
-        assert!(!may_send_size_in(false, true, false), "RUSTYFILES_NO_DOCK");
+        assert!(!may_send_size_in(false, true, false), "RUSTY_EXPLORER_NO_DOCK");
         assert!(!may_send_size_in(false, false, true), "a test copy with its own settings folder");
     }
 
@@ -460,7 +473,7 @@ mod tests {
     }
 
     fn keys(reserve: bool, city: &str) -> Keys {
-        Keys { reserve, position: crate::settings::DockPosition::Bottom, city: city.into(), weather_location: false, look: [52, 50, 67, 62], magnify: crate::settings::DockMagnify::Full, animations: crate::settings::AnimPref::System, own_start: true, own_control_centre: true, own_calendar: true, own_notifications: true, status: Default::default(), side_tall: false, tray_compact: false, tray_two_rows: false, show_desktop: false, clock_seconds: false, battery_level: false, labels: false, pins_left: false, hover_previews: true, app_menu: true, thin_when_maximized: true, maximized_backdrop: crate::settings::DockMaximizedBackdrop::Off, backdrop_always: false, start_recommended: true, start_grow: true, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, middle_shape: (false, false, String::new()), shell: [false; 5], corner_radius: 24, preview_size: 100 }
+        Keys { reserve, position: crate::settings::DockPosition::Bottom, city: city.into(), weather_location: false, look: [52, 50, 67, 62], magnify: crate::settings::DockMagnify::Full, animations: crate::settings::AnimPref::System, own_start: true, own_control_centre: true, own_calendar: true, own_notifications: true, status: Default::default(), side_tall: false, side_same: true, side_size: 100, tray_compact: false, tray_two_rows: false, show_desktop: false, clock_seconds: false, battery_level: false, labels: false, pins_left: false, hover_previews: true, app_menu: true, gap_menu: false, thin_when_maximized: true, compact_when_thin: false, maximized_backdrop: crate::settings::DockMaximizedBackdrop::Off, backdrop_always: false, start_recommended: true, start_grow: true, size: Default::default(), all_monitors: true, apps_where: crate::settings::DockAppsWhere::All, middle_shape: (false, false, String::new()), shell: [false; 5], corner_radius: 24, preview_size: 100, desktop_live_wallpaper: false }
     }
 
     #[test]
@@ -494,7 +507,9 @@ mod tests {
             Settings { dock_own_notifications: false, ..base.clone() },
             Settings { dock_hover_previews: false, ..base.clone() },
             Settings { dock_app_menu: false, ..base.clone() },
+            Settings { dock_gap_menu: true, ..base.clone() },
             Settings { dock_thin_when_maximized: false, ..base.clone() },
+            Settings { dock_compact_when_thin: true, ..base.clone() },
             Settings { dock_maximized_backdrop: crate::settings::DockMaximizedBackdrop::Blur, ..base.clone() },
             Settings { dock_backdrop_always: true, ..base.clone() },
             Settings { dock_start_recommended: false, ..base.clone() },
@@ -509,7 +524,10 @@ mod tests {
             Settings { dock_status_order: vec!["volume".into(), "network".into()], ..base.clone() },
             Settings { dock_status_hidden: vec!["security".into()], ..base.clone() },
             Settings { dock_side_tall: true, ..base.clone() },
+            Settings { dock_side_same: false, ..base.clone() },
+            Settings { dock_side_size: 125, ..base.clone() },
             Settings { dock_position: crate::settings::DockPosition::Right, ..base.clone() },
+            Settings { desktop_live_wallpaper: true, ..base.clone() },
         ] {
             let mut told = Some(k.clone());
             assert!(needs_reload(&mut told, Keys::of(&change)), "{:?}", Keys::of(&change));

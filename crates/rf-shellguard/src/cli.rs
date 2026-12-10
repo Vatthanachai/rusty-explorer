@@ -1,16 +1,16 @@
 //! The command line.
 //!
 //! ```text
-//! rustyfiles-shellguard.exe                      run as the shell (what Winlogon starts)
-//! rustyfiles-shellguard.exe --panic              give the user Explorer back, now
-//! rustyfiles-shellguard.exe --beside-guard <pid> watch the dock host, show the Windows taskbar when it dies
+//! rusty-explorer-shellguard.exe                      run as the shell (what Winlogon starts)
+//! rusty-explorer-shellguard.exe --panic              give the user Explorer back, now
+//! rusty-explorer-shellguard.exe --beside-guard <pid> watch the dock host, show the Windows taskbar when it dies
 //!                           [--ready-event <name> --done-event <name>]   the host's two named events (Local\...): the guard
 //!                           says "armed" through the first, the host says "restored cleanly" through the second
-//! rustyfiles-shellguard.exe --test-shell <exe>   supervise <exe> with an in-memory registry (never the real one)
+//! rusty-explorer-shellguard.exe --test-shell <exe>   supervise <exe> with an in-memory registry (never the real one)
 //!                           --test-explorer <exe> [--test-hotkey]   (a test run keeps its files in a temp folder)
-//! rustyfiles-shellguard.exe --dry-run [...]      print what it would do, change nothing
+//! rusty-explorer-shellguard.exe --dry-run [...]      print what it would do, change nothing
 //!                           [--simulate crash-loop|escape|user-exit]
-//! rustyfiles-shellguard.exe --check              self-test: prints its version, creates nothing
+//! rusty-explorer-shellguard.exe --check              self-test: prints its version, creates nothing
 //! common: --state-dir <dir>  --host <exe>
 //! ```
 //!

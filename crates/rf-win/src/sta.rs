@@ -12,7 +12,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Ole::OleInitialize;
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PostMessageW, RegisterClassW,
-    TranslateMessage, WINDOW_EX_STYLE, WM_APP, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
+    TranslateMessage, WM_APP, WNDCLASSW, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::w;
 
@@ -73,7 +73,7 @@ fn start(name: &str, shell_thread: bool) -> ShellThread {
             ON_SHELL_THREAD.with(|c| c.set(shell_thread));
             let _ = OleInitialize(None);
             let hinst = GetModuleHandleW(None).unwrap_or_default();
-            let class = w!("rustyfiles.ShellOwner");
+            let class = w!("rusty-explorer.ShellOwner");
             let wc = WNDCLASSW {
                 lpfnWndProc: Some(wndproc),
                 hInstance: hinst.into(),
@@ -165,9 +165,6 @@ pub fn call<R: Send + 'static>(limit: std::time::Duration, f: impl FnOnce() -> R
     });
     rx.recv_timeout(limit).ok()
 }
-
-#[allow(dead_code)]
-fn _unused(_: WINDOW_EX_STYLE) {}
 
 #[cfg(test)]
 mod tests {

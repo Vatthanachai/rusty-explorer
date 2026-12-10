@@ -199,7 +199,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
 
 /// Automated UI tests set this: a test must never make a sound.
 fn muted_for_tests() -> bool {
-    std::env::var_os("RUSTYFILES_MUTE").is_some()
+    std::env::var_os("RUSTY_EXPLORER_MUTE").is_some()
 }
 
 /// Whether `path` is audio / video our own player tries (Media Foundation decides in the end).
@@ -486,10 +486,20 @@ fn is_window_alive(hwnd: isize) -> bool {
 
 /// Hides `hwnd` asynchronously and clears its cross-thread owner without synchronously waiting on
 /// either thread's message queue (issues 146 and 471).
+///
+/// On the host's own thread (the preview STA: `hide`, `media_play`, `show`) it is hidden at once instead:
+/// `ShowWindowAsync` posts the hide to that same thread's queue, so when a show came in the same batch of
+/// jobs (DirectLook moving through 4K videos: the last one's `hide`, then the next one's `media_play`) the
+/// window was shown first and hidden after it, and the next video played behind a black window.
 unsafe fn detach_window(hwnd: HWND) {
-    use windows::Win32::UI::WindowsAndMessaging::{GWLP_HWNDPARENT, SetWindowLongPtrW};
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::Win32::UI::WindowsAndMessaging::{GWLP_HWNDPARENT, GetWindowThreadProcessId, SWP_HIDEWINDOW, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW};
     unsafe {
-        let _ = ShowWindowAsync(hwnd, SW_HIDE);
+        if GetWindowThreadProcessId(hwnd, None) == GetCurrentThreadId() {
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOACTIVATE);
+        } else {
+            let _ = ShowWindowAsync(hwnd, SW_HIDE);
+        }
         SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, 0);
     }
     SHOWN_OWNER.store(0, Ordering::SeqCst);
@@ -506,7 +516,7 @@ fn ensure_host_window() -> Option<HWND> {
         }
         unsafe {
             let inst = GetModuleHandleW(None).ok()?;
-            let class = w!("rustyfiles-preview-host");
+            let class = w!("rusty-explorer-preview-host");
             // CS_DBLCLKS: the picture's double click arrives as one (see WM_LBUTTONDBLCLK)
             let wc = WNDCLASSW {
                 style: windows::Win32::UI::WindowsAndMessaging::CS_DBLCLKS,
@@ -599,7 +609,7 @@ fn watch_shown(epoch: u64, host: HWND, handler: usize, path: &Path) {
             if GEN.load(Ordering::SeqCst) != epoch {
                 return;
             }
-            log::warn!("preview: the handler for {kind} files stopped answering; its preview is put away and {kind} files are not previewed again until rustyfiles restarts");
+            log::warn!("preview: the handler for {kind} files stopped answering; its preview is put away and {kind} files are not previewed again until rusty-explorer restarts");
             HUNG_TYPES.lock().unwrap_or_else(|e| e.into_inner()).push(kind.clone());
             ABANDONED.store(handler, Ordering::SeqCst);
             GEN.fetch_add(1, Ordering::SeqCst);
@@ -739,7 +749,7 @@ fn position_hidden(hwnd: HWND, rect: RECT) {
 fn attach_and_position(hwnd: HWND, owner: isize, rect: RECT) {
     use windows::Win32::UI::WindowsAndMessaging::{
         GW_HWNDPREV, GWL_EXSTYLE, GWLP_HWNDPARENT, GetWindow, GetWindowLongPtrW, GetWindowRect,
-        HWND_TOP, HWND_TOPMOST, IsWindowVisible, SetWindowLongPtrW, WS_EX_TOPMOST,
+        HWND_NOTOPMOST, HWND_TOPMOST, IsWindowVisible, SetWindowLongPtrW, WS_EX_TOPMOST, SWP_NOMOVE, SWP_NOSIZE,
     };
     let w = (rect.right - rect.left).max(1);
     let h = (rect.bottom - rect.top).max(1);
@@ -758,6 +768,7 @@ fn attach_and_position(hwnd: HWND, owner: isize, rect: RECT) {
             SHOWN_OWNER.store(owner, Ordering::SeqCst);
         }
         let mut flags = SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW | SWP_ASYNCWINDOWPOS;
+        let mut to_top = false;
         let insert_after = if already_owned && IsWindowVisible(hwnd).as_bool() {
             flags |= SWP_NOZORDER;
             None
@@ -773,10 +784,24 @@ fn attach_and_position(hwnd: HWND, owner: isize, rect: RECT) {
                 // Behind a topmost window would promote a non-topmost host to topmost; a topmost
                 // window above an ordinary owner means the owner is already the top ordinary window.
                 Some(p) if owner_topmost || (GetWindowLongPtrW(p, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0) => Some(p),
-                _ => Some(if owner_topmost { HWND_TOPMOST } else { HWND_TOP }),
+                Some(_) | None if owner_topmost => Some(HWND_TOPMOST),
+                // The owner is the top ordinary window. HWND_TOP is not enough when DirectLook does not have the focus
+                // (opened without it, the keyboard still in the list): Windows keeps the host under the active window, so
+                // under its owner, and a video played behind DirectLook's window, black, until the window was clicked.
+                // Topmost and back puts it at the top of the ordinary windows the way `raise_without_focus` raises the owner.
+                _ => {
+                    flags |= SWP_NOZORDER;
+                    to_top = true;
+                    None
+                }
             }
         };
         let _ = SetWindowPos(hwnd, insert_after, rect.left, rect.top, w, h, flags);
+        if to_top {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags);
+            let _ = SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags);
+        }
     }
     PLACED.with(|p| p.set(Some((hwnd, rect))));
     apply_holes(hwnd, rect);
@@ -1095,7 +1120,7 @@ mod mf_tests {
         // Create a real owner window on this thread (simulating the UI thread)
         let owner_hwnd = unsafe {
             let inst = GetModuleHandleW(None).unwrap();
-            let class = w!("rustyfiles-preview-test-owner");
+            let class = w!("rusty-explorer-preview-test-owner");
             let wc = WNDCLASSW { lpfnWndProc: Some(test_wndproc), hInstance: inst.into(), lpszClassName: class, ..Default::default() };
             RegisterClassW(&wc);
             CreateWindowExW(WINDOW_EX_STYLE(0), class, w!(""), WS_OVERLAPPEDWINDOW, 40, 40, 400, 300, None, None, Some(inst.into()), None).unwrap()

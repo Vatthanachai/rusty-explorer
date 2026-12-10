@@ -14,7 +14,7 @@
 
 The English and Thai pages document this fork. The other translations describe the upstream project.
 
-<img alt="rustyfiles: a file manager for Windows and macOS that never freezes. Written in Rust. Drawn as a rustyfiles window on a folder of 100,000 files, opened in 105 ms" src="docs/readme/cover.png" width="100%">
+<img alt="Rusty Explorer: a file manager for Windows and macOS that never freezes. Written in Rust. Drawn as a Rusty Explorer window on a folder of 100,000 files, opened in 105 ms" src="docs/readme/cover.png" width="100%">
 
 <p align="center">
   <b>A file manager that never waits on the disk.</b><br>
@@ -33,19 +33,23 @@ The English and Thai pages document this fork. The other translations describe t
 
 <p align="center">
   <a href="#install">Build for Windows</a> ·
-  <a href="https://github.com/Vatthanachai/rustyfiles/releases">Releases</a> ·
-  <a href="https://github.com/Vatthanachai/rustyfiles/issues">Issues</a> ·
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases">Releases</a> ·
+  <a href="https://github.com/Vatthanachai/rusty-explorer/issues">Issues</a> ·
   <a href="LICENSE">MIT license</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vatthanachai/rustyfiles/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Vatthanachai/rustyfiles"></a>
-  <a href="https://github.com/Vatthanachai/rustyfiles/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frustyfiles%2Fbadges%2Fdownloads.json"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
 </p>
 
-This fork of [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) documents a local Windows 11 x64 build. The `develop`
-branch includes the `no-app-updates` build option and points the Windows app's repository links and add-ons manifest to
-[Vatthanachai/rustyfiles](https://github.com/Vatthanachai/rustyfiles).
+Rusty Explorer is a fork of gelenmedya/rustyfiles, renamed, that documents a local Windows 11 x64
+build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to
+`%LOCALAPPDATA%\rusty-explorer`, so it does not share an install with a copy of rustyfiles; on its first start it copies rustyfiles'
+settings once, and after that each keeps its own. The `develop` branch includes
+the `no-app-updates` build option and points the Windows app's repository links and add-ons manifest to
+[Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer). Nearby (Ferry) still speaks rustyfiles' protocol, so it
+sends files to and from rustyfiles on other devices.
 
 <table>
   <tr>
@@ -68,19 +72,19 @@ branch includes the `no-app-updates` build option and points the Windows app's r
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/projects-dark.png">
-  <img alt="rustyfiles showing a Projects folder in details view, with tabs, a breadcrumb bar and pinned folders in the sidebar; the window is glass over the desktop's wallpaper" src="docs/readme/projects-light.png" width="100%">
+  <img alt="Rusty Explorer showing a Projects folder in details view, with tabs, a breadcrumb bar and pinned folders in the sidebar" src="docs/readme/projects-light.png" width="100%">
 </picture>
 
-<sub>Windows, with the experimental HyperGlass backdrop (Settings › Appearance). The default is Mica, as in Explorer.</sub>
+<sub>Windows 11, with the Solid backdrop (Settings › Appearance). The default is Mica, as in Explorer.</sub>
 
 ## How fast
 
-These measurements are from the upstream project. Run Settings › Speed test to measure your own build.
+These measurements are from the upstream project, taken before the rename, so the charts show its name, rustyfiles. Run Settings › Speed test to measure your own build.
 
-<img alt="Opening folders: rustyfiles against File Explorer, Files, Arke and Sigma" src="docs/readme/compare-speed.png" width="100%">
+<img alt="Opening folders: Rusty Explorer against File Explorer, Files, Arke and Sigma" src="docs/readme/compare-speed.png" width="100%">
 
-A folder of 100,000 files opens in 101 ms while rustyfiles runs in the background (Settings › Advanced), and in 237 ms from a
-cold start of the app; File Explorer takes 1.15 s. rustyfiles was the fastest of every file manager we measured, Arke included,
+A folder of 100,000 files opens in 101 ms while Rusty Explorer runs in the background (Settings › Advanced), and in 237 ms from a
+cold start of the app; File Explorer takes 1.15 s. Rusty Explorer was the fastest of every file manager we measured, Arke included,
 on every folder, both from a cold start and while running in the background. The numbers come from the speed test built into
 the app, Settings › Speed test, so you can check them on your own PC.
 
@@ -91,10 +95,10 @@ the app, Settings › Speed test, so you can check them on your own PC.
 
 Time from starting the app to the folder's list standing still, in a new window. Median of three runs after a warm-up; the folder
 and the programs are already in Windows' file cache for every app. "In the background": the app's process was already running, as
-rustyfiles, Arke and Files keep it by default (rustyfiles: Settings › Advanced › Keep running in the background when the window is closed). "From scratch":
+Rusty Explorer, Arke and Files keep it by default (Rusty Explorer: Settings › Advanced › Keep running in the background when the window is closed). "From scratch":
 no process of the app was running.
 
-| Folder | rustyfiles, in the background | rustyfiles, from scratch | File Explorer | [Files](https://files.community) (in the background) | [Arke](https://github.com/Koimsurai/Arke), in the background | Arke, from scratch | [Explorer++](https://explorerplusplus.com) | [Double Commander](https://doublecmd.sourceforge.io) |
+| Folder | Rusty Explorer, in the background | Rusty Explorer, from scratch | File Explorer | [Files](https://files.community) (in the background) | [Arke](https://github.com/Koimsurai/Arke), in the background | Arke, from scratch | [Explorer++](https://explorerplusplus.com) | [Double Commander](https://doublecmd.sourceforge.io) |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|
 | Empty folder | **52 ms** | 180 ms | 972 ms | 700 ms | 74 ms | 291 ms | 494 ms | 544 ms |
 | 1,000 files | **52 ms** | 195 ms | 1,147 ms | 1,489 ms | 78 ms | 300 ms | 824 ms | 590 ms |
@@ -131,7 +135,7 @@ preview pane) moving every half second, about 680 files a second renamed in the 
 | Time between frames | 3.3 ms | 5.3 ms | 9.9 ms | 17.3 ms |
 
 2,182 frames in 7.7 s; one gap longer than a 60 Hz frame. Measure it yourself with
-`RUSTYFILES_TRACE_LIVE=1` and `RUST_LOG=warn,rf_app=info`, and log frames with
+`RUSTY_EXPLORER_TRACE_LIVE=1` and `RUST_LOG=warn,rf_app=info`, and log frames with
 `GPUI_FRAME_LOG=frames.tsv`.
 
 #### New tab in an open window
@@ -146,24 +150,24 @@ Each extra tab costs about 3 MB of memory (1 tab: ~32 MB, 25 tabs: ~103 MB).
 
 #### Search by file name
 
-rustyfiles keeps a name index of the local drives and answers searches from it. Searching every
+Rusty Explorer keeps a name index of the local drives and answers searches from it. Searching every
 subfolder of a user folder with 3.6 million files and folders for "rapor", timed until the results
 on screen stopped changing:
 
 | | Time |
 |---|--:|
-| rustyfiles 0.4 | **0.38 s** |
+| Rusty Explorer 0.4 | **0.38 s** |
 | File Explorer | 1.8 s (its fastest of 4 runs; the others took 11–32 s) |
 
 The index stores each different name once: a drive with 4.8 million entries but 490 thousand
-different names takes 61 MB. A folder watcher keeps it current while rustyfiles runs; between runs,
+different names takes 61 MB. A folder watcher keeps it current while Rusty Explorer runs; between runs,
 NTFS's change journal (read without administrator rights) says which folders changed, so a start
 lists only those again: 0.2 s for C: here, where a walk takes 30 s. App data, caches,
 `node_modules` and `.git` are left out; a search started inside one walks the disk:
 
 | `*.dll` under `C:\Windows` (342,492 items, 116,851 folders, cache warm) | Time |
 |---|--:|
-| rustyfiles | **7.8 s** |
+| Rusty Explorer | **7.8 s** |
 | `dir /s /b` | 53 s |
 | PowerShell `Get-ChildItem -Recurse` | 105 s |
 
@@ -193,28 +197,28 @@ official UnRAR (decode and check every CRC, archives in the file cache):
 
 #### Copying
 
-<img alt="Copying: rustyfiles against File Explorer, robocopy, FastCopy and TeraCopy" src="docs/readme/copy-speed.png" width="100%">
+<img alt="Copying: Rusty Explorer against File Explorer, robocopy, FastCopy and TeraCopy" src="docs/readme/copy-speed.png" width="100%">
 
 From one NVMe SSD to another (C: to E:), each tool until it says it is done, median of three:
 
-| | rustyfiles | File Explorer / Files (Windows' engine) | robocopy /MT:16 | FastCopy 5.12 | TeraCopy |
+| | Rusty Explorer | File Explorer / Files (Windows' engine) | robocopy /MT:16 | FastCopy 5.12 | TeraCopy |
 |---|--:|--:|--:|--:|--:|
 | 10,000 small files (40 MB) | **1.0 s** | 17.0 s | **1.0 s** | 5.1 s | 5.3 s |
 | 150 photos and clips (3.3 GB) | **0.70 s** | 1.32 s | 0.82 s | 0.98 s | 3.02 s |
 | One 4.3 GB file | 1.53 s | 1.92 s | 1.66 s | **1.35 s** | 3.41 s |
 | 10,000 small files to a DRAM-less SSD (exFAT) | 3.9 s | 44.9 s | **2.0 s** | 32.5 s | 17.4 s |
 
-On a spinning disk (also in a USB enclosure) rustyfiles copies one file at a time, as File Explorer does.
+On a spinning disk (also in a USB enclosure) Rusty Explorer copies one file at a time, as File Explorer does.
 
 #### Deleting and extracting
 
-| | rustyfiles | Windows' engine (File Explorer) |
+| | Rusty Explorer | Windows' engine (File Explorer) |
 |---|--:|--:|
 | 20,000 files (2.48 GB) to the Recycle Bin | **0.02 s** | 2.3 s |
 | Extracting a ZIP of 10,000 files | **3.2 s** | 26.2 s |
 
 The Recycle Bin race is [Arke's own](https://github.com/Koimsurai/Arke/blob/main/docs/benchmarks.md): 20 folders of 1,000 files,
-timed from the Delete key until the folder is gone. Arke 0.12 took 22 ms on the same files (median of three; rustyfiles 19 ms).
+timed from the Delete key until the folder is gone. Arke 0.12 took 22 ms on the same files (median of three; Rusty Explorer 19 ms).
 
 The copy engine handles name conflicts itself
 (replace, skip or keep both), pauses and resumes, can verify every copy byte by byte and can cap its
@@ -248,13 +252,17 @@ preview pane, search, colour tags, the Shelf, libraries, network shares and FTP.
 column. Folder sizes on demand: click "Calculate size"; they are remembered across restarts and can
 show size on disk. "Show disk usage" on a folder or drive lists what takes the space, biggest first,
 next to a treemap you can click through. Virtual folders such as Libraries and Gallery open in
-rustyfiles, and devices Windows lists under This PC (phones over USB or Phone Link) appear under
+Rusty Explorer, and devices Windows lists under This PC (phones over USB or Phone Link) appear under
 Devices on the Home page. Cloud folders Windows knows (OneDrive, Proton Drive, Dropbox, MEGA and
 others) are in the sidebar.
 
 **Files.** Undo and redo for renames, copies, moves, deleting to the Recycle Bin and folder
 flattening. Bulk rename. Duplicate, copy or move to the other pane, and paste copied text or a
-picture as a new file. The full Explorer context menu with Send to, drag and drop with Explorer, the
+picture as a new file. Compare the two panes' folders (<kbd>Shift</kbd>+<kbd>F2</kbd>): what the other
+folder lacks, has newer, older or of another size is marked, "Select what's different" selects what to
+copy, and "Compare the panes' contents too" reads the files that still look the same. Times two seconds
+apart count as the same (FAT keeps them to two seconds), but a FAT or exFAT drive can store local time:
+files copied there before a daylight saving change can then show as an hour newer or older. The full Explorer context menu with Send to, drag and drop with Explorer, the
 desktop, browsers and Outlook, and drop targets on tabs, pinned folders, folders and programs. Send
 files to your other computers with [Ferry](#ferry), and download with [HyperDownload](#hyperdownload).
 
@@ -265,8 +273,8 @@ engine (also [on crates.io](https://crates.io/crates/rarchive)): it decodes a 1.
 ten times faster than UnRAR.
 
 **Windows.** Optionally the default file manager: folders, <kbd>Win</kbd>+<kbd>E</kbd>, This PC
-and the Recycle Bin open in rustyfiles. Optionally, other apps' Open, Save and Select folder dialogs
-open in rustyfiles too (Settings › Advanced), and a pin button there keeps a start folder for each
+and the Recycle Bin open in Rusty Explorer. Optionally, other apps' Open, Save and Select folder dialogs
+open in Rusty Explorer too (Settings › Advanced), and a pin button there keeps a start folder for each
 app. Pictures and videos opened in Photos or another Store app come with their folder, so its
 Previous and Next work. Explorer's `/select,` and `shell:` paths work. Mica, dark mode and the
 system accent colour. When a game or a render saturates the GPU, drawing moves to the CPU and back
@@ -296,7 +304,7 @@ each language is one JSON file in `crates/rf-app/locales/`.
 
 </details>
 
-<img alt="rustyfiles showing a folder of Windows' wallpapers in grid view, one of them selected and shown in the preview pane on the right, on the HyperGlass backdrop" src="docs/readme/grid.png" width="100%">
+<img alt="Rusty Explorer showing a folder of Windows' wallpapers in grid view, one of them selected and shown in the preview pane on the right" src="docs/readme/grid.png" width="100%">
 
 ## DirectLook
 
@@ -307,7 +315,7 @@ manager, and if you turn it on it works in Explorer and on the desktop too (Sett
 
 ## Ferry
 
-Send files and folders to rustyfiles on your other computers on the same network, the way AirDrop
+Send files and folders to Rusty Explorer on your other computers on the same network, the way AirDrop
 does: right-click › **Send with Ferry**. Off until you turn it on in Settings › Ferry.
 
 <img alt="Settings › Ferry with two nearby devices, a paired Windows PC with its measured speed and a MacBook with an estimated one; a Windows notification asks whether to accept files from the MacBook, and the status bar shows a transfer at 61 percent" src="docs/readme/ferry.png" width="100%">
@@ -332,21 +340,13 @@ does: right-click › **Send with Ferry**. Off until you turn it on in Settings 
 
 </details>
 
-## HyperDownload
-
-rustyfiles' own download manager, an add-on: Settings › Add-ons › HyperDownload › **Install**. One
-file over many connections at once, paused and resumed where it stopped, torrents and magnet links,
-a Downloads page, and videos that play in DirectLook before they have finished. It is a separate
-program ([source](https://github.com/gelenmedya/hyperdownload), MIT), downloaded only when you click
-Install, checked against its SHA-256 first, and removable at any time.
-
 ## Experimental on Windows: HyperGlass, the Dock and the desktop
 
 Off by default and early: built and tried on one PC with two monitors. Expect rough edges, and please
 report what you find. Explorer keeps running underneath; nothing of Windows is removed or replaced on
 disk.
 
-<img alt="A desktop with the rustyfiles Dock at the bottom (three islands: Start and search, the pinned and running apps, the tray and the clock), the Dock's Start panel open on the left with pinned apps and recent files, HyperSearch in the middle with the apps found for adobe, and the control centre on the right with Wi-Fi, Bluetooth, Ethernet, the song playing, volume and brightness" src="docs/readme/shell.png" width="100%">
+<img alt="A desktop with the Rusty Explorer Dock at the bottom (three islands: Start and search, the pinned and running apps, the tray and the clock), the Dock's Start panel open on the left with pinned apps and recent files, HyperSearch in the middle with the apps found for adobe, and the control centre on the right with Wi-Fi, Bluetooth, Ethernet, the song playing, volume and brightness" src="docs/readme/shell.png" width="100%">
 
 <sub>Start, HyperSearch and the control centre, put together from three screenshots of the same desktop (they don't open all at once).</sub>
 
@@ -360,7 +360,7 @@ disk.
   window previews, the tray icons, a control centre and a notification panel. While it is on, a tap
   of the Windows key opens the Dock's Start and <kbd>Alt</kbd>+<kbd>Tab</kbd> opens its switcher.
   Switch the Dock off and Windows' own are back.
-- **The desktop** drawn by rustyfiles comes with the Dock: your wallpaper and icons, with an option
+- **The desktop** drawn by Rusty Explorer comes with the Dock: your wallpaper and icons, with an option
   for rounded corners.
 - **Brightness for every monitor.** Windows has a slider only for a laptop's own screen; the Dock's
   control centre has one for each monitor. External monitors are set over DDC/CI, which almost every
@@ -380,11 +380,24 @@ its own release. The upstream beta supports Apple silicon and Intel Macs with ma
 
 ## Install
 
-> **Only download rustyfiles from this repository's Releases, [rustyfiles.com](https://rustyfiles.com), winget or Scoop.** rustyfiles.org and other look-alike sites are not ours: rustyfiles.org serves a copy with a hidden cryptocurrency miner ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Only download Rusty Explorer from this repository's Releases, [rustyfiles.com](https://rustyfiles.com), winget, Scoop or [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org and other look-alike sites are not ours: rustyfiles.org serves a copy with a hidden cryptocurrency miner (#1204).
 
 ### Install on Windows
 
-On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rustyfiles/releases) and run it. The installers are unsigned and in-app updates are disabled.
+On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rusty-explorer/releases) and run it. The installers are unsigned, so
+Windows SmartScreen may warn before it starts. Updates are not installed by themselves: Settings › About › **Check for updates** looks at
+this repository's releases, downloads the new `Setup.exe` and checks it against the SHA-256 the release publishes before you run it.
+
+#### Moving from rustyfiles
+
+Rusty Explorer 1.2.0 is the first version under the new name, and it installs beside rustyfiles instead of over it.
+
+- On its first start it copies your settings, tags, bookmarks and layouts from `%APPDATA%\rustyfiles`. The old folder is left as it was;
+  thumbnails and folder sizes are built again.
+- What rustyfiles registered in Windows does not move over: if you used it as the default file manager, the shell, the Open/Save
+  dialogs or to start with Windows, turn those on again in Rusty Explorer's Settings.
+- Uninstall rustyfiles from Windows Settings › Apps when you no longer need it. Its uninstaller removes only its own registrations.
+- Environment variables are now named `RUSTY_EXPLORER_*` (they were `RUSTYFILES_*`).
 
 ### Build from source on Windows
 
@@ -392,44 +405,41 @@ Build on Windows 11 x64 with [Rust](https://rustup.rs) 1.95 or newer, Visual Stu
 **Desktop development with C++** workload, and the Windows SDK.
 
 ```powershell
-git clone --branch develop https://github.com/Vatthanachai/rustyfiles.git
-cd rustyfiles
+git clone --branch develop https://github.com/Vatthanachai/rusty-explorer.git
+cd rusty-explorer
 cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
-.\target\release\rustyfiles.exe
+.\target\release\rusty-explorer.exe
 ```
 
-The `no-app-updates` feature removes the manual update controls and prevents background update checks and application of pending
-updates. To move the build to another folder, copy `rustyfiles.exe`, `directlook.exe`, `rustyfiles-shellguard.exe`,
-`rustyfiles-elevated.exe` and `rustyfiles_dialog.dll` together from `target/release/`.
+The `no-app-updates` feature leaves out Velopack's updater: nothing is downloaded or applied in the background. Settings › About
+keeps **Check for updates**, which asks this repository's releases only when you press it (or at start, if you turn that on). To move the build to another folder, copy `rusty-explorer.exe`, `directlook.exe`, `rusty-explorer-shellguard.exe`,
+`rusty-explorer-elevated.exe` and `rusty_explorer_dialog.dll` together from `target/release/`.
 
 ### Publish a release of this fork
 
 Push the release commit containing the workflow, then push a tag that matches the workspace version in `Cargo.toml`.
-For version `1.1.5`, run the following from the release commit.
+For version `1.2.0`, run the following from the release commit.
 
 ```powershell
-git tag v1.1.5
-git push origin v1.1.5
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 The **Windows Setup Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers and publishes both with
-SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.1.5-beta.1`, publishes a GitHub
+SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
-
-See the [upstream releases](https://github.com/gelenmedya/rustyfiles/releases) for the original Windows installers, portable downloads
-and macOS beta.
 
 <details>
 <summary><b>Default file manager and Open/Save dialogs</b></summary>
 
-**Folders and <kbd>Win</kbd>+<kbd>E</kbd> in rustyfiles:** turn on Settings › Advanced › Set as
+**Folders and <kbd>Win</kbd>+<kbd>E</kbd> in Rusty Explorer:** turn on Settings › Advanced › Set as
 default file manager. You can turn it off any time.
 
 **Uninstall a copy installed with the upstream installer** from Windows Settings › Apps. The uninstaller restores
 File Explorer and the Windows dialogs.
 
-**Open/Save dialogs in other apps fail or crash** after rustyfiles' files were removed without an
-uninstall (a virus scanner, a broken update)? Starting rustyfiles again fixes it. If it no longer
+**Open/Save dialogs in other apps fail or crash** after Rusty Explorer's files were removed without an
+uninstall (a virus scanner, a broken update)? Starting Rusty Explorer again fixes it. If it no longer
 starts, this PowerShell command gives every app Windows' own dialog back:
 
 ```powershell
@@ -438,7 +448,7 @@ Remove-Item -Recurse "HKCU:\Software\Classes\CLSID\{DC1C5A9C-E88A-4dde-A5A1-60F8
 
 </details>
 
-Report bugs and suggest changes for this fork in [Vatthanachai/rustyfiles Issues](https://github.com/Vatthanachai/rustyfiles/issues).
+Report bugs and suggest changes for this fork in [Vatthanachai/rusty-explorer Issues](https://github.com/Vatthanachai/rusty-explorer/issues).
 The original project's website and community are at [rustyfiles.com](https://rustyfiles.com) and on [Discord](https://discord.gg/K2banZ36zJ).
 
 ## Under the hood
@@ -456,6 +466,7 @@ The original project's website and community are at [rustyfiles.com](https://rus
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> … <kbd>5</kbd> | Details, grid, columns, cards, list |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>, <kbd>F6</kbd> | Dual pane, switch pane |
 | <kbd>Shift</kbd>+<kbd>F5</kbd> / <kbd>Shift</kbd>+<kbd>F6</kbd> | Copy, move to the other pane |
+| <kbd>Shift</kbd>+<kbd>F2</kbd> | Compare the two panes |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>D</kbd> | Duplicate |
 | <kbd>Alt</kbd>+<kbd>P</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd> | Preview pane, sidebar |
 | <kbd>Space</kbd> | DirectLook |
@@ -472,7 +483,7 @@ Every shortcut can be changed in Settings › Actions: click a command, then pre
 
 | Crate | What it holds |
 |---|---|
-| `crates/rf-app` | The Windows interface, and its two programs: `rustyfiles` and `directlook` (`src/look/`) |
+| `crates/rf-app` | The Windows interface, and its two programs: `rusty-explorer` and `directlook` (`src/look/`) |
 | `crates/rf-win` | Windows and shell integration, the file operation engine |
 | `crates/rf-core` | The model shared by both platforms: locations, history, entries, formats |
 | `crates/rf-archive` | Archive operations: browse, extract, create, edit |
@@ -492,14 +503,14 @@ Windows layer is a fork that adds the GPU/CPU switch:
 
 | Variable | Effect |
 |---|---|
-| `RUSTYFILES_RENDERER` = `gpu`, `cpu` or `auto` | Force where the window is drawn |
-| `RUSTYFILES_CONFIG_DIR` = folder | Keep settings in another folder (portable use) |
-| `RUSTYFILES_MULTI_INSTANCE=1` | Allow several copies at once (tests) |
-| `RUSTYFILES_FRAME_LOG=1` | Log frame times |
-| `RUSTYFILES_LOOK_TRACE=1` | Log DirectLook's timings to stderr |
-| `RUSTYFILES_MUTE=1` | DirectLook plays without sound (tests) |
+| `RUSTY_EXPLORER_RENDERER` = `gpu`, `cpu` or `auto` | Force where the window is drawn |
+| `RUSTY_EXPLORER_CONFIG_DIR` = folder | Keep settings in another folder (portable use) |
+| `RUSTY_EXPLORER_MULTI_INSTANCE=1` | Allow several copies at once (tests) |
+| `RUSTY_EXPLORER_FRAME_LOG=1` | Log frame times |
+| `RUSTY_EXPLORER_LOOK_TRACE=1` | Log DirectLook's timings to stderr |
+| `RUSTY_EXPLORER_MUTE=1` | DirectLook plays without sound (tests) |
 
-Settings are stored in `%APPDATA%\rustyfiles\settings.toml`, DirectLook's in `directlook.toml` next
+Settings are stored in `%APPDATA%\rusty-explorer\settings.toml`, DirectLook's in `directlook.toml` next
 to it.
 
 </details>
@@ -507,7 +518,7 @@ to it.
 <details>
 <summary><b>How it is made</b></summary>
 
-rustyfiles is written with AI coding tools, and that is no secret. One developer decides what gets
+Rusty Explorer is written with AI coding tools, and that is no secret. One developer decides what gets
 built and how it should behave, tries each change on a real PC (two monitors, everyday work) and
 turns down what doesn't hold up. The AI writes much of the code; it doesn't decide what ships.
 
@@ -522,7 +533,7 @@ What keeps that honest:
 
 Why Rust: a file manager has to stay fast with 100,000 files in a folder and must never lose anyone's
 data. Rust gives speed without a garbage collector and rules out whole classes of crashes before they
-ship. rustyfiles is a new app written from scratch, not a rewrite of Explorer; it runs next to
+ship. Rusty Explorer is a new app written from scratch, not a rewrite of Explorer; it runs next to
 Explorer and changes nothing of Windows on disk.
 
 </details>
@@ -537,25 +548,17 @@ roadmap.
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), as an alternative to File Explorer
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), in the Productivity section
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), in the File manager section
-- [Scoop](https://github.com/gelenmedya/scoop-rustyfiles), in the upstream project's bucket
-
-## Upstream supporters
-
-rustyfiles is free and stays free. These people support its work on [GitHub Sponsors](https://github.com/sponsors/gelenmedya) and [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Thank you!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Thanks
 
-rustyfiles stands on other people's work, and borrowed a lot of ideas along the way.
+Rusty Explorer stands on other people's work, and borrowed a lot of ideas along the way.
 
 [Files](https://github.com/files-community/Files) showed what a modern file manager for Windows can
 be. Its feature set was our checklist, its settings and layout shaped ours, and its approach to
 replacing Explorer as the default file manager guided ours. Thank you to the Files community.
 
 [GPUI](https://gpui.rs), the UI framework of the [Zed](https://github.com/zed-industries/zed) editor,
-draws every pixel of rustyfiles on Windows on the GPU and makes a window this fast possible. Thank you
+draws every pixel of Rusty Explorer on Windows on the GPU and makes a window this fast possible. Thank you
 to the Zed team for building it and sharing it, and to [Longbridge](https://github.com/longbridge/gpui-kit)
 for gpui-kit, the components we build on.
 
@@ -573,11 +576,11 @@ Built with [windows-rs](https://github.com/microsoft/windows-rs), [Velopack](htt
 
 ## Code signing and privacy
 
-The local Windows build described here is unsigned. The original project's signing process is documented in the
-[upstream code signing policy](https://github.com/gelenmedya/rustyfiles#code-signing-policy).
+The local Windows build described here is unsigned.
 
 The [privacy policy](PRIVACY.md) describes network connections the app can make and how to control them. Builds using
-`no-app-updates` skip the application's GitHub update checks.
+`no-app-updates` ask GitHub for this repository's releases only when you press Check for updates, or once at start if
+"Check for a new version at start" is on (off by default).
 
 ## License
 

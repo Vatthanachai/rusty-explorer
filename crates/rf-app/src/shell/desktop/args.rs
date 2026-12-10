@@ -9,14 +9,14 @@
 //! rustyfiles --desktop-preview --folder <path>       SCRATCH: that folder pretends to be the Desktop (only its contents, no Public
 //!                                                    Desktop, no system icons unless Settings -> Masaüstü says "Göster" for them), its own
 //!                                                    layout file, every operation acts on it
-//! RUSTYFILES_DESKTOP_DIR=<path>                      the same as --folder (the argument wins)
+//! RUSTY_EXPLORER_DESKTOP_DIR=<path>                      the same as --folder (the argument wins)
 //! rustyfiles --desktop-preview ... --monitor <n>     show the n-th monitor (1 = primary, the default)
 //! ```
 
 use std::path::PathBuf;
 
 pub const ARG: &str = "--desktop-preview";
-pub const ENV_DIR: &str = "RUSTYFILES_DESKTOP_DIR";
+pub const ENV_DIR: &str = "RUSTY_EXPLORER_DESKTOP_DIR";
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PreviewArgs {
@@ -41,7 +41,7 @@ impl PreviewArgs {
     }
 }
 
-/// `args`: the command line after the program name; `env_dir`: the value of `RUSTYFILES_DESKTOP_DIR`.
+/// `args`: the command line after the program name; `env_dir`: the value of `RUSTY_EXPLORER_DESKTOP_DIR`.
 pub fn parse(args: &[String], env_dir: Option<&str>) -> PreviewArgs {
     let mut out = PreviewArgs::default();
     let mut it = args.iter().peekable();

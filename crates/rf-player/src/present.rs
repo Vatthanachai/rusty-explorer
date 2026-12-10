@@ -1,5 +1,5 @@
-//! Video çizimi: D3D11, sahipli pencerede flip modeli takas zinciri. YUV→RGB dönüşümü piksel
-//! gölgelendiricisinde (BT.601/709/2020, sınırlı/tam aralık); en-boy korunur, kenarlar siyah.
+//! Video drawing: D3D11, a flip-model swap chain in an owned window. The YUV→RGB conversion is in the pixel
+//! shader (BT.601/709/2020, limited or full range); the aspect ratio is kept, the borders are black.
 
 use std::sync::OnceLock;
 
@@ -32,8 +32,8 @@ use crate::source::{Frame, Planes};
 const SHADER: &str = r#"
 cbuffer P : register(b0) {
     float4 m0; float4 m1; float4 m2;
-    float4 off;   // y ofset, y ölçek, c ofset, c ölçek
-    float4 misc;  // x: 0 YUV, 1 RGBA, 2 doğrusal RGBA; y: örnek ölçeği
+    float4 off;   // y offset, y scale, c offset, c scale
+    float4 misc;  // x: 0 YUV, 1 RGBA, 2 linear RGBA; y: sample scale
 };
 Texture2D ty : register(t0);
 Texture2D tu : register(t1);
@@ -84,7 +84,7 @@ fn shaders() -> anyhow::Result<&'static (Vec<u8>, Vec<u8>)> {
         .map_err(|e| anyhow!("{e}"))
 }
 
-/// Gölgelendirici sabitleri (80 bayt).
+/// The shader constants (80 bytes).
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 struct Params {
@@ -111,10 +111,10 @@ fn params(frame: &Frame) -> Params {
         [1.0, -2.0 * kb * (1.0 - kb) / kg, -2.0 * kr * (1.0 - kr) / kg, 0.0],
         [1.0, 2.0 * (1.0 - kb), 0.0, 0.0],
     ];
-    // Örnekler [0,1]'e ölçeklenir: 16 bit dokuda `bits` anlamlı bit.
+    // Samples are scaled to [0,1]: in a 16-bit texture `bits` bits are significant.
     let max = ((1u32 << bits.min(16)) - 1) as f32;
     let sample_scale = if matches!(frame.planes, Planes::Yuv16 { .. }) { 65535.0 / max } else { 1.0 };
-    let unit = (1u32 << bits.saturating_sub(8)) as f32 / max; // 8 bit'lik bir adımın karşılığı
+    let unit = (1u32 << bits.saturating_sub(8)) as f32 / max; // what one 8-bit step comes to
     let off = match frame.color.range {
         Range::Limited => [16.0 * unit, 1.0 / (219.0 * unit), 128.0 * unit, 1.0 / (224.0 * unit)],
         Range::Full => [0.0, 1.0, 128.0 * unit, 1.0],
@@ -122,7 +122,7 @@ fn params(frame: &Frame) -> Params {
     Params { m, off, misc: [mode, sample_scale, 0.0, 0.0] }
 }
 
-/// En-boy korunarak `w`×`h` içine sığdırılmış dikdörtgen (piksel en-boyu dahil).
+/// The rectangle fitted into `w`×`h` with the aspect ratio kept (the pixel aspect ratio included).
 fn fit(frame: &Frame, w: u32, h: u32) -> D3D11_VIEWPORT {
     let fw = frame.width.max(1) as f32;
     let fh = frame.height.max(1) as f32;
@@ -209,10 +209,10 @@ impl Gpu {
         }
     }
 
-    /// Karenin düzlemlerini dokulara yükler (boyut ya da biçim değişince dokular yeniden yaratılır).
+    /// Uploads the frame's planes into textures (the textures are made again when the size or format changes).
     fn upload(&mut self, frame: &Frame) -> anyhow::Result<()> {
         let (w, h) = (frame.width, frame.height);
-        // (genişlik, yükseklik, biçim, bayt/örnek, veri)
+        // (width, height, format, bytes per sample, data)
         let planes: Vec<(u32, u32, DXGI_FORMAT, u32, *const u8, usize)> = match &frame.planes {
             Planes::Yuv8 { planes, chroma, .. } => {
                 let (sx, sy) = chroma.shifts();
@@ -263,7 +263,7 @@ impl Gpu {
         Ok(())
     }
 
-    /// `rtv`'yi (w×h) siyaha boyar ve kareyi sığdırarak çizer.
+    /// Paints `rtv` (w×h) black and draws the frame fitted into it.
     fn draw(&mut self, frame: &Frame, rtv: &ID3D11RenderTargetView, w: u32, h: u32) -> anyhow::Result<()> {
         self.upload(frame)?;
         let p = params(frame);
@@ -290,7 +290,7 @@ impl Gpu {
     }
 }
 
-/// Bir pencereye bağlı video çizici.
+/// A video presenter tied to a window.
 pub struct Presenter {
     gpu: Gpu,
     swap: IDXGISwapChain1,
@@ -339,7 +339,7 @@ impl Presenter {
         self.redraw();
     }
 
-    /// Son kareyi yeniden çizer (boyut değişince ya da WM_PAINT'te).
+    /// Draws the last frame again (when the size changes, or on WM_PAINT).
     pub fn redraw(&mut self) {
         let Some(frame) = self.last.clone() else { return };
         let r: anyhow::Result<()> = (|| unsafe {
@@ -356,7 +356,7 @@ impl Presenter {
     }
 }
 
-/// Kareyi ekran dışı bir hedefe (w×h) çizer ve RGBA olarak geri okur (testler için).
+/// Draws the frame to an off-screen target (w×h) and reads it back as RGBA (for tests).
 pub fn render_offscreen(frame: &Frame, w: u32, h: u32) -> anyhow::Result<Vec<u8>> {
     let mut gpu = Gpu::new()?;
     let desc = D3D11_TEXTURE2D_DESC {

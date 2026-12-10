@@ -205,17 +205,25 @@ function frame(t) {
   ctx.drawImage(renderer.domElement, 0, 0);
   ctx.save();
   ctx.scale(SCALE, SCALE);
-  ctx.font = "700 50px Bricolage";
+  // two lines: "Rusty Explorer" on one line runs past the right edge (the old one-word name fitted at 50px);
+  // the size comes down further only if a line still would not fit beside the logo
+  const lines = ["Rusty", "Explorer"];
+  let size = 50;
   ctx.letterSpacing = "-1px";
+  ctx.font = `700 ${size}px Bricolage`;
+  const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
+  if (widest > W - 268 - 16) size = Math.floor(size * (W - 268 - 16) / widest);
+  ctx.font = `700 ${size}px Bricolage`;
   ctx.textBaseline = "alphabetic";
+  const baselines = [137, 137 + Math.round(size * 1.04)];
   // a soft dark halo first, so the ribbon fades out behind the letters instead of crossing them
   ctx.shadowColor = "rgba(0,0,0,0.95)";
   ctx.shadowBlur = 16 * SCALE;
   ctx.fillStyle = "#000";
-  for (let k = 0; k < 3; k++) ctx.fillText("rustyfiles", 268, 166);
+  for (let k = 0; k < 3; k++) lines.forEach((l, i) => ctx.fillText(l, 268, baselines[i]));
   ctx.shadowBlur = 0;
   ctx.fillStyle = "#f2f0ec";
-  ctx.fillText("rustyfiles", 268, 166);
+  lines.forEach((l, i) => ctx.fillText(l, 268, baselines[i]));
   ctx.restore();
   return out.toDataURL("image/png");
 }

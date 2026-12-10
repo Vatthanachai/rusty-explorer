@@ -340,7 +340,7 @@ fn turn(item: Item, on: bool, cx: &mut App) {
     match item {
         Item::FileManager => in_background(cx, move || {
             let classes = rf_win::default_fm::CLASSES;
-            let exe = std::env::current_exe().map(|e| e.display().to_string()).unwrap_or_default();
+            let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
             let r = if on { rf_win::default_fm::enable(&exe, classes) } else { rf_win::default_fm::disable(classes) };
             if let Err(e) = r {
                 log::warn!("default file manager: {e:#}");
@@ -376,7 +376,7 @@ fn turn(item: Item, on: bool, cx: &mut App) {
         }),
         Item::Background => settings::update(cx, |s| s.run_in_background = on),
         Item::StartWithWindows => in_background(cx, move || {
-            if let Ok(exe) = std::env::current_exe() {
+            if let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
                 if let Err(e) = rf_win::dialogs::set_start_with_windows(&exe, on) {
                     log::warn!("start with Windows: {e}");
                 }
@@ -521,7 +521,7 @@ pub fn strip(p: &Palette, busy: bool, cx: &mut App) -> Option<AnyElement> {
         file_manager: crate::DEFAULT_FM.load(Relaxed),
         admin: crate::admin_helper::ON.load(Relaxed),
         busy,
-        other_strip: crate::installer::star_due(s) || crate::installer::donate_due(s),
+        other_strip: crate::installer::star_due(s) || (crate::installer::SHOW_DONATE && crate::installer::donate_due(s)),
     };
     let tip = due(s, &facts)?;
     let (icon, text, yes) = tip.texts();

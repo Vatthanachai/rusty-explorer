@@ -7,13 +7,13 @@
 //!
 //! 1. THROUGH ITS PIPE. A running rustyfiles serves a named pipe (`rf_win::single_instance`) that every second launch writes its
 //!    argument to; the host writes the same line itself, at once, without starting a process. Before, every open started a new
-//!    `rustyfiles.exe` (a large program: the loader, Velopack's start-up check, the panic log, GDI+ and the logger) that had to find
+//!    `rusty-explorer.exe` (a large program: the loader, Velopack's start-up check, the panic log, GDI+ and the logger) that had to find
 //!    the pipe and write the same line before the window could appear.
-//! 2. BY STARTING `rustyfiles.exe <argument>` when nothing answers on the pipe (no main app runs): the start is a cold one, as a
+//! 2. BY STARTING `rusty-explorer.exe <argument>` when nothing answers on the pipe (no main app runs): the start is a cold one, as a
 //!    shortcut's would be.
 //!
 //! Both happen on a thread of their own: a pipe write and a process start can each stall on a busy PC, and the UI thread of the host
-//! is the thread that draws the desktop. `RUSTYFILES_TRACE_OPEN=1` writes the time marks of an open to the log (at warn level, so that
+//! is the thread that draws the desktop. `RUSTY_EXPLORER_TRACE_OPEN=1` writes the time marks of an open to the log (at warn level, so that
 //! they show with the default filter).
 
 use std::time::Instant;
@@ -22,7 +22,7 @@ use gpui_kit::App;
 use rf_core::Location;
 
 /// The environment variable that turns the time marks on.
-pub const ENV_TRACE: &str = "RUSTYFILES_TRACE_OPEN";
+pub const ENV_TRACE: &str = "RUSTY_EXPLORER_TRACE_OPEN";
 
 /// The command-line word that makes the main rustyfiles open this place, if the place has one.
 pub fn launch_arg(parsing_name: Option<&str>, loc: &Location) -> Option<String> {
@@ -66,16 +66,16 @@ pub fn deliver(message: Option<&str>, pipe_allowed: bool, send: impl FnOnce(&str
     match start() {
         Ok(()) => Delivery::Started,
         Err(e) => {
-            log::warn!("desktop: could not hand a folder to rustyfiles: {e}");
+            log::warn!("desktop: could not hand a folder to rusty-explorer: {e}");
             Delivery::Failed
         }
     }
 }
 
-/// A copy started with `RUSTYFILES_MULTI_INSTANCE` is one of several that must not meet (a test copy): it never writes to the pipe of
+/// A copy started with `RUSTY_EXPLORER_MULTI_INSTANCE` is one of several that must not meet (a test copy): it never writes to the pipe of
 /// the user's own rustyfiles, exactly as its own launches do not forward.
 fn pipe_allowed() -> bool {
-    std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none()
+    std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none()
 }
 
 pub(crate) fn tracing() -> bool {
@@ -84,7 +84,7 @@ pub(crate) fn tracing() -> bool {
 
 /// A time mark with the WALL CLOCK (milliseconds since 1970), so that the marks of two processes (the shell host that was
 /// double-clicked and the main rustyfiles that shows the window) line up in their two logs: the difference of two marks is the time
-/// between them. Does nothing unless `RUSTYFILES_TRACE_OPEN` is set (in the environment of both processes). Names no place: only what
+/// between them. Does nothing unless `RUSTY_EXPLORER_TRACE_OPEN` is set (in the environment of both processes). Names no place: only what
 /// happened.
 pub(crate) fn mark(what: &str) {
     if tracing() {
@@ -121,7 +121,7 @@ pub fn open_location(parsing_name: Option<&str>, loc: Location, cx: &mut App) {
         );
         if tracing() {
             log::warn!("open-trace: {how:?}; thread up after {} us, handed over after {} us (from the double click being handled)", on_thread.as_micros(), asked.elapsed().as_micros());
-            mark(if how == Delivery::Started { "host: rustyfiles.exe was started (the window comes after its own start-up: RUSTYFILES_TRACE_START=1 in its environment shows it)" } else { "host: handed over" });
+            mark(if how == Delivery::Started { "host: rusty-explorer.exe was started (the window comes after its own start-up: RUSTY_EXPLORER_TRACE_START=1 in its environment shows it)" } else { "host: handed over" });
         }
     });
     if let Err(e) = spawned {

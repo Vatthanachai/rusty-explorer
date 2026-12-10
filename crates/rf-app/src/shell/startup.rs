@@ -10,7 +10,7 @@
 //! sign-in marker (a host the guard restarts after a crash does not start the list again).
 //!
 //! The decisions and results go to `shell-startup.log` in the app's data folder, with the programs' names (the user's own log);
-//! rustyfiles.log gets only the counts.
+//! rusty-explorer.log gets only the counts.
 
 use std::io::Write as _;
 
@@ -25,7 +25,7 @@ pub fn run_once_per_sign_in() {
         let token = match ShellModeToken::detect() {
             Ok(t) => t,
             Err(why) => {
-                log::info!("shell: the start-up programs are not started by rustyfiles: {why:?}");
+                log::info!("shell: the start-up programs are not started by rusty-explorer: {why:?}");
                 return;
             }
         };

@@ -646,7 +646,7 @@ impl Places {
                     .map(|path| match known.iter().find(|(_, p)| *p == path) {
                         Some((k, _)) => Pinned { title: k.title().to_string(), path, icon: known_icon(*k) },
                         None => Pinned {
-                            title: rf_core::history::display_name(&path),
+                            title: rf_core::history::pin_name(&path),
                             path,
                             icon: L::Folder,
                         },
@@ -869,7 +869,7 @@ mod steady_device_tests {
     use rf_win::shellfolder::ShellChild;
 
     fn dev(name: &str) -> ShellChild {
-        ShellChild { name: name.into(), parsing: format!("::{{x}}\\{name}"), is_folder: true, fs_path: None, size: None, modified_ms: None }
+        ShellChild { name: name.into(), parsing: format!("::{{x}}\\{name}"), is_folder: true, fs_path: None, size: None, modified_ms: None, created_ms: None }
     }
 
     #[test]

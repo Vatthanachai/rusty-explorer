@@ -30,7 +30,7 @@
 //! newer second launch knows it can get no answer and falls back to the old fire-and-forget write. A newer first instance takes
 //! the old fire-and-forget writes too (they just never see an answer).
 //!
-//! `RUSTYFILES_TRACE_HANDOVER=1` writes the steps with time marks to `rustyfiles-handover.log` in the temp folder (or to the
+//! `RUSTY_EXPLORER_TRACE_HANDOVER=1` writes the steps with time marks to `rustyfiles-handover.log` in the temp folder (or to the
 //! file the variable names); off, a step costs one atomic load.
 
 use std::sync::{Arc, Mutex, OnceLock};
@@ -38,7 +38,7 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE};
 use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
-use windows::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, PeekNamedPipe};
+use windows::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, PeekNamedPipe};
 use windows::Win32::System::Threading::CreateMutexW;
 use windows::core::{HRESULT, PCWSTR};
 
@@ -295,15 +295,15 @@ pub static GATE: Gate = Gate::new();
 fn trace_sink() -> Option<&'static std::path::PathBuf> {
     static SINK: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
     SINK.get_or_init(|| {
-        let v = std::env::var_os("RUSTYFILES_TRACE_HANDOVER").filter(|v| !v.is_empty())?;
-        Some(if v == "1" { std::env::temp_dir().join("rustyfiles-handover.log") } else { v.into() })
+        let v = std::env::var_os("RUSTY_EXPLORER_TRACE_HANDOVER").filter(|v| !v.is_empty())?;
+        Some(if v == "1" { std::env::temp_dir().join("rusty-explorer-handover.log") } else { v.into() })
     })
     .as_ref()
 }
 
 /// One step of the hand-over with its time (UTC time of day to the millisecond, so that the lines of the two processes sort, and
-/// the process's own age), when `RUSTYFILES_TRACE_HANDOVER` asks for it. The steps carry no paths.
-/// Whether `RUSTYFILES_TRACE_HANDOVER` is on (a costly step is traced only then).
+/// the process's own age), when `RUSTY_EXPLORER_TRACE_HANDOVER` asks for it. The steps carry no paths.
+/// Whether `RUSTY_EXPLORER_TRACE_HANDOVER` is on (a costly step is traced only then).
 pub fn tracing() -> bool {
     trace_sink().is_some()
 }
@@ -409,7 +409,7 @@ pub fn serve_with(app: &str, gate: &'static Gate, on_message: impl Fn(String, Ac
                     CreateNamedPipeW(
                         PCWSTR(w.as_ptr()),
                         PIPE_ACCESS_DUPLEX,
-                        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
                         PIPE_UNLIMITED_INSTANCES,
                         4096,
                         64 * 1024,

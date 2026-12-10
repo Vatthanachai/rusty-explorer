@@ -21,6 +21,18 @@ pub enum ThemePref {
     Black,
 }
 
+impl ThemePref {
+    /// The value as settings.toml stores it, which is also what an add-on is given in `--theme`.
+    pub fn code(self) -> &'static str {
+        match self {
+            ThemePref::System => "system",
+            ThemePref::Light => "light",
+            ThemePref::Dark => "dark",
+            ThemePref::Black => "black",
+        }
+    }
+}
+
 /// Generic file icons: the shell's current pictures or a freedesktop pack in `icon-themes/`.
 /// Old settings have no key and stay on `Windows`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -369,7 +381,7 @@ impl MenuMaterial {
     }
 }
 
-/// Hızlı Bakış penceresinin arka planı.
+/// The background of the Quick Look window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum LookBackdrop {
@@ -377,11 +389,11 @@ pub enum LookBackdrop {
     Mica,
     Acrylic,
     Tabbed,
-    /// Düz renk (tema rengi ya da `look_backdrop_color`).
+    /// A plain colour (the theme's colour or `look_backdrop_color`).
     None,
 }
 
-/// Hızlı Bakış resim görüntüleyicisinin zemini.
+/// The backdrop of the Quick Look picture viewer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum LookImageTheme {
@@ -570,6 +582,9 @@ pub struct MenuPrefs {
     pub compress: bool,
     /// "Dönüştür": pictures into another format, next to the originals (the converter).
     pub convert: bool,
+    /// The convert ring: resting while dragging files over the folder they come from shows their target formats around the
+    /// pointer, and letting go on one converts them (the converter's step 1c, Filee-style).
+    pub convert_ring: bool,
     pub tags: bool,
     /// "Seç": select all, none, invert (Discord, 2026-11-29: "a new context sub menu that gives you options to quickly select/de-select
     /// items without having to rely on keyboard shortcuts").
@@ -581,6 +596,9 @@ pub struct MenuPrefs {
     /// "Yazdır" in the first menu for files Windows can print (issue 1125: "a print shop"). Off by default: it is otherwise under
     /// "Show more options", and most people print from the program.
     pub print: bool,
+    /// "Klasöre taşı": the selection into one of this folder's own folders, or into a new one (pull request 1103). Off by default,
+    /// as a new row of the item menu is.
+    pub move_to: bool,
     /// Shell extensions under "Show more options" (off = listed at the bottom of the menu).
     pub shell_submenu: bool,
     /// A program that puts the same command into Windows 11's new menu and into the classic one (NanaZip does) is listed once: with
@@ -595,11 +613,17 @@ pub struct MenuPrefs {
     /// A right click opens Windows' classic menu (the one Shift+right-click gives) instead of ours: for those who set Windows 11 to
     /// the classic menu everywhere (Discord, 2026-11-29).
     pub always_classic: bool,
+    /// Shift+right-click opens Windows' classic menu, as it did until issue 833 (off: rustyfiles' menu with every command, which the
+    /// settings and tips had promised).
+    pub shift_classic: bool,
     /// A right click on Home's recent items opens rustyfiles' own menu, as on any file, instead of Windows' (issue 594).
     pub home_recent_own_menu: bool,
     /// An item's menu is built in the background once the pointer rests on it, so that a right click on it opens at once (the
     /// shell's handlers then run for items never right-clicked too).
     pub prepare_on_hover: bool,
+    /// Each right click writes how long the menu took, step by step, into the log (Settings › Menu): for a user to attach when
+    /// the menu opens at once but Windows' commands come late. Off by default: a diagnosis, not a feature.
+    pub log_timings: bool,
     /// Show the "Open" item in the context menu.
     pub open: bool,
     /// Show the "Properties" item in the context menu.
@@ -621,19 +645,23 @@ impl Default for MenuPrefs {
             pin: true,
             compress: true,
             convert: true,
+            convert_ring: true,
             tags: true,
             select: true,
             shelf: true,
             terminal: true,
             send_to: true,
             print: false,
+            move_to: false,
             shell_submenu: true,
             prefer_classic_commands: false,
             program_commands: ProgramCommands::Both,
             hidden_commands: Vec::new(),
             always_classic: false,
+            shift_classic: false,
             home_recent_own_menu: false,
             prepare_on_hover: false,
+            log_timings: false,
             open: true,
             properties: true,
             refresh: true,
@@ -808,6 +836,9 @@ pub struct Settings {
     /// The sidebar's rows halfway between the normal and the compact ones (off; discussion 879). `sidebar_compact` wins when both
     /// are on.
     pub sidebar_medium: bool,
+    /// The fourth sidebar density choice: shorter rows, no row gaps and smaller section spacing.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub sidebar_extra_compact: bool,
     /// Folders of the user's own listed in the sidebar's Drives section after the drives (issue 408: a folder a phone is synced to,
     /// a share used every day).
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -903,7 +934,8 @@ pub struct Settings {
     /// such a file on a double click, all of them stand first under "Open with". Only rustyfiles follows them.
     pub open_rules: Vec<rf_core::openrules::OpenRule>,
     /// Closing the last window keeps rustyfiles in the notification area (Files' "leave app
-    /// running in the background"): the next window opens instantly.
+    /// running in the background"): the next window opens instantly. On for a new install since 2026-12-10 (a folder opened from
+    /// scratch took several times as long, and the speed tests people ran showed that start); a settings file keeps its own value.
     pub run_in_background: bool,
     /// Status bar: listing time and the GPU/CPU renderer badge (developer info).
     pub show_perf_info: bool,
@@ -917,6 +949,9 @@ pub struct Settings {
     /// that IS a beta takes the next betas whatever this says (`installer::takes_betas`): whoever installed one by hand is in the
     /// beta program until a release arrives, which is newer than its betas.
     pub beta_updates: bool,
+    /// The builds without Velopack's updater (this repository's releases, `release_check`) look for a new release on GitHub a little
+    /// after start. Off by default: no request is made unless the user turns this on or presses the About page's button.
+    pub release_check_at_start: bool,
     /// The one-time "star it on GitHub" strip: first start (Unix ms), starts so far, and
     /// whether it was answered (starred or dismissed).
     pub first_start_ms: i64,
@@ -941,6 +976,8 @@ pub struct Settings {
     /// The one-time move from "details" to "adaptive" (0.3.3) has been made.
     pub adaptive_offered: bool,
     pub show_extensions: bool,
+    /// Hide shortcut extensions (`.lnk`, `.url`, `.pif`, `.appref-ms`) in folder views even while `show_extensions` is on. Off by default.
+    pub hide_shortcut_extensions: bool,
     /// Custom shortcuts: keystroke → action, e.g. `"ctrl-k" = "NewFolder"` (names as in the
     /// command palette's actions; `rustyfiles::` prefix optional). Applied at startup.
     pub keybindings: std::collections::BTreeMap<String, String>,
@@ -985,6 +1022,8 @@ pub struct Settings {
     pub menu_show_all: bool,
     /// A new tab (Ctrl+T, the + button) puts the keyboard in the address bar, ready for a typed or pasted path (issue 240).
     pub new_tab_address: bool,
+    /// Backspace opens the parent folder instead of going back in history (PR 1248). Off.
+    pub backspace_to_parent: bool,
     /// Switch to tabs 1–9 with Ctrl+1..9 (like Firefox). On by default.
     pub ctrl_number_tabs: bool,
     /// When `ctrl_number_tabs` is on, Ctrl+9 jumps to the last tab (like Firefox); off: jumps to the 9th tab.
@@ -1019,6 +1058,8 @@ pub struct Settings {
     /// dragged (issue 284: "I kept trying to drag the middle divider, but I cannot"). 0.5 is the middle.
     pub dual_pane_split: f32,
     pub menu: MenuPrefs,
+    /// The conversion dialogs' kept rows, by family and format ("picture:JPEG"): see `convert_defaults`.
+    pub convert_defaults: std::collections::BTreeMap<String, Vec<usize>>,
     pub smooth_scroll: bool,
 
     // ---- Appearance
@@ -1051,6 +1092,9 @@ pub struct Settings {
     /// The command bar stays on Home too, greyed out, in every look (the Windows look always keeps it, issue 229): with Home in one
     /// pane and a folder in the other, focusing one or the other no longer moves both lists up and down (off; discussion 1234).
     pub commandbar_on_home: bool,
+    /// The same choice in the Windows File Explorer look, kept apart because that look has always kept the bar on Home (issue 229):
+    /// on by default, so nothing changes for anyone; off hides it on Home in that look too (issue 1734).
+    pub commandbar_on_home_explorer_look: bool,
     /// The search of an Open/Save dialog starts over every indexed drive (the globe as it was last left in a dialog; discussion
     /// 1231). Not a choice of Settings: where the user left the globe.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1212,6 +1256,9 @@ pub struct Settings {
     /// once, in a few milliseconds, without walking the disk (`rf_win::everything`). A folder it does not know is walked only with
     /// `calculate_folder_sizes` on, or when its size is asked for by hand.
     pub folder_sizes_everything: bool,
+    /// Disk usage's Duplicates tab leaves out files under this many MB (0: every file that is not empty). 1 MB by default, as agreed
+    /// in issue 1378: small files are many, take long to compare and free little.
+    pub duplicates_min_mb: u32,
     /// Folders show their size on disk (files rounded up to whole clusters) instead of the sum
     /// of their file sizes.
     pub folder_size_on_disk: bool,
@@ -1238,6 +1285,9 @@ pub struct Settings {
     pub status_clear_hours: u32,
     /// The thumbnail cache's limit in MB (the cache is in memory); `None` = the default, 64 MB, and no key in the file.
     pub thumb_cache_mb: Option<u32>,
+    /// The limit above is one for all windows together instead of one for each window's cache (issue 1342: five windows on five
+    /// picture folders held 314 MB of thumbnails at the default 64 MB). A picture several windows show counts once. Off by default.
+    pub thumb_cache_shared: bool,
     /// Thumbnails are also kept in files of our own under the data folder, so that a folder opened a second time (or after a restart)
     /// reads them instead of making them again (`rf_win::thumb_disk`). On by default: it changes nothing that can be seen but speed,
     /// and the files are bounded (`thumb_disk_mb`) and can be cleared from Settings.
@@ -1251,6 +1301,9 @@ pub struct Settings {
     pub sidebar_user_folders: bool,
     /// HyperDownload's row stands with the pinned folders, at the top of the sidebar, instead of above the Recycle Bin.
     pub hd_pinned_top: bool,
+    /// HyperDownload's page opens in its own window, not in a tab (off; Discord, 2026-12-09: "opens hyperdownload in a separate window,
+    /// which could then be enabled or disabled as needed").
+    pub hd_own_window: bool,
     /// HyperDownload and the Recycle Bin stand in the sidebar's list, under the tags, and scroll with it: where they were before
     /// they moved to the bottom, above Settings (the user, 2026-12-08). Off: at the bottom.
     pub sidebar_bin_in_list: bool,
@@ -1338,11 +1391,14 @@ pub struct Settings {
     // ---- Advanced
     pub show_flatten: bool,
 
-    // ---- DirectLook (Hızlı Bakış, ayrı program): ayarları kendi dosyasında (`look::config`)
-    /// DirectLook kullanılsın mı (kapalıyken rustyfiles onu başlatmaz, Boşluk bir şey yapmaz).
+    // ---- DirectLook (Quick Look, a separate program): its settings are in a file of its own (`look::config`)
+    /// Whether DirectLook is used (off: rustyfiles does not start it, and Space does nothing).
     pub directlook_enabled: bool,
     /// Space hands the file to QuickLook (QL-Win) instead of DirectLook (`quicklook`).
     pub space_quicklook: bool,
+    /// A double click (or Enter) on a picture shows it in DirectLook instead of handing it to the system's photo viewer, so a
+    /// folder of pictures can be flipped through with the preview's arrows.
+    pub look_pictures_open: bool,
 
     // ---- Quick search (quick_search.rs)
     /// A global shortcut opens the quick search: apps, files, bookmarks, the web.
@@ -1401,6 +1457,10 @@ pub struct Settings {
     /// The left and the right island are as tall as the middle one (off: they are lower, as they always were). While the dock is thin
     /// under a maximised window all three are the thin height either way.
     pub dock_side_tall: bool,
+    /// When on (default), the left and right islands follow `dock_size`; when off, they use `dock_side_size` independently.
+    pub dock_side_same: bool,
+    /// Independent scale for the left and right islands in percent (75..=150; used when `dock_side_same` is false).
+    pub dock_side_size: u8,
     /// The dock hides at the bottom of the screen and comes up when the pointer reaches the edge (off; issue 112). It reserves no
     /// band then: windows use the whole screen.
     pub dock_autohide: bool,
@@ -1430,6 +1490,9 @@ pub struct Settings {
     /// A thin "Show desktop" strip at the right end of the primary monitor's right island, after the bell, as on Windows' taskbar (off;
     /// issue 127).
     pub dock_show_desktop: bool,
+    /// Task Manager from the Dock (the menu of a right click on an island's empty glass, Start) is the HyperTask add-on when it is
+    /// installed, not Windows' own (off; issue 1096).
+    pub dock_hypertask: bool,
     /// The Dock's clock shows the seconds, and is then drawn again every second (off by default).
     pub dock_clock_seconds: bool,
     /// The battery button shows the percentage under its symbol, and both take a colour when it runs low or charges (off). A user
@@ -1482,9 +1545,15 @@ pub struct Settings {
     pub dock_preview_middle_close: bool,
     /// A right click on an app's icon in the dock opens the dock's own app menu (on). Off: it does nothing, as before.
     pub dock_app_menu: bool,
+    /// A right click in the room between two islands of the dock, or between the dock and the edge it stands at, opens the dock's own
+    /// menu, the one of the empty glass (off). Off: the click goes to what is behind the dock, the desktop's menu on the bare desktop.
+    /// On, that room takes every other click too.
+    pub dock_gap_menu: bool,
     /// While a window is maximised on the dock's monitor the middle island drops to the side islands' height, the band it reserves
     /// shrinks with it, and it grows back when the pointer comes near (on; the dock itself is opt-in). Off: the dock of before.
     pub dock_thin_when_maximized: bool,
+    /// Opt-in: contract the middle island horizontally while thin.
+    pub dock_compact_when_thin: bool,
     /// The Start panel shows "Önerilenler" (the documents opened most recently) under the pinned apps (on). Off: the section is not
     /// drawn and the pinned grid takes its room.
     pub dock_start_recommended: bool,
@@ -1516,7 +1585,7 @@ pub struct Settings {
     /// area, and passes every message on to Explorer's own window unchanged (see `shell/trayhost.rs`, `docs/design/tray-host.md`).
     pub shell_tray_host: bool,
     /// Explorer's taskbar windows (and with them its notification icons) are hidden while the dock runs and shown again when it stops;
-    /// only with rustyfiles-shellguard.exe running as the safety net (see `shell/taskbar_hide.rs`).
+    /// only with rusty-explorer-shellguard.exe running as the safety net (see `shell/taskbar_hide.rs`).
     pub shell_hide_taskbar: bool,
     /// With `shell_hide_taskbar`: Explorer's own auto-hide is NOT turned on, so the hidden taskbar does not slide up when the pointer
     /// touches the screen's edge (off: the auto-hide is turned on, as before; see `shell/taskbar_hide.rs`).
@@ -1547,6 +1616,9 @@ pub struct Settings {
     /// All four corners of every monitor, black behind them (`rf_core::desktop::corners` for the bottom pixel row). An experiment
     /// to go with the dock's round islands.
     pub desktop_corner_radius: u8,
+    /// Leaves rustyfiles' desktop cover transparent so live wallpaper / widget apps (Wallpaper Engine, Lively, Rainmeter) show
+    /// behind the icons, and starts the shell-mode `Progman` / `WorkerW` host when Explorer is not running (issues #1310, #961, #332).
+    pub desktop_live_wallpaper: bool,
     /// A request, taken once: the next time rustyfiles' own desktop starts, it takes the icon positions of Windows' desktop again (as the
     /// first start does) and clears this. Off by itself afterwards.
     pub desktop_copy_windows: bool,
@@ -1619,6 +1691,7 @@ impl Default for Settings {
             sidebar_text_percent: 0,
             sidebar_compact: false,
             sidebar_medium: false,
+            sidebar_extra_compact: false,
             explorer_sidebar_width: None,
             sidebar_hidden: Vec::new(),
             sidebar_folded: Vec::new(),
@@ -1655,12 +1728,13 @@ impl Default for Settings {
             hidden_places: Vec::new(),
             accent_color: String::new(),
             open_rules: Vec::new(),
-            run_in_background: false,
+            run_in_background: true,
             show_perf_info: false,
             notify_long_ops: true,
             sound_long_ops: false,
             auto_update: true,
             beta_updates: false,
+            release_check_at_start: false,
             first_start_ms: 0,
             starts: 0,
             star_asked: false,
@@ -1675,6 +1749,7 @@ impl Default for Settings {
             tip_answered_ms: 0,
             adaptive_offered: false,
             show_extensions: true,
+            hide_shortcut_extensions: false,
             keybindings: Default::default(),
             dialog_folders: Default::default(),
             dialog_last_folders: Default::default(),
@@ -1693,6 +1768,7 @@ impl Default for Settings {
             menu_side_buttons: true,
             menu_show_all: false,
             new_tab_address: false,
+            backspace_to_parent: false,
             ctrl_number_tabs: true,
             ctrl_9_last_tab: true,
             pages_in_new_tab: false,
@@ -1707,6 +1783,7 @@ impl Default for Settings {
             dual_pane_tab_titles: false,
             dual_pane_split: 0.5,
             menu: MenuPrefs::default(),
+            convert_defaults: Default::default(),
             smooth_scroll: true,
             show_scrollbar: true,
             scrollbar_always: false,
@@ -1720,6 +1797,7 @@ impl Default for Settings {
             compact_menus: false,
             commandbar_over_list: false,
             commandbar_on_home: false,
+            commandbar_on_home_explorer_look: true,
             picker_search_everywhere: false,
             command_bar_height: 0,
             compact_items: false,
@@ -1796,6 +1874,7 @@ impl Default for Settings {
             preview_folder_size_on_request: false,
             folder_sizes_on_network: true,
             folder_sizes_everything: false,
+            duplicates_min_mb: 1,
             folder_size_on_disk: false,
             fast_file_ops: true,
             copy_disk_kinds: Default::default(),
@@ -1806,11 +1885,13 @@ impl Default for Settings {
             status_clear_hours: 0,
             transfer_progress: TransferProgress::StatusBar,
             thumb_cache_mb: None,
+            thumb_cache_shared: false,
             thumb_disk_cache: true,
             thumb_disk_mb: None,
             show_libraries: false,
             sidebar_user_folders: false,
             hd_pinned_top: false,
+            hd_own_window: false,
             sidebar_bin_in_list: false,
             addons_auto_update: false,
             sidebar_drive_space: false,
@@ -1844,6 +1925,7 @@ impl Default for Settings {
             git_integration: true,
             show_flatten: false,
             space_quicklook: false,
+            look_pictures_open: false,
             directlook_enabled: true,
             quick_search: true,
             quick_search_keys: "alt-space".into(),
@@ -1867,6 +1949,8 @@ impl Default for Settings {
             dock_status_order: Vec::new(),
             dock_status_hidden: Vec::new(),
             dock_side_tall: false,
+            dock_side_same: true,
+            dock_side_size: 100,
             dock_autohide: false,
             dock_autohide_windows: false,
             dock_autohide_delay: 9,
@@ -1877,6 +1961,7 @@ impl Default for Settings {
             dock_adaptive_tone: true,
             dock_performance: false,
             dock_show_desktop: false,
+            dock_hypertask: false,
             dock_clock_seconds: false,
             dock_battery_level: false,
             dock_labels: false,
@@ -1899,7 +1984,9 @@ impl Default for Settings {
             dock_hover_previews: true,
             dock_preview_middle_close: false,
             dock_app_menu: true,
+            dock_gap_menu: false,
             dock_thin_when_maximized: true,
+            dock_compact_when_thin: false,
             dock_start_recommended: true,
             // on: the Start panel grows out of the island; the switch on the Dock page turns it off
             dock_start_grow: true,
@@ -1923,6 +2010,7 @@ impl Default for Settings {
             desktop_icon_control_panel: Default::default(),
             desktop_show_icons: Default::default(),
             desktop_corner_radius: 0,
+            desktop_live_wallpaper: false,
             desktop_copy_windows: false,
             ferry_enabled: false,
             ferry_visibility: FerryVisibility::Trusted,
@@ -1955,12 +2043,25 @@ static WINDOWS_PLACEHOLDER_ICONS: AtomicU8 = AtomicU8::new(0);
 static SOLID_CLEARTYPE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static EXPLORER_METRICS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static COMPACT_MENUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DOCK_ON_RIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The Dock stands on the screen's right edge: its islands are top, middle and bottom (the texts that name them follow).
+pub fn dock_on_right() -> bool {
+    DOCK_ON_RIGHT.load(Ordering::Relaxed)
+}
 static COMMAND_BAR_HEIGHT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 /// The chosen material is one a Windows without materials can still give the MAIN window (Acrylic, HyperGlass): see
 /// [`main_window_only`].
 static MAIN_ONLY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 static ANIM: AtomicU8 = AtomicU8::new(0);
+
+/// [`Settings::dock_hypertask`], read by the Dock's actions (where there is no `App`).
+static DOCK_HYPERTASK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn dock_hypertask() -> bool {
+    DOCK_HYPERTASK.load(Ordering::Relaxed)
+}
 
 /// [`Settings::scrollbar_always`], for the scrollbars' mode (`folder_view::scrollbar_mode`).
 pub static SCROLLBAR_ALWAYS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -2041,19 +2142,19 @@ pub fn main_window_only(b: BackdropPref) -> bool {
 
 /// Whether Windows gives windows a material (Mica, Mica Alt, Acrylic): from Windows 11 22H2 on (`rf_win::osver`, issue 24). Where it
 /// does not, every window is the "Solid" look and every popup paints itself: see `theme::window_material` and `theme::popup_fill`.
-/// `RUSTYFILES_NO_BACKDROP=1` answers "no" on any Windows, to look at that state on a developer's PC. Read once.
+/// `RUSTY_EXPLORER_NO_BACKDROP=1` answers "no" on any Windows, to look at that state on a developer's PC. Read once.
 pub fn materials_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("RUSTYFILES_NO_BACKDROP").is_none() && rf_win::osver::system_backdrops())
+    *V.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_none() && rf_win::osver::system_backdrops())
 }
 
 /// Whether rustyfiles's own HyperGlass (D3D11 + DirectComposition) may attach to the dock and glass popups.
 /// Unlike Windows's Mica and Acrylic (`materials_available`, Windows 11 22H2+), HyperGlass does not use
 /// `DWMWA_SYSTEMBACKDROP_TYPE` and runs on Windows 10 via Desktop Duplication (as the main window already
-/// does, issue 78). `RUSTYFILES_NO_BACKDROP=1` still turns it off for testing the plain fallback.
+/// does, issue 78). `RUSTY_EXPLORER_NO_BACKDROP=1` still turns it off for testing the plain fallback.
 pub fn glass_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| glass_available_for(std::env::var_os("RUSTYFILES_NO_BACKDROP").is_some()))
+    *V.get_or_init(|| glass_available_for(std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_some()))
 }
 
 /// Pure check behind [`glass_available`].
@@ -2423,11 +2524,13 @@ impl Settings {
         EXPLORER_METRICS.store(self.windows_file_explorer_theme && self.explorer_metrics, Ordering::Relaxed);
         COMPACT_MENUS.store(self.windows_file_explorer_theme && self.compact_menus, Ordering::Relaxed);
         COMMAND_BAR_HEIGHT.store(self.command_bar_height, Ordering::Relaxed);
+        DOCK_ON_RIGHT.store(self.dock_position == DockPosition::Right, Ordering::Relaxed);
         MAIN_ONLY.store(main_window_only(self.backdrop), Ordering::Relaxed);
         // (the Dock's performance mode: no motion in the Dock's process, whatever the app's own setting)
         let dock_still = self.dock_performance && crate::background::DOCK_PROCESS.load(Ordering::Relaxed);
         ANIM.store(if dock_still { AnimPref::Off as u8 } else { self.animations as u8 }, Ordering::Relaxed);
         SCROLLBAR_ALWAYS.store(self.scrollbar_always, Ordering::Relaxed);
+        DOCK_HYPERTASK.store(self.dock_hypertask, Ordering::Relaxed);
         // HyperGlass: the engine redraws every glass window once when the look changes, and does nothing for the same look again
         HG_SURFACE.store(self.hg_surface.min(100), Ordering::Relaxed);
         rf_win::glass::set_look(self.hyperglass_look());
@@ -2470,8 +2573,8 @@ impl Settings {
             IconThemePref::Windows | IconThemePref::Legacy => 0,
         }, Ordering::Relaxed);
         *ICON_PACK.get_or_init(|| parking_lot::RwLock::new(String::new())).write() = self.icon_theme_pack.clone();
-        // An explicit RUSTYFILES_RENDERER env var wins (debugging).
-        if std::env::var_os("RUSTYFILES_RENDERER").is_none() {
+        // An explicit RUSTY_EXPLORER_RENDERER env var wins (debugging).
+        if std::env::var_os("RUSTY_EXPLORER_RENDERER").is_none() {
             gpui_windows::hybrid::set_mode(renderer_mode(self.renderer, crate::background::DOCK_PROCESS.load(Ordering::Relaxed)));
         }
     }
@@ -2526,6 +2629,10 @@ pub fn apply_component_theme(cx: &mut App) {
         let dark = t.mode.is_dark();
         let p = if dark { crate::theme::Palette::dark() } else { crate::theme::Palette::light() };
         t.selection = p.accent.opacity(if dark { 0.45 } else { 0.32 });
+        // Match Windows 11's close button (#C42B1C hover, white X): gpui-component's dark default is pastel red-400 / red-600.
+        t.danger = gpui_kit::rgb(0xC42B1C).into();
+        t.danger_active = gpui_kit::rgb(0xB3271A).into();
+        t.danger_foreground = gpui_kit::white();
     });
     // the chosen font, else Windows 11's own typeface (optical sizes) when present
     let explorer_font = {
@@ -2636,6 +2743,17 @@ pub fn update_live(cx: &mut App, f: impl FnOnce(&mut Settings)) {
 
 #[cfg(test)]
 mod tests {
+    /// Issue 1800: an FTP folder pinned to the sidebar came back as `ftp:\...`. The settings file keeps it as it was.
+    #[test]
+    fn an_ftp_pin_survives_a_save_and_a_load() {
+        let mut s = super::Settings::default();
+        let url = std::path::PathBuf::from("ftp://user:pw@host/enpub/sub");
+        s.pinned = Some(vec![url.clone()]);
+        let text = toml::to_string_pretty(&s).unwrap();
+        let back = super::Settings::parse_migrated(&text).unwrap();
+        assert_eq!(back.pinned, Some(vec![url]), "{text}");
+    }
+
     #[test]
     fn the_dock_stays_on_the_graphics_card_unless_the_user_chose_the_software_renderer() {
         use super::{RendererPref as P, renderer_mode};
@@ -2666,6 +2784,21 @@ mod tests {
     }
 
     use super::{Settings, ThemePref};
+
+    #[test]
+    fn extra_compact_sidebar_preserves_existing_density_choices() {
+        for old_compact in [false, true] {
+            let old: Settings = toml::from_str(&format!("sidebar_compact = {old_compact}")).unwrap();
+            assert_eq!(old.sidebar_compact, old_compact);
+            assert!(!old.sidebar_extra_compact);
+            let text = toml::to_string(&old).unwrap();
+            assert!(!text.contains("sidebar_extra_compact"));
+            let chosen = Settings { sidebar_extra_compact: true, ..old };
+            let back: Settings = toml::from_str(&toml::to_string(&chosen).unwrap()).unwrap();
+            assert!(back.sidebar_extra_compact);
+            assert_eq!(back.sidebar_compact, old_compact);
+        }
+    }
 
     #[test]
     fn roundtrip_and_defaults() {
@@ -2767,28 +2900,130 @@ show_hidden = true").unwrap();
 }
 
 /// Where data that can be rebuilt lives (remembered folder sizes): `%LOCALAPPDATA%\rustyfiles`,
-/// or `RUSTYFILES_CONFIG_DIR` when set, so test copies keep their data apart.
+/// or `RUSTY_EXPLORER_CONFIG_DIR` when set, so test copies keep their data apart.
 pub fn local_data_dir() -> Option<std::path::PathBuf> {
-    if let Some(d) = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()) {
+    if let Some(d) = std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(std::path::PathBuf::from(d));
     }
     // the portable copy keeps everything in its own folder (issue 71)
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::data_local_dir().map(|d| d.join("rustyfiles"))
+    dirs::data_local_dir().map(|d| d.join("rusty-explorer"))
 }
 
-/// `%APPDATA%\rustyfiles`, or `RUSTYFILES_CONFIG_DIR` when set (portable use, tests).
+/// `%APPDATA%\rustyfiles`, or `RUSTY_EXPLORER_CONFIG_DIR` when set (portable use, tests).
 pub fn app_dir() -> Option<std::path::PathBuf> {
-    if let Some(d) = std::env::var_os("RUSTYFILES_CONFIG_DIR").filter(|d| !d.is_empty()) {
+    if let Some(d) = std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").filter(|d| !d.is_empty()) {
         return Some(std::path::PathBuf::from(d));
     }
     // the portable copy: its own `data` folder (`rf_win::portable`, issue 71)
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::config_dir().map(|d| d.join("rustyfiles"))
+    let roaming = dirs::config_dir()?;
+    let dir = roaming.join("rusty-explorer");
+    // (once, before anything reads or writes the folder: the log, settings.toml and the rest all come through here)
+    static MIGRATED: std::sync::OnceLock<std::io::Result<bool>> = std::sync::OnceLock::new();
+    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let copied = MIGRATED.get_or_init(|| copy_old_app_dir(&roaming.join("rustyfiles"), &dir));
+    // (logged outside the once: the log file's own path comes from here, so logging inside it would wait on itself)
+    if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        match copied {
+            Ok(true) => log::info!("settings: copied from the rustyfiles folder"),
+            Ok(false) => {}
+            Err(e) => log::warn!("settings: the rustyfiles folder could not be copied: {e}"),
+        }
+    }
+    Some(dir)
+}
+
+/// The program was called rustyfiles and kept its settings in `%APPDATA%\rustyfiles`: the first start under the new name copies
+/// that folder to the new one, so the settings, tags, bookmarks and layouts come along. COPIED, NOT MOVED: rustyfiles may still be
+/// installed beside this program and keeps working on its own folder. Only when the new folder does not exist yet, so nothing of
+/// the new program's is ever overwritten; the copy is made beside it and renamed into place, so a start that is cut off halfway
+/// leaves no half folder behind and the next start tries again. Logs are left out. `Ok(true)` when it copied.
+fn copy_old_app_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<bool> {
+    if new.exists() || !old.is_dir() {
+        return Ok(false);
+    }
+    let mut part = new.as_os_str().to_owned();
+    part.push(".copying");
+    let part = std::path::PathBuf::from(part);
+    let _ = std::fs::remove_dir_all(&part);
+    fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                copy_tree(&entry.path(), &to.join(&name))?;
+            } else if kind.is_file() && !name.to_string_lossy().to_ascii_lowercase().contains(".log") {
+                std::fs::copy(entry.path(), to.join(&name))?;
+            }
+        }
+        Ok(())
+    }
+    if let Err(e) = copy_tree(old, &part) {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(e);
+    }
+    std::fs::rename(&part, new)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod old_app_dir_tests {
+    use super::copy_old_app_dir;
+
+    #[test]
+    fn the_old_folder_is_copied_once_without_its_logs() {
+        let tmp = std::env::temp_dir().join(format!("rf-old-app-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (old, new) = (tmp.join("rustyfiles"), tmp.join("rusty-explorer"));
+        std::fs::create_dir_all(old.join("themes")).unwrap();
+        std::fs::write(old.join("settings.toml"), "a = 1").unwrap();
+        std::fs::write(old.join("themes").join("t.toml"), "x").unwrap();
+        std::fs::write(old.join("rustyfiles.log"), "log").unwrap();
+        std::fs::write(old.join("rustyfiles.log.old"), "log").unwrap();
+
+        assert!(copy_old_app_dir(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("settings.toml")).unwrap(), "a = 1");
+        assert_eq!(std::fs::read_to_string(new.join("themes").join("t.toml")).unwrap(), "x");
+        assert!(!new.join("rustyfiles.log").exists() && !new.join("rustyfiles.log.old").exists(), "logs stay behind");
+        assert!(old.join("settings.toml").exists(), "copied, not moved");
+        assert!(!tmp.join("rusty-explorer.copying").exists());
+
+        // a second start, or one after the user changed something: the new folder is never touched again
+        std::fs::write(new.join("settings.toml"), "a = 2").unwrap();
+        assert!(!copy_old_app_dir(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("settings.toml")).unwrap(), "a = 2");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn nothing_happens_without_an_old_folder() {
+        let tmp = std::env::temp_dir().join(format!("rf-old-app-dir-none-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(!copy_old_app_dir(&tmp.join("rustyfiles"), &tmp.join("rusty-explorer")).unwrap());
+        assert!(!tmp.join("rusty-explorer").exists());
+    }
+
+    #[test]
+    fn a_copy_cut_off_halfway_is_redone() {
+        let tmp = std::env::temp_dir().join(format!("rf-old-app-dir-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (old, new) = (tmp.join("rustyfiles"), tmp.join("rusty-explorer"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("tags.json"), "{}").unwrap();
+        std::fs::create_dir_all(tmp.join("rusty-explorer.copying")).unwrap();
+        std::fs::write(tmp.join("rusty-explorer.copying").join("stale"), "").unwrap();
+
+        assert!(copy_old_app_dir(&old, &new).unwrap());
+        assert!(new.join("tags.json").exists() && !new.join("stale").exists());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
 
 #[cfg(test)]
@@ -3096,18 +3331,18 @@ fn sync_name_index(on: bool, excluded: &[String], hard_drives: bool, drives: &[S
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(delay));
         // extra instances (tests, the speed test's) leave it to the main one
-        // (RUSTYFILES_INDEX=1 indexes there too, for testing)
-        let extra = (std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTYFILES_INSTANCE").is_some()) && std::env::var_os("RUSTYFILES_INDEX").is_none();
-        if STATE.load(Ordering::Relaxed) != 2 || std::env::var_os("RUSTYFILES_NO_INDEX").is_some() || extra {
+        // (RUSTY_EXPLORER_INDEX=1 indexes there too, for testing)
+        let extra = (std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_some() || std::env::var_os("RUSTY_EXPLORER_INSTANCE").is_some()) && std::env::var_os("RUSTY_EXPLORER_INDEX").is_none();
+        if STATE.load(Ordering::Relaxed) != 2 || std::env::var_os("RUSTY_EXPLORER_NO_INDEX").is_some() || extra {
             return;
         }
         // a copy with its own settings folder (tests, portable) keeps its index there too
-        let dir = match std::env::var_os("RUSTYFILES_CONFIG_DIR").map(std::path::PathBuf::from).or_else(rf_win::portable::data_dir) {
+        let dir = match std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").map(std::path::PathBuf::from).or_else(rf_win::portable::data_dir) {
             Some(cfg) => cfg.join("index"),
-            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join("rustyfiles").join("index"),
+            None => std::env::var_os("LOCALAPPDATA").map_or_else(std::env::temp_dir, std::path::PathBuf::from).join("rusty-explorer").join("index"),
         };
-        // RUSTYFILES_INDEX_ROOTS="E:\;F:\" picks the roots (testing)
-        let roots = match std::env::var("RUSTYFILES_INDEX_ROOTS") {
+        // RUSTY_EXPLORER_INDEX_ROOTS="E:\;F:\" picks the roots (testing)
+        let roots = match std::env::var("RUSTY_EXPLORER_INDEX_ROOTS") {
             Ok(v) => v.split(';').filter(|s| !s.is_empty()).map(std::path::PathBuf::from).collect(),
             // the drives picked one by one (empty: the automatic set — every local fixed
             // NTFS/ReFS drive, plus hard drives per the setting; network drives only when
@@ -3309,6 +3544,17 @@ dock_own_notifications = 3
     }
 
     #[test]
+    fn backspace_defaults_to_history_and_parent_mode_round_trips() {
+        assert!(!Settings::default().backspace_to_parent);
+        let older = Settings::parse_lenient("theme = \"dark\"\n").unwrap();
+        assert!(!older.backspace_to_parent);
+
+        let custom = Settings { backspace_to_parent: true, ..Default::default() };
+        let text = toml::to_string_pretty(&custom).unwrap();
+        assert!(Settings::parse_lenient(&text).unwrap().backspace_to_parent);
+    }
+
+    #[test]
     fn ctrl_number_tab_settings_default_on_and_round_trip() {
         let d = Settings::default();
         assert!(d.ctrl_number_tabs);
@@ -3329,5 +3575,14 @@ dock_own_notifications = 3
     fn glass_availability_only_depends_on_the_no_backdrop_override() {
         assert!(super::glass_available_for(false));
         assert!(!super::glass_available_for(true));
+    }
+
+    #[test]
+    fn hide_shortcut_extensions_defaults_off_and_round_trips() {
+        assert!(!Settings::default().hide_shortcut_extensions);
+        assert!(!Settings::parse_lenient("theme = \"dark\"\n").unwrap().hide_shortcut_extensions);
+        let custom = Settings { hide_shortcut_extensions: true, ..Default::default() };
+        let text = toml::to_string_pretty(&custom).unwrap();
+        assert!(Settings::parse_lenient(&text).unwrap().hide_shortcut_extensions);
     }
 }

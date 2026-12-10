@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Mac release into build/Releases, as release.yml does for Windows:
+# Builds the Mac release into build/Releases, as fork-release.yml does for Windows:
 #   1. build.sh, for Apple silicon and Intel in one app (the version comes from the
 #      workspace Cargo.toml);
 #   2. vpk download: the previous osx release, so the new one gets a delta package;
@@ -12,10 +12,10 @@
 #   cd build/Releases && gh release upload vX.Y.Z rustyfiles-X.Y.Z-osx-*.nupkg releases.osx.json \
 #       assets.osx.json RELEASES-osx rustyfiles-osx-Portable.zip ../rustyfiles-mac.dmg ../rustyfiles-mac-arm64.dmg
 # (not the previous version's full package, which vpk download fetched to make the delta)
-# Needs vpk 1.2.161, the version release.yml uses: dotnet tool install -g vpk --version 1.2.161
+# Needs vpk 1.2.161, the version fork-release.yml uses: dotnet tool install -g vpk --version 1.2.161
 set -eu
 cd "$(dirname "$0")/.."
-REPO=https://github.com/gelenmedya/rustyfiles
+REPO=https://github.com/Vatthanachai/rusty-explorer
 OUT=build/Releases
 export PATH="$PATH:$HOME/.dotnet/tools"
 # Homebrew's dotnet@8 is keg-only: vpk needs to be told where the runtime is

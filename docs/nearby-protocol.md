@@ -1,6 +1,6 @@
 # Ferry: the protocol
 
-How rustyfiles devices on the same network find each other and send files. **Ferry** is the feature's name; the code is
+How Rusty Explorer devices on the same network find each other and send files. **Ferry** is the feature's name; the code is
 `crates/rf-nearby` (platform-free Rust, used by the Windows app and, through UniFFI, by the macOS app). Protocol version: **1**.
 
 ## Discovery

@@ -1,0 +1,547 @@
+//! "Check for updates" for the builds this repository publishes (`.github/workflows/fork-release.yml`): they are built with
+//! `no-app-updates`, so Velopack's updater (`installer`) is off in them, and their releases carry only a Setup.exe per architecture,
+//! none of the feed files an in-place update needs. This asks the releases of [`crate::installer::REPO`] whether a newer version is
+//! out and, if so, offers that release's Setup.exe for this PC's architecture.
+//!
+//! One request to GitHub's API per check, off the interface thread, with a time limit: when the user presses the About page's button,
+//! and at start only when "Check for a new version at start" is on (off by default: no request is made unless the user asks for it).
+//! The request carries no more than the program's name and version.
+//!
+//! THE DOWNLOAD IS VERIFIED. When the user asks for it, the Setup.exe is downloaded into their Downloads folder together with the
+//! `.sha256` file the release workflow publishes beside it, and kept only when its SHA-256 is the published one; a release without
+//! that file is not downloaded (its page is offered instead). The installer is hashed again just before it is started, so a file
+//! changed in the folder after the check is not run. What this does NOT prove: the `.sha256` sits in the same release, so whoever
+//! could replace the installer there could replace it too. It catches a broken or tampered download, not a compromised release; that
+//! would take a signed installer, which these are not. Nothing is installed without the user pressing the button.
+
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use sha2::{Digest, Sha256};
+
+/// A release newer than this copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// "1.1.7" (the tag without its "v").
+    pub version: String,
+    /// The release's page on GitHub.
+    pub page: String,
+    /// Its Setup.exe for this architecture, when the release has one: (file name, address).
+    pub setup: Option<(String, String)>,
+    /// The `.sha256` file published beside that Setup.exe, when there is one.
+    pub checksum: Option<String>,
+}
+
+impl Release {
+    /// Whether the installer can be downloaded and verified: both files are there.
+    pub fn verifiable(&self) -> bool {
+        self.setup.is_some() && self.checksum.is_some()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum State {
+    Idle,
+    Checking,
+    UpToDate,
+    Available(Release),
+    Failed(String),
+    /// Downloading the installer of `version`: percent done.
+    Downloading(String, u8),
+    /// Downloaded to `path`, its SHA-256 the published `sha256`.
+    Verified { version: String, path: PathBuf, sha256: String },
+    /// The download did not finish, or its SHA-256 was not the published one (the file is deleted then).
+    DownloadFailed(DownloadError),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DownloadError {
+    /// The installer's SHA-256 is not the one the release publishes.
+    Mismatch,
+    /// The release publishes no SHA-256 for the installer, or not one that can be read.
+    NoChecksum,
+    /// The installer changed in the folder after it was verified: it is not started.
+    ChangedSince,
+    Other(String),
+}
+
+static STATE: Mutex<State> = Mutex::new(State::Idle);
+
+pub fn state() -> State {
+    STATE.lock().unwrap_or_else(|p| p.into_inner()).clone()
+}
+
+fn set(s: State) {
+    *STATE.lock().unwrap_or_else(|p| p.into_inner()) = s;
+}
+
+/// Whether this check is the one the About page shows: the builds without Velopack's updater, outside the Store (the Store updates its
+/// edition).
+pub fn applies() -> bool {
+    !crate::installer::APP_UPDATES_ENABLED && !rf_win::package::is_packaged()
+}
+
+/// This PC's architecture as the release assets name it.
+fn arch() -> &'static str {
+    if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" }
+}
+
+/// How long one check may take before it is called a failure (a connection that stalls must not leave "Checking…" for ever).
+const LIMIT: Duration = Duration::from_secs(10);
+
+/// Whether an address from GitHub's answer is one of GitHub's own pages or downloads: the card opens it in the browser, and an answer
+/// that is not what it should be must not make it open anything else.
+fn on_github(url: &str) -> bool {
+    url.starts_with("https://github.com/")
+}
+
+/// The newest release in GitHub's answer to `/releases` (`json`) that is newer than `current`: drafts never, pre-releases only with
+/// `betas`; its Setup.exe is the asset whose name ends in `-win-<arch>-Setup.exe`. `None` when nothing is newer (or the answer is not a
+/// list of releases). Pure.
+pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Release> {
+    let list: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
+    let suffix = format!("-win-{arch}-Setup.exe");
+    let mut best: Option<Release> = None;
+    for r in &list {
+        if r["draft"].as_bool().unwrap_or(false) || (r["prerelease"].as_bool().unwrap_or(false) && !betas) {
+            continue;
+        }
+        let Some(tag) = r["tag_name"].as_str() else { continue };
+        let version = tag.trim().trim_start_matches('v').to_string();
+        if version.is_empty() || !crate::installer::newer_than_waiting(&version, current) {
+            continue;
+        }
+        if best.as_ref().is_some_and(|b| !crate::installer::newer_than_waiting(&version, &b.version)) {
+            continue;
+        }
+        let assets = r["assets"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+        // (an asset by its name, its address only when it is GitHub's own)
+        let asset = |want: &dyn Fn(&str) -> bool| {
+            assets.iter().find_map(|a| {
+                let name = a["name"].as_str().filter(|n| want(n))?;
+                let url = a["browser_download_url"].as_str().filter(|u| on_github(u))?;
+                Some((name.to_string(), url.to_string()))
+            })
+        };
+        let setup = asset(&|n: &str| n.ends_with(&suffix));
+        let checksum = setup.as_ref().and_then(|(name, _)| {
+            let sum = format!("{name}.sha256");
+            asset(&|n: &str| n == sum).map(|(_, url)| url)
+        });
+        let page = r["html_url"].as_str().filter(|u| on_github(u)).map(str::to_string).unwrap_or_else(|| format!("{}/releases/tag/{tag}", crate::installer::REPO));
+        best = Some(Release { version, page, setup, checksum });
+    }
+    best
+}
+
+/// Asks GitHub and sets the state. Blocking: call it off the interface thread.
+pub fn check(betas: bool) {
+    set(State::Checking);
+    let current = crate::installer::version();
+    let api = crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
+    let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(LIMIT)).http_status_as_error(false).build().into();
+    let answer = agent
+        .get(api)
+        .header("User-Agent", format!("rusty-explorer/{current}"))
+        .header("Accept", "application/vnd.github+json")
+        .call();
+    let state = match answer {
+        Err(e) => State::Failed(e.to_string()),
+        Ok(r) if r.status() != 200 => State::Failed(format!("GitHub {}", r.status())),
+        Ok(mut r) => match r.body_mut().read_to_string() {
+            Err(e) => State::Failed(e.to_string()),
+            Ok(text) if serde_json::from_str::<Vec<serde_json::Value>>(&text).is_err() => State::Failed("GitHub".to_string()),
+            Ok(text) => match newest(&text, &current, betas, arch()) {
+                Some(r) => State::Available(r),
+                None => State::UpToDate,
+            },
+        },
+    };
+    if let State::Available(r) = &state {
+        log::info!("release check: {} is out", r.version);
+    }
+    set(state);
+}
+
+/// Checks off the interface thread and redraws the windows while it runs and once it is done.
+pub fn check_now(cx: &mut gpui_kit::App) {
+    if matches!(state(), State::Checking | State::Downloading(..)) {
+        return;
+    }
+    let betas = crate::installer::takes_betas(cx.global::<crate::settings::Settings>().beta_updates, env!("CARGO_PKG_VERSION"));
+    // (shown at once: the button is pressed and the card says so before the thread starts)
+    set(State::Checking);
+    cx.spawn(async move |cx| {
+        let run = cx.background_executor().spawn(async move { check(betas) });
+        run.await;
+        cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+    cx.refresh_windows();
+}
+
+/// The SHA-256 a `.sha256` file names for `file_name`: its first line, "<64 hex digits>" and, when there is one, the file's name after
+/// it ("<hash>  name" or "<hash> *name", as `sha256sum` writes it), which must be the installer's. Lower case. Pure.
+pub fn parse_checksum(text: &str, file_name: &str) -> Option<String> {
+    let line = text.trim_start_matches('\u{feff}').lines().find(|l| !l.trim().is_empty())?;
+    let mut parts = line.split_whitespace();
+    let hash = parts.next()?;
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    if let Some(name) = parts.next()
+        && name.trim_start_matches('*') != file_name
+    {
+        return None;
+    }
+    Some(hash.to_ascii_lowercase())
+}
+
+/// Copies `from` into `to` while hashing it: (SHA-256 in lower-case hex, bytes). Stops with an error past `max` bytes. `progress` is
+/// told the bytes so far after each piece.
+fn copy_hashing(mut from: impl Read, mut to: impl Write, max: u64, mut progress: impl FnMut(u64)) -> std::io::Result<(String, u64)> {
+    let mut hasher = Sha256::new();
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut done = 0u64;
+    loop {
+        let n = from.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        done += n as u64;
+        if done > max {
+            return Err(std::io::Error::other("larger than an installer can be"));
+        }
+        hasher.update(&buf[..n]);
+        to.write_all(&buf[..n])?;
+        progress(done);
+    }
+    to.flush()?;
+    Ok((hex(&hasher.finalize()), done))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The SHA-256 of a file on disk, lower-case hex.
+fn sha256_of(path: &Path) -> std::io::Result<String> {
+    copy_hashing(std::fs::File::open(path)?, std::io::sink(), u64::MAX, |_| {}).map(|(h, _)| h)
+}
+
+/// No installer is this big; a server that sends more is not sending one.
+const MAX_SETUP: u64 = 1 << 30;
+
+/// Where the installer is put: the user's Downloads folder (or the temporary folder when there is none).
+fn download_dir() -> PathBuf {
+    dirs::download_dir().unwrap_or_else(std::env::temp_dir)
+}
+
+/// Downloads `r`'s installer into `dir` and keeps it only when its SHA-256 is the published one. Blocking; sets
+/// `State::Downloading` as it goes.
+fn download_verified(r: &Release, dir: &Path) -> Result<(PathBuf, String), DownloadError> {
+    let (Some((name, url)), Some(sum_url)) = (&r.setup, &r.checksum) else { return Err(DownloadError::NoChecksum) };
+    let ua = format!("rusty-explorer/{}", crate::installer::version());
+    // (a download takes as long as it takes; only a connection that stops sending is given up on)
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_per_read(Some(Duration::from_secs(30)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let other = |e: &dyn std::fmt::Display| DownloadError::Other(e.to_string());
+    // the published SHA-256 first: without it nothing is downloaded
+    let mut resp = agent.get(sum_url).header("User-Agent", &ua).call().map_err(|e| other(&e))?;
+    if resp.status() != 200 {
+        return Err(DownloadError::NoChecksum);
+    }
+    let text = resp.body_mut().with_config().limit(4096).read_to_string().map_err(|_| DownloadError::NoChecksum)?;
+    let want = parse_checksum(&text, name).ok_or(DownloadError::NoChecksum)?;
+    let mut resp = agent.get(url).header("User-Agent", &ua).call().map_err(|e| other(&e))?;
+    if resp.status() != 200 {
+        return Err(DownloadError::Other(format!("GitHub {}", resp.status())));
+    }
+    let total = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()).filter(|&n| n > 0);
+    std::fs::create_dir_all(dir).map_err(|e| other(&e))?;
+    let part = dir.join(format!("{name}.part"));
+    let file = std::fs::File::create(&part).map_err(|e| other(&e))?;
+    let version = r.version.clone();
+    let copied = copy_hashing(resp.body_mut().with_config().limit(MAX_SETUP).reader(), std::io::BufWriter::new(file), MAX_SETUP, |done| {
+        if let Some(total) = total {
+            set(State::Downloading(version.clone(), (done.min(total) * 100 / total) as u8));
+        }
+    });
+    let got = match copied {
+        Ok((hash, _)) => hash,
+        Err(e) => {
+            let _ = std::fs::remove_file(&part);
+            return Err(other(&e));
+        }
+    };
+    if got != want {
+        // (not kept, not even under its .part name: nobody is to run it by mistake)
+        let _ = std::fs::remove_file(&part);
+        log::warn!("release check: the installer's SHA-256 {got} is not the published {want}");
+        return Err(DownloadError::Mismatch);
+    }
+    let path = dir.join(name);
+    let _ = std::fs::remove_file(&path);
+    std::fs::rename(&part, &path).map_err(|e| {
+        let _ = std::fs::remove_file(&part);
+        other(&e)
+    })?;
+    log::info!("release check: {} downloaded and verified", path.display());
+    Ok((path, want))
+}
+
+/// The card's "Download and verify": the installer of the release found, off the interface thread.
+pub fn download_now(cx: &mut gpui_kit::App) {
+    let State::Available(r) = state() else { return };
+    if !r.verifiable() {
+        return;
+    }
+    set(State::Downloading(r.version.clone(), 0));
+    cx.spawn(async move |cx| {
+        let version = r.version.clone();
+        let run = cx.background_executor().spawn(async move { download_verified(&r, &download_dir()) });
+        // (the percent moves on the card while it downloads)
+        let mut run = std::pin::pin!(run);
+        let result = loop {
+            let tick = cx.background_executor().timer(Duration::from_millis(200));
+            match futures::future::select(run.as_mut(), tick).await {
+                futures::future::Either::Left((result, _)) => break result,
+                futures::future::Either::Right(_) => cx.update(|cx| cx.refresh_windows()),
+            }
+        };
+        set(match result {
+            Ok((path, sha256)) => State::Verified { version, path, sha256 },
+            Err(e) => State::DownloadFailed(e),
+        });
+        cx.update(|cx| cx.refresh_windows());
+    })
+    .detach();
+    cx.refresh_windows();
+}
+
+/// "Run the installer": hashed once more and started only when it is still the file that was verified.
+pub fn run_setup(cx: &mut gpui_kit::App) {
+    let State::Verified { path, sha256, .. } = state() else { return };
+    cx.spawn(async move |cx| {
+        let check = path.clone();
+        let same = cx.background_executor().spawn(async move { sha256_of(&check).is_ok_and(|h| h == sha256) }).await;
+        if same {
+            std::thread::spawn(move || {
+                let _ = rf_win::shell::open(&path);
+            });
+        } else {
+            set(State::DownloadFailed(DownloadError::ChangedSince));
+            cx.update(|cx| cx.refresh_windows());
+        }
+    })
+    .detach();
+}
+
+/// "Show in folder": the downloaded installer, selected in a tab of rustyfiles.
+pub fn show_setup(cx: &mut gpui_kit::App) {
+    let State::Verified { path, .. } = state() else { return };
+    // (after this window's own update, as the log's "show in folder" does: see `workspace::show_in_folder_from`)
+    cx.defer(move |cx| crate::workspace::route_ipc(format!("{}{}", crate::workspace::SELECT_TAB_PREFIX, path.display()), cx));
+}
+
+/// At start: one check a little after the window is up, when the user turned it on (test copies with a settings folder of their own
+/// never ask).
+pub fn check_at_start(cx: &mut gpui_kit::App) {
+    if !applies() || !cx.global::<crate::settings::Settings>().release_check_at_start || std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some() {
+        return;
+    }
+    cx.spawn(async move |cx| {
+        cx.background_executor().timer(Duration::from_secs(30)).await;
+        cx.update(|cx| check_now(cx));
+    })
+    .detach();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn release(tag: &str, pre: bool, draft: bool, assets: &[&str]) -> serde_json::Value {
+        serde_json::json!({
+            "tag_name": tag,
+            "prerelease": pre,
+            "draft": draft,
+            "html_url": format!("https://github.com/Vatthanachai/rusty-explorer/releases/tag/{tag}"),
+            "assets": assets.iter().map(|n| serde_json::json!({"name": n, "browser_download_url": format!("https://github.com/Vatthanachai/rusty-explorer/releases/download/{tag}/{n}")})).collect::<Vec<_>>(),
+        })
+    }
+
+    fn list(items: Vec<serde_json::Value>) -> String {
+        serde_json::Value::Array(items).to_string()
+    }
+
+    #[test]
+    fn a_newer_release_is_found_with_the_setup_of_this_architecture() {
+        let json = list(vec![
+            release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Setup.exe", "rusty-explorer-v1.1.7-win-arm64-Setup.exe", "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256"]),
+            release("v1.1.6", false, false, &["rusty-explorer-v1.1.6-win-x64-Setup.exe"]),
+        ]);
+        let r = newest(&json, "1.1.6", false, "x64").unwrap();
+        assert_eq!(r.version, "1.1.7");
+        let url = |n: &str| format!("https://github.com/Vatthanachai/rusty-explorer/releases/download/v1.1.7/{n}");
+        assert_eq!(r.setup, Some(("rusty-explorer-v1.1.7-win-x64-Setup.exe".to_string(), url("rusty-explorer-v1.1.7-win-x64-Setup.exe"))));
+        assert_eq!(r.checksum, Some(url("rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256")), "the .sha256 beside it");
+        assert!(r.verifiable());
+        assert_eq!(r.page, "https://github.com/Vatthanachai/rusty-explorer/releases/tag/v1.1.7");
+        let arm = newest(&json, "1.1.6", false, "arm64").unwrap();
+        assert_eq!(arm.setup.map(|s| s.1), Some(url("rusty-explorer-v1.1.7-win-arm64-Setup.exe")));
+        assert_eq!(arm.checksum, None, "this release published no .sha256 for ARM64");
+        assert!(!newest(&json, "1.1.6", false, "arm64").unwrap().verifiable(), "so it is not downloaded");
+    }
+
+    #[test]
+    fn nothing_newer_is_up_to_date() {
+        let json = list(vec![release("v1.1.6", false, false, &[]), release("v1.1.5", false, false, &[])]);
+        assert_eq!(newest(&json, "1.1.6", false, "x64"), None);
+        assert_eq!(newest(&json, "1.2.0", false, "x64"), None, "a copy newer than every release");
+        assert_eq!(newest("[]", "1.1.6", false, "x64"), None);
+    }
+
+    #[test]
+    fn drafts_never_count_and_betas_only_when_asked() {
+        let json = list(vec![release("v1.3.0", false, true, &[]), release("v1.2.0-beta.1", true, false, &[]), release("v1.1.7", false, false, &[])]);
+        assert_eq!(newest(&json, "1.1.6", false, "x64").unwrap().version, "1.1.7");
+        assert_eq!(newest(&json, "1.1.6", true, "x64").unwrap().version, "1.2.0-beta.1");
+    }
+
+    #[test]
+    fn the_newest_is_taken_whatever_the_order_of_the_list() {
+        let json = list(vec![release("v1.1.7", false, false, &[]), release("v1.1.10", false, false, &[]), release("v1.1.8", false, false, &[])]);
+        assert_eq!(newest(&json, "1.1.6", false, "x64").unwrap().version, "1.1.10", "by numbers, not as text");
+    }
+
+    #[test]
+    fn a_release_beats_its_own_betas_and_a_copy_on_a_beta_is_offered_the_release() {
+        let json = list(vec![release("v1.2.0", false, false, &[]), release("v1.2.0-beta.2", true, false, &[])]);
+        assert_eq!(newest(&json, "1.2.0-beta.1", true, "x64").unwrap().version, "1.2.0");
+    }
+
+    #[test]
+    fn a_release_without_a_setup_still_offers_its_page() {
+        let json = list(vec![release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Portable.zip"])]);
+        let r = newest(&json, "1.1.6", false, "x64").unwrap();
+        assert_eq!(r.setup, None);
+        assert_eq!(r.checksum, None);
+        assert!(!r.verifiable());
+        assert!(r.page.ends_with("/v1.1.7"));
+    }
+
+    #[test]
+    fn an_address_outside_github_is_never_offered() {
+        let json = list(vec![serde_json::json!({
+            "tag_name": "v1.1.7", "prerelease": false, "draft": false,
+            "html_url": "https://evil.invalid/page",
+            "assets": [
+                {"name": "rusty-explorer-v1.1.7-win-x64-Setup.exe", "browser_download_url": "https://evil.invalid/setup.exe"},
+                {"name": "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256", "browser_download_url": "https://evil.invalid/setup.exe.sha256"},
+            ],
+        })]);
+        let r = newest(&json, "1.1.6", false, "x64").unwrap();
+        assert_eq!(r.setup, None);
+        assert_eq!(r.checksum, None);
+        assert_eq!(r.page, format!("{}/releases/tag/v1.1.7", crate::installer::REPO));
+    }
+
+    /// Manual, needs the network: this repository's real releases are read and an older copy is offered the newest one with its
+    /// Setup.exe. `cargo test -p rf-app --lib release_check::tests::the_real_releases_offer_a_setup -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn the_real_releases_offer_a_setup() {
+        let api = crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
+        let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(LIMIT)).build().into();
+        let text = agent.get(api).header("User-Agent", "rusty-explorer-test").call().unwrap().body_mut().read_to_string().unwrap();
+        let r = newest(&text, "0.0.1", false, "x64").expect("a release");
+        println!("{r:?}");
+        assert!(r.setup.as_ref().is_some_and(|(n, _)| n.ends_with("-win-x64-Setup.exe")), "{r:?}");
+        assert!(r.verifiable(), "the release publishes the .sha256: {r:?}");
+    }
+
+    /// Against the real repository: the newest installer comes down, matches its published SHA-256, and a copy changed by one byte
+    /// does not (run by hand: `cargo test -p rf-app --features rf-app/no-app-updates the_real_installer -- --ignored`).
+    #[test]
+    #[ignore]
+    fn the_real_installer_downloads_and_verifies() {
+        let current = crate::installer::version();
+        let api = crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
+        let mut resp = ureq::get(api).header("User-Agent", format!("rusty-explorer/{current}")).call().unwrap();
+        let r = newest(&resp.body_mut().read_to_string().unwrap(), "0.0.1", false, "x64").unwrap();
+        assert!(r.verifiable(), "{r:?}");
+        let dir = std::env::temp_dir().join(format!("rf-release-download-{}", std::process::id()));
+        let (path, sha) = download_verified(&r, &dir).unwrap();
+        assert_eq!(sha256_of(&path).unwrap(), sha);
+        assert!(!dir.join(format!("{}.part", r.setup.as_ref().unwrap().0)).exists(), "no .part left behind");
+        // one byte changed: no longer the verified file
+        let mut bytes = std::fs::read(&path).unwrap();
+        bytes[1000] ^= 1;
+        std::fs::write(&path, &bytes).unwrap();
+        assert_ne!(sha256_of(&path).unwrap(), sha);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    const HASH: &str = "0f343b0931126a20f133d67c2b018a3b5cfb6c4bd3b2e6f3c2c3d5a7b1e1a7c9";
+
+    #[test]
+    fn the_checksum_file_is_read_as_sha256sum_writes_it() {
+        let name = "rusty-explorer-v1.1.6-win-x64-Setup.exe";
+        assert_eq!(parse_checksum(&format!("{HASH}  {name}"), name).as_deref(), Some(HASH));
+        assert_eq!(parse_checksum(&format!("{HASH} *{name}\n"), name).as_deref(), Some(HASH), "binary mode");
+        assert_eq!(parse_checksum(&format!("{}  {name}", HASH.to_uppercase()), name).as_deref(), Some(HASH), "upper case is the same hash");
+        assert_eq!(parse_checksum(HASH, name).as_deref(), Some(HASH), "the hash alone");
+        assert_eq!(parse_checksum(&format!("\u{feff}\n{HASH}  {name}"), name).as_deref(), Some(HASH), "a BOM and a blank line first");
+    }
+
+    #[test]
+    fn a_checksum_for_another_file_or_not_a_hash_is_refused() {
+        let name = "rusty-explorer-v1.1.6-win-x64-Setup.exe";
+        assert_eq!(parse_checksum(&format!("{HASH}  rusty-explorer-v1.1.6-win-arm64-Setup.exe"), name), None, "another file's");
+        assert_eq!(parse_checksum(&format!("{}  {name}", &HASH[..63]), name), None, "too short");
+        assert_eq!(parse_checksum(&format!("{}g  {name}", &HASH[..63]), name), None, "not hex");
+        assert_eq!(parse_checksum("", name), None);
+        assert_eq!(parse_checksum("<html>Not Found</html>", name), None);
+    }
+
+    #[test]
+    fn the_copy_is_hashed_as_it_is_written() {
+        let data = b"abc".repeat(50_000);
+        let mut out = Vec::new();
+        let mut seen = 0u64;
+        let (hash, n) = copy_hashing(&data[..], &mut out, u64::MAX, |d| seen = d).unwrap();
+        assert_eq!(out, data);
+        assert_eq!(n, data.len() as u64);
+        assert_eq!(seen, data.len() as u64, "the progress reaches the end");
+        assert_eq!(hash, hex(&Sha256::digest(&data)));
+        // the known value of "abc"
+        let (abc, _) = copy_hashing(&b"abc"[..], std::io::sink(), u64::MAX, |_| {}).unwrap();
+        assert_eq!(abc, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    #[test]
+    fn a_copy_past_the_limit_stops() {
+        assert!(copy_hashing(&[0u8; 10_000][..], std::io::sink(), 4_096, |_| {}).is_err());
+    }
+
+    #[test]
+    fn a_file_on_disk_hashes_as_its_bytes() {
+        let p = std::env::temp_dir().join(format!("rf-release-check-{}.bin", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        assert_eq!(sha256_of(&p).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn an_answer_that_is_not_a_list_is_nothing() {
+        assert_eq!(newest("{\"message\":\"API rate limit exceeded\"}", "1.1.6", false, "x64"), None);
+        assert_eq!(newest("not json", "1.1.6", false, "x64"), None);
+    }
+}

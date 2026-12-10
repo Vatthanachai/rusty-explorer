@@ -3,10 +3,10 @@
 
 use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, ERROR_PIPE_BUSY, GENERIC_WRITE, GetLastError, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING, PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
+    CreateFileW, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING, PIPE_ACCESS_INBOUND, ReadFile, WriteFile,
 };
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES,
     PIPE_WAIT, WaitNamedPipeW,
 };
 use windows::Win32::System::Threading::{CreateMutexW, INFINITE, OpenMutexW, ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE, WaitForSingleObject};
@@ -24,7 +24,7 @@ use crate::wide::wide;
 /// the same reason: after an update the old main app that is still running sends `stop`, `reload` and `ping` to the name it knows, and
 /// a dock that listens under a new one would be deaf to it (and a second dock would be started beside it). Two sessions can still not
 /// meet, because every other session carries its number.
-const SESSION_SCOPED: &[&str] = &["rustyfiles-dock"];
+const SESSION_SCOPED: &[&str] = &["rusty-explorer-dock"];
 
 /// The sessions that keep the old, session-less names of the scoped groups.
 const LEGACY_SESSIONS: u32 = 1;
@@ -37,7 +37,7 @@ pub fn session_id() -> u32 {
     if unsafe { ProcessIdToSessionId(GetCurrentProcessId(), &mut id) }.is_ok() { id } else { 0 }
 }
 
-/// (kilit adı, boru adı) bir uygulama için: rustyfiles ve DirectLook ayrı örnek gruplarıdır.
+/// (lock name, pipe name) for an app: rustyfiles and DirectLook are separate instance groups.
 pub(crate) fn names_for(app: &str) -> (String, String) {
     names_in_session(app, session_id())
 }
@@ -48,7 +48,7 @@ fn names_in_session(app: &str, session: u32) -> (String, String) {
     // A separate settings folder (tests, portable copies) is a separate instance group:
     // its second launch must not land in the user's everyday window. A portable copy has its own folder without the variable
     // (discussion 1208: started while the installed rustyfiles ran, it opened in the installed one's window).
-    let dir = std::env::var_os("RUSTYFILES_CONFIG_DIR").or_else(|| crate::portable::data_dir().map(|d| d.into_os_string()));
+    let dir = std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").or_else(|| crate::portable::data_dir().map(|d| d.into_os_string()));
     let suffix = match dir {
         Some(dir) => {
             use std::hash::{Hash, Hasher};
@@ -127,6 +127,32 @@ pub fn is_announced(what: &str) -> bool {
     }
 }
 
+/// The instance of `app` runs with higher rights than this process (it was started as administrator, this one was not): its mutex
+/// is there but this process may not open it, and its pipe refuses this process as well. Such a launch used to run as a second first
+/// instance and leave its main process and DirectLook behind (issue 1732).
+pub fn runs_elevated_elsewhere(app: &str) -> bool {
+    let (mutex_name, _) = names_for(app);
+    let w = wide(&mutex_name);
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(w.as_ptr())) {
+            Ok(h) => {
+                let _ = CloseHandle(h);
+                false
+            }
+            Err(e) => e.code() == windows::Win32::Foundation::ERROR_ACCESS_DENIED.to_hresult(),
+        }
+    }
+}
+
+/// A plain Windows message box with an OK button: for the few words said before any window of the app exists.
+pub fn notice(title: &str, text: &str) {
+    use windows::Win32::UI::WindowsAndMessaging::{MB_ICONINFORMATION, MB_OK, MessageBoxW};
+    let (t, x) = (wide(title), wide(text));
+    unsafe {
+        let _ = MessageBoxW(None, PCWSTR(x.as_ptr()), PCWSTR(t.as_ptr()), MB_OK | MB_ICONINFORMATION);
+    }
+}
+
 /// Blocks until the announcement of `what` is taken back or its owner is gone. `false` at once when nothing is announced.
 pub fn wait_until_gone(what: &str) -> bool {
     let w = presence_name(what);
@@ -146,13 +172,13 @@ pub fn acquire(message: &str) -> Role {
     acquire_app(&instance_name(), message)
 }
 
-/// "rustyfiles", or "rustyfiles-NAME" with `RUSTYFILES_INSTANCE=NAME`: a copy that is a single
+/// "rustyfiles", or "rustyfiles-NAME" with `RUSTY_EXPLORER_INSTANCE=NAME`: a copy that is a single
 /// instance of its own (the speed test's "already running" copy) and never forwards to, or
 /// receives from, the user's.
 pub fn instance_name() -> String {
-    match std::env::var("RUSTYFILES_INSTANCE") {
-        Ok(n) if !n.is_empty() => format!("rustyfiles-{n}"),
-        _ => "rustyfiles".to_string(),
+    match std::env::var("RUSTY_EXPLORER_INSTANCE") {
+        Ok(n) if !n.is_empty() => format!("rusty-explorer-{n}"),
+        _ => "rusty-explorer".to_string(),
     }
 }
 
@@ -223,7 +249,7 @@ fn send(pipe: &str, message: &str) -> bool {
 
 /// Serves the pipe on a background thread; each received line is passed to `on_message`.
 pub fn serve(on_message: impl Fn(String) + Send + Sync + 'static) {
-    // the pipe of the group the mutex was taken in (`acquire` uses `instance_name`): with RUSTYFILES_INSTANCE set, a copy used to
+    // the pipe of the group the mutex was taken in (`acquire` uses `instance_name`): with RUSTY_EXPLORER_INSTANCE set, a copy used to
     // take the mutex of its own group and serve the pipe of the user's everyday one
     serve_app(&instance_name(), on_message)
 }
@@ -236,8 +262,30 @@ pub fn serve_app(app: &str, on_message: impl Fn(String) + Send + Sync + 'static)
         .name("rf-instance-pipe".into())
         .spawn(move || {
             let w = wide(&pipe_name);
-            let make = || unsafe { CreateNamedPipeW(PCWSTR(w.as_ptr()), PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, PIPE_UNLIMITED_INSTANCES, 0, 64 * 1024, 0, None) };
-            let mut listening = make();
+            let make = |first: bool| unsafe {
+                let access = if first { PIPE_ACCESS_INBOUND | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_INBOUND };
+                CreateNamedPipeW(
+                    PCWSTR(w.as_ptr()),
+                    access,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                    PIPE_UNLIMITED_INSTANCES,
+                    0,
+                    64 * 1024,
+                    0,
+                    None,
+                )
+            };
+            let mut listening = make(true);
+            // (the first instance is refused while a pipe of this name still exists: a copy that just ended, on a restart or an
+            // update, can hold its pipe for a moment after its mutex is free. Waiting it out keeps this copy reachable; giving up
+            // at once would leave it with no pipe for the rest of its life, so every later start would open a new copy.)
+            for _ in 0..30 {
+                if !listening.is_invalid() {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                listening = make(true);
+            }
             loop {
                 let pipe = listening;
                 if pipe.is_invalid() {
@@ -249,7 +297,7 @@ pub fn serve_app(app: &str, on_message: impl Fn(String) + Send + Sync + 'static)
                 }
                 // The NEXT instance is made before this client is served: while this one is read and closed there is always a pipe
                 // of this name (busy for a moment, which a sender waits out; never gone, which a sender takes for "nobody there").
-                listening = make();
+                listening = make(false);
                 // Read each client on its own thread so a stalled client can't block the next one.
                 let raw = pipe.0 as isize;
                 let cb = on_message.clone();
@@ -284,7 +332,7 @@ mod app_tests {
 
     #[test]
     fn apps_have_separate_names() {
-        let (m1, p1) = names_for("rustyfiles");
+        let (m1, p1) = names_for("rusty-explorer");
         let (m2, p2) = names_for("directlook");
         assert_ne!(m1, m2);
         assert_ne!(p1, p2);
@@ -293,21 +341,21 @@ mod app_tests {
 
     #[test]
     fn the_shell_host_group_is_told_apart_by_session_and_the_others_are_not() {
-        let (m1, p1) = names_in_session("rustyfiles-dock", 1);
-        let (m2, p2) = names_in_session("rustyfiles-dock", 2);
-        let (m3, p3) = names_in_session("rustyfiles-dock", 3);
+        let (m1, p1) = names_in_session("rusty-explorer-dock", 1);
+        let (m2, p2) = names_in_session("rusty-explorer-dock", 2);
+        let (m3, p3) = names_in_session("rusty-explorer-dock", 3);
         assert_ne!(p1, p2, "a pipe is machine-wide: it must carry the session");
         assert_ne!(p2, p3);
         assert_ne!(m1, m2);
         assert_ne!(m2, m3);
         assert!(m1.starts_with("Local\\"), "the mutex stays in the per-session namespace");
         // the console session keeps the name an older copy computes, so that an old main app still reaches a newer dock
-        assert_eq!(names_in_session("rustyfiles-dock", 0), (m1.clone(), p1.clone()));
+        assert_eq!(names_in_session("rusty-explorer-dock", 0), (m1.clone(), p1.clone()));
         assert!(!p1.contains("-s1"), "{p1}");
         // the same session, the same name: a second --dock or --shell finds the first
-        assert_eq!(names_in_session("rustyfiles-dock", 1), (m1, p1));
+        assert_eq!(names_in_session("rusty-explorer-dock", 1), (m1, p1));
         // the main app and DirectLook keep the names older copies know
-        assert_eq!(names_in_session("rustyfiles", 1), names_in_session("rustyfiles", 2));
+        assert_eq!(names_in_session("rusty-explorer", 1), names_in_session("rusty-explorer", 2));
         assert_eq!(names_in_session("directlook", 1), names_in_session("directlook", 5));
         assert!(session_id() < 1_000_000);
     }

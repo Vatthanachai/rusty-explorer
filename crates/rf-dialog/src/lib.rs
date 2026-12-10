@@ -20,7 +20,7 @@ mod ipc;
 pub(crate) fn log(line: &str) {
     use std::io::Write;
     let Some(base) = std::env::var_os("LOCALAPPDATA") else { return };
-    let dir = std::path::PathBuf::from(base).join("rustyfiles");
+    let dir = std::path::PathBuf::from(base).join("rusty-explorer");
     let path = dir.join("dialog.log");
     if std::fs::metadata(&path).is_ok_and(|m| m.len() > 256 << 10) {
         let _ = std::fs::remove_file(&path);
@@ -29,7 +29,7 @@ pub(crate) fn log(line: &str) {
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let app = std::env::current_exe().ok().and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_default();
-        let _ = writeln!(f, "{secs} {app}[{}] dll {}-{} {line}", std::process::id(), env!("CARGO_PKG_VERSION"), env!("RUSTYFILES_COMMIT"));
+        let _ = writeln!(f, "{secs} {app}[{}] dll {}-{} {line}", std::process::id(), env!("CARGO_PKG_VERSION"), env!("RUSTY_EXPLORER_COMMIT"));
     }
 }
 
@@ -412,7 +412,7 @@ mod com {
                 }
             }
             let _shown = Shown(&self.st);
-            let off = std::env::var_os("RUSTYFILES_DIALOG_OFF").is_some();
+            let off = std::env::var_os("RUSTY_EXPLORER_DIALOG_OFF").is_some();
             if off || self.st.borrow().customized {
                 crate::log(&format!("show: Windows' dialog (customized={})", self.st.borrow().customized));
                 return unsafe { self.real.Show(Some(owner)) };
@@ -463,7 +463,7 @@ mod com {
             }
             let Some(resp) = answer else {
                 // rustyfiles couldn't help: Windows' dialog, set up as the app asked
-                crate::log(&format!("show: no answer from rustyfiles ({:?}), Windows' dialog", req.mode));
+                crate::log(&format!("show: no answer from rusty-explorer ({:?}), Windows' dialog", req.mode));
                 return unsafe { self.real.Show(Some(owner)) };
             };
             if resp.windows {
@@ -1027,7 +1027,7 @@ mod com {
             for exe in ["explorer.exe", "EXPLORER.EXE", "sihost.exe", "StartMenuExperienceHost.exe", "SearchHost.exe"] {
                 assert!(is_shell(exe), "{exe}");
             }
-            for exe in ["notepad.exe", "chrome.exe", "WhatsApp.Root.exe", "rustyfiles.exe", "explorer.exe.bak", ""] {
+            for exe in ["notepad.exe", "chrome.exe", "WhatsApp.Root.exe", "rusty-explorer.exe", "explorer.exe.bak", ""] {
                 assert!(!is_shell(exe), "{exe}");
             }
         }
@@ -1185,7 +1185,7 @@ mod com {
             // (no owner window: the "dialog window" is then the null window, as the app's own would be)
             unsafe { dialog.Show(None).unwrap() };
             let (_, path) = got.borrow().clone().expect("OnFileOk ran and read the result");
-            assert_eq!(path, picked, "the app gets the path picked in rustyfiles, not its own default name");
+            assert_eq!(path, picked, "the app gets the path picked in rusty-explorer, not its own default name");
             // outside Show, Windows' dialog answers (it has no window: an error, not a stale owner)
             let _ = unsafe { dialog.cast::<IOleWindow>().unwrap().GetWindow() };
         }
@@ -1336,12 +1336,12 @@ mod com {
             let listed = || {
                 crate::proto::windows_apps_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|t| crate::proto::windows_app_listed(&t, &exe))
             };
-            let env_bypass = || crate::env_bypass_enabled(std::env::var("RUSTYFILES_WINDOWS_DIALOG").ok().as_deref());
+            let env_bypass = || crate::env_bypass_enabled(std::env::var("RUSTY_EXPLORER_WINDOWS_DIALOG").ok().as_deref());
             if let Some(app) = UNTOUCHED
                 .iter()
                 .copied()
                 .find(|a| exe.eq_ignore_ascii_case(a))
-                .or_else(|| env_bypass().then_some("RUSTYFILES_WINDOWS_DIALOG"))
+                .or_else(|| env_bypass().then_some("RUSTY_EXPLORER_WINDOWS_DIALOG"))
                 .or_else(|| listed().then_some("listed by the user"))
             {
                 crate::log(&format!("create: {app}, Windows' dialog"));
@@ -1398,7 +1398,7 @@ mod com {
     const _: (HRESULT, HRESULT) = (S_OK, E_NOINTERFACE);
 }
 
-/// Whether `RUSTYFILES_WINDOWS_DIALOG` enables native Windows dialogs for this process and its children.
+/// Whether `RUSTY_EXPLORER_WINDOWS_DIALOG` enables native Windows dialogs for this process and its children.
 pub(crate) fn env_bypass_enabled(val: Option<&str>) -> bool {
     val.map(str::trim).is_some_and(|v| v.eq_ignore_ascii_case("1") || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("yes") || v.eq_ignore_ascii_case("on"))
 }

@@ -5,7 +5,7 @@
 //! HOW TO START IT
 //! * Win+Shift+S, through the key layer (`shell/keylayer.rs`), only while Explorer is not the shell;
 //! * the "Ekran alıntısı" button of the dock's control centre;
-//! * `rustyfiles.exe --snip`: a process of its own that does only this and ends when it is over ([`run_standalone`]); it does not
+//! * `rusty-explorer.exe --snip`: a process of its own that does only this and ends when it is over ([`run_standalone`]); it does not
 //!   forward to a running rustyfiles and needs neither the dock nor the key layer.
 //!
 //! WHAT RUNS WHEN. Nothing exists until a snip is asked for: no thread, no hook, no window, no memory. A snip is: one thread takes the
@@ -58,7 +58,7 @@ use notice::NoticeView;
 use overlay::OverlayView;
 use toolbar::ToolbarView;
 
-/// `rustyfiles.exe --snip`.
+/// `rusty-explorer.exe --snip`.
 pub const ARG: &str = "--snip";
 
 /// Whether the first command-line argument asks for the standalone snip.

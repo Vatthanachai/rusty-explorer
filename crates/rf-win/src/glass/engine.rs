@@ -66,8 +66,9 @@ use super::geom::Rc;
 use super::gpu::{self, Geometry, Gpu, LensList, Look, Region, Renderer, glass_pass, region_pad, reuse};
 use super::lens::LensSet;
 use super::rest::{self, Care};
-use super::watch;
 use super::retry::SessionRetry;
+use super::reveal::AffinityReveal;
+use super::watch;
 use super::wgc::{self, Access, Exclusion, Power};
 use super::{CaptureMode, Cmd, GlassOptions, GlassState, Shadow, set_mode};
 
@@ -484,7 +485,7 @@ impl Stats {
     }
 }
 
-/// Why the engine thread woke, counted per cause and logged with the other statistics (`RUSTYFILES_GLASS_STATS=1`). On the capture-session
+/// Why the engine thread woke, counted per cause and logged with the other statistics (`RUSTY_EXPLORER_GLASS_STATS=1`). On the capture-session
 /// path the thread was seen waking about 500 times a second on a desktop where nothing changed behind the glass, and the reason was not
 /// found by reading the code; these counters are there to find it on a live desktop instead of guessing.
 #[derive(Default)]
@@ -1038,6 +1039,10 @@ struct Engine {
     input_desktop: Option<(Instant, bool)>,
     /// A wait for the user's desktop has been logged and has not ended yet (the log line is written once per wait, not per turn).
     input_desktop_waiting: bool,
+    /// Cross-process snip reveal watcher active only in `CaptureMode::Affinity`.
+    reveal: Option<AffinityReveal>,
+    /// Safety deadline while capture exclusion is paused for an in-flight snip (`None` when idle).
+    reveal_until: Option<Instant>,
 }
 
 /// The multithreaded WinRT apartment of the engine thread: entered before any WinRT object is touched, left when the thread ends (also
@@ -1072,7 +1077,7 @@ pub(super) fn run(rx: Receiver<Cmd>) {
         // window and monitor rectangles must come back in device pixels whatever the process was started as
         SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    let stats_on = std::env::var("RUSTYFILES_GLASS_STATS").is_ok_and(|v| v == "1");
+    let stats_on = std::env::var("RUSTY_EXPLORER_GLASS_STATS").is_ok_and(|v| v == "1");
     let mut e = Engine::new(rx);
     e.stats_on = stats_on;
     while e.step() {}
@@ -1115,6 +1120,8 @@ impl Engine {
             session_retry: None,
             input_desktop: None,
             input_desktop_waiting: false,
+            reveal: None,
+            reveal_until: None,
         }
     }
 
@@ -1131,7 +1138,7 @@ impl Engine {
                 watch::start();
                 self.cover_due = true;
                 self.excl.attach(hwnd);
-                if self.mode == CaptureMode::Affinity {
+                if self.mode == CaptureMode::Affinity && self.reveal_until.is_none() {
                     // The caller set the flag already; set again here because a Detach of an earlier attach of the same window may have
                     // been handled since (it lifts the flag) and this command comes after it in the queue.
                     let _ = super::set_affinity(hwnd, true);
@@ -1192,6 +1199,8 @@ impl Engine {
             Cmd::CareChanged => {}
             // (the scan's own clock is set back: the next turn, which comes at once, looks)
             Cmd::ScanNow => self.scan_now = true,
+            Cmd::RevealStart => self.begin_reveal(),
+            Cmd::RevealEnd => self.end_reveal(),
         }
     }
 
@@ -1418,6 +1427,16 @@ impl Engine {
         if self.wins.is_empty() {
             return true;
         }
+        if let Some(deadline) = self.reveal_until {
+            let now = Instant::now();
+            if now >= deadline {
+                log::warn!("glass: reveal request timed out; restoring capture exclusion");
+                self.end_reveal();
+            } else {
+                // Park on the command channel until Cmd::RevealEnd or safety deadline; no sleep or drawing during snip capture.
+                return self.wait_command(deadline.saturating_duration_since(now));
+            }
+        }
         // The look after the wait of the last turn is still good when every window is visible and measured; only windows that are not
         // yet known or are hidden (they may have come back) need a look now.
         let mut lap = Lap::start(self.stats_on);
@@ -1432,6 +1451,16 @@ impl Engine {
         lap.mark(&mut self.turns, 1);
         let waited = self.pump();
         lap.mark(&mut self.turns, 2);
+        // (only the Windows 10 capture can be asked mid-turn to show itself for a snip: the other modes take commands at the turn's
+        // start as before)
+        if self.mode == CaptureMode::Affinity {
+            while let Ok(c) = self.rx.try_recv() {
+                self.command(c);
+            }
+            if self.reveal_until.is_some() {
+                return true;
+            }
+        }
         // The window may have moved while we waited for the frame. A covered window that moved is in view (its owner moved it) and so
         // active now, while its monitor's capture may still be parked: it is resumed before anything is drawn from it, and the turn does
         // not wait (the new frame is asked for by the resume).
@@ -1576,7 +1605,7 @@ impl Engine {
         };
         match tried {
             Some(Ok(m)) => {
-                log::info!("glass: a capture session could be made again; going back to it, rustyfiles windows are visible to screenshots and recordings again");
+                log::info!("glass: a capture session could be made again; going back to it, rusty-explorer windows are visible to screenshots and recordings again");
                 self.switch_to_session(hmon, m);
             }
             Some(Err(why)) => {
@@ -1597,6 +1626,9 @@ impl Engine {
         self.session_worked = true;
         self.reopen = Reopen::default();
         self.session_retry = None;
+        self.reveal_until = None;
+        super::set_revealing(false);
+        self.reveal = None;
         self.mode = CaptureMode::Session;
         set_mode(CaptureMode::Session);
         self.excl.set_extras(super::extras_snapshot());
@@ -1696,7 +1728,7 @@ impl Engine {
                 // The registry is read AFTER the mode is published: a popup that registered before this read is in the snapshot, one that
                 // registers later sees `Session` and sends ExtrasChanged. Read before, one in between would be in neither.
                 self.excl.set_extras(super::extras_snapshot());
-                log::info!("glass: screen capture through a Windows.Graphics.Capture session; rustyfiles windows stay visible to screenshots and recordings");
+                log::info!("glass: screen capture through a Windows.Graphics.Capture session; rusty-explorer windows stay visible to screenshots and recordings");
                 // no window carries the flag any more (an earlier mode of this process may have set it)
                 let mut all: Vec<isize> = self.wins.keys().copied().collect();
                 all.extend(self.excl.extras().iter().copied());
@@ -1712,9 +1744,9 @@ impl Engine {
     /// picture BEFORE any capture is made, and the sessions (if there are any) are closed. `fell_back`: a session was in use and failed.
     fn use_affinity(&mut self, why: &str, fell_back: bool, failure: bool) {
         if fell_back {
-            log::info!("glass: the capture session failed ({why}); falling back to Desktop Duplication, rustyfiles windows are hidden from screenshots and recordings");
+            log::info!("glass: the capture session failed ({why}); falling back to Desktop Duplication, rusty-explorer windows are hidden from screenshots and recordings");
         } else {
-            log::info!("glass: screen capture through Desktop Duplication, rustyfiles windows are hidden from screenshots and recordings ({why})");
+            log::info!("glass: screen capture through Desktop Duplication, rusty-explorer windows are hidden from screenshots and recordings ({why})");
         }
         self.mode = CaptureMode::Affinity;
         set_mode(CaptureMode::Affinity);
@@ -1731,6 +1763,51 @@ impl Engine {
         }
         for h in super::extras_snapshot() {
             let _ = super::set_affinity(h, true);
+        }
+        if self.reveal.is_none() {
+            self.reveal = AffinityReveal::start();
+        }
+    }
+
+    /// Freezes glass drawing on the last presented frame and lifts `WDA_EXCLUDEFROMCAPTURE` while Rustyfiles's snip grabs the screen.
+    fn begin_reveal(&mut self) {
+        if self.mode != CaptureMode::Affinity || self.reveal_until.is_some() {
+            return;
+        }
+        super::set_revealing(true);
+        let wins: Vec<isize> = self.wins.keys().copied().collect();
+        let extras = super::extras_snapshot();
+        for h in wins.into_iter().chain(extras) {
+            let _ = super::set_affinity(h, false);
+        }
+        if let Some(r) = &self.reveal {
+            r.set_acknowledged(true);
+        }
+        self.reveal_until = Some(Instant::now() + super::reveal::REVEAL_TIMEOUT);
+    }
+
+    /// Restores `WDA_EXCLUDEFROMCAPTURE`, flushes DWM, and resets monitor duplication once the snip grab finishes.
+    fn end_reveal(&mut self) {
+        if self.reveal_until.take().is_none() {
+            return;
+        }
+        super::set_revealing(false);
+        if let Some(r) = &self.reveal {
+            r.set_acknowledged(false);
+        }
+        if self.mode == CaptureMode::Affinity {
+            let wins: Vec<isize> = self.wins.keys().copied().collect();
+            let extras = super::extras_snapshot();
+            for h in wins.into_iter().chain(extras) {
+                let _ = super::set_affinity(h, true);
+            }
+            unsafe {
+                let _ = DwmFlush();
+                let _ = DwmFlush();
+            }
+            for m in self.mons.values_mut() {
+                m.resume();
+            }
         }
     }
 
@@ -1941,7 +2018,7 @@ impl Engine {
         }
     }
 
-    /// Statistics every few seconds (RUSTYFILES_GLASS_STATS=1), and a look at the device.
+    /// Statistics every few seconds (RUSTY_EXPLORER_GLASS_STATS=1), and a look at the device.
     fn housekeeping(&mut self) {
         let now = Instant::now();
         self.trim_idle(now);
@@ -2069,6 +2146,9 @@ impl Engine {
         self.reopen = Reopen::default();
         self.session_worked = false;
         self.session_retry = None;
+        self.reveal_until = None;
+        super::set_revealing(false);
+        self.reveal = None;
         self.gfx = None;
         self.access_job = None;
         self.mode = CaptureMode::Off;

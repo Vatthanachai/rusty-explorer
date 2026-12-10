@@ -1,5 +1,5 @@
-//! Hızlı Bakış'ın uygulamaya bağlanması: komut satırı, uzantı süzgeci, sistem geneli kanca,
-//! Explorer seçiminin izlenmesi.
+//! How Quick Look is wired into the app: the command line, the extension filter, the system-wide hook,
+//! and following Explorer's selection.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use rf_win::look::target::TargetKind;
 use super::{LookManager, ShowOpts};
 use crate::look::config::LookSettings;
 
-/// Tek örnek borusunda Hızlı Bakış isteğinin öneki.
+/// The prefix of a Quick Look request on the single-instance pipe.
 const IPC_PREFIX: &str = "\u{1}look:";
 
 /// `rustyfiles --look <yol> [top,pin]`.
@@ -39,7 +39,7 @@ fn parse_opts(s: &str) -> ShowOpts {
     o
 }
 
-/// Çalışan örneğe gönderilecek ileti.
+/// The message to send to the running instance.
 pub fn ipc_message(path: &Path, o: ShowOpts) -> String {
     let opts = [(o.topmost, "top"), (o.pin, "pin")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(",");
     format!("{IPC_PREFIX}{opts}|{}", path.display())
@@ -51,7 +51,7 @@ pub fn parse_ipc(msg: &str) -> Option<(PathBuf, ShowOpts)> {
     Some((PathBuf::from(path), parse_opts(opts)))
 }
 
-/// Uzantı süzgeci: izin listesi kipinde yalnız listedekiler, değilse engel listesi dışındakiler.
+/// The extension filter: in allowlist mode only those listed, otherwise all but those on the blocklist.
 pub struct LookFilter {
     allow_mode: bool,
     allow: Vec<String>,
@@ -77,7 +77,7 @@ impl LookFilter {
     }
 }
 
-/// Süzgeçten geçerse gösterir.
+/// Shows it if it passes the filter.
 pub fn show_filtered(path: PathBuf, opts: ShowOpts, cx: &mut App) {
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     if !LookFilter::from_settings(cx.global::<LookSettings>()).allows(&name) {
@@ -86,18 +86,18 @@ pub fn show_filtered(path: PathBuf, opts: ShowOpts, cx: &mut App) {
     LookManager::show(path, opts, cx);
 }
 
-/// Sistem geneli Hızlı Bakış: kanca ve Explorer'dan açılan önizlemenin kaynağı.
+/// System-wide Quick Look: the hook, and where a preview opened from Explorer came from.
 #[derive(Default)]
 pub struct LookSystem {
     hook: Option<HookHandle>,
-    /// Son önizleme Explorer/masaüstünden açıldıysa (tür, pencere): seçim izlenir.
+    /// If the last preview was opened from Explorer or the desktop (kind, window): its selection is followed.
     source: Option<(TargetKind, isize)>,
     watching: bool,
 }
 
 impl Global for LookSystem {}
 
-/// Kanca iş parçacığından GPUI'ye giden olay: eylem ve (gerekiyorsa) seçili dosya.
+/// An event from the hook's thread to GPUI: the action and (when needed) the selected file.
 struct HookMsg {
     ev: LookEvent,
     path: Option<PathBuf>,
@@ -107,14 +107,14 @@ pub fn quicklook_running() -> bool {
     rf_win::look::win::process_running("QuickLook.exe")
 }
 
-/// Ayara göre kancayı başlatır ya da durdurur (açılışta ve ayar değişince).
+/// Starts or stops the hook as the setting says (at start and when the setting changes).
 pub fn sync(cx: &mut App) {
     let want = cx.global::<LookSettings>().look_system_wide;
     let force = cx.global::<LookSettings>().look_ignore_quicklook;
     let running = cx.try_global::<LookSystem>().is_some_and(|s| s.hook.is_some());
     if want && !running {
         if quicklook_running() && !force {
-            log::info!("look: QuickLook çalışıyor, sistem geneli kısayol başlatılmadı");
+            log::info!("look: QuickLook is running, the system-wide shortcut was not started");
             return;
         }
         start(cx);
@@ -128,7 +128,7 @@ pub fn sync(cx: &mut App) {
 fn start(cx: &mut App) {
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<HookMsg>();
     let hook = rf_win::look::hook::start(move |ev| {
-        // önizleme penceremiz öndeyse tuşları pencere kendisi işler
+        // when our preview window is in front, the window handles the keys itself
         if ev.target == TargetKind::None {
             return;
         }
@@ -149,8 +149,8 @@ fn start(cx: &mut App) {
     .detach();
 }
 
-/// Enter'da dosyayı biz mi açarız? Kanca tuşu yutmadığı için Explorer ve masaüstü seçili öğeyi
-/// zaten açar: orada yalnız önizleme kapanır.
+/// Do we open the file on Enter? The hook does not swallow the key, so Explorer and the desktop open the selected item
+/// themselves: there only the preview closes.
 pub fn opens_on_enter(target: TargetKind) -> bool {
     !matches!(target, TargetKind::Explorer | TargetKind::Desktop)
 }
@@ -186,12 +186,12 @@ fn handle(m: HookMsg, cx: &mut App) {
     }
 }
 
-/// Önizleme rustyfiles içinden açıldı: Explorer seçimi izlenmez.
+/// The preview was opened from inside rustyfiles: Explorer's selection is not followed.
 pub fn app_source(cx: &mut App) {
     cx.default_global::<LookSystem>().source = None;
 }
 
-/// Önizleme açıkken Explorer'daki seçim 300 ms'de bir okunur (fareyle seçim değişikliği için).
+/// While a preview is open, Explorer's selection is read every 300 ms (for selections changed with the mouse).
 fn watch_selection(cx: &mut App) {
     if std::mem::replace(&mut cx.default_global::<LookSystem>().watching, true) {
         return;
@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(parse_look_args(&["--look"]), None);
     }
 
-    /// Kanca tuşu yutmaz: Explorer/masaüstü Enter'ı kendisi açar; biz açarsak dosya iki kez açılır.
+    /// The hook does not swallow the key: Explorer or the desktop opens on Enter itself; if we opened it too the file would open twice.
     #[test]
     fn enter_in_explorer_only_closes() {
         use rf_win::look::target::TargetKind;

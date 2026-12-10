@@ -1,6 +1,6 @@
-//! DirectLook programının girişi: ayrı süreç, kendi tek örnek borusu, kendi bildirim alanı simgesi.
-//! rustyfiles'tan iletiler (`ipc::Msg`) ve isteğe bağlı sistem geneli klavye kancasıyla çalışır.
-//! rustyfiles'ın `settings.toml`'undan yalnız dil ve temayı okur, hiç yazmaz.
+//! The entry point of the DirectLook program: a separate process, with its own single-instance pipe and notification area icon.
+//! It works by messages from rustyfiles (`ipc::Msg`) and an optional system-wide keyboard hook.
+//! Of rustyfiles' `settings.toml` it reads only the language and the theme, and never writes it.
 
 use gpui_kit::*;
 
@@ -8,8 +8,8 @@ use super::config::LookSettings;
 use super::ipc::{Msg, ToApp, app_name};
 use super::{LookManager, ShowOpts};
 
-/// Açılış argümanları: `--msg <ileti>` (rustyfiles), `--look <yol> [top,pin]` (komut satırı),
-/// `--background` (Windows'la başlama, ön ısıtma).
+/// Start arguments: `--msg <message>` (rustyfiles), `--look <path> [top,pin]` (the command line),
+/// `--background` (started with Windows, warming up).
 pub fn parse_args(args: &[&str]) -> Msg {
     match args.first().copied() {
         Some("--msg") => args.get(1).and_then(|m| Msg::decode(m)).unwrap_or(Msg::Wake),
@@ -17,7 +17,7 @@ pub fn parse_args(args: &[&str]) -> Msg {
             Some((p, o)) => Msg::Show(p, o),
             None => Msg::Wake,
         },
-        // yalnız bir yol: göster
+        // only a path: show it
         Some(p) if !p.starts_with("--") => Msg::Show(p.into(), ShowOpts::default()),
         _ => Msg::Wake,
     }
@@ -41,14 +41,14 @@ pub(crate) fn step(forward: bool) {
     });
 }
 
-/// Ayarlar sayfasını rustyfiles'ta açar (çalışmıyorsa başlatır).
+/// Opens the settings page in rustyfiles (starts it if it is not running).
 fn open_settings() {
     std::thread::spawn(|| {
         if rf_win::single_instance::send_to(&rf_win::single_instance::instance_name(), &ToApp::OpenSettings.encode()) {
             return;
         }
         if let Ok(me) = std::env::current_exe() {
-            let _ = std::process::Command::new(me.with_file_name("rustyfiles.exe")).arg("--settings=directlook").spawn();
+            let _ = std::process::Command::new(me.with_file_name("rusty-explorer.exe")).arg("--settings=directlook").spawn();
         }
     });
 }
@@ -140,6 +140,11 @@ fn handle(msg: Msg, cx: &mut App) {
                 LookManager::switch(p, cx);
             }
         }
+        Msg::Compare(a, b) => {
+            // (the type filter is not asked: two files were chosen to be compared, whatever they are)
+            super::system::app_source(cx);
+            LookManager::compare(a, b, cx);
+        }
         Msg::Close => LookManager::close(cx),
         Msg::Reload => {
             cx.set_global(LookSettings::load());
@@ -172,7 +177,7 @@ pub fn main() {
     crate::install_panic_log();
     rf_win::shell::suppress_critical_error_dialogs();
     rf_win::thumbs::keep_gdiplus_alive();
-    // Into rustyfiles.log too, as the app's own lines (the file takes lines from several processes). WHY (issue 660): DirectLook has no
+    // Into rusty-explorer.log too, as the app's own lines (the file takes lines from several processes). WHY (issue 660): DirectLook has no
     // console, so its warnings went to a stderr nobody reads; "no audio-related lines in the log" while its sound failed to open.
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn"))
         .target(env_logger::Target::Pipe(Box::new(crate::logfile::Tee::new())))
@@ -206,7 +211,7 @@ pub fn main() {
     gpui_kit::application().with_assets(gpui_kit::assets::AllAssets).run(move |cx| {
         rf_win::shell::mark_ui_thread();
         gpui_kit::init(cx);
-        // rustyfiles'ın ayarları: yalnız dil, tema, tarih biçimi için okunur, asla yazılmaz
+        // rustyfiles' settings: read only for the language, the theme and the date format, never written
         cx.set_global(crate::settings::Settings::load());
         if !rf_win::encoding::user_locale_is_turkish() {
             rf_core::textload::set_locale_hint(None);
@@ -214,7 +219,7 @@ pub fn main() {
         crate::settings::apply_component_theme(cx);
         cx.set_global(LookSettings::load());
         sync_tray(cx);
-        // önizleme penceresi kapanınca DirectLook çalışmayı sürdürür (arka planda bekler)
+        // when the preview window closes DirectLook keeps running (it waits in the background)
         cx.set_quit_mode(gpui_kit::QuitMode::Explicit);
         cx.on_window_closed(|cx, _| {
             if !LookManager::is_visible(cx) {
@@ -285,8 +290,8 @@ mod tests {
     #[test]
     fn one_icon_in_the_notification_area_and_never_none() {
         use super::tray_wanted;
-        assert!(tray_wanted(true, false), "rustyfiles has no icon (it quit, or background mode is off): ours is there");
-        assert!(!tray_wanted(true, true), "rustyfiles' icon is there: not two");
+        assert!(tray_wanted(true, false), "Rusty Explorer has no icon (it quit, or background mode is off): ours is there");
+        assert!(!tray_wanted(true, true), "rusty-explorer' icon is there: not two");
         assert!(!tray_wanted(false, false) && !tray_wanted(false, true), "turned off in DirectLook's settings");
     }
 

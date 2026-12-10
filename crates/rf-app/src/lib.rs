@@ -1,10 +1,17 @@
-//! rustyfiles ve DirectLook'un ortak kodu; iki program da bu kütüphaneyi kullanır.
+//! The code rustyfiles and DirectLook share; both programs use this library.
 
 mod actions;
 mod admin_helper;
 mod torrent_choice;
 mod state_api;
+mod convert_audio;
 mod convert_cli;
+mod convert_defaults;
+mod convert_ring;
+mod convert_table;
+mod convert_video;
+mod convert_video_helper;
+mod convert_documents;
 mod aliases;
 mod app_icon;
 mod background;
@@ -28,6 +35,7 @@ mod calc;
 mod command_palette;
 mod conflict_dialog;
 mod ctx_menu;
+mod disk_dupes;
 mod disk_usage;
 pub mod dock;
 mod desktop_page;
@@ -93,6 +101,7 @@ mod program_launch;
 mod properties_view;
 mod quick_commands;
 mod quick_search;
+mod release_check;
 mod quicklook;
 mod run_names;
 mod settings_rows;
@@ -225,7 +234,7 @@ pub(crate) enum DialogReg {
 /// instead, is removed. Returns whether the registration changed.
 pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
     use rf_win::dialog_reg as reg;
-    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("rustyfiles").join("dialog");
+    let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("rusty-explorer").join("dialog");
     // nothing of ours registered and no copies kept: nothing to follow, and no folder is made (issue 657: the portable copy made
     // %LocalAppData%\rustyfiles at every start)
     if mode == DialogReg::Follow && !root.exists() && !reg::any_ours(reg::CLASSES) {
@@ -239,7 +248,7 @@ pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
             reg::enable(dll, reg::CLASSES)?;
             true
         }
-        (DialogReg::Enable, None) => anyhow::bail!("{} could not be copied from next to rustyfiles.exe", reg::DLL_NAME),
+        (DialogReg::Enable, None) => anyhow::bail!("{} could not be copied from next to rusty-explorer.exe", reg::DLL_NAME),
         (DialogReg::Follow, Some(dll)) => reg::point_to(dll, reg::CLASSES),
         (DialogReg::Follow, None) => false,
     };
@@ -281,7 +290,7 @@ mod dialog_copy_tests {
             let d = root.join(name);
             std::fs::create_dir_all(&d).unwrap();
             std::fs::write(d.join(rf_win::dialog_reg::DLL_NAME), b"x").unwrap();
-            std::fs::write(d.join("rustyfiles-exe.txt"), b"x").unwrap();
+            std::fs::write(d.join("rusty-explorer-exe.txt"), b"x").unwrap();
             d
         };
         let (registered, old, loaded) = (make("0.8.6-a"), make("0.8.5-b"), make("0.8.4-c"));
@@ -292,7 +301,7 @@ mod dialog_copy_tests {
         super::delete_old_copies(&root, &[upper]);
         assert!(registered.join(rf_win::dialog_reg::DLL_NAME).exists(), "the registered copy was deleted");
         assert!(!old.exists());
-        assert!(loaded.join(rf_win::dialog_reg::DLL_NAME).exists() && loaded.join("rustyfiles-exe.txt").exists());
+        assert!(loaded.join(rf_win::dialog_reg::DLL_NAME).exists() && loaded.join("rusty-explorer-exe.txt").exists());
         assert!(root.join(".lock").exists());
         drop(held);
         let _ = std::fs::remove_dir_all(&root);
@@ -310,11 +319,11 @@ fn dialog_copy(root: &std::path::Path) -> Option<String> {
     if !dst.exists() {
         std::fs::create_dir_all(&dir).ok()?;
         grant_app_packages(&dir);
-        let part = dir.join("rustyfiles_dialog.dll.part");
+        let part = dir.join("rusty_explorer_dialog.dll.part");
         std::fs::copy(&src, &part).ok()?;
         std::fs::rename(&part, &dst).ok()?;
     }
-    let _ = std::fs::write(dir.join("rustyfiles-exe.txt"), exe.display().to_string());
+    let _ = std::fs::write(dir.join("rusty-explorer-exe.txt"), rf_win::package::launch_path(&exe).display().to_string());
     Some(dst.display().to_string())
 }
 
@@ -358,7 +367,7 @@ mod grant_tests {
         let dir = std::env::temp_dir().join(format!("rf-grant-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         super::grant_app_packages(&dir);
-        let file = dir.join("rustyfiles_dialog.dll");
+        let file = dir.join("rusty_explorer_dialog.dll");
         std::fs::write(&file, b"x").unwrap();
         // the file copied in after inherits the grant; SDDL (SIDs, not localized names):
         // AC is ALL APPLICATION PACKAGES, S-1-15-2-2 ALL RESTRICTED APPLICATION PACKAGES
@@ -391,7 +400,7 @@ pub fn open_main_window_made(
     bounds: Option<WindowBounds>,
     cx: &mut App,
 ) -> bool {
-    open_main_window_handle(start, ipc, bounds, cx).is_some()
+    open_main_window_handle(start.into(), ipc, bounds, cx).is_some()
 }
 
 /// A new main window for a key the running program caught itself (Win+E while rustyfiles is the default file manager), brought to
@@ -415,6 +424,14 @@ pub fn open_main_window_in_front_at(
     bounds: Option<WindowBounds>,
     cx: &mut App,
 ) -> Option<rf_win::switcher::activate::Outcome> {
+    open_main_window_in_front_with_start(start.into(), bounds, cx)
+}
+
+fn open_main_window_in_front_with_start(
+    start: workspace::WindowStart,
+    bounds: Option<WindowBounds>,
+    cx: &mut App,
+) -> Option<rf_win::switcher::activate::Outcome> {
     let (handle, ws) = open_main_window_handle(start, None, bounds, cx)?;
     let hwnd = handle.update(cx, |_, window, _| look::window::hwnd_of(window)).ok().filter(|h| *h != 0)?;
     let outcome = rf_win::switcher::activate::activate(&mut rf_win::switcher::activate::Win32Ops, hwnd);
@@ -435,7 +452,7 @@ pub fn open_main_window_in_front_at(
 }
 
 fn open_main_window_handle(
-    start: Option<Location>,
+    start: workspace::WindowStart,
     ipc: Option<futures::channel::mpsc::UnboundedReceiver<String>>,
     bounds: Option<WindowBounds>,
     cx: &mut App,
@@ -532,7 +549,7 @@ pub(crate) fn log_drive_holders(letter: char) {
     let _ = std::thread::Builder::new().name("drive-holders".into()).spawn(move || {
         let held = rf_win::holders::own_handles_on(letter);
         if held.is_empty() {
-            log::warn!("{letter}: none of rustyfiles' own processes holds a file open on it: another program does");
+            log::warn!("{letter}: none of Rusty Explorer's own processes holds a file open on it: another program does");
         }
         for line in held {
             log::warn!("{letter}: held open by {line}");
@@ -541,7 +558,7 @@ pub(crate) fn log_drive_holders(letter: char) {
 }
 
 /// The variable a restarted rustyfiles is started with: the process id of the one that is ending (see [`restart`]).
-const AFTER_EXIT_ENV: &str = "RUSTYFILES_AFTER_EXIT";
+const AFTER_EXIT_ENV: &str = "RUSTY_EXPLORER_AFTER_EXIT";
 
 /// Restarts rustyfiles: DirectLook and the dock are asked to stop, a new rustyfiles is started that waits for this one to end, and
 /// this one quits the usual way (settings and session written). The new one opens its last session and brings the dock and
@@ -556,7 +573,7 @@ pub(crate) fn restart(cx: &mut App) {
         // (no folder: the new process opens the last session; its working directory is never the installation folder)
         let dir = std::env::temp_dir();
         if let Err(e) = std::process::Command::new(&me).env(AFTER_EXIT_ENV, &pid).current_dir(dir).spawn() {
-            log::warn!("restart: the new rustyfiles did not start: {e}");
+            log::warn!("restart: the new rusty-explorer did not start: {e}");
         }
     });
     // (give the stops their moment, then quit; the new process waits for this one to be gone)
@@ -673,12 +690,12 @@ fn shell_place_bounded(arg: &str, limit: std::time::Duration) -> Option<rf_win::
     rx.recv_timeout(limit).ok().flatten().filter(|p| p.fs_path.is_none())
 }
 
-/// rustyfiles'ın girişi.
-/// Start-up timing (`RUSTYFILES_TRACE_START=1`, logged at info): milliseconds since the process
+/// rustyfiles' entry point.
+/// Start-up timing (`RUSTY_EXPLORER_TRACE_START=1`, logged at info): milliseconds since the process
 /// was created, at the steps before the first window.
 pub(crate) fn start_mark(step: &str) {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("RUSTYFILES_TRACE_START").is_some()) {
+    if *ON.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_TRACE_START").is_some()) {
         eprintln!("start: {step} at {} ms", rf_win::process_age_ms());
     }
 }
@@ -694,10 +711,27 @@ pub fn main() {
     if std::env::args().nth(1).as_deref() == Some(rf_win::neighbours::ARG) {
         std::process::exit(rf_win::neighbours::helper_main());
     }
+    // `--ime-settings <text service> <language> <profile>`: an IME's own settings, asked of the IME in a process that ends with them,
+    // from the dock's menu on the input language (see rf_win::inputlang::settings_helper_main)
+    if std::env::args().nth(1).as_deref() == Some(rf_win::inputlang::SETTINGS_ARG) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(rf_win::inputlang::settings_helper_main(&rest));
+    }
     // `--thumb-helper`: the process that decodes video thumbnails for the file manager, nothing else (see video_thumb): no window, no
     // settings, no logging; it talks on stdin and stdout and ends with them
     if video_thumb_helper::is_arg(std::env::args().nth(1).as_deref()) {
         std::process::exit(video_thumb_helper::run());
+    }
+    // `--audio-helper <file> ...`: one audio file converted in a process of its own, nothing else (see convert_audio)
+    if convert_audio::is_arg(std::env::args().nth(1).as_deref()) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(convert_audio::run(&rest));
+    }
+    // `--convert-video-helper <source> <new file> ...`: the process that converts one video with Windows' Media Foundation, nothing
+    // else (see convert_video): no window, no settings, no logging; it answers on stdout and ends with the file
+    if convert_video_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(convert_video_helper::run(&rest));
     }
     // `--state`: the running rustyfiles' open folders and selection as JSON, when the user has allowed it (issue 690; see state_api)
     if std::env::args().nth(1).as_deref() == Some("--state") {
@@ -707,6 +741,11 @@ pub fn main() {
     if std::env::args().nth(1).as_deref() == Some(convert_cli::ARG) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(convert_cli::run(&rest));
+    }
+    // `--table-helper <file> <format>`: one table file converted in a process of its own, nothing else (see convert_table)
+    if convert_table::is_arg(std::env::args().nth(1).as_deref()) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(convert_table::run(&rest));
     }
     // `--shell-probe`: what the shell host finds, windowless and read-only, before anything else is done (see shell::probe)
     if std::env::args().nth(1).as_deref() == Some(shell::probe::ARG) {
@@ -720,9 +759,9 @@ pub fn main() {
     rf_win::shell::suppress_critical_error_dialogs();
     // before any shell icon/thumbnail work: see keep_gdiplus_alive (loader-lock deadlock)
     rf_win::thumbs::keep_gdiplus_alive();
-    // Logs go to stderr and to rustyfiles.log in the settings folder; override the level with
+    // Logs go to stderr and to rusty-explorer.log in the settings folder; override the level with
     // RUST_LOG. The hybrid renderer (gpui_windows) logs its GPU/CPU switches at info level.
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,gpui_windows=info,rustyfiles::start=info"))
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,gpui_windows=info,rusty-explorer::start=info,rusty-explorer::menu=info"))
         .target(env_logger::Target::Pipe(Box::new(logfile::Tee::new())))
         .format_timestamp_millis()
         .init();
@@ -735,12 +774,12 @@ pub fn main() {
     // The start at sign-in: the dock first, before anything of the app's own is prepared (see `dock::control::start_early`). One
     // line in the log says how long after Explorer this process came, so that a slow sign-in can be read from the log afterwards.
     // Not for a test copy that runs beside the real app.
-    if std::env::args().nth(1).as_deref() == Some(background::START_ARG) && std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() {
+    if std::env::args().nth(1).as_deref() == Some(background::START_ARG) && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() {
         let age = rf_win::process_age_ms();
         let started = dock::control::start_early(&settings::Settings::load());
         let after_explorer = rf_win::explorer_age_ms().map(|e| e.saturating_sub(rf_win::process_age_ms()));
         log::info!(
-            target: "rustyfiles::start",
+            target: "rusty-explorer::start",
             "sign-in start: this process was created {} after Explorer's and reached this line {age} ms later; the dock was {} at {} ms",
             after_explorer.map_or("an unknown time".to_string(), |ms| format!("{ms} ms")),
             if started { "started" } else { "not started here (off, running already, or a side process)" },
@@ -752,12 +791,12 @@ pub fn main() {
     // non-folders: hand those back to Explorer so nothing becomes unreachable.
     // The folder check is bounded: an offline network path must not keep the window from
     // appearing for the whole SMB timeout. Undecided after 2 s = treat as a (slow) folder.
-    // `--settings=directlook`: DirectLook'un simge menüsünden "DirectLook ayarları"
+    // `--settings=directlook`: "DirectLook ayarları" from DirectLook's tray icon menu
     // `--settings=speed`: straight to Settings → Speed test
     // `--settings=dock`: straight to Settings → Dock
     let settings_arg = std::env::args().nth(1).and_then(|a| a.strip_prefix("--settings=").map(str::to_string));
     let open_look_settings = settings_arg.is_some();
-    // `--pick <pipe>`: an app's Open/Save dialog (rustyfiles_dialog.dll) asks for a file
+    // `--pick <pipe>`: an app's Open/Save dialog (rusty_explorer_dialog.dll) asks for a file
     let pick = (std::env::args().nth(1).as_deref() == Some("--pick")).then(|| std::env::args().nth(2)).flatten();
     // `--bar-preview`: our taskbar, as an ordinary window (see taskbar_preview)
     // `--desktop-preview`: our desktop, as an ordinary window (see shell::desktop); treated like the bar preview everywhere below
@@ -796,6 +835,9 @@ pub fn main() {
     let downloads_window = arg.as_deref() == Some(downloads_view::LAUNCH_ARG);
     // (`--hd-follow=` is not a folder either: it was handed to Explorer, which opened Documents, and the download was never shown)
     let arg = arg.filter(|_| !new_window && !downloads_window && hd_follow.is_none());
+    let win_e = arg.as_deref() == Some(workspace::WIN_E_ARG);
+    // Keep the existing This PC target when Win+E starts a fresh process.
+    let arg = if win_e { Some(workspace::WIN_E_PLACE.to_string()) } else { arg };
     // several folders on the command line (issue 125): a first one that is gone (moved, renamed) is passed over, not handed to Explorer
     // with its error, and the first one that is there opens instead; `first_taken` is how many arguments that used up
     let mut first_taken = 1;
@@ -895,14 +937,14 @@ pub fn main() {
         }
     }
     // Cache the registry state for the settings page (read once, off the hot path).
-    // A picker started for another app's Open/Save (--pick) only reads: whichever rustyfiles.exe
+    // A picker started for another app's Open/Save (--pick) only reads: whichever rusty-explorer.exe
     // the dialog DLL started (a test build too) must not re-point the user's registrations.
     // The dock is a side process that only reads: it neither re-points the registrations nor cleans the main app's temp copies.
     // (nor from the switcher preview, a try-out of one window: it re-points nothing in the registry, config directory or not)
     // (nor from a portable copy while the installed one is there: those registrations are the installed copy's, discussion 1208)
     let portable_beside_installed = rf_win::portable::data_dir().is_some()
-        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"rustyfiles\current\rustyfiles.exe").is_file());
-    let registers = pick.is_none() && !dock && !switcher_preview && std::env::var_os("RUSTYFILES_CONFIG_DIR").is_none() && !portable_beside_installed;
+        && std::env::var_os("LOCALAPPDATA").is_some_and(|d| std::path::Path::new(&d).join(r"rusty-explorer\current\rusty-explorer.exe").is_file());
+    let registers = pick.is_none() && !dock && !switcher_preview && std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_none() && !portable_beside_installed;
     std::thread::spawn(move || {
         // copies opened/copied out of archives days ago, and drops from archivers a transfer never finished with
         if !dock {
@@ -912,7 +954,7 @@ pub fn main() {
         // default file manager whose registered exe vanished (moved / rebuilt elsewhere):
         // re-point it here, or Windows can't open any folder. Not from test instances.
         if registers {
-            if let Ok(me) = std::env::current_exe() {
+            if let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
                 if rf_win::default_fm::heal(&me.display().to_string(), rf_win::default_fm::CLASSES) {
                     log::warn!("default file manager re-registered to {}", me.display());
                 }
@@ -939,7 +981,7 @@ pub fn main() {
         crate::admin_helper::refresh_state();
     });
 
-    // more folders on the command line (`rustyfiles.exe "C:\My Pictures" "D:\My Videos"`): each one a tab of the same window, after the
+    // more folders on the command line (`rusty-explorer.exe "C:\My Pictures" "D:\My Videos"`): each one a tab of the same window, after the
     // first (issue 125). Only plain folders that are there (one that is gone is passed over without a word), after a first argument that
     // was one too.
     let more_folders: Vec<String> = if matches!(start, Some(Location::Path(_))) && select.is_none() {
@@ -957,7 +999,7 @@ pub fn main() {
     // folder opens at once; the file, if one comes, is selected in it.
     const SHELL_SELECT_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
     let shell_select = match &start {
-        Some(Location::Path(dir)) if select.is_none() && std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() && std::env::var_os("RUSTYFILES_INSTANCE").is_none() && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) => {
+        Some(Location::Path(dir)) if select.is_none() && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() && std::env::var_os("RUSTY_EXPLORER_INSTANCE").is_none() && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) => {
             let (tx, rx) = std::sync::mpsc::channel();
             let dir = dir.clone();
             std::thread::spawn(move || {
@@ -982,6 +1024,7 @@ pub fn main() {
         _ if hd_follow.is_some() => format!("{}{}", hyperdownload::FOLLOW_PREFIX, hd_follow.as_deref().unwrap_or_default()),
         _ if no_window || background_start => search_pipe::START_MSG.to_string(),
         _ if select.is_some() => format!("{}{}", workspace::SELECT_PREFIX, select.as_deref().unwrap_or_default()),
+        _ if win_e => workspace::WIN_E_ARG.to_string(),
         Some(Location::Path(p)) => p.to_string_lossy().into_owned(),
         Some(Location::RecycleBin) => "shell:RecycleBinFolder".to_string(),
         Some(Location::Shell { parsing, .. }) => format!("{}{parsing}", workspace::SHELL_PREFIX),
@@ -992,8 +1035,8 @@ pub fn main() {
         }
         _ => String::new(),
     };
-    // RUSTYFILES_MULTI_INSTANCE=1 skips forwarding (automated tests run several copies).
-    let multi = std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_some() || bar_preview || dock || snip_only;
+    // RUSTY_EXPLORER_MULTI_INSTANCE=1 skips forwarding (automated tests run several copies).
+    let multi = std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_some() || bar_preview || dock || snip_only;
     // the dock is a single instance of its own group: a second `--dock` greets the first and ends; the guard lives to the end
     let dock_instance = if dock {
         match dock::acquire() {
@@ -1015,6 +1058,19 @@ pub fn main() {
     let _instance = if multi {
         None
     } else {
+        // rustyfiles runs as administrator and this launch does not: the two cannot talk, and this one ran on as a second instance
+        // with its own DirectLook, left behind on every such launch (issue 1732). It says so when a window was asked for, and ends.
+        if rf_win::single_instance::runs_elevated_elsewhere(&rf_win::single_instance::instance_name()) {
+            log::warn!("main: Rusty Explorer already runs as administrator and cannot be reached from this process; this one ends");
+            if !background_start && !no_window {
+                crate::i18n::set(settings::Settings::load().language);
+                rf_win::single_instance::notice(
+                    "Rusty Explorer",
+                    t!("rustyfiles zaten yönetici olarak çalışıyor ve normal açılan bir rustyfiles ona ulaşamıyor. O pencereyi kullanın ya da onu kapatıp rustyfiles'ı yeniden açın."),
+                );
+            }
+            return;
+        }
         // (the hand-over waits for the running instance's answer, and shows the folder here when that one is leaving: see rf_win::handover)
         match rf_win::handover::acquire(&message) {
             rf_win::single_instance::Role::Forwarded => {
@@ -1093,7 +1149,7 @@ pub fn main() {
         // (names the way Explorer orders them: pinyin on a Chinese Windows, accents beside their
         // base letter, issue 1071)
         rf_core::sort::set_char_collator(rf_win::collate::compare_chars);
-        // eski kod sayfalı metinlerin tahmini: Türkçe olmayan sistemde Türkçe ipucu verilmez
+        // guessing the encoding of legacy code-page texts: a system that is not Turkish gets no Turkish hint
         if !rf_win::encoding::user_locale_is_turkish() {
             rf_core::textload::set_locale_hint(None);
         }
@@ -1112,6 +1168,7 @@ pub fn main() {
         // (the layout forms of Ctrl+Shift+digit follow the keyboard layout in use)
         cx.on_keyboard_layout_change(actions::rebind).detach();
         keymap_editor::init(cx);
+        theme::follow_system_accent(cx);
         if let Some(page) = &settings_arg {
             settings_view::open_place(settings_nav::place_from_arg(page), cx);
         }
@@ -1176,8 +1233,8 @@ pub fn main() {
         // the dock, when the setting is on (a separate process, started off the UI thread; it keeps running without us)
         // (not for a picker or the quick search started on their own, not for a test copy)
         // the read-only state pipe for the user's scripts, when it is on (issue 690); a test copy only when told to
-        // (RUSTYFILES_STATE_API=1): its pipe would take the user's name from the real app
-        if pick.is_none() && !quick_search && (std::env::var_os("RUSTYFILES_CONFIG_DIR").is_none() || std::env::var_os("RUSTYFILES_STATE_API").is_some()) {
+        // (RUSTY_EXPLORER_STATE_API=1): its pipe would take the user's name from the real app
+        if pick.is_none() && !quick_search && (std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_none() || std::env::var_os("RUSTY_EXPLORER_STATE_API").is_some()) {
             let on = cx.global::<settings::Settings>().state_api;
             state_api::apply(on, cx);
         }
@@ -1189,16 +1246,18 @@ pub fn main() {
         // updates from GitHub Releases (installed copies only)
         installer::set_beta_updates(cx.global::<settings::Settings>().beta_updates);
         installer::spawn_checks(cx, |cx| cx.refresh_windows());
+        // the builds without Velopack's updater: a new release is looked for on GitHub, at start only when the user asks for it
+        release_check::check_at_start(cx);
         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
         if !bar_preview {
             addons_page::start_checks(cx);
         }
         // HyperDownload's browser registration, when an older rustyfiles wrote it without an extension id this one knows
-        if std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() && !bar_preview {
+        if crate::addons::ENABLED && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() && !bar_preview {
             let _ = std::thread::Builder::new().name("hd-host".into()).spawn(hyperdownload::refresh_host_if_stale);
         }
-        // DirectLook ayrı süreç: önceden başlatılır ki ilk Boşluk beklemesin (testlerde değil)
-        if cx.global::<settings::Settings>().directlook_enabled && std::env::var_os("RUSTYFILES_MULTI_INSTANCE").is_none() && !bar_preview {
+        // DirectLook is a separate process: started ahead so that the first Space does not wait (not in tests)
+        if cx.global::<settings::Settings>().directlook_enabled && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() && !bar_preview {
             look::ipc::send(look::ipc::Msg::Wake, true);
         }
         // "Safely remove" / eject: let go of a drive when Windows asks (see rf_win::removal)

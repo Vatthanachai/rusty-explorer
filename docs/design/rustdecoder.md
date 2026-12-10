@@ -1,6 +1,6 @@
 # rustdecoder
 
-rustyfiles' own video engine, replacing FilmCraft in DirectLook and the preview pane.
+Rusty Explorer's own video engine, replacing FilmCraft in DirectLook and the preview pane.
 
 ## Why
 
@@ -464,6 +464,7 @@ Frames stay on the GPU from decode to screen: no copy back to system memory.
      | MP3 (libmp3lame 128k) | MP3 Decoder MFT | max diff 3.0e-5, rms 1.6e-5, shift -528 | same |
      | Vorbis (libvorbis) | FFmpegAudioDecoder MFT (Web Media Extensions) | content identical (max diff 0), shift -128, 144832 frames against 144000 | not valid in MP4 |
      | AC-3, E-AC-3 | none on this machine | not decoded, note says why | same |
+     | AC-3 (192k stereo, 448k 5.1), E-AC-3 | Microsoft Dolby Digital Plus Decoder MFT (another machine, Windows 10 22H2) | AC-3 max diff 2.7e-4, rms 9.1e-6, 144128 frames = ffmpeg's, shift 32; 5.1 max diff 8.5e-4, rms 2.5e-5, shift 32; E-AC-3 max diff 2.2e-4, rms 8.4e-6, shift 32 | same |
 
    - Opus: the transform would cut the pre-skip itself, which breaks seeking, so it gets an
      `OpusHead` with pre-skip 0 and the decoder trims by time like AAC (Matroska `CodecDelay`
@@ -490,6 +491,11 @@ Frames stay on the GPU from decode to screen: no copy back to system memory.
      Dolby Access store app / some editions, so nothing was decoded or measured for 5.1; the code
      path (any transform offering float / PCM output) is there and the tests skip with the note.
      An own AC-3 decoder would be the way to cover every machine.
+     Where the decoder is installed (Windows 10 22H2 here): after the first frame of a stereo track
+     it changes its output and offers 2-channel 16-bit, then 6-channel float, then 2-channel float;
+     taking the first float gave 5.1 read as stereo (three times as long, noise), so an output type
+     with the track's channel count is taken first. Its sound starts 32 frames after the signal
+     (ffmpeg's at 0, both measured against the source sine); not corrected, like Vorbis.
    - Left for phase 5: AV1 (`Codec::Av1` is recognised, no decoder: `D3D11_DECODER_PROFILE_AV1_VLD_*`,
      OBU parsing, film grain), own Opus / Vorbis / MP3 / AC-3 decoders if the OS ones turn out
      missing on users' machines (Opus MFT is Windows 10 1809+, Vorbis needs the Web Media
@@ -652,7 +658,7 @@ DirectLook route, gaps closed (2026-11-09, branch worktree-agent-a657e1e417248d4
   the `pasp` box renamed (VUI only), 12:11 from the table, MKV 4:3 and 9/8, WebM VP9, and the
   hidden window's letterbox rows (853x360 in 800x600: rows 131..469).
 - Viewer moves: no fix was needed. Checked on a DirectLook test instance
-  (`RUSTYFILES_RUSTDECODER=1`, muted, own config dir, a 640x360 `setsar=4/3` clip) driven only
+  (`RUSTY_EXPLORER_RUSTDECODER=1`, muted, own config dir, a 640x360 `setsar=4/3` clip) driven only
   with `SetWindowPos` / `PostMessage` on its own windows: three moves of the viewer left the popup
   at the same offset (8, 43) each time, a resize to 900x700 re-fitted it (883x373, the 853:360
   shape), and a posted `WM_LBUTTONDBLCLK` on the popup took the viewer to the full 2560x1440

@@ -8,7 +8,7 @@
 //! WHY A PROCESS. The release profile is `panic = "abort"`: a panic in rustdecoder (a damaged or hostile file) or a graphics driver
 //! that crashes ends the whole process, and a thread with `catch_unwind` cannot hold that. A thumbnail is made while a folder is
 //! merely browsed, so the file manager must not be what dies. The decoding therefore runs in this same exe started as
-//! `rustyfiles.exe --thumb-helper` (see `video_thumb_helper`); this file is the side of the file manager.
+//! `rusty-explorer.exe --thumb-helper` (see `video_thumb_helper`); this file is the side of the file manager.
 //!
 //! PROTOCOL (the child's stdin and stdout, which no other process can reach; little endian, one request at a time per helper):
 //!   request: `RFT1`, size u32, n u32 (UTF-16 units of the path), n x u16
@@ -62,8 +62,30 @@ const REQUEST_MAGIC: &[u8; 4] = b"RFT1";
 const REPLY_MAGIC: &[u8; 4] = b"RFA1";
 
 /// Whether a file of this name may be made here (by its extension only: nothing is opened).
+///
+/// Every container the engine reads, which is what this used to refuse: 10 cold clips of the ones left to the shell (`.ts`,
+/// `.m2ts`, `.mts`, `.avi`, `.mpg`, `.vob`, `.m2v`, `.mxf`, `.3gp`) took 326 to 983 ms a picture there, drawn only 5 times, and
+/// 18 to 30 ms here, all 10 (issue 1342).
 pub fn handles(path: &Path) -> bool {
-    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["mp4", "m4v", "mov", "mkv", "webm"].iter().any(|k| e.eq_ignore_ascii_case(k)))
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| rustdecoder::container::EXTENSIONS.iter().any(|k| e.eq_ignore_ascii_case(k)))
+}
+
+/// [`handles`], and for `.ts` and `.mts`, which are TypeScript sources at least as often as MPEG transport streams, the file's first
+/// bytes must show the stream's packet sync (DirectLook's `is_transport_stream`): a folder of TypeScript code starts no helper. Reads
+/// the file's head, so only from a worker.
+pub fn is_video_file(path: &Path) -> bool {
+    if !handles(path) {
+        return false;
+    }
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if ext != "ts" && ext != "mts" {
+        return true;
+    }
+    use std::io::Read;
+    let mut head = [0u8; 600];
+    let Ok(mut f) = std::fs::File::open(path) else { return false };
+    let n = f.read(&mut head).unwrap_or(0);
+    crate::look::viewers::video::is_transport_stream(&head[..n])
 }
 
 fn bad(msg: &str) -> io::Error {
@@ -316,12 +338,12 @@ impl Drop for Pool {
 /// The exe that is started as the helper: this program's own, unless a tool (the thumbnail probe) names the real one.
 static HELPER_EXE: OnceLock<PathBuf> = OnceLock::new();
 
-/// For a program that is not rustyfiles.exe itself (an example): the rustyfiles.exe to start as the helper.
+/// For a program that is not rusty-explorer.exe itself (an example): the rusty-explorer.exe to start as the helper.
 pub fn set_helper_exe(path: PathBuf) {
     let _ = HELPER_EXE.set(path);
 }
 
-/// Starts `rustyfiles.exe --thumb-helper` with its input and output piped to us.
+/// Starts `rusty-explorer.exe --thumb-helper` with its input and output piped to us.
 fn spawn_helper() -> io::Result<Conn> {
     use std::os::windows::process::CommandExt;
     use std::process::{Command, Stdio};
@@ -373,15 +395,15 @@ fn pool() -> &'static Pool {
     P.get_or_init(|| Pool::new(Box::new(spawn_helper), helpers(), LIMIT, RECYCLE_AFTER))
 }
 
-/// How many helpers: `PERMITS`, or `RUSTYFILES_VIDEO_HELPERS` (1 to 4) for measuring the choice (see `notes/tools`).
+/// How many helpers: `PERMITS`, or `RUSTY_EXPLORER_VIDEO_HELPERS` (1 to 4) for measuring the choice (see `notes/tools`).
 fn helpers() -> usize {
-    std::env::var("RUSTYFILES_VIDEO_HELPERS").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(PERMITS, |n| n.clamp(1, 4))
+    std::env::var("RUSTY_EXPLORER_VIDEO_HELPERS").ok().and_then(|v| v.trim().parse::<usize>().ok()).map_or(PERMITS, |n| n.clamp(1, 4))
 }
 
-/// `RUSTYFILES_VIDEO_TRACE=1`: each video thumbnail made says on stderr when it was ready, for measuring a folder's time.
+/// `RUSTY_EXPLORER_VIDEO_TRACE=1`: each video thumbnail made says on stderr when it was ready, for measuring a folder's time.
 fn trace(ok: bool) {
     static ON: OnceLock<bool> = OnceLock::new();
-    if *ON.get_or_init(|| std::env::var_os("RUSTYFILES_VIDEO_TRACE").is_some()) {
+    if *ON.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_VIDEO_TRACE").is_some()) {
         eprintln!("vthumb {} at {} ms", if ok { "made" } else { "none" }, rf_win::process_age_ms());
     }
 }
@@ -394,7 +416,7 @@ pub fn register() {
 /// The video's first picture as a thumbnail, its long side at most `size`; `None` when this is not for the file (see the notes above).
 /// Called from the thumbnail workers, never from the interface thread; it waits for a helper's turn and its answer, at most `LIMIT` each.
 pub fn thumbnail(path: &Path, size: u32) -> Option<Bgra> {
-    if !handles(path) {
+    if !is_video_file(path) {
         // (before the pool exists: no helper is ever started for another kind of file)
         return None;
     }
@@ -406,6 +428,24 @@ pub fn thumbnail(path: &Path, size: u32) -> Option<Bgra> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_typescript_file_is_not_sent_to_the_video_helper() {
+        let dir = std::env::temp_dir().join(format!("rf-ts-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let code = dir.join("app.ts");
+        std::fs::write(&code, b"export const answer: number = 42;\n").unwrap();
+        let stream = dir.join("clip.ts");
+        let mut packets = vec![0u8; 188 * 3];
+        for k in 0..3 {
+            packets[k * 188] = 0x47;
+        }
+        std::fs::write(&stream, &packets).unwrap();
+        assert!(!is_video_file(&code), "TypeScript source");
+        assert!(is_video_file(&stream), "MPEG transport stream");
+        assert!(is_video_file(Path::new(r"C:\nowhere\clip.mp4")), "other containers by their extension only");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     use std::sync::atomic::AtomicUsize;
     use std::sync::mpsc::{channel, Sender};
     use std::sync::Arc;
@@ -414,14 +454,18 @@ mod tests {
         Bgra { width: w, height: h, data: (0..w * h * 4).map(|i| i as u8).collect() }
     }
 
-    /// Only the containers the engine reads, by name.
+    /// Every container the engine reads is taken, and nothing else.
     #[test]
     fn only_the_containers_of_the_engine_are_taken() {
-        for name in ["a.mp4", "A.MOV", "a.mkv", "a.webm", "a.m4v"] {
+        for name in ["a.mp4", "A.MOV", "a.mkv", "a.webm", "a.m4v", "a.ts", "a.m2ts", "a.mts", "a.avi", "a.mpg", "a.mpeg", "a.vob", "a.m2v", "a.mxf", "a.3gp"] {
             assert!(handles(Path::new(name)), "{name}");
         }
-        for name in ["a.avi", "a.wmv", "a.png", "mp4", "a.mp4.txt", "a.flv"] {
+        for name in ["a.wmv", "a.flv", "a.png", "mp4", "a.mp4.txt", "a.tsx"] {
             assert!(!handles(Path::new(name)), "{name}");
+        }
+        // (a container the reader takes and this list lacks is a file never given a picture)
+        for ext in rustdecoder::container::EXTENSIONS {
+            assert!(handles(Path::new(&format!("a.{ext}"))), "{ext}");
         }
     }
 
@@ -573,7 +617,7 @@ mod tests {
     fn no_helper_is_started_for_a_file_that_is_no_video() {
         let r = rig(500, 60_000);
         assert!(r.pool.make(Path::new("C:\\v\\a.png"), 256).is_none());
-        assert!(r.pool.make(Path::new("C:\\v\\a.avi"), 256).is_none());
+        assert!(r.pool.make(Path::new("C:\\v\\a.wmv"), 256).is_none());
         assert_eq!(r.spawned.load(Ordering::Relaxed), 0);
         assert!(thumbnail(Path::new("C:\\v\\a.png"), 256).is_none());
     }

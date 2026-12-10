@@ -104,6 +104,21 @@ pub fn split_ext(name: &str, is_dir: bool) -> (&str, &str) {
     }
 }
 
+/// Extensions Windows Explorer marks `NeverShowExt` (shortcuts).
+pub const SHORTCUT_EXTENSIONS: [&str; 4] = ["lnk", "url", "pif", "appref-ms"];
+
+/// Whether `ext` (with or without a leading dot) is a shortcut extension.
+pub fn is_shortcut_ext(ext: &str) -> bool {
+    let ext = ext.strip_prefix('.').unwrap_or(ext);
+    SHORTCUT_EXTENSIONS.iter().any(|s| ext.eq_ignore_ascii_case(s))
+}
+
+/// Whether `name` ends in a shortcut extension (leading-dot-only names like `".lnk"` are false).
+pub fn has_shortcut_ext(name: &str) -> bool {
+    let (_, ext) = split_ext(name, false);
+    is_shortcut_ext(ext)
+}
+
 fn title_case(s: &str) -> String {
     crate::sort::title(s)
 }
@@ -209,7 +224,8 @@ pub fn validate(name: &str) -> Result<(), RenameError> {
     if RESERVED.contains(&base.as_str()) {
         return Err(RenameError::Reserved);
     }
-    if name.chars().count() > 255 {
+    // Windows counts a name in UTF-16 units, not characters: 128 emoji are 256 units and cannot be made.
+    if name.encode_utf16().count() > 255 {
         return Err(RenameError::TooLong);
     }
     Ok(())
@@ -609,6 +625,16 @@ mod tests {
         assert_eq!(compute(&items(&["a"]), &s)[0], Err(RenameError::Exists));
     }
 
+    /// Windows limits a name to 255 UTF-16 units, not 255 characters: 128 emoji are 256 units and
+    /// cannot be made, though they are only 128 characters. The organizer already counts units.
+    #[test]
+    fn a_name_too_long_in_utf16_units_is_refused() {
+        assert_eq!(validate(&"a".repeat(255)), Ok(()));
+        assert_eq!(validate(&"a".repeat(256)), Err(RenameError::TooLong));
+        assert_eq!(validate(&"😀".repeat(127)), Ok(()));
+        assert_eq!(validate(&"😀".repeat(128)), Err(RenameError::TooLong));
+    }
+
     #[test]
     fn swap_names_are_valid() {
         // Reversing a<->b: targets equal each other's old names but are distinct, so no conflict.
@@ -636,5 +662,20 @@ mod tests {
         let want: HashSet<String> = ["b", "c", "y", "same"].iter().map(|s| s.to_string()).collect();
         assert_eq!(fs, want);
         assert_eq!(plan(&[("a.txt".into(), "A.txt".into())], |i| format!("~t{i}")), vec![st("a.txt", "A.txt")]);
+    }
+
+    #[test]
+    fn shortcut_extensions_match_case_insensitively() {
+        for ext in ["lnk", ".lnk", "LNK", ".URL", "pif", ".PIF", "appref-ms", ".AppRef-MS"] {
+            assert!(is_shortcut_ext(ext), "{ext}");
+        }
+        for ext in ["", ".", "txt", ".exe", "lnkx", "my-lnk"] {
+            assert!(!is_shortcut_ext(ext), "{ext}");
+        }
+        assert!(has_shortcut_ext("4-Media.lnk"));
+        assert!(has_shortcut_ext("Site.URL"));
+        assert!(has_shortcut_ext("My.App.appref-ms"));
+        assert!(!has_shortcut_ext(".lnk"));
+        assert!(!has_shortcut_ext("report.pdf"));
     }
 }

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use gpui_kit::RenderImage;
 
 /// The wordmark's SVG: ink `#f2f0ec` for "rusty", ember for "files" and the logo's own colours.
-pub const WORDMARK: &str = include_str!("../assets/rustyfiles-wordmark.svg");
+pub const WORDMARK: &str = include_str!("../assets/rusty-explorer-wordmark.svg");
 
 /// The ink the wordmark is made with (for a dark background).
 pub const WORDMARK_INK: &str = "#f2f0ec";
@@ -72,7 +72,7 @@ mod tests {
     fn the_wordmark_is_whole_and_draws() {
         assert!(super::WORDMARK.contains(super::WORDMARK_INK), "the ink the app swaps is in the file");
         let a = super::wordmark_aspect();
-        assert!((3.0..4.5).contains(&a), "{a}");
+        assert!((4.0..5.5).contains(&a), "{a}"); // "Rusty Explorer" is wider than "rustyfiles" was (3.6)
         let nested = super::wordmark_nested(10.0, 20.0, 50.0, "#000000");
         assert!(nested.starts_with("<svg x=\"10\" y=\"20\"") && !nested.contains(super::WORDMARK_INK));
         let img = super::wordmark_image(40, "#000000").expect("drawn");

@@ -202,7 +202,7 @@ pub fn clear_button() -> &'static str {
 /// hide") is not one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
-    /// `rustyfiles-shellguard.exe` is not next to the program.
+    /// `rusty-explorer-shellguard.exe` is not next to the program.
     GuardMissing,
     /// The guard did not confirm in time.
     GuardNotConfirmed,
@@ -514,9 +514,9 @@ mod tests {
     fn the_warnings_of_the_risky_parts_are_kept() {
         while_turkish(|| {
             assert!(keyboard_warning().contains("başka hiçbir tuşu saklamaz, kaydetmez ya da başka yere göndermez"));
-            assert!(keyboard_warning().contains("rustyfiles durursa ya da takılırsa Windows eski davranışına döner"));
+            assert!(keyboard_warning().contains("Rusty Explorer durursa ya da takılırsa Windows eski davranışına döner"));
             assert!(taskbar_warning().contains("Dock durunca geri gelir"));
-            assert!(taskbar_warning().contains("rustyfiles-shellguard.exe"));
+            assert!(taskbar_warning().contains("rusty-explorer-shellguard.exe"));
             assert!(taskbar_warning().contains("yardımcı çalışmıyorsa görev çubuğu hiç gizlenmez"));
         });
     }
@@ -524,7 +524,7 @@ mod tests {
     #[test]
     fn every_text_has_its_english_pair() {
         while_turkish(|| {
-            let en: std::collections::HashSet<&str> = crate::i18n_en::EN.iter().map(|(k, _)| *k).collect();
+            let en: std::collections::HashSet<String> = crate::i18n_en::EN.iter().map(|(k, _)| crate::i18n::renamed(k).into_owned()).collect();
             for text in [switch_title(), switch_description(), keyboard_warning(), taskbar_warning(), desktop_comes_with_the_dock(), clear_button()] {
                 assert!(en.contains(text), "no English for {text}");
             }
@@ -548,7 +548,7 @@ mod tests {
     fn a_failure_line_names_the_fault_and_says_the_rest_keep_running() {
         while_turkish(|| {
             let line = Why::GuardMissing.line(Part::Taskbar);
-            assert!(line.contains("rustyfiles-shellguard.exe") && line.ends_with("Diğer parçalar çalışmaya devam ediyor."), "{line}");
+            assert!(line.contains("rusty-explorer-shellguard.exe") && line.ends_with("Diğer parçalar çalışmaya devam ediyor."), "{line}");
             assert!(Why::HookRefused.line(Part::WinKey).contains("klavye kancasını"));
             // the Windows key and Alt+Tab share one hook: one fault, said once
             let lines = failure_lines(&[(Part::WinKey, Why::HookRefused), (Part::Switcher, Why::HookRefused), (Part::Taskbar, Why::GuardMissing)]);

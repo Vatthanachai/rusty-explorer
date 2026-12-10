@@ -10,16 +10,16 @@ use std::time::Duration;
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
-pub const REPO: &str = "https://github.com/Vatthanachai/rustyfiles";
+pub const REPO: &str = "https://github.com/Vatthanachai/rusty-explorer";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
-pub const APP_ID: &str = "velopack.rustyfiles";
+pub const APP_ID: &str = "velopack.rusty-explorer";
 pub const APP_UPDATES_ENABLED: bool = !cfg!(feature = "no-app-updates");
 
 /// The id this copy's windows have on the taskbar: the portable copy's own, so that its windows neither group under the installed
 /// copy's pinned button nor start the installed copy from it (discussion 1208). Notifications keep [`APP_ID`], which is the one
 /// a shortcut is registered for.
 pub fn window_app_id() -> &'static str {
-    if rf_win::portable::data_dir().is_some() { "velopack.rustyfiles.portable" } else { APP_ID }
+    if rf_win::portable::data_dir().is_some() { "velopack.rusty-explorer.portable" } else { APP_ID }
 }
 
 /// Whether a process started with this first argument may apply a waiting update as it starts. Velopack does that before any code
@@ -56,7 +56,7 @@ pub fn startup() {
 /// Registrations that are on follow this install: the default file manager, DirectLook's start
 /// with Windows, and the Open/Save dialog DLL (a per-build copy).
 fn after_install_or_update() {
-    let Ok(me) = std::env::current_exe() else { return };
+    let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return };
     if rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) {
         let _ = rf_win::default_fm::enable(&me.display().to_string(), rf_win::default_fm::CLASSES);
     }
@@ -166,7 +166,7 @@ fn learn_importance(target: &str) {
     let api = REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=15";
     let releases: Vec<(String, String)> = agent
         .get(api)
-        .header("User-Agent", format!("rustyfiles/{}", version()))
+        .header("User-Agent", format!("rusty-explorer/{}", version()))
         .header("Accept", "application/vnd.github+json")
         .call()
         .ok()
@@ -212,7 +212,7 @@ pub fn busy() -> bool {
     matches!(state(), State::Checking | State::Downloading(..))
 }
 
-/// `RUSTYFILES_FAKE_UPDATE=1` (test copies): check, download 0→100 % and "ready" without a network,
+/// `RUSTY_EXPLORER_FAKE_UPDATE=1` (test copies): check, download 0→100 % and "ready" without a network,
 /// to see the About page's states.
 fn fake_check(download: bool) {
     use std::thread::sleep;
@@ -231,8 +231,8 @@ fn fake_download() {
         set(State::Downloading("9.9.9".into(), pct));
         sleep(Duration::from_millis(120));
     }
-    // (`RUSTYFILES_FAKE_UPDATE=important`: the look of an important one)
-    if std::env::var("RUSTYFILES_FAKE_UPDATE").is_ok_and(|v| v.trim() == "important") {
+    // (`RUSTY_EXPLORER_FAKE_UPDATE=important`: the look of an important one)
+    if std::env::var("RUSTY_EXPLORER_FAKE_UPDATE").is_ok_and(|v| v.trim() == "important") {
         *IMPORTANT.lock().unwrap_or_else(|p| p.into_inner()) = Some("9.9.9".into());
     }
     set(State::Ready("9.9.9".into()));
@@ -270,9 +270,9 @@ fn manager() -> Option<UpdateManager> {
 /// This build's version (Velopack's when installed, else the crate's). Read once.
 /// "0.1.0 · b241ace · 08.11.2026 02:40": the version, the commit and when it was built.
 pub fn version_full() -> String {
-    let built = env!("RUSTYFILES_BUILT").parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
+    let built = env!("RUSTY_EXPLORER_BUILT").parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
     let when = built.map(|t| t.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string()).unwrap_or_default();
-    format!("{} · {} · {when}", version(), env!("RUSTYFILES_COMMIT"))
+    format!("{} · {} · {when}", version(), env!("RUSTY_EXPLORER_COMMIT"))
 }
 
 pub fn version() -> String {
@@ -357,7 +357,7 @@ fn check_with(download: bool, quiet: bool) {
     if !APP_UPDATES_ENABLED {
         return;
     }
-    if std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some() {
+    if std::env::var_os("RUSTY_EXPLORER_FAKE_UPDATE").is_some() {
         return fake_check(download);
     }
     // the Store edition is the Store's to update (its policy: no updates of its own): asked whether the Store has one
@@ -444,7 +444,7 @@ pub fn download_available() {
     if !APP_UPDATES_ENABLED {
         return;
     }
-    if std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some() {
+    if std::env::var_os("RUSTY_EXPLORER_FAKE_UPDATE").is_some() {
         return fake_download();
     }
     let kept = AVAILABLE.lock().unwrap_or_else(|p| p.into_inner()).take();
@@ -484,15 +484,15 @@ pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App)
     if !APP_UPDATES_ENABLED {
         return;
     }
-    // test copies don't look for updates, unless they fake one (RUSTYFILES_FAKE_UPDATE)
-    let fake = std::env::var_os("RUSTYFILES_FAKE_UPDATE").is_some();
+    // test copies don't look for updates, unless they fake one (RUSTY_EXPLORER_FAKE_UPDATE)
+    let fake = std::env::var_os("RUSTY_EXPLORER_FAKE_UPDATE").is_some();
     // the Store edition: the Store updates it, the checks below ask the Store (asked first, so that a test copy of the package says
     // so too)
     if rf_win::package::is_packaged() && !fake {
         log::info!("store edition: package {}", rf_win::package::full_name().unwrap_or_default());
         set(State::Store);
     }
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some() && !fake {
+    if std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some() && !fake {
         return;
     }
     cx.spawn(async move |cx| {
@@ -570,6 +570,9 @@ pub fn star_due(s: &crate::settings::Settings) -> bool {
 
 /// Where a coffee is bought (the README's button).
 pub const DONATE: &str = "https://www.buymeacoffee.com/ozerguzel";
+/// Whether this build asks for a coffee at all: the About page's row and the strip that comes now and then ([`donate_due`]). Off in
+/// this repository's builds: the page is the original author's, and the strip speaks in his name. Kept, to come back with one switch.
+pub const SHOW_DONATE: bool = false;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -594,7 +597,7 @@ pub fn donate_answered(s: &mut crate::settings::Settings, donated: bool) {
 /// Counted at each start of the app (not for test copies or a dialog-only start). The very first start of a new install also
 /// makes rustyfiles the file manager (`first_start_defaults`).
 pub fn count_start(cx: &mut gpui_kit::App) {
-    if std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some() {
+    if std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some() {
         return;
     }
     let now = chrono::Utc::now().timestamp_millis();
@@ -631,7 +634,7 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
                 if !takes_over_at_first_start(portable, other) {
                     return false;
                 }
-                let Ok(exe) = std::env::current_exe() else { return false };
+                let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return false };
                 if let Err(e) = rf_win::default_fm::enable(&exe.display().to_string(), classes) {
                     log::warn!("first start: default file manager: {e:#}");
                     return false;
@@ -642,7 +645,7 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
             })
             .await;
         if taken {
-            log::warn!("first start: rustyfiles is the file manager");
+            log::warn!("first start: rusty-explorer is the file manager");
             let _ = cx.update(|cx| crate::settings::update(cx, |s| s.catch_explorer_windows = true));
         }
     })

@@ -24,6 +24,17 @@ fn decodes_frames_of_each_codec() {
     }
 }
 
+/// A QuickTime file whose frames are PNG pictures (red, half transparent): FilmCraft has no decoder
+/// for them, ours (Windows' PNG decoder) gives the picture with its alpha.
+#[test]
+fn decodes_png_frames_of_a_mov() {
+    let m = open(&data("png.mov")).unwrap();
+    let fr = m.frame_at(0.5).unwrap();
+    assert_eq!((fr.width, fr.height), (160, 90));
+    let rf_player::Planes::Rgba8(px) = &fr.planes else { panic!("not RGBA") };
+    assert_eq!(&px[..4], &[255, 0, 0, 127]);
+}
+
 #[test]
 fn audio_only_file() {
     let m = open(&data("silent.mp3")).unwrap();
@@ -40,7 +51,7 @@ fn can_open_by_extension() {
     assert!(!rf_player::can_open(std::path::Path::new("a.txt")));
 }
 
-/// 4 GB'lık seyrek bir dosyanın başında h264.mp4 var; açma 1 s içinde döner ve bellek 200 MB'ı aşmaz.
+/// A sparse 4 GB file starts with h264.mp4; opening returns within 1 s and memory stays under 200 MB.
 #[test]
 fn huge_file_is_not_read_whole() {
     use std::io::Write;
@@ -62,7 +73,7 @@ fn huge_file_is_not_read_whole() {
         f.write_all(&head).unwrap();
         let total: u64 = 4 << 30;
         let rest = total - head.len() as u64;
-        // Geri kalanı tek bir 64 bit "free" kutusu: ayrıştırıcı onu atlar.
+        // The rest is one 64-bit "free" box: the parser skips it.
         f.write_all(&1u32.to_be_bytes()).unwrap();
         f.write_all(b"free").unwrap();
         f.write_all(&rest.to_be_bytes()).unwrap();
@@ -81,7 +92,7 @@ fn huge_file_is_not_read_whole() {
     assert!(pmc.PeakPagefileUsage < 200 << 20, "peak private bytes {} MB", pmc.PeakPagefileUsage >> 20);
 }
 
-/// Karenin zamanı, istenen anı kapsayan karenin başlangıcıdır (25 kare/s: 0,5 s → 0,48 s).
+/// A frame's time is the start of the frame that covers the moment asked for (25 fps: 0.5 s → 0.48 s).
 #[test]
 fn frame_pts_is_frame_start() {
     let m = open(&data("h264.mp4")).unwrap();

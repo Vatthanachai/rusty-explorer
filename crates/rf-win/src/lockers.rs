@@ -223,7 +223,7 @@ fn working_folder(pid: u32) -> Option<String> {
                 return None;
             }
             let (mut len, mut buf) = (0u16, 0usize);
-            if !read(params + 0x38, &mut len as *mut _ as *mut _, 2) || !read(params + 0x40, &mut buf as *mut _ as *mut _, 8) || len == 0 || buf == 0 {
+            if !read(params + 0x38, &mut len as *mut _ as *mut _, 2) || !read(params + 0x40, &mut buf as *mut _ as *mut _, 8) || len == 0 || len % 2 != 0 || buf == 0 {
                 return None;
             }
             let mut text = vec![0u16; (len / 2) as usize];
@@ -361,7 +361,7 @@ mod tests {
     fn the_shell_and_this_program_are_not_closed() {
         use super::{Locker, can_close};
         assert!(!can_close(&Locker { pid: 1234, name: "explorer.exe".into() }));
-        assert!(!can_close(&Locker { pid: std::process::id(), name: "rustyfiles.exe".into() }));
+        assert!(!can_close(&Locker { pid: std::process::id(), name: "rusty-explorer.exe".into() }));
         assert!(can_close(&Locker { pid: 1234, name: "Code.exe".into() }));
     }
 }

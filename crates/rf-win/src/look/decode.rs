@@ -18,14 +18,14 @@ pub enum DecodedSource {
     ShellImage,
 }
 
-/// Çözülmüş resim: kareler (BGRA, süre ms), yön (EXIF 1–8), EXIF alanları.
+/// A decoded picture: frames (BGRA, duration in ms), orientation (EXIF 1–8), EXIF fields.
 pub struct Decoded {
     pub source: DecodedSource,
     pub frames: Vec<(Bgra, u32)>,
-    /// EXIF yönü (1 = düz). Kareler zaten bu yöne göre döndürülmüş gelir.
+    /// The EXIF orientation (1 = upright). The frames come already rotated to it.
     pub orientation: u8,
     pub exif: Vec<(String, String)>,
-    /// Asıl boyut (döndürülmüş, küçültülmemiş).
+    /// The real size (rotated, not scaled down).
     pub width: u32,
     pub height: u32,
 }
@@ -46,7 +46,7 @@ fn to_bgra(img: RgbaImage) -> Bgra {
     Bgra { width, height, data }
 }
 
-/// En uzun kenarı `max_side`'ı aşmayacak boyut.
+/// The size whose longest side does not exceed `max_side`.
 fn fit(w: u32, h: u32, max_side: u32) -> (u32, u32) {
     let m = w.max(h);
     if m <= max_side || m == 0 {
@@ -123,7 +123,7 @@ fn frames_of<'a>(frames: image::Frames<'a>, max_side: u32) -> anyhow::Result<Vec
     Ok(out)
 }
 
-/// Animasyonlu GIF / APNG / WebP: birden çok kare varsa onları döner.
+/// Animated GIF / APNG / WebP: returns the frames when there is more than one.
 fn animated(bytes: &[u8], format: image::ImageFormat, max_side: u32) -> Option<Vec<(Bgra, u32)>> {
     use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
     let frames = match format {
@@ -184,9 +184,14 @@ pub fn svg_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
 }
 
 fn svg(bytes: &[u8], max_side: u32) -> anyhow::Result<Decoded> {
+    svg_sized(bytes, max_side, false)
+}
+
+/// `exact`: the converter asked for this longest side, so a small drawing is drawn that big too (the viewer stops at 1024).
+fn svg_sized(bytes: &[u8], max_side: u32, exact: bool) -> anyhow::Result<Decoded> {
     use resvg::{tiny_skia, usvg};
     let mut opt = usvg::Options::default();
-    // sistem yazı tipleri yalnız metin içeren SVG'de gerekir; yüklemesi pahalı, bir kez yapılır
+    // the system fonts are needed only for SVGs with text; loading them is expensive, so it is done once
     if bytes.windows(5).any(|w| w == b"<text") {
         static FONTS: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> = std::sync::OnceLock::new();
         opt.fontdb = FONTS
@@ -200,13 +205,13 @@ fn svg(bytes: &[u8], max_side: u32) -> anyhow::Result<Decoded> {
     let tree = usvg::Tree::from_data(bytes, &opt)?;
     let size = tree.size();
     let (w, h) = (size.width().max(1.0), size.height().max(1.0));
-    // küçük SVG'ler net görünsün diye en az 1024 piksele büyütülür
+    // small SVGs are enlarged to at least 1024 pixels so that they look sharp
     let target = max_side.min(4096).max(1) as f32;
-    let s = (target.min(w.max(h).max(1024.0)) / w.max(h)).max(0.01);
+    let s = (if exact && max_side < u32::MAX { target } else { target.min(w.max(h).max(1024.0)) } / w.max(h)).max(0.01);
     let (pw, ph) = ((w * s).ceil() as u32, (h * s).ceil() as u32);
     let mut pix = tiny_skia::Pixmap::new(pw.max(1), ph.max(1)).ok_or_else(|| anyhow!("svg size"))?;
     resvg::render(&tree, tiny_skia::Transform::from_scale(s, s), &mut pix.as_mut());
-    // tiny-skia önceden çarpılmış RGBA verir: düz alfaya çevir
+    // tiny-skia gives premultiplied RGBA: convert to straight alpha
     let mut data = pix.take();
     for px in data.chunks_exact_mut(4) {
         let a = px[3] as u32;
@@ -250,7 +255,7 @@ fn wic(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
     }
 }
 
-/// Kamera RAW dosyasının içine gömülü en büyük JPEG önizleme.
+/// The largest JPEG preview embedded in a camera RAW file.
 fn raw_embedded_jpeg(bytes: &[u8], max_side: u32, raw_orientation: u8) -> anyhow::Result<Decoded> {
     let mut candidates = Vec::new();
     let mut i = 0;
@@ -436,7 +441,7 @@ fn psd(bytes: &[u8], max_side: u32) -> anyhow::Result<Decoded> {
     Ok(Decoded { source: DecodedSource::Image, frames: vec![(to_bgra(shrink(img, max_side)), 0)], orientation: 1, exif: Vec::new(), width, height })
 }
 
-/// Resmin (EXIF yönüne göre döndürülmüş) boyutu; yalnız başlık okunur, hızlıdır.
+/// The picture's size (rotated by its EXIF orientation); only the header is read, so it is fast.
 pub fn dimensions(path: &Path) -> Option<(u32, u32)> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     if crate::design::is_design_ext(&ext) {
@@ -561,7 +566,7 @@ fn jxl_size<R: Read + Seek>(r: &mut R) -> Option<(u32, u32)> {
     Some(if orientation > 4 { (h, w) } else { (w, h) })
 }
 
-/// Resmi tam çözünürlükte (en uzun kenar en çok `max_side`) çözer; sırayla dener.
+/// Decodes the picture at full resolution (the longest side at most `max_side`); tries the decoders in turn.
 pub fn decode_full(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
     decode_full_with_orientation(path, max_side, None, Some(crate::thumbs::Kind::Thumbnail))
 }
@@ -571,6 +576,13 @@ pub fn decode_full(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
 /// conversion that worked.
 pub fn decode_whole(path: &Path) -> anyhow::Result<Decoded> {
     decode_full_with_orientation(path, u32::MAX, None, None)
+}
+
+/// An SVG file drawn for the converter at the size asked for (its longest side, up to 4096; a small drawing is drawn at 1024 at
+/// least, as for viewing): an error for a file that is no SVG, never the shell's thumbnail in its place.
+pub fn decode_svg_whole(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
+    let bytes = std::fs::read(path).with_context(|| path.display().to_string())?;
+    svg_sized(&bytes, max_side, true)
 }
 
 pub fn decode_picture(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
@@ -883,7 +895,7 @@ mod tests {
     #[test]
     fn pixels_are_bgra() {
         let d = decode_full(&data("look/a.png"), 4096).unwrap();
-        // sol üst köşe kırmızı (200, 30, 30) ama çapraz çizgi siyah; (60, 2) kırmızı
+        // the top left corner is red (200, 30, 30) but the diagonal line is black; (60, 2) is red
         let f = &d.frames[0].0;
         let i = ((2 * f.width + 60) * 4) as usize;
         assert_eq!(&f.data[i..i + 4], &[30, 30, 200, 255]);

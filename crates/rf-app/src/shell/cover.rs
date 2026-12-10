@@ -12,9 +12,9 @@
 //! WHAT IT TOUCHES. Only its own windows (`rf_win::desktop::cover`); Explorer's windows are looked at, never changed. Stopping is
 //! therefore closing the windows: [`stop`]. The desktop folders are written by the user's own actions in the view (rename, delete
 //! to the Recycle Bin, paste, new), exactly as the preview's `--writable` mode does, for the user's own Desktop folder (Public and
-//! virtual items keep the view's protections). `RUSTYFILES_DESKTOP_DIR` makes a scratch folder the desktop on every monitor, with a
+//! virtual items keep the view's protections). `RUSTY_EXPLORER_DESKTOP_DIR` makes a scratch folder the desktop on every monitor, with a
 //! layout file of its own (see `desktop::source`); a bad value fails closed to the real Desktop READ-ONLY, and so does a test copy
-//! (`RUSTYFILES_CONFIG_DIR` set) that was given no scratch folder or a misspelt variable name ([`real_desktop_guard`]).
+//! (`RUSTY_EXPLORER_CONFIG_DIR` set) that was given no scratch folder or a misspelt variable name ([`real_desktop_guard`]).
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -118,13 +118,13 @@ pub fn is_same_display(logical: (f32, f32, f32, f32), m: &MonitorInfo) -> bool {
 }
 
 /// The environment variable that says a test copy really means the user's real Desktop (see [`real_desktop_guard`]).
-pub const ENV_REAL_DESKTOP: &str = "RUSTYFILES_COVER_REAL_DESKTOP";
+pub const ENV_REAL_DESKTOP: &str = "RUSTY_EXPLORER_COVER_REAL_DESKTOP";
 
 /// Why the real Desktop must not be writable in this start, or `None` when it may be. Cover mode writes to the user's own Desktop
 /// (rename, delete, paste), which is right for the product and wrong for a test copy that only failed to say which scratch folder
-/// to use. So it fails closed when the environment looks like a test copy that went wrong: `RUSTYFILES_CONFIG_DIR` is set (a test or
-/// portable copy) and no scratch folder was given, or a `RUSTYFILES_DESKTOP...` variable exists that is not the one read (a misspelt
-/// name). `real_ok` (`RUSTYFILES_COVER_REAL_DESKTOP=1`) is the explicit "yes, the real Desktop" for such a copy. `desktop_dir_given`: the
+/// to use. So it fails closed when the environment looks like a test copy that went wrong: `RUSTY_EXPLORER_CONFIG_DIR` is set (a test or
+/// portable copy) and no scratch folder was given, or a `RUSTY_EXPLORER_DESKTOP...` variable exists that is not the one read (a misspelt
+/// name). `real_ok` (`RUSTY_EXPLORER_COVER_REAL_DESKTOP=1`) is the explicit "yes, the real Desktop" for such a copy. `desktop_dir_given`: the
 /// scratch variable has a value; the scratch rules (`source::read_only_for`) decide then.
 pub fn real_desktop_guard(desktop_dir_given: bool, config_dir_set: bool, env_names: &[String], real_ok: bool) -> Option<String> {
     if real_ok || desktop_dir_given {
@@ -133,11 +133,11 @@ pub fn real_desktop_guard(desktop_dir_given: bool, config_dir_set: bool, env_nam
     let own = super::desktop::args::ENV_DIR;
     if let Some(stray) = env_names.iter().find(|n| {
         let up = n.to_ascii_uppercase();
-        up.starts_with("RUSTYFILES_DESKTOP") && up != own
+        up.starts_with("RUSTY_EXPLORER_DESKTOP") && up != own
     }) {
         return Some(format!("{stray} is set but the variable that is read is {own}"));
     }
-    config_dir_set.then(|| format!("RUSTYFILES_CONFIG_DIR is set (a test copy) and {own} is not"))
+    config_dir_set.then(|| format!("RUSTY_EXPLORER_CONFIG_DIR is set (a test copy) and {own} is not"))
 }
 
 /// The dock's "nothing left to show" rule: every window that is open is a panel's or a cover window. Pure, over any kind of id.
@@ -193,6 +193,9 @@ struct CoverWindow {
     hwnd: isize,
     /// The monitor this window was last made or placed for.
     seen: Have,
+    /// Whether a live wallpaper child window is currently covering this monitor (transparent cover
+    /// when `true`, normal static wallpaper fallback when `false`).
+    live_active: bool,
 }
 
 /// What was read once for all the monitors.
@@ -207,6 +210,10 @@ struct Shared {
 struct CoverHost {
     /// A number for this start of cover mode: events from an earlier one (switched off and on again quickly) are ignored.
     generation: u64,
+    /// Last applied value of `Settings::desktop_live_wallpaper` (opt-in live wallpaper support).
+    live_wallpaper: bool,
+    /// Whether the lightweight live-wallpaper monitor watcher loop is currently running.
+    live_watch_running: bool,
     windows: Vec<CoverWindow>,
     shared: Option<Shared>,
     wallpaper: Option<Wallpaper>,
@@ -216,6 +223,12 @@ struct CoverHost {
     // (kept alive: dropping them stops them)
     _follower: Follower,
     _zwatch: Option<rf_win::desktop::cover::ZWatch>,
+}
+
+/// Window backdrop for desktop cover windows: transparent while live wallpaper apps are enabled so
+/// apps behind the icons show through, opaque otherwise.
+pub(crate) fn cover_background(live_wallpaper: bool) -> WindowBackgroundAppearance {
+    if live_wallpaper { WindowBackgroundAppearance::Transparent } else { WindowBackgroundAppearance::Opaque }
 }
 
 impl Global for CoverHost {}
@@ -287,23 +300,144 @@ pub fn on_settings(cx: &mut App) {
     match (want, cx.has_global::<CoverHost>()) {
         (true, false) => start(cx),
         (false, true) => stop(cx),
-        _ => {}
+        (true, true) => sync_live_wallpaper(cx),
+        (false, false) => {}
     }
+}
+
+/// Keeps the per-monitor transparent cover appearance and the shell-mode `Progman` / `WorkerW` host
+/// in line with `Settings::desktop_live_wallpaper` while cover mode is running, without restarting the
+/// desktop. Monitors with no active live wallpaper keep showing the user's normal static wallpaper.
+fn sync_live_wallpaper(cx: &mut App) {
+    let live = cx.try_global::<Settings>().is_some_and(|s| s.desktop_live_wallpaper);
+    let host_changed = rf_win::desktop::wallhost::sync(live);
+    let Some(prev) = cx.try_global::<CoverHost>().map(|h| h.live_wallpaper) else { return };
+    if prev != live {
+        cx.global_mut::<CoverHost>().live_wallpaper = live;
+        if live {
+            ensure_live_watch(cx);
+        } else {
+            cx.global::<CoverHost>()._follower.poke(rf_win::desktop::wallwatch::Cause::Manual);
+        }
+    }
+    sync_live_monitors(cx);
+    if prev != live || host_changed {
+        cx.foreground_executor()
+            .spawn(async {
+                rf_win::desktop::cover::reinsert_all();
+            })
+            .detach();
+    }
+}
+
+/// Updates each monitor's cover window to be transparent only while a live wallpaper app is actively
+/// drawing on that monitor, and opaque with the user's static wallpaper otherwise. Returns `true`
+/// when at least one monitor currently shows a live wallpaper.
+fn sync_live_monitors(cx: &mut App) -> bool {
+    let Some(live_enabled) = cx.try_global::<CoverHost>().map(|h| h.live_wallpaper) else { return false };
+    let rects = if live_enabled { rf_win::desktop::wallhost::active_wallpaper_rects() } else { Vec::new() };
+    let mut updates: Vec<(WindowHandle<DesktopView>, Entity<DesktopView>, bool)> = Vec::new();
+    let mut any_active = false;
+    let mut returned_to_static = false;
+    {
+        let host = cx.global_mut::<CoverHost>();
+        for w in &mut host.windows {
+            let active = live_enabled && rf_win::desktop::wallhost::monitor_has_live_wallpaper(w.seen.rect, &rects);
+            any_active |= active;
+            if w.live_active != active {
+                w.live_active = active;
+                if !active {
+                    returned_to_static = true;
+                }
+                updates.push((w.handle, w.view.clone(), active));
+            }
+        }
+    }
+    if !updates.is_empty() {
+        for (handle, view, active) in updates {
+            let bg = cover_background(active);
+            let _ = handle.update(cx, |_, window, _| {
+                window.set_background_appearance(bg);
+                window.refresh();
+            });
+            view.update(cx, |v, cx| v.set_live_active(active, cx));
+        }
+        if returned_to_static && let Some(host) = cx.try_global::<CoverHost>() && host.wallpaper.is_none() {
+            host._follower.poke(rf_win::desktop::wallwatch::Cause::Manual);
+        }
+        sync_corner_patches(cx);
+    }
+    any_active
+}
+
+/// Runs a lightweight per-monitor check ONLY while `desktop_live_wallpaper` is on so covers switch
+/// smoothly between the user's static wallpaper and an attached live wallpaper without black voids.
+fn ensure_live_watch(cx: &mut App) {
+    let Some((generation, live, running)) = cx.try_global::<CoverHost>().map(|h| (h.generation, h.live_wallpaper, h.live_watch_running)) else {
+        return;
+    };
+    if !live || running {
+        return;
+    }
+    cx.global_mut::<CoverHost>().live_watch_running = true;
+    cx.spawn(async move |cx| {
+        let mut last_epoch = rf_win::desktop::wallhost::spawn_epoch();
+        // Check briskly for a moment right after enabling so an already-running app attaching via
+        // TaskbarCreated appears immediately.
+        let mut burst: u8 = 10;
+        loop {
+            let wait = cx.update(|cx| {
+                let Some(host) = cx.try_global::<CoverHost>() else { return None };
+                if host.generation != generation || !host.live_wallpaper {
+                    if host.generation == generation {
+                        cx.global_mut::<CoverHost>().live_watch_running = false;
+                    }
+                    return None;
+                }
+                let any_active = sync_live_monitors(cx);
+                let ep = rf_win::desktop::wallhost::spawn_epoch();
+                if ep != last_epoch {
+                    last_epoch = ep;
+                    burst = 10;
+                }
+                if burst > 0 {
+                    burst -= 1;
+                    Some(Duration::from_millis(200))
+                } else if any_active {
+                    Some(Duration::from_millis(1000))
+                } else {
+                    Some(Duration::from_millis(500))
+                }
+            });
+            match wait {
+                Some(d) => cx.background_executor().timer(d).await,
+                None => break,
+            }
+        }
+    })
+    .detach();
 }
 
 /// The shell host noticed that the shell's desktop window came or went (Explorer closed, restarted, replaced). The desktop windows are
 /// placed again at once (to the bottom of the z-order without a shell desktop, directly above it with one) and the wallpaper is read
 /// again, by the route that fits (see `rf_core::desktop::cover::bare`). Nothing at all while cover mode is off.
 pub fn shell_changed(cx: &mut App) {
-    let Some(host) = cx.try_global::<CoverHost>() else { return };
-    host._follower.poke(rf_win::desktop::wallwatch::Cause::Manual);
+    let Some(_) = cx.try_global::<CoverHost>() else { return };
+    let live = cx.try_global::<Settings>().is_some_and(|s| s.desktop_live_wallpaper);
+    // Start our shell-mode wallpaper host when Explorer leaves, or stop it immediately when Explorer returns.
+    let host_changed = rf_win::desktop::wallhost::sync(live);
+    cx.global::<CoverHost>()._follower.poke(rf_win::desktop::wallwatch::Cause::Manual);
     // (from the message loop, with the app not borrowed: moving a window answers messages the toolkit must be able to take)
     cx.foreground_executor()
-        .spawn(async {
-            rf_win::desktop::bare::shell_changed();
+        .spawn(async move {
+            let placed = rf_win::desktop::bare::shell_changed();
+            if host_changed && !placed {
+                rf_win::desktop::cover::reinsert_all();
+            }
         })
         .detach();
     // (Explorer's desktop came or went: the left-out row is patched whole without it, under the round corners only with it)
+    sync_live_monitors(cx);
     sync_corner_patches(cx);
 }
 
@@ -355,11 +489,11 @@ fn start(cx: &mut App) {
     let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
     let (tx, rx) = futures::channel::mpsc::unbounded::<Event>();
 
-    // the scratch rule: RUSTYFILES_DESKTOP_DIR; the cover desktop is writable (for the user's own Desktop folder, or the scratch one),
+    // the scratch rule: RUSTY_EXPLORER_DESKTOP_DIR; the cover desktop is writable (for the user's own Desktop folder, or the scratch one),
     // unless this looks like a test copy that was meant to use a scratch folder and was not given one right
     let env_dir = std::env::var(super::desktop::args::ENV_DIR).ok();
     let names: Vec<String> = std::env::vars_os().filter_map(|(k, _)| k.into_string().ok()).collect();
-    let config_dir_set = std::env::var_os("RUSTYFILES_CONFIG_DIR").is_some_and(|d| !d.is_empty());
+    let config_dir_set = std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some_and(|d| !d.is_empty());
     let real_ok = std::env::var_os(ENV_REAL_DESKTOP).is_some_and(|v| v == "1");
     let guard = real_desktop_guard(env_dir.as_deref().is_some_and(|d| !d.trim().is_empty()), config_dir_set, &names, real_ok);
     if let Some(why) = &guard {
@@ -422,9 +556,13 @@ fn start(cx: &mut App) {
             None
         }
     };
+    let live_wallpaper = cx.try_global::<Settings>().is_some_and(|s| s.desktop_live_wallpaper);
+    rf_win::desktop::wallhost::sync(live_wallpaper);
     rf_win::desktop::bare::begin();
     cx.set_global(CoverHost {
         generation,
+        live_wallpaper,
+        live_watch_running: false,
         windows: Vec::new(),
         shared: None,
         wallpaper: None,
@@ -434,6 +572,9 @@ fn start(cx: &mut App) {
         _follower: follower,
         _zwatch: zwatch,
     });
+    if live_wallpaper {
+        ensure_live_watch(cx);
+    }
     log::info!("cover: on (generation {generation})");
     drive(rx, generation, cx);
 }
@@ -557,8 +698,10 @@ fn reconcile(cx: &mut App) {
         && let Some(host) = cx.try_global::<CoverHost>()
     {
         host._follower.poke(rf_win::desktop::wallwatch::Cause::Manual);
+        rf_win::desktop::wallhost::sync_geometry();
     }
     // (a window made just now is not on the screen yet and gets its patches when it is: see `create`)
+    sync_live_monitors(cx);
     sync_corner_patches(cx);
 }
 
@@ -571,8 +714,13 @@ fn sync_corner_patches(cx: &mut App) {
     let bare = rf_win::desktop::bare::state_now() == rf_core::desktop::cover::bare::State::Bare;
     let Some(host) = cx.try_global::<CoverHost>() else { return };
     for w in &host.windows {
-        let px = (radius as f32 * w.seen.scale_percent as f32 / 100.0).round() as i32;
-        let rects = if bare { corners::bottom_rows(w.seen.rect, TRIMMED_ROWS) } else { corners::bottom_patches(w.seen.rect, px, TRIMMED_ROWS) };
+        let rects = if w.live_active {
+            // While a live wallpaper app draws behind this transparent cover, leave the bottom row unobstructed.
+            Vec::new()
+        } else {
+            let px = (radius as f32 * w.seen.scale_percent as f32 / 100.0).round() as i32;
+            if bare { corners::bottom_rows(w.seen.rect, TRIMMED_ROWS) } else { corners::bottom_patches(w.seen.rect, px, TRIMMED_ROWS) }
+        };
         rf_win::desktop::cornerpatch::set(w.hwnd, &rects);
     }
 }
@@ -619,6 +767,7 @@ fn create(infos: &[MonitorInfo], index: usize, cx: &mut App) {
         wallpaper: host.wallpaper.clone(),
         virtual_names: shared.names.clone(),
     };
+    let live_active = host.live_wallpaper && rf_win::desktop::wallhost::monitor_has_live_wallpaper(m.rect, &rf_win::desktop::wallhost::active_wallpaper_rects());
     // The window is made HIDDEN, and shown by `place` below once it is a cover window: made visible at once it would flash above
     // every program (a pop-up starts topmost) before the first message of the loop.
     let opts = WindowOptions {
@@ -631,10 +780,16 @@ fn create(infos: &[MonitorInfo], index: usize, cx: &mut App) {
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
-        window_background: WindowBackgroundAppearance::Opaque,
+        window_background: cover_background(live_active),
         ..Default::default()
     };
-    let handle = match cx.open_window(opts, move |_, cx| cx.new(|cx| DesktopView::hosted(hosted, cx))) {
+    let handle = match cx.open_window(opts, move |_, cx| {
+        cx.new(|cx| {
+            let mut v = DesktopView::hosted(hosted, cx);
+            v.set_live_active(live_active, cx);
+            v
+        })
+    }) {
         Ok(h) => h,
         Err(e) => {
             log::error!("cover: cannot open a window for a monitor: {e:#}");
@@ -646,7 +801,7 @@ fn create(infos: &[MonitorInfo], index: usize, cx: &mut App) {
     let Ok(hwnd) = handle.update(cx, |_, window, _| crate::look::window::hwnd_of(window)) else { return };
     let Ok(view) = handle.entity(cx) else { return };
     let seen = Have { key: m.device_key.clone(), rect: m.rect, scale_percent: m.scale_percent, work: m.work };
-    cx.global_mut::<CoverHost>().windows.push(CoverWindow { key: m.device_key.clone(), handle, view: view.clone(), hwnd, seen });
+    cx.global_mut::<CoverHost>().windows.push(CoverWindow { key: m.device_key.clone(), handle, view: view.clone(), hwnd, seen, live_active });
     let rect = m.rect;
     // the style, the procedure, the place and the show: from the message loop
     cx.spawn(async move |cx| {
@@ -699,6 +854,7 @@ pub fn stop(cx: &mut App) {
         let _ = w.handle.update(cx, |_, window, _| window.remove_window());
     }
     rf_win::desktop::cover::set_raised(false);
+    rf_win::desktop::wallhost::stop();
     rf_win::desktop::bare::end();
     drop(host);
     log::info!("cover: off");
@@ -726,18 +882,18 @@ mod tests {
         // an ordinary start of the product: writable
         assert_eq!(guard(false, false, &names(&["PATH", "USERNAME"]), false), None);
         // the scratch variable has a value: the scratch rules decide
-        assert_eq!(guard(true, true, &names(&["RUSTYFILES_DESKTOP_DIR"]), false), None);
+        assert_eq!(guard(true, true, &names(&["RUSTY_EXPLORER_DESKTOP_DIR"]), false), None);
         // a test copy (its own config folder) with no scratch folder: protected
         assert!(guard(false, true, &names(&["PATH"]), false).is_some());
         // a misspelt name, with or without a test config
-        for typo in ["RUSTYFILES_DESKTOPDIR", "rustyfiles_desktop_folder", "RUSTYFILES_DESKTOP_DIRR"] {
+        for typo in ["RUSTY_EXPLORER_DESKTOPDIR", "rusty_explorer_desktop_folder", "RUSTY_EXPLORER_DESKTOP_DIRR"] {
             assert!(guard(false, false, &names(&[typo]), false).is_some(), "{typo}");
         }
         // the right name alone (set but empty, so not "given") is not a typo
-        assert_eq!(guard(false, false, &names(&["RUSTYFILES_DESKTOP_DIR"]), false), None);
+        assert_eq!(guard(false, false, &names(&["RUSTY_EXPLORER_DESKTOP_DIR"]), false), None);
         // the explicit yes
-        assert_eq!(guard(false, true, &names(&["RUSTYFILES_DESKTOPDIR"]), true), None);
-        assert!(!super::ENV_REAL_DESKTOP.to_ascii_uppercase().starts_with("RUSTYFILES_DESKTOP"), "the explicit switch is not caught by the typo rule");
+        assert_eq!(guard(false, true, &names(&["RUSTY_EXPLORER_DESKTOPDIR"]), true), None);
+        assert!(!super::ENV_REAL_DESKTOP.to_ascii_uppercase().starts_with("RUSTY_EXPLORER_DESKTOP"), "the explicit switch is not caught by the typo rule");
     }
 
     #[test]
@@ -892,7 +1048,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("rf-cover-scratch-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let args = |folder: Option<&std::path::Path>| PreviewArgs { folder: folder.map(std::path::Path::to_path_buf), writable: true, monitor: None, ignored: Vec::new() };
-        // RUSTYFILES_DESKTOP_DIR set to a folder: that folder is the desktop (writable, its own layout file)
+        // RUSTY_EXPLORER_DESKTOP_DIR set to a folder: that folder is the desktop (writable, its own layout file)
         let a = args(Some(&dir));
         let (mode, _) = resolve_mode(&a, None, None);
         assert_eq!(mode, Mode::Scratch(dir.clone()));
@@ -962,5 +1118,17 @@ mod tests {
         let bare = super::choose_wallpaper(Route::RegistryOnly, None, &mut last, || reg_wp.clone());
         assert_eq!(bare.source, Source::Registry);
         assert!(last.is_none());
+    }
+
+    #[test]
+    fn live_wallpaper_setting_defaults_off_and_controls_cover_transparency() {
+        use gpui_kit::WindowBackgroundAppearance;
+        let def = Settings::default();
+        assert!(!def.desktop_live_wallpaper, "off by default so static desktops stay opaque");
+        assert_eq!(super::cover_background(false), WindowBackgroundAppearance::Opaque);
+        assert_eq!(super::cover_background(true), WindowBackgroundAppearance::Transparent);
+        let on = Settings { desktop_live_wallpaper: true, ..Default::default() };
+        let back = Settings::parse_lenient_pub(&toml::to_string_pretty(&on).unwrap()).unwrap();
+        assert!(back.desktop_live_wallpaper);
     }
 }

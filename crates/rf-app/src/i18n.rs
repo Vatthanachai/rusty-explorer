@@ -315,7 +315,7 @@ pub fn english_of(shown: &str) -> Option<&'static str> {
                 None => tr,
                 Some(i) => table(i).and_then(|t| t.get(&key_id(tr)).copied()).unwrap_or(en),
             };
-            m.entry(local).or_insert(en);
+            m.entry(named(local)).or_insert(named(en));
         }
         Box::leak(Box::new(m))
     });
@@ -327,6 +327,70 @@ pub fn key_id(key: &str) -> u32 {
     key.bytes().fold(0x811C_9DC5u32, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193))
 }
 
+/// The program's name as people read it.
+pub const NAME: &str = "Rusty Explorer";
+/// The program's name in file names (`rusty-explorer.exe`, `rusty-explorer.log`).
+const FILE_NAME: &str = "rusty-explorer";
+
+/// `s` with the program's old name "rustyfiles" changed to [`NAME`], or to [`FILE_NAME`] where it names a file. WHY HERE: the
+/// texts and their translations in every language still say "rustyfiles", and a text's key is the id of its translations
+/// (`key_id`), so renaming the keys would lose them all; the name is put in when a text is shown instead. Left as they are: a
+/// name inside another one (a link, `scoop-rustyfiles`, a path) and the website (`rustyfiles.com`, `.org`).
+pub fn renamed(s: &str) -> std::borrow::Cow<'_, str> {
+    const OLD: &str = "rustyfiles";
+    if !s.as_bytes().windows(OLD.len()).any(|w| w.eq_ignore_ascii_case(OLD.as_bytes())) {
+        return std::borrow::Cow::Borrowed(s);
+    }
+    let (b, mut out, mut i, mut kept) = (s.as_bytes(), String::with_capacity(s.len() + 8), 0, 0);
+    while i + OLD.len() <= b.len() {
+        if !b[i..i + OLD.len()].eq_ignore_ascii_case(OLD.as_bytes()) {
+            i += 1;
+            continue;
+        }
+        let after = &s[i + OLD.len()..];
+        let inside = i > 0 && (b[i - 1].is_ascii_alphanumeric() || b"/\\._-".contains(&b[i - 1]));
+        let site = after.starts_with(".com") || after.starts_with(".org");
+        let file = {
+            let rest = after.strip_prefix('-').map(|r| r.trim_start_matches(|c: char| c.is_ascii_alphabetic())).unwrap_or(after);
+            [".exe", ".dll", ".log", ".lnk"].iter().any(|x| rest.starts_with(x))
+        };
+        if !inside && !site {
+            out.push_str(&s[kept..i]);
+            out.push_str(if file { FILE_NAME } else { NAME });
+            kept = i + OLD.len();
+            // English wrote the old name's possessive without an s ("rustyfiles' own"); the new name takes one
+            if !file && after.starts_with("' ") {
+                out.push_str("'s");
+                kept += 1;
+            }
+            // Turkish: after the old name's voiceless "s" the locative and ablative took "'ta"/"'tan"; after the new name's "r"
+            // they take "'da"/"'dan" ("Explorer'da"). The vowel suffixes ('ı, 'ın, 'a, 'lar) fit both names as they are.
+            if !file {
+                for apostrophe in ["'", "\u{2019}"] {
+                    if after.strip_prefix(apostrophe).is_some_and(|r| r.starts_with("ta")) {
+                        out.push_str(apostrophe);
+                        out.push('d');
+                        kept += apostrophe.len() + 1;
+                        break;
+                    }
+                }
+            }
+        }
+        i += OLD.len();
+    }
+    out.push_str(&s[kept..]);
+    std::borrow::Cow::Owned(out)
+}
+
+/// [`renamed`] for a text that lives for the whole run: made once per text and kept.
+fn named(s: &'static str) -> &'static str {
+    static MADE: LazyLock<parking_lot::Mutex<HashMap<usize, &'static str>>> = LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+    match renamed(s) {
+        std::borrow::Cow::Borrowed(_) => s,
+        std::borrow::Cow::Owned(o) => *MADE.lock().entry(s.as_ptr() as usize).or_insert_with(|| Box::leak(o.into_boxed_str())),
+    }
+}
+
 /// Looks `key` up in the active non-Turkish language (None when missing).
 fn lookup(key: &str) -> Option<&'static str> {
     match active() {
@@ -334,18 +398,19 @@ fn lookup(key: &str) -> Option<&'static str> {
         Lang::En => EN.get(key).copied(),
         Lang::Other(i) => table(i).and_then(|t| t.get(&key_id(key)).copied()).or_else(|| EN.get(key).copied()),
     }
+    .map(named)
 }
 
 /// Translates a Turkish literal. Missing entries fall back to English, then to the Turkish text.
 pub fn t(tr: &'static str) -> &'static str {
     if is_tr() {
-        return tr;
+        return named(tr);
     }
     match lookup(tr) {
         Some(s) => s,
         None => {
             log::debug!("i18n: missing text for {tr:?}");
-            tr
+            named(tr)
         }
     }
 }
@@ -355,7 +420,7 @@ pub fn t(tr: &'static str) -> &'static str {
 /// "Geri al" in Polish).
 pub fn t_tip(tr: &'static str) -> String {
     if is_tr() {
-        return tr.to_string();
+        return named(tr).to_string();
     }
     if let Some(s) = lookup(tr) {
         return s.to_string();
@@ -369,11 +434,11 @@ pub fn t_tip(tr: &'static str) -> String {
 /// Inline pair for the rare Turkish word that needs two different English translations
 /// (e.g. "Açık" = "Light" theme vs "On" toggle). Other languages key it by the English text.
 pub fn tx(tr: &'static str, en: &'static str) -> &'static str {
-    match active() {
+    named(match active() {
         Lang::Tr | Lang::System => tr,
         Lang::En => en,
         Lang::Other(i) => table(i).and_then(|t| t.get(&key_id(&format!("en:{en}"))).copied()).unwrap_or(en),
-    }
+    })
 }
 
 /// Translates a dynamic string that may be a known Turkish text (error messages from the
@@ -386,6 +451,10 @@ fn coded(s: &str) -> Option<(&str, &str)> {
 }
 
 pub fn td(s: &str) -> String {
+    renamed(&td_raw(s)).into_owned()
+}
+
+fn td_raw(s: &str) -> String {
     if is_tr() {
         return s.to_string();
     }
@@ -457,6 +526,27 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_old_name_in_a_text_reads_as_the_new_one_except_in_links_and_the_website() {
+        assert_eq!(renamed("rustyfiles'ı yeniden başlat"), "Rusty Explorer'ı yeniden başlat");
+        assert_eq!(renamed("Restart rustyfiles"), "Restart Rusty Explorer");
+        assert_eq!(renamed("rustyfiles' own list"), "Rusty Explorer's own list");
+        assert_eq!(renamed("rustyfiles'ın ayarları"), "Rusty Explorer'ın ayarları", "a Turkish ending is not a possessive s");
+        assert_eq!(renamed("rustyfiles'ta aç"), "Rusty Explorer'da aç", "after the r, -ta becomes -da");
+        assert_eq!(renamed("rustyfiles'tan çık"), "Rusty Explorer'dan çık");
+        assert_eq!(renamed("rustyfiles\u{2019}ta"), "Rusty Explorer\u{2019}da");
+        assert_eq!(renamed("rustyfiles'a ve rustyfiles'lar"), "Rusty Explorer'a ve Rusty Explorer'lar", "vowel endings fit as they are");
+        assert_eq!(renamed("rustyfilesin asetukset"), "Rusty Explorerin asetukset", "a word ending stays on");
+        assert_eq!(renamed("Rustyfiles-Fenster"), "Rusty Explorer-Fenster");
+        assert_eq!(renamed("end rustyfiles.exe and rustyfiles-shellguard.exe"), "end rusty-explorer.exe and rusty-explorer-shellguard.exe");
+        assert_eq!(renamed("see rustyfiles.com, not rustyfiles.org"), "see rustyfiles.com, not rustyfiles.org");
+        assert_eq!(renamed("github.com/owner/rustyfiles and scoop-rustyfiles"), "github.com/owner/rustyfiles and scoop-rustyfiles");
+        assert!(matches!(renamed("nothing to change"), std::borrow::Cow::Borrowed(_)));
+        // a text that lives for the run is made once
+        let text = "rustyfiles hazır";
+        assert!(std::ptr::eq(named(text), named(text)));
+    }
+
+    #[test]
     fn en_keys_unique_and_nonempty() {
         let mut seen = std::collections::HashSet::new();
         for (tr, en) in crate::i18n_en::EN {
@@ -502,7 +592,7 @@ mod tests {
         // One test mutates the global language; keep everything in it.
         set(Lang::Tr);
         for (tr, _) in crate::i18n_en::EN {
-            assert_eq!(t(tr), *tr);
+            assert_eq!(t(tr), renamed(tr), "Turkish shows the key, with the new name");
         }
         assert_eq!(items(1), "1 öğe");
         assert_eq!(pct(53.), "%53");

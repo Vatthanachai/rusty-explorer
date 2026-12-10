@@ -14,7 +14,7 @@ import CryptoKit
 /// one and then switches installed.json, so a failed update leaves the old one working.
 /// RF_ADDONS_MANIFEST names another list (a URL or a file) for testing.
 enum Addons {
-    static let manifestURL = URL(string: "https://raw.githubusercontent.com/gelenmedya/rustyfiles/main/addons.json")!
+    static let manifestURL = URL(string: "https://raw.githubusercontent.com/Vatthanachai/rusty-explorer/main/addons.json")!
     #if arch(x86_64)
     static let platform = "macos-x64"
     #else

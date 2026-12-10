@@ -19,7 +19,7 @@ fn make(dir: &Path, n: usize) {
         if i < 100 {
             std::fs::create_dir_all(&sub).unwrap();
         }
-        std::fs::write(sub.join(format!("file{i:06}.txt")), format!("rustyfiles recycle bench {i}\n").repeat(8)).unwrap();
+        std::fs::write(sub.join(format!("file{i:06}.txt")), format!("rusty-explorer recycle bench {i}\n").repeat(8)).unwrap();
     }
 }
 
@@ -74,13 +74,13 @@ fn main() {
     println!("Windows' engine: {n} files in {shell_s:.2} s ({ok:?}), folder gone: {}", !a.exists());
 
     // rustyfiles: the folder renamed into the bin
-    let b = root.join("rustyfiles-way");
+    let b = root.join("rusty-explorer-way");
     make(&b, n);
     let tracker = Arc::new(rf_win::fileops::Tracker::new(Box::new(|_, _, _| {}), Arc::new(AtomicBool::new(false))));
     let t = Instant::now();
     let left = rf_win::fastrecycle::recycle(std::slice::from_ref(&b), &tracker);
     let ours_s = t.elapsed().as_secs_f64();
-    println!("rustyfiles: {n} files in {:.3} s, left for the engine: {}, folder gone: {}", ours_s, left.len(), !b.exists());
+    println!("rusty-explorer: {n} files in {:.3} s, left for the engine: {}, folder gone: {}", ours_s, left.len(), !b.exists());
     println!("{:.0}x faster", shell_s / ours_s.max(1e-6));
 
     println!("this run's items removed from the bin: {}", clean(&root));

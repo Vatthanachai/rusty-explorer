@@ -1,4 +1,4 @@
-//! Hızlı Bakış (QuickLook): Boşluk ile açılan önizleme penceresi ve pencere yöneticisi.
+//! Quick Look (QuickLook): the preview window that Space opens, and its window manager.
 
 pub mod app;
 pub mod config;
@@ -28,12 +28,12 @@ pub struct ShowOpts {
     pub pin: bool,
 }
 
-/// Önizleme pencereleri: sabitlenmemiş tek bir etkin pencere ve sabitlenmişler.
+/// The preview windows: one active window that is not pinned, and the pinned ones.
 #[derive(Default)]
 pub struct LookManager {
     active: Option<WindowHandle<LookWindow>>,
     pinned: Vec<WindowHandle<LookWindow>>,
-    /// Küçük resim/simge önbelleği (önizleme pencereleri paylaşır).
+    /// The thumbnail and icon cache (shared by the preview windows).
     images: Option<Entity<crate::image_cache::ImageCache>>,
 }
 
@@ -68,7 +68,7 @@ impl LookManager {
         i
     }
 
-    /// Etkin pencere hâlâ açıksa onu günceller; kapanmışsa unutur.
+    /// Updates the active window if it is still open; forgets it if it has closed.
     fn with_active<R>(cx: &mut App, f: impl FnOnce(&mut LookWindow, &mut Window, &mut Context<LookWindow>) -> R) -> Option<R> {
         let h = Self::global(cx).active?;
         match h.update(cx, f) {
@@ -81,7 +81,7 @@ impl LookManager {
         }
     }
 
-    /// Kancaya kendi pencerelerimizi bildirir (öndeyken tuşlar geçerli olsun).
+    /// Tells the hook which windows are ours (so that keys count while one is in front).
     fn report_windows(cx: &mut App) {
         let m = Self::global(cx);
         let handles: Vec<_> = m.active.iter().chain(m.pinned.iter()).copied().collect();
@@ -103,7 +103,7 @@ impl LookManager {
 
     pub fn show(path: PathBuf, opts: ShowOpts, cx: &mut App) {
         trace::start();
-        // kabuk API'leri `C:/a/b` biçimini ayrıştıramaz (özellikler, küçük resimler boş gelir)
+        // the shell APIs cannot parse the `C:/a/b` form (properties and thumbnails come back empty)
         let path = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
         if opts.pin {
             Self::pin_current(cx);
@@ -113,23 +113,27 @@ impl LookManager {
             }
             return;
         }
-        Self::open(path, opts, cx);
+        Self::open(path, opts, None, cx);
         if opts.pin {
             Self::pin_current(cx);
         }
     }
 
-    fn open(path: PathBuf, opts: ShowOpts, cx: &mut App) {
+    /// `other`: a second file, compared with `path` (see [`LookManager::compare`]).
+    fn open(path: PathBuf, opts: ShowOpts, other: Option<PathBuf>, cx: &mut App) {
         let s = cx.global::<LookSettings>().clone();
         let work = rect(rf_win::look::win::work_area_at_cursor());
-        // a file in a slow place (a network drive) opens off the UI thread, in the window
-        let slow = rf_win::drives::slow_to_read(&path);
-        let (viewer, prepared): (Box<dyn viewer::Viewer>, _) =
-            if slow { (Box::new(window::Opening), window::Opening::prepared(&path)) } else { window::prepare_viewer(&path, cx) };
+        // a file in a slow place (a network drive) opens off the UI thread, in the window (two compared files always do)
+        let slow = other.is_none() && rf_win::drives::slow_to_read(&path);
+        let (viewer, prepared): (Box<dyn viewer::Viewer>, _) = match &other {
+            Some(o) => viewers::compare::open(&path, o, cx),
+            None if slow => (Box::new(window::Opening), window::Opening::prepared(&path)),
+            None => window::prepare_viewer(&path, cx),
+        };
         let size = geometry::fit(prepared.preferred, work, prepared.fit_ratio);
         let r = geometry::first_rect(size, work);
         let topmost = opts.topmost || s.look_topmost;
-        // imlecin monitörü: GPUI koordinatları o monitörün ölçeğiyle çevirsin (çok monitörlü, farklı DPI)
+        // the pointer's monitor: GPUI converts the coordinates with that monitor's scale (several monitors with different DPI)
         let display_id = cx
             .displays()
             .into_iter()
@@ -153,7 +157,11 @@ impl LookManager {
             if topmost {
                 rf_win::look::win::set_topmost(hwnd, true);
             }
-            cx.new(|cx| LookWindow::new(path, topmost, viewer, prepared, window, cx))
+            cx.new(|cx| {
+                let mut w = LookWindow::new(path, topmost, viewer, prepared, window, cx);
+                w.other = other;
+                w
+            })
         }) {
             Ok(h) => {
                 // opened without focus and not kept on top: in front of the window it was opened from all the same, without taking
@@ -174,6 +182,18 @@ impl LookManager {
         }
     }
 
+    /// Two files side by side (Space on two selected files in rustyfiles): in the open window,
+    /// else in a new one.
+    pub fn compare(left: PathBuf, right: PathBuf, cx: &mut App) {
+        trace::start();
+        let fix = |p: PathBuf| PathBuf::from(p.to_string_lossy().replace('/', "\\"));
+        let (left, right) = (fix(left), fix(right));
+        if Self::with_active(cx, |v, w, cx| v.set_pair(left.clone(), right.clone(), w, cx)).is_some() {
+            return;
+        }
+        Self::open(left, ShowOpts::default(), Some(right), cx);
+    }
+
     pub fn close(cx: &mut App) {
         Self::with_active(cx, |_, w, _| w.remove_window());
         Self::global(cx).active = None;
@@ -188,7 +208,7 @@ impl LookManager {
         Self::with_active(cx, |_, w, _| w.toggle_fullscreen());
     }
 
-    /// Seçim değişti: açık pencere yeni dosyayı gösterir.
+    /// The selection changed: the open window shows the new file.
     pub fn switch(path: PathBuf, cx: &mut App) {
         let path = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
         if Self::current_path(cx).as_ref() == Some(&path) {
@@ -209,7 +229,7 @@ impl LookManager {
         Self::close(cx);
     }
 
-    /// Etkin pencereyi sabitler: açık kalır, bir sonraki önizleme yeni pencere açar.
+    /// Pins the active window: it stays open, and the next preview opens a new window.
     pub fn pin_current(cx: &mut App) {
         let Some(h) = Self::global(cx).active.take() else { return };
         if h

@@ -1,4 +1,4 @@
-//! Dosyayı FilmCraft ile açma, kare ve ses okuma.
+//! Opening a file with FilmCraft, reading frames and sound.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -8,10 +8,10 @@ use filmcraft_media::reader::{FileReader, open_reader_within};
 use filmcraft_media::{FrameRequest, MediaInfo, SharedSource};
 use filmcraft_time::Tick;
 
-/// Kare pikselleri (FilmCraft'ın biçimi: 8/16 bit YUV düzlemleri ya da RGBA).
+/// A frame's pixels (FilmCraft's format: 8/16-bit YUV planes or RGBA).
 pub type Planes = filmcraft_frame::PixelData;
 
-/// Akışla okunmayan biçimler en çok bu kadar bayta kadar belleğe alınır.
+/// Formats that are not read as a stream are loaded into memory up to this many bytes.
 pub(crate) const WHOLE_FILE_MAX: u64 = 64 << 20;
 
 #[derive(Clone, Debug)]
@@ -25,7 +25,7 @@ pub struct Frame {
 }
 
 impl Frame {
-    /// Tek renkli 8 bit 4:2:0 kare (BT.709, sınırlı aralık); testler ve yer tutucular için.
+    /// A single-colour 8-bit 4:2:0 frame (BT.709, limited range); for tests and placeholders.
     pub fn yuv420_solid(width: u32, height: u32, y: u8, u: u8, v: u8) -> Frame {
         let (cw, ch) = (width.div_ceil(2) as usize, height.div_ceil(2) as usize);
         let planes = [Arc::new(vec![y; (width * height) as usize]), Arc::new(vec![u; cw * ch]), Arc::new(vec![v; cw * ch])];
@@ -40,7 +40,7 @@ impl Frame {
 }
 
 impl Frame {
-    /// Tek renkli 16 bit kaplı (`bits` anlamlı) 4:2:0 kare (BT.709, sınırlı aralık); testler için.
+    /// A single-colour 4:2:0 frame in 16-bit containers (`bits` significant) (BT.709, limited range); for tests.
     pub fn yuv420_solid_16(width: u32, height: u32, bits: u32, y: u16, u: u16, v: u16) -> Frame {
         let (cw, ch) = (width.div_ceil(2) as usize, height.div_ceil(2) as usize);
         let planes = [Arc::new(vec![y; (width * height) as usize]), Arc::new(vec![u; cw * ch]), Arc::new(vec![v; cw * ch])];
@@ -54,14 +54,15 @@ impl Frame {
     }
 }
 
-/// Açılmış bir video ya da ses dosyası.
+/// An opened video or audio file.
 #[derive(Clone)]
 pub struct Media {
     src: SharedSource,
 }
 
-/// Dosyayı açar: yalnız dizini okunur, kareler gerektikçe gelir.
+/// Opens the file: only its index is read, the frames come as needed.
 pub fn open(path: &Path) -> anyhow::Result<Media> {
+    crate::png::register();
     let reader = FileReader::open(path).with_context(|| path.display().to_string())?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let src = open_reader_within(&name, Arc::new(reader), &filmcraft_codecs::reader_openers(), &filmcraft_codecs::openers(), WHOLE_FILE_MAX)
@@ -69,7 +70,7 @@ pub fn open(path: &Path) -> anyhow::Result<Media> {
     Ok(Media { src })
 }
 
-/// Uzantısına göre bu oynatıcının deneyeceği bir dosya mı.
+/// Whether, by its extension, this is a file this player will try.
 pub fn can_open(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     filmcraft_media::VIDEO_EXTENSIONS.contains(&ext.as_str()) || filmcraft_media::AUDIO_EXTENSIONS.contains(&ext.as_str())
@@ -84,15 +85,15 @@ impl Media {
         self.src.info()
     }
 
-    /// Süre (saniye).
+    /// The duration (seconds).
     pub fn duration(&self) -> f64 {
         self.info().duration.seconds()
     }
 
-    /// `t` saniyesinde gösterilen kare.
+    /// The frame shown at second `t`.
     pub fn frame_at(&self, t: f64) -> anyhow::Result<Frame> {
         let f = self.src.video_frame(FrameRequest::full(Tick::from_seconds_f64(t))).map_err(|e| anyhow!("{e}"))?;
-        // FilmCraft'ın kare zamanı yalnız bilgi amaçlı (çoğu kaynakta 0): `t`'yi kapsayan karenin başı hesaplanır.
+        // FilmCraft's frame time is informational only (0 in most sources): the start of the frame that covers `t` is computed.
         let pts = match self.info().video.as_ref().map(|v| v.frame_rate.as_f64()).filter(|r| *r > 0.0) {
             Some(fps) => (t * fps + 1e-6).floor() / fps,
             None => f.pts.seconds(),
@@ -100,7 +101,7 @@ impl Media {
         Ok(Frame { width: f.width, height: f.height, planes: f.data.clone(), color: f.color, pts })
     }
 
-    /// `start_sample`'dan başlayan `frames` ses karesi, `rate` örnekleme hızında, kanallar araya karışık.
+    /// `frames` audio frames from `start_sample`, at sample rate `rate`, the channels interleaved.
     pub fn audio(&self, start_sample: i64, frames: usize, rate: u32) -> anyhow::Result<Vec<f32>> {
         if !self.info().has_audio() {
             return Err(anyhow!("no audio stream"));

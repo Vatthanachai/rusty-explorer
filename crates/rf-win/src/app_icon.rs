@@ -3,14 +3,14 @@
 //! icon is written into those shortcuts when it is chosen, after an install or an update, and at every start (an update may write the
 //! shortcuts again after its own hook has run); an empty icon gives the shortcut back the program's own.
 //!
-//! Only shortcuts whose target is a `rustyfiles.exe` are touched: a user's own shortcut of the same name to something else stays.
+//! Only shortcuts whose target is a `rusty-explorer.exe` are touched: a user's own shortcut of the same name to something else stays.
 
 use std::path::{Path, PathBuf};
 
 use crate::shortcut;
 
 /// The name Velopack gives the shortcuts (the package title).
-const LINK: &str = "rustyfiles.lnk";
+const LINK: &str = "Rusty Explorer.lnk";
 
 /// The places rustyfiles' shortcuts are kept in: the Start menu's programs, the desktop, the taskbar's pins.
 pub fn candidates() -> Vec<PathBuf> {
@@ -27,7 +27,7 @@ pub fn candidates() -> Vec<PathBuf> {
 
 /// Whether a shortcut's target is rustyfiles' program.
 fn points_at_us(target: &str) -> bool {
-    Path::new(target).file_name().is_some_and(|n| n.eq_ignore_ascii_case("rustyfiles.exe"))
+    Path::new(target).file_name().is_some_and(|n| n.eq_ignore_ascii_case("rusty-explorer.exe"))
 }
 
 /// The icon (`path`, index) a shortcut should have for the choice `wanted` (`None`: the program's own, an empty location).
@@ -79,7 +79,7 @@ mod tests {
         crate::shell::ensure_com();
         let dir = std::env::temp_dir().join(format!("rf-app-icon-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let exe = dir.join("rustyfiles.exe");
+        let exe = dir.join("rusty-explorer.exe");
         let other = dir.join("notepad.exe");
         std::fs::write(&exe, b"x").unwrap();
         std::fs::write(&other, b"x").unwrap();
@@ -89,7 +89,7 @@ mod tests {
         shortcut::create(&theirs, &other).unwrap();
         let icon = dir.join("mine.ico").to_string_lossy().into_owned();
         let links = [ours.clone(), theirs.clone(), dir.join("gone.lnk")];
-        assert_eq!(apply_to(&links, Some(&icon)), 1, "only the shortcut to rustyfiles.exe");
+        assert_eq!(apply_to(&links, Some(&icon)), 1, "only the shortcut to rusty-explorer.exe");
         assert_eq!(shortcut::details(&ours).unwrap().icon, icon);
         assert_eq!(shortcut::details(&theirs).unwrap().icon, "");
         assert_eq!(apply_to(&links, Some(&icon)), 0, "nothing to do the second time");

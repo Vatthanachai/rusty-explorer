@@ -869,7 +869,7 @@ impl FolderView {
                 self.set_reselect(name);
             } else {
                 let name = crate::archive_view::unique_name(t!("Yeni metin belgesi"), ".txt", &taken);
-                let tmp = std::env::temp_dir().join(format!("rustyfiles-new-{}", std::process::id()));
+                let tmp = std::env::temp_dir().join(format!("rusty-explorer-new-{}", std::process::id()));
                 let file = tmp.join(&name);
                 if std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&file, b"")).is_ok() {
                     crate::archive_view::add_into(cx, archive, std::path::PathBuf::from(inner), vec![file]);
@@ -895,7 +895,7 @@ impl FolderView {
                 if folder {
                     return rf_win::ftp::make_dir(&url, &made);
                 }
-                let tmp = std::env::temp_dir().join(format!("rustyfiles-new-{}", std::process::id()));
+                let tmp = std::env::temp_dir().join(format!("rusty-explorer-new-{}", std::process::id()));
                 std::fs::create_dir_all(&tmp)?;
                 let file = tmp.join(&made);
                 std::fs::write(&file, b"")?;
@@ -1027,9 +1027,8 @@ impl FolderView {
 
     /// The extension (with its dot) that the list hides for this entry, if any.
     pub(crate) fn hidden_extension(&self, ei: u32, cx: &App) -> Option<String> {
-        let e = self.entry(ei);
-        let hidden = !cx.global::<crate::settings::Settings>().show_extensions && !e.is_dir() && !e.ext.is_empty();
-        hidden.then(|| e.name[e.stem_len()..].to_string())
+        let ext = crate::folder_view::ExtDisplay::from_settings(cx.global::<crate::settings::Settings>());
+        hidden_ext_for(self.entry(ei), ext)
     }
 
     pub fn commit_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -1934,4 +1933,40 @@ pub(crate) fn drop_on_program(program: PathBuf, files: Vec<PathBuf>, window: &mu
             _ => {}
         }
     }).detach();
+}
+
+/// The extension (with its dot) that a list hides for `e` under `ext`, preserving its original casing for rename commit.
+fn hidden_ext_for(e: &rf_core::Entry, ext: crate::folder_view::ExtDisplay) -> Option<String> {
+    (!e.is_dir() && ext.hides(&e.ext)).then(|| e.name[e.stem_len()..].to_string())
+}
+
+#[cfg(test)]
+mod hidden_ext_tests {
+    use super::hidden_ext_for;
+    use crate::folder_view::ExtDisplay;
+    use rf_core::{Entry, EntryKind};
+
+    fn file(name: &str) -> Entry {
+        Entry::new(name, EntryKind::File, 0, 0, 0, 0)
+    }
+
+    fn dir(name: &str) -> Entry {
+        Entry::new(name, EntryKind::Dir, 0, 0, 0, 0)
+    }
+
+    #[test]
+    fn shortcut_extension_is_preserved_for_rename_when_hidden() {
+        let all = ExtDisplay { show: true, hide_shortcuts: false };
+        let no_links = ExtDisplay { show: true, hide_shortcuts: true };
+        let none = ExtDisplay { show: false, hide_shortcuts: false };
+
+        assert_eq!(hidden_ext_for(&file("4-Media.lnk"), all), None);
+        assert_eq!(hidden_ext_for(&file("4-Media.lnk"), no_links).as_deref(), Some(".lnk"));
+        assert_eq!(hidden_ext_for(&file("Site.URL"), no_links).as_deref(), Some(".URL"));
+        assert_eq!(hidden_ext_for(&file("Tool.AppRef-MS"), no_links).as_deref(), Some(".AppRef-MS"));
+        assert_eq!(hidden_ext_for(&file("report.pdf"), no_links), None);
+        assert_eq!(hidden_ext_for(&dir("dir.lnk"), no_links), None);
+        assert_eq!(hidden_ext_for(&file(".lnk"), no_links), None);
+        assert_eq!(hidden_ext_for(&file("report.pdf"), none).as_deref(), Some(".pdf"));
+    }
 }

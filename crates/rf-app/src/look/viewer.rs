@@ -1,4 +1,4 @@
-//! Görüntüleyici sözleşmesi: dosyaya bakış (`Probe`), öncelik sırasıyla seçim (`pick`).
+//! The viewer contract: a look at the file (`Probe`), and choosing by priority (`pick`).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -6,16 +6,16 @@ use std::rc::Rc;
 
 use gpui_kit::{AnyElement, App, Modifiers, SharedString, Window};
 
-/// Dosyanın başından okunan bayt sayısı (tür tanıma için).
+/// How many bytes are read from the start of the file (to tell its type).
 pub const HEAD_LEN: usize = 16 * 1024;
 
-/// Görüntüleyicilerin karar verdiği bilgi: ad, uzantı, ilk baytlar.
+/// What the viewers decide by: the name, the extension, the first bytes.
 #[derive(Clone, Debug)]
 pub struct Probe {
     pub path: PathBuf,
-    /// Küçük harf, noktasız.
+    /// Lower case, without the dot.
     pub ext: String,
-    /// İlk 16 KB (klasörde, yoksa ya da okunamazsa boş).
+    /// The first 16 KB (empty for a folder, or when missing or unreadable).
     pub head: Vec<u8>,
     pub is_dir: bool,
     pub exists: bool,
@@ -43,7 +43,7 @@ impl Probe {
         Probe { path: path.to_path_buf(), ext: Probe::ext_of(path), head, is_dir, exists: meta.is_some() }
     }
 
-    /// Normal, var olan bir dosya (klasör ya da sanal öğe değil).
+    /// An ordinary file that exists (not a folder or a virtual item).
     pub fn is_file(&self) -> bool {
         self.exists && !self.is_dir
     }
@@ -81,20 +81,20 @@ pub enum ThemeChoice {
 /// [`Viewer::take_loaded`].
 pub type Loaded = Box<dyn std::any::Any + Send>;
 
-/// Görüntüleyicinin pencereye bildirdikleri.
+/// What the viewer tells the window.
 #[derive(Clone, Debug)]
 pub struct Prepared {
-    /// İçeriğin istediği boyut (mantıksal piksel).
+    /// The size the content asks for (logical pixels).
     pub preferred: (f32, f32),
-    /// Çalışma alanının en çok bu oranı kadar büyür.
+    /// It grows to at most this fraction of the work area.
     pub fit_ratio: f32,
-    /// Başlık çubuğundaki metin (ör. "1920×1080: manzara.jpg").
+    /// The text in the title bar (e.g. "1920×1080: manzara.jpg").
     pub title: String,
     pub theme: Option<ThemeChoice>,
-    /// Başlık çubuğu içeriğin üstünde durur ve kendiliğinden gizlenir (resim, video).
+    /// The title bar floats over the content and hides by itself (pictures, video).
     pub overlay_titlebar: bool,
     pub resizable: bool,
-    /// Gövdeden sürükleme dosyayı pencereden dışarı sürükler.
+    /// A drag from the body drags the file out of the window.
     pub drag_by_body: bool,
 }
 
@@ -104,7 +104,7 @@ impl Prepared {
     }
 }
 
-/// "Diğer" menüsüne görüntüleyicinin eklediği öğe.
+/// An item the viewer adds to the "Diğer" (More) menu.
 #[derive(Clone)]
 pub struct MoreItem {
     pub label: SharedString,
@@ -128,14 +128,14 @@ pub trait Viewer: 'static {
     fn more_menu(&self) -> Vec<MoreItem> {
         vec![]
     }
-    /// Pencerenin işlemediği (değiştiricili) tuşlar; işlendiyse true.
+    /// Keys (with modifiers) the window does not handle; true when handled.
     fn on_key(&mut self, _key: &str, _mods: &Modifiers, _window: &mut Window, _cx: &mut App) -> bool {
         false
     }
     fn cleanup(&mut self) {}
 }
 
-/// Öncelik sırasıyla ilk işleyebilen görüntüleyici (eşit öncelikte kayıt sırası); hiçbiri yoksa Bilgi kartı.
+/// The first viewer by priority that can handle it (in registration order for equal priority); the Info card when none can.
 pub fn pick(probe: &Probe) -> Box<dyn Viewer> {
     let mut all = super::viewers::all();
     all.sort_by_key(|v| std::cmp::Reverse(v.priority()));
@@ -194,7 +194,7 @@ mod tests {
         assert_eq!(pick(&probe("._afis.cdr", b"\0\x05\x16\x07\0\x02\0\0")).name(), "hex");
     }
 
-    /// `.ts` hem TypeScript hem MPEG-TS: içerik karar verir (188 baytlık paketlerde 0x47 eşitleme baytı).
+    /// `.ts` is both TypeScript and MPEG-TS: the content decides (the 0x47 sync byte in 188-byte packets).
     #[test]
     fn ts_is_typescript_unless_transport_stream() {
         assert_eq!(pick(&probe("app.ts", b"export const x: number = 1;\n")).name(), "text");

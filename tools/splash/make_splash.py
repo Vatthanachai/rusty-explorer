@@ -9,7 +9,7 @@ from frame to frame), 15 frames a second. About 1.3 MB; the loop is seamless.
     python tools/splash/make_splash.py --three <path to node_modules/three> --font <Bricolage .woff2>
 
 With --webp (and --fps 30): crates/rf-app/assets/splash.webp, the same scene in full colour at
-twice the size and 30 frames a second, which rustyfiles' own update window plays (Velopack's
+twice the size and 30 frames a second, which Rusty Explorer's own update window plays (Velopack's
 installer splash takes a GIF; --gif none leaves splash.gif alone).
 
 Needs node, Chrome, ffmpeg and Pillow. three comes from the site (rustyfilescom/node_modules/three);

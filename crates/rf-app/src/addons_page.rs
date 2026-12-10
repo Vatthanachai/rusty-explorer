@@ -68,6 +68,7 @@ fn load(cx: &mut App) {
 fn description(id: &str) -> Option<&'static str> {
     match id {
         "hyperdownload" => Some(t!("İndirme yöneticisi: bir dosyayı birçok bağlantıyla birden indirir, duraklatılıp kaldığı yerden sürdürülür; torrent ve magnet bağlantılarını da indirir")),
+        "hypertask" => Some(t!("Görev yöneticisi: çalışan işlemler, hizmetler ve işlemci, bellek, disk, ağ ve ekran kartı kullanımı")),
         _ => None,
     }
 }
@@ -136,9 +137,12 @@ pub fn update_waiting() -> Option<String> {
     WAITING.lock().ok()?.first().map(|i| format!("{} {}", i.name, i.version))
 }
 
-/// Starts the background checks for add-on updates. (A test copy with its own `RUSTYFILES_CONFIG_DIR` has its own add-ons there,
-/// so it checks and updates only those; `RUSTYFILES_ADDONS_MANIFEST` gives it a list of its own.)
+/// Starts the background checks for add-on updates. (A test copy with its own `RUSTY_EXPLORER_CONFIG_DIR` has its own add-ons there,
+/// so it checks and updates only those; `RUSTY_EXPLORER_ADDONS_MANIFEST` gives it a list of its own.)
 pub fn start_checks(cx: &mut App) {
+    if !addons::ENABLED {
+        return;
+    }
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
         loop {
@@ -425,6 +429,9 @@ fn load_extension(info: AddonInfo, exe: std::path::PathBuf, cx: &mut App) {
 }
 
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
+    if !addons::ENABLED {
+        return vec![div().text_sm().text_color(p.text_secondary).child(t!("Eklentiler bu sürümde kapalı.")).into_any_element()];
+    }
     if state(cx).manifest.is_none() {
         load(cx);
     }
@@ -508,6 +515,29 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             }
             (None, Some(h)) => {
                 let mut row = h_flex().gap_2();
+                // a program of its own (HyperTask): opened from here. It had no other way in (Discord, 2026-12-10: "I don't even know how
+                // to start it"). HyperDownload is not: it runs in the background and its window is the app's Downloads page.
+                if id != crate::hyperdownload::ID
+                    && let Some(exe) = addons::program(&id)
+                {
+                    row = row.child(button(SharedString::from(format!("addon-open-{id}")), p, t!("Aç"), move |_, cx| {
+                        // (the add-on takes rustyfiles' theme and language for its first frame: HyperTask's README)
+                        let s = cx.global::<crate::settings::Settings>();
+                        let theme = match s.theme {
+                            crate::settings::ThemePref::System => "system",
+                            crate::settings::ThemePref::Light => "light",
+                            crate::settings::ThemePref::Dark => "dark",
+                            crate::settings::ThemePref::Black => "black",
+                        };
+                        let args = ["--theme".to_string(), theme.to_string(), "--lang".to_string(), s.language.code().to_string()];
+                        let exe = exe.clone();
+                        std::thread::spawn(move || {
+                            if let Err(e) = std::process::Command::new(&exe).args(&args).spawn() {
+                                log::warn!("add-on: could not start {}: {e}", exe.display());
+                            }
+                        });
+                    }));
+                }
                 if available && addons::newer(&info.version, &h.version) {
                     let i = info.clone();
                     row = row.child(button(SharedString::from(format!("addon-update-{id}")), p, t!("Güncelle"), move |_, cx| install(i.clone(), cx)));
@@ -524,6 +554,14 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         out.push(card(p, L::Download, &info.name, Some(&desc), control));
         if id == crate::hyperdownload::ID && have.is_some() {
             out.push(download_folder_card(p, cx));
+            let own = cx.global::<crate::settings::Settings>().hd_own_window;
+            out.push(card(
+                p,
+                L::PictureInPicture2,
+                t!("İndirilenler ayrı pencerede açılsın"),
+                Some(t!("Kenar çubuğundaki HyperDownload satırı, sayfayı sekme yerine kendi penceresinde açar")),
+                crate::settings_view::switch("hd-own-window", p, own, move |_, cx| crate::settings::update(cx, |s| s.hd_own_window = !own)),
+            ));
             out.extend(extension_card(&info, p, cx));
         }
         let source = info.source.clone();
