@@ -1,11 +1,11 @@
 ---
 tags: [rustyfiles, fix, tests, rf-win]
-status: pushed
+status: pr-open
 updated: 2026-12-10
 ---
 # rf-win test fixes
 
-พบตอนรัน `cargo test -p rf-app -p rf-win -p rf-core` ระหว่างทำ [[Shared thumbnail cache]] เครื่องนี้ตั้ง display scale **150 %** (AppliedDPI 144) แยกเป็น 3 branch จาก upstream `main` (`daa67609`) ตามกฎ PR เดียวต่อหนึ่งการเปลี่ยนแปลง push ขึ้น fork แล้ว **ยังไม่เปิด PR** — 2026-12-10 rebase ทั้งสามบน upstream `836cf5ff` (ไม่มี conflict) test ผ่าน แต่ `gh pr create` ไม่ได้เพราะ repo ของเราไม่ใช่ GitHub fork; `fix/pdf-render-width` แก้ test ใหม่ของ upstream `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` ด้วย (ผ่าน `Pdf::render` เดียวกัน)
+พบตอนรัน `cargo test -p rf-app -p rf-win -p rf-core` ระหว่างทำ [[Shared thumbnail cache]] เครื่องนี้ตั้ง display scale **150 %** (AppliedDPI 144) แยกเป็น 3 branch จาก upstream `main` (`daa67609`) ตามกฎ PR เดียวต่อหนึ่งการเปลี่ยนแปลง push ขึ้น fork แล้ว **ยังไม่เปิด PR** — 2026-12-10 rebase ทั้งสามบน upstream `836cf5ff` (ไม่มี conflict) test ผ่าน เปลี่ยนชื่อ repo เป็น `Vatthanachai/rusty-explorer` แล้วสร้าง fork จริงชื่อ `Vatthanachai/rustyfiles` เปิด PR [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) (statepipe), [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) (pdf), [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) (island); `fix/pdf-render-width` แก้ test ใหม่ของ upstream `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` ด้วย (ผ่าน `Pdf::render` เดียวกัน)
 
 | ปัญหา | สาเหตุ | แก้ | branch |
 |---|---|---|---|
