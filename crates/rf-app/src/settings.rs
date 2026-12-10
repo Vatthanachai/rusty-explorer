@@ -2917,7 +2917,109 @@ pub fn app_dir() -> Option<std::path::PathBuf> {
     if let Some(d) = rf_win::portable::data_dir() {
         return Some(d);
     }
-    dirs::config_dir().map(|d| d.join("rusty-explorer"))
+    let roaming = dirs::config_dir()?;
+    let dir = roaming.join("rusty-explorer");
+    // (once, before anything reads or writes the folder: the log, settings.toml and the rest all come through here)
+    static MIGRATED: std::sync::OnceLock<std::io::Result<bool>> = std::sync::OnceLock::new();
+    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let copied = MIGRATED.get_or_init(|| copy_old_app_dir(&roaming.join("rustyfiles"), &dir));
+    // (logged outside the once: the log file's own path comes from here, so logging inside it would wait on itself)
+    if !REPORTED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        match copied {
+            Ok(true) => log::info!("settings: copied from the rustyfiles folder"),
+            Ok(false) => {}
+            Err(e) => log::warn!("settings: the rustyfiles folder could not be copied: {e}"),
+        }
+    }
+    Some(dir)
+}
+
+/// The program was called rustyfiles and kept its settings in `%APPDATA%\rustyfiles`: the first start under the new name copies
+/// that folder to the new one, so the settings, tags, bookmarks and layouts come along. COPIED, NOT MOVED: rustyfiles may still be
+/// installed beside this program and keeps working on its own folder. Only when the new folder does not exist yet, so nothing of
+/// the new program's is ever overwritten; the copy is made beside it and renamed into place, so a start that is cut off halfway
+/// leaves no half folder behind and the next start tries again. Logs are left out. `Ok(true)` when it copied.
+fn copy_old_app_dir(old: &std::path::Path, new: &std::path::Path) -> std::io::Result<bool> {
+    if new.exists() || !old.is_dir() {
+        return Ok(false);
+    }
+    let mut part = new.as_os_str().to_owned();
+    part.push(".copying");
+    let part = std::path::PathBuf::from(part);
+    let _ = std::fs::remove_dir_all(&part);
+    fn copy_tree(from: &std::path::Path, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let name = entry.file_name();
+            let kind = entry.file_type()?;
+            if kind.is_dir() {
+                copy_tree(&entry.path(), &to.join(&name))?;
+            } else if kind.is_file() && !name.to_string_lossy().to_ascii_lowercase().contains(".log") {
+                std::fs::copy(entry.path(), to.join(&name))?;
+            }
+        }
+        Ok(())
+    }
+    if let Err(e) = copy_tree(old, &part) {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(e);
+    }
+    std::fs::rename(&part, new)?;
+    Ok(true)
+}
+
+#[cfg(test)]
+mod old_app_dir_tests {
+    use super::copy_old_app_dir;
+
+    #[test]
+    fn the_old_folder_is_copied_once_without_its_logs() {
+        let tmp = std::env::temp_dir().join(format!("rf-old-app-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (old, new) = (tmp.join("rustyfiles"), tmp.join("rusty-explorer"));
+        std::fs::create_dir_all(old.join("themes")).unwrap();
+        std::fs::write(old.join("settings.toml"), "a = 1").unwrap();
+        std::fs::write(old.join("themes").join("t.toml"), "x").unwrap();
+        std::fs::write(old.join("rustyfiles.log"), "log").unwrap();
+        std::fs::write(old.join("rustyfiles.log.old"), "log").unwrap();
+
+        assert!(copy_old_app_dir(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("settings.toml")).unwrap(), "a = 1");
+        assert_eq!(std::fs::read_to_string(new.join("themes").join("t.toml")).unwrap(), "x");
+        assert!(!new.join("rustyfiles.log").exists() && !new.join("rustyfiles.log.old").exists(), "logs stay behind");
+        assert!(old.join("settings.toml").exists(), "copied, not moved");
+        assert!(!tmp.join("rusty-explorer.copying").exists());
+
+        // a second start, or one after the user changed something: the new folder is never touched again
+        std::fs::write(new.join("settings.toml"), "a = 2").unwrap();
+        assert!(!copy_old_app_dir(&old, &new).unwrap());
+        assert_eq!(std::fs::read_to_string(new.join("settings.toml")).unwrap(), "a = 2");
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn nothing_happens_without_an_old_folder() {
+        let tmp = std::env::temp_dir().join(format!("rf-old-app-dir-none-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        assert!(!copy_old_app_dir(&tmp.join("rustyfiles"), &tmp.join("rusty-explorer")).unwrap());
+        assert!(!tmp.join("rusty-explorer").exists());
+    }
+
+    #[test]
+    fn a_copy_cut_off_halfway_is_redone() {
+        let tmp = std::env::temp_dir().join(format!("rf-old-app-dir-cut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let (old, new) = (tmp.join("rustyfiles"), tmp.join("rusty-explorer"));
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(old.join("tags.json"), "{}").unwrap();
+        std::fs::create_dir_all(tmp.join("rusty-explorer.copying")).unwrap();
+        std::fs::write(tmp.join("rusty-explorer.copying").join("stale"), "").unwrap();
+
+        assert!(copy_old_app_dir(&old, &new).unwrap());
+        assert!(new.join("tags.json").exists() && !new.join("stale").exists());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
 
 #[cfg(test)]
