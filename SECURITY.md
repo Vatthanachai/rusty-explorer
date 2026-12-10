@@ -14,7 +14,7 @@ latest version is one click or one restart away; WinGet and Scoop follow within 
 
 Please report security problems **privately**, not in a public issue:
 
-- **GitHub:** [Report a vulnerability](https://github.com/gelenmedya/rustyfiles/security/advisories/new)
+- **GitHub:** [Report a vulnerability](https://github.com/Vatthanachai/rusty-explorer/security/advisories/new)
   (the repository's private security advisories). This is the preferred way.
 
 Tell us what an attacker can do, on which version, and how to reproduce it (a proof of concept

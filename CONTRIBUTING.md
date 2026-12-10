@@ -5,8 +5,7 @@ first month; here is what makes yours easy to take.
 
 ## Where to start
 
-- **Bugs and requests:** [open an issue](https://github.com/gelenmedya/rustyfiles/issues/new/choose).
-  Ideas and questions go to [Discussions](https://github.com/gelenmedya/rustyfiles/discussions).
+- **Bugs, requests, ideas and questions:** [open an issue](https://github.com/Vatthanachai/rusty-explorer/issues/new/choose).
 - **Security problems:** never in public: see [SECURITY.md](SECURITY.md).
 - **Something to work on:** any open issue is fair game. If it is big, say in the issue that you
   are on it, so two people don't build the same thing.
