@@ -1253,7 +1253,7 @@ pub fn main() {
             addons_page::start_checks(cx);
         }
         // HyperDownload's browser registration, when an older rustyfiles wrote it without an extension id this one knows
-        if std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() && !bar_preview {
+        if crate::addons::ENABLED && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() && !bar_preview {
             let _ = std::thread::Builder::new().name("hd-host".into()).spawn(hyperdownload::refresh_host_if_stale);
         }
         // DirectLook is a separate process: started ahead so that the first Space does not wait (not in tests)
