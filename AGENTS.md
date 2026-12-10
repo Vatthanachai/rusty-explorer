@@ -1,4 +1,4 @@
-# For AI coding agents working on rustyfiles
+# For AI coding agents working on Rusty Explorer
 
 Short rules for a tool that writes code here (and for the person driving it). The human version is
 [CONTRIBUTING.md](CONTRIBUTING.md); where the two differ, this file is the stricter one.
@@ -46,11 +46,11 @@ Short rules for a tool that writes code here (and for the person driving it). Th
 
 ```
 cargo test -p rf-app -p rf-win -p rf-core
-cargo run -p rf-app --bin rustyfiles -- C:\some\folder
+cargo run -p rf-app --bin rusty-explorer -- C:\some\folder
 ```
 
 - **Try it in a copy with its own settings**, never on the user's real ones:
-  `RUSTYFILES_CONFIG_DIR=<empty folder>` and `RUSTYFILES_MULTI_INSTANCE=1`.
+  `RUSTY_EXPLORER_CONFIG_DIR=<empty folder>` and `RUSTY_EXPLORER_MULTI_INSTANCE=1`.
 - Do not end `explorer.exe`, change the shell in the registry, or do anything that asks for
   administrator rights as part of a test.
 - Add a test for logic that can break (parsing, sorting, file operations). Tests that measure speed

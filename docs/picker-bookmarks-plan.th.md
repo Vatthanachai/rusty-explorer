@@ -4,7 +4,7 @@ Branch `feature/picker-bookmarks` แตกจาก `develop` ด้วย Git 
 
 ## เป้าหมายและขอบเขต
 
-เมื่อเปิด **Settings → Appearance → Bookmarks bar** ผู้ใช้เลือกโฟลเดอร์จากบุ๊กมาร์กเดิมใน dialog ของ rustyfiles ได้ในคลิกเดียว สาเหตุที่เดิมไม่เห็นแถบคือ `render_bookmarks_bar` ข้ามการวาดเมื่อ workspace มี picker session ผู้ใช้ upstream เคยขอพฤติกรรมนี้ใน [issue 1535](https://github.com/gelenmedya/rustyfiles/issues/1535) ซึ่งถูกย้ายไป Discussions
+เมื่อเปิด **Settings → Appearance → Bookmarks bar** ผู้ใช้เลือกโฟลเดอร์จากบุ๊กมาร์กเดิมใน dialog ของ Rusty Explorer ได้ในคลิกเดียว สาเหตุที่เดิมไม่เห็นแถบคือ `render_bookmarks_bar` ข้ามการวาดเมื่อ workspace มี picker session ผู้ใช้ upstream เคยขอพฤติกรรมนี้ใน [issue 1535](https://github.com/gelenmedya/rustyfiles/issues/1535) ซึ่งถูกย้ายไป Discussions
 
 ใช้รายการจากหน้าต่างหลักเมื่ออยู่ในโปรเซสเดียวกัน หรืออ่านรายการที่บันทึกไว้เมื่อ picker ทำงานแยกโปรเซส กรองไฟล์ เว็บลิงก์ โฟลเดอร์ที่เข้าไม่ถึง และกลุ่มที่ว่างออก คงลำดับ กลุ่มย่อย และปุ่มดูรายการล้นไว้ รุ่นแรกใช้การตั้งค่าเดิมและให้จัดการบุ๊กมาร์กจากหน้าต่างหลัก
 
@@ -23,10 +23,10 @@ Branch `feature/picker-bookmarks` แตกจาก `develop` ด้วย Git 
 
 ## การตรวจรับบน Windows
 
-ใช้โปรไฟล์ชั่วคราวผ่าน `RUSTYFILES_CONFIG_DIR` และ `RUSTYFILES_MULTI_INSTANCE=1`
+ใช้โปรไฟล์ชั่วคราวผ่าน `RUSTY_EXPLORER_CONFIG_DIR` และ `RUSTY_EXPLORER_MULTI_INSTANCE=1`
 
-- [x] รัน `cargo test --locked -p rf-app --lib bookmarks` และบันทึกผล (`bookmarks`: 6 passed, 0 failed; `picker`: 17 passed, 0 failed; `cargo build --locked -p rf-app --bin rustyfiles` และ `cargo check --release -p rf-app -p rf-dialog` ผ่าน)
-- [x] ใน Open และ Select Folder ทดลองคลิกบุ๊กมาร์กทั้งจากแถบ กลุ่มย่อย และรายการล้น ตรวจว่าพาธที่ส่งกลับตรงกับที่เลือก (ทดสอบผ่านหน้าต่างจริงของ `rustyfiles --pick` บน Windows ทั้งแถบหลัก เมนูกลุ่มย่อย และปุ่ม `»`)
+- [x] รัน `cargo test --locked -p rf-app --lib bookmarks` และบันทึกผล (`bookmarks`: 6 passed, 0 failed; `picker`: 17 passed, 0 failed; `cargo build --locked -p rf-app --bin rusty-explorer` และ `cargo check --release -p rf-app -p rf-dialog` ผ่าน)
+- [x] ใน Open และ Select Folder ทดลองคลิกบุ๊กมาร์กทั้งจากแถบ กลุ่มย่อย และรายการล้น ตรวจว่าพาธที่ส่งกลับตรงกับที่เลือก (ทดสอบผ่านหน้าต่างจริงของ `rusty-explorer --pick` บน Windows ทั้งแถบหลัก เมนูกลุ่มย่อย และปุ่ม `»`)
 - [x] ใน Save As พิมพ์ชื่อไฟล์ เปลี่ยนโฟลเดอร์ผ่านบุ๊กมาร์ก และตรวจว่าชื่อเดิมคงอยู่จนยืนยันบันทึก (ตรวจผ่าน UIA ValuePattern + พาธปลายทางที่ส่งกลับ)
 - [x] สลับลำดับบุ๊กมาร์กในหน้าต่างหลัก เปิด picker ใหม่ ตรวจลำดับล่าสุดและตรวจว่า Ctrl+คลิกไม่เปิดแท็บอื่น (รวมถึงคลิกกลางและคลิกขวาไม่แตกแท็บหรือไม่เปิดเมนูแก้ไขในโหมด picker)
 - [x] ปิดการตั้งค่าแถบ ทดสอบรายการว่าง และย้ายโฟลเดอร์หลังเปิด dialog ตรวจว่ายังไปโฟลเดอร์อื่นหรือยกเลิกได้ (ผ่านครบทั้งปิดแถบ รายการที่ไม่มีโฟลเดอร์ และการย้ายโฟลเดอร์ขณะเปิด dialog แล้วสลับไปบุ๊กมาร์กอื่นหรือกดยกเลิก)

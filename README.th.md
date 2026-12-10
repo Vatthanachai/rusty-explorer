@@ -2,14 +2,16 @@
   <a href="README.md">English</a> · <b>ไทย</b>
 </p>
 
-# rustyfiles
+# Rusty Explorer
 
-<img alt="หน้าต่าง rustyfiles แสดงโฟลเดอร์ที่มีไฟล์ 100,000 รายการ" src="docs/readme/cover.png" width="100%">
+<img alt="หน้าต่าง Rusty Explorer แสดงโฟลเดอร์ที่มีไฟล์ 100,000 รายการ" src="docs/readme/cover.png" width="100%">
 
-rustyfiles คือโปรแกรมจัดการไฟล์ที่เขียนด้วย Rust รองรับแท็บ มุมมองสองพาเนล การเปิดไฟล์บีบอัดเหมือนโฟลเดอร์ และการดูตัวอย่างด้วย <kbd>Space</kbd>
+Rusty Explorer คือโปรแกรมจัดการไฟล์ที่เขียนด้วย Rust รองรับแท็บ มุมมองสองพาเนล การเปิดไฟล์บีบอัดเหมือนโฟลเดอร์ และการดูตัวอย่างด้วย <kbd>Space</kbd>
 งานอ่านดิสก์ โหลดภาพตัวอย่าง และคัดลอกไฟล์ทำงานเบื้องหลัง เพื่อให้หน้าต่างยังตอบสนองระหว่างทำงานกับโฟลเดอร์ขนาดใหญ่หรือไดรฟ์เครือข่าย
 
-คลังนี้เป็น fork ของ [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) สำหรับ build บน Windows 11 x64 ในเครื่อง
+Rusty Explorer เป็น fork ของ [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) ที่เปลี่ยนชื่อแล้ว สำหรับ build บน Windows 11 x64 ในเครื่อง
+โปรแกรมชื่อ `rusty-explorer.exe` เก็บค่าตั้งไว้ที่ `%APPDATA%\rusty-explorer` และติดตั้งลง `%LOCALAPPDATA%\rusty-explorer` จึงไม่ใช้ค่าตั้งหรือที่ติดตั้งร่วมกับ rustyfiles
+ส่วน Nearby (Ferry) ยังใช้โปรโตคอลของ rustyfiles จึงส่งไฟล์ไปมากับ rustyfiles บนเครื่องอื่นได้
 สาขา `develop` มีตัวเลือก `no-app-updates` และตั้งค่าให้ลิงก์ GitHub กับแหล่งรายการ Add-ons ของแอป Windows ชี้มายัง [Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer)
 
 [วิธี build บน Windows](#build-windows) · [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) · [แจ้งปัญหาหรือเสนอไอเดีย](https://github.com/Vatthanachai/rusty-explorer/issues)
@@ -22,7 +24,7 @@ rustyfiles คือโปรแกรมจัดการไฟล์ที่
 - **จัดการไฟล์** เปลี่ยนชื่อหลายไฟล์พร้อมกัน ย้อนกลับการคัดลอก ย้าย หรือส่งไฟล์เข้าถังรีไซเคิล คำนวณขนาดโฟลเดอร์ และสำรวจการใช้พื้นที่ดิสก์ด้วยแผนภาพสี่เหลี่ยม (treemap)
 - **ไฟล์บีบอัด** เปิด ZIP, 7z, RAR, tar และ ISO เหมือนโฟลเดอร์ เพิ่ม ลบ และเปลี่ยนชื่อไฟล์ใน ZIP, 7z และ tar ได้
 - **ค้นหา** ค้นหาไฟล์จากดัชนีชื่อไฟล์ หรือกด <kbd>Alt</kbd>+<kbd>Space</kbd> เพื่อค้นหาแอป ไฟล์ บุ๊กมาร์ก และหน้าการตั้งค่า Windows
-- **ทำงานร่วมกับ Windows** ตั้งเป็นโปรแกรมจัดการไฟล์เริ่มต้นสำหรับ <kbd>Win</kbd>+<kbd>E</kbd> และเลือกใช้หน้าต่าง Open/Save ของ rustyfiles ในแอปอื่นได้ที่ Settings › Advanced
+- **ทำงานร่วมกับ Windows** ตั้งเป็นโปรแกรมจัดการไฟล์เริ่มต้นสำหรับ <kbd>Win</kbd>+<kbd>E</kbd> และเลือกใช้หน้าต่าง Open/Save ของ Rusty Explorer ในแอปอื่นได้ที่ Settings › Advanced
 - **เครือข่ายและการจัดระเบียบ** เปิดโฟลเดอร์เครือข่ายและ FTP ใช้กฎจัดไฟล์ที่แสดงผลล่วงหน้าก่อนกดใช้ และดูสถานะ Git ในคอลัมน์ของโฟลเดอร์
 
 <picture>
@@ -32,7 +34,7 @@ rustyfiles คือโปรแกรมจัดการไฟล์ที่
 
 ### DirectLook
 
-เลือกไฟล์แล้วกด <kbd>Space</kbd> เพื่อดูตัวอย่างภาพ วิดีโอ หรือเอกสารได้ทั้งจาก rustyfiles และ File Explorer
+เลือกไฟล์แล้วกด <kbd>Space</kbd> เพื่อดูตัวอย่างภาพ วิดีโอ หรือเอกสารได้ทั้งจาก Rusty Explorer และ File Explorer
 ไฟล์ `directlook.exe` อยู่ในชุด build สำหรับ Windows
 
 ### Ferry
@@ -65,18 +67,18 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 
 ```powershell
 git clone --branch develop https://github.com/Vatthanachai/rusty-explorer.git
-cd rustyfiles
+cd rusty-explorer
 cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
-.\target\release\rustyfiles.exe
+.\target\release\rusty-explorer.exe
 ```
 
 ตัวเลือก `no-app-updates` ซ่อนปุ่มตรวจอัปเดตในหน้า About ปิดการตรวจอัปเดตเบื้องหลัง และป้องกันการติดตั้งอัปเดตที่ค้างอยู่ตอนเปิดแอป
 หากต้องการย้ายชุดโปรแกรมไปยังโฟลเดอร์อื่น ให้คัดลอกไฟล์ต่อไปนี้จาก `target/release/` ไว้ด้วยกัน
 
-- `rustyfiles.exe`
+- `rusty-explorer.exe`
 - `directlook.exe`
-- `rustyfiles-shellguard.exe`
-- `rustyfiles_dialog.dll`
+- `rusty-explorer-shellguard.exe`
+- `rusty_explorer_dialog.dll`
 
 ไฟล์ที่ build ในเครื่องชุดนี้ไม่มีลายเซ็นดิจิทัล ดูรายละเอียดการเชื่อมต่อเครือข่ายของแอปได้ใน [นโยบายความเป็นส่วนตัว](PRIVACY.md)
 
@@ -99,5 +101,5 @@ Workflow **Windows Setup Release** จะเผยแพร่ตัวติด
 
 ## เครดิตและสัญญาอนุญาต
 
-ขอบคุณ [gelenmedya และผู้ร่วมพัฒนา rustyfiles](https://github.com/gelenmedya/rustyfiles) สำหรับโปรเจกต์ต้นทาง และทีม [GPUI](https://gpui.rs) กับ [gpui-kit](https://github.com/longbridge/gpui-kit) สำหรับส่วนติดต่อผู้ใช้บน Windows
-rustyfiles ใช้สัญญาอนุญาต MIT ตามไฟล์ [LICENSE](LICENSE)
+ขอบคุณ [gelenmedya และผู้ร่วมพัฒนา Rusty Explorer](https://github.com/gelenmedya/rustyfiles) สำหรับโปรเจกต์ต้นทาง และทีม [GPUI](https://gpui.rs) กับ [gpui-kit](https://github.com/longbridge/gpui-kit) สำหรับส่วนติดต่อผู้ใช้บน Windows
+Rusty Explorer ใช้สัญญาอนุญาต MIT ตามไฟล์ [LICENSE](LICENSE)

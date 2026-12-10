@@ -24,8 +24,8 @@
 
 ## วิธีวัด
 
-- Windows 11 Pro 10.0.26300 ใช้ release build โปรไฟล์ว่างผ่าน `RUSTYFILES_CONFIG_DIR` และกลุ่ม instance ของตัวเองผ่าน `RUSTYFILES_INSTANCE` ทำให้การเปิดครั้งที่สองเปิดหน้าต่างใหม่ในโปรเซสทดสอบ ไม่ไปถึง rustyfiles ของผู้ใช้
-- settings: `default_view = "grid"`, `default_grid_size = 4`, `launch_in_new_window = true`, `thumb_disk_cache = false`, `RUSTYFILES_PREVIEW_TRACE=1`
+- Windows 11 Pro 10.0.26300 ใช้ release build โปรไฟล์ว่างผ่าน `RUSTY_EXPLORER_CONFIG_DIR` และกลุ่ม instance ของตัวเองผ่าน `RUSTY_EXPLORER_INSTANCE` ทำให้การเปิดครั้งที่สองเปิดหน้าต่างใหม่ในโปรเซสทดสอบ ไม่ไปถึง Rusty Explorer ของผู้ใช้
+- settings: `default_view = "grid"`, `default_grid_size = 4`, `launch_in_new_window = true`, `thumb_disk_cache = false`, `RUSTY_EXPLORER_PREVIEW_TRACE=1`
 - ชุดภาพ: 4 โฟลเดอร์ (A–D) โฟลเดอร์ละ 300 JPEG ขนาด 1600×1200 สร้างจาก seed คงที่ (thumbnail หนึ่งภาพประมาณ 281 KB)
 - ขั้นตอน: เปิดหน้าต่างทีละหน้าต่าง (A, A, B, C, D) แต่ละหน้าต่างเลื่อนลงด้วย mouse wheel 120 ครั้ง จากนั้นปิดหน้าต่าง 2–5 แล้วเลื่อนหน้าต่างแรกกลับขึ้นบน อ่านบรรทัด `thumb-stats` และ private bytes ของโปรเซสหลังแต่ละขั้น
 

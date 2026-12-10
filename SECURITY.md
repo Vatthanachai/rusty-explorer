@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the latest release gets security fixes. rustyfiles updates itself (Settings › About), so the
+Only the latest release gets security fixes. Rusty Explorer updates itself (Settings › About), so the
 latest version is one click or one restart away; WinGet and Scoop follow within a day.
 
 | Version | Supported |
@@ -32,7 +32,7 @@ connections on the local network. Reports about any of them are welcome.
 
 ## Scope
 
-In scope: the rustyfiles app for Windows and macOS, its Open / Save dialog component, the Dock and
+In scope: the Rusty Explorer app for Windows and macOS, its Open / Save dialog component, the Dock and
 desktop, DirectLook, Ferry, the archive and copy engines, the updater, and the HyperDownload
 add-on. Out of scope: problems that need an attacker who already runs code as your user or as an
 administrator, and bugs in Windows or macOS themselves (report those to Microsoft or Apple).
