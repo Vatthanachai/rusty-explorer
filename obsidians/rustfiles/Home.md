@@ -4,7 +4,7 @@ updated: 2026-12-10
 ---
 # rustyfiles
 
-ตัวจัดการไฟล์บน Windows เขียนด้วย Rust (GPUI) fork จาก `gelenmedya/rustyfiles` ไปที่ `Vatthanachai/rustyfiles`
+ตัวจัดการไฟล์บน Windows เขียนด้วย Rust (GPUI) fork จาก `gelenmedya/rustyfiles` ไปที่ `Vatthanachai/rusty-explorer`
 
 ## แผนงาน
 - [[Windows development plan]] — แผนรวมสามหัวข้อ
@@ -35,7 +35,7 @@ updated: 2026-12-10
 | `fix/island-test-dpi` | `d5a5c39d` rebase บน upstream `836cf5ff` แล้ว push แล้ว |
 
 ## ค้างอยู่ (ตรวจ 2026-12-10)
-- เปิด PR ของ [[rf-win test fixes]] ไม่ได้: `Vatthanachai/rustyfiles` บน GitHub ไม่ใช่ fork ของ `gelenmedya/rustyfiles` (`isFork: false`) ต้องมี fork จริงก่อน เนื้อความ PR เขียนไว้แล้ว
+- เปิด PR ของ [[rf-win test fixes]] ไม่ได้: `Vatthanachai/rusty-explorer` บน GitHub ไม่ใช่ fork ของ `gelenmedya/rustyfiles` (`isFork: false`) ต้องมี fork จริงก่อน เนื้อความ PR เขียนไว้แล้ว
 - [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริง, หัวข้อการ์ดซ้ำ "rustyfiles"
 - โปรเซส test `rf_win` ค้าง 3 ตัว (PID 20164, 33728, 47704) ยังอยู่ ต้อง reboot
 - test ของ upstream ที่ไม่ผ่านบนเครื่องนี้หลัง merge: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (race กับ test ที่สลับภาษา, รันเดี่ยวผ่าน); `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` (1158×1637 แทน 827×1170) แก้ด้วย `fix/pdf-render-width`

@@ -10,11 +10,11 @@ rustyfiles คือโปรแกรมจัดการไฟล์ที่
 งานอ่านดิสก์ โหลดภาพตัวอย่าง และคัดลอกไฟล์ทำงานเบื้องหลัง เพื่อให้หน้าต่างยังตอบสนองระหว่างทำงานกับโฟลเดอร์ขนาดใหญ่หรือไดรฟ์เครือข่าย
 
 คลังนี้เป็น fork ของ [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) สำหรับ build บน Windows 11 x64 ในเครื่อง
-สาขา `develop` มีตัวเลือก `no-app-updates` และตั้งค่าให้ลิงก์ GitHub กับแหล่งรายการ Add-ons ของแอป Windows ชี้มายัง [Vatthanachai/rustyfiles](https://github.com/Vatthanachai/rustyfiles)
+สาขา `develop` มีตัวเลือก `no-app-updates` และตั้งค่าให้ลิงก์ GitHub กับแหล่งรายการ Add-ons ของแอป Windows ชี้มายัง [Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer)
 
-[วิธี build บน Windows](#build-windows) · [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) · [แจ้งปัญหาหรือเสนอไอเดีย](https://github.com/Vatthanachai/rustyfiles/issues)
+[วิธี build บน Windows](#build-windows) · [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) · [แจ้งปัญหาหรือเสนอไอเดีย](https://github.com/Vatthanachai/rusty-explorer/issues)
 
-[![รุ่นล่าสุด](https://img.shields.io/github/v/release/Vatthanachai/rustyfiles)](https://github.com/Vatthanachai/rustyfiles/releases) [![ยอดดาวน์โหลด](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frustyfiles%2Fbadges%2Fdownloads.json)](https://github.com/Vatthanachai/rustyfiles/releases)
+[![รุ่นล่าสุด](https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer)](https://github.com/Vatthanachai/rusty-explorer/releases) [![ยอดดาวน์โหลด](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json)](https://github.com/Vatthanachai/rusty-explorer/releases)
 
 ## คุณสมบัติ
 
@@ -55,7 +55,7 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 
 ## ติดตั้งบน Windows
 
-บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rustyfiles/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัลและปิดการอัปเดตในแอป
+บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัลและปิดการอัปเดตในแอป
 
 <a id="build-windows"></a>
 
@@ -64,7 +64,7 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 หากต้องการ build เอง ให้ใช้ Windows 11 x64, [Rust](https://rustup.rs) 1.95 ขึ้นไป, Visual Studio Build Tools ที่ติดตั้ง **Desktop development with C++** และ Windows SDK
 
 ```powershell
-git clone --branch develop https://github.com/Vatthanachai/rustyfiles.git
+git clone --branch develop https://github.com/Vatthanachai/rusty-explorer.git
 cd rustyfiles
 cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
 .\target\release\rustyfiles.exe
@@ -94,7 +94,7 @@ Workflow **Windows Setup Release** จะเผยแพร่ตัวติด
 
 ## แจ้งปัญหาและร่วมพัฒนา
 
-แจ้งปัญหาหรือเสนอการเปลี่ยนแปลงของ fork นี้ได้ที่ [Vatthanachai/rustyfiles Issues](https://github.com/Vatthanachai/rustyfiles/issues)
+แจ้งปัญหาหรือเสนอการเปลี่ยนแปลงของ fork นี้ได้ที่ [Vatthanachai/rusty-explorer Issues](https://github.com/Vatthanachai/rusty-explorer/issues)
 แนวทางการร่วมพัฒนาอยู่ใน [CONTRIBUTING.md](CONTRIBUTING.md) ส่วนชุมชนของโปรเจกต์ต้นทางอยู่ที่ [rustyfiles.com](https://rustyfiles.com) และ [Discord](https://discord.gg/K2banZ36zJ)
 
 ## เครดิตและสัญญาอนุญาต

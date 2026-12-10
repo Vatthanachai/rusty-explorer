@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build:
     name: Build Windows ${{ matrix.arch }} Setup
-    if: github.repository == 'Vatthanachai/rustyfiles' && !github.event.deleted
+    if: github.repository == 'Vatthanachai/rusty-explorer' && !github.event.deleted
     runs-on: windows-latest
     strategy:
       fail-fast: false

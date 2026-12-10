@@ -5590,7 +5590,7 @@ fn download_update_now(cx: &mut App) {
 const SHOW_COMMUNITY: bool = false;
 const SITE_URL: &str = "https://rustyfiles.com";
 const DISCORD_URL: &str = "https://discord.gg/K2banZ36zJ";
-const RELEASES_URL: &str = "https://github.com/Vatthanachai/rustyfiles/releases";
+const RELEASES_URL: &str = "https://github.com/Vatthanachai/rusty-explorer/releases";
 
 /// The About page's top: the logo beside the name (the brand wordmark, as on rustyfiles.com and the speed test card), drawn once per
 /// theme at twice its size so it stays sharp up to 200 % scaling.

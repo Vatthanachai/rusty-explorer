@@ -33,19 +33,19 @@ The English and Thai pages document this fork. The other translations describe t
 
 <p align="center">
   <a href="#install">Build for Windows</a> ·
-  <a href="https://github.com/Vatthanachai/rustyfiles/releases">Releases</a> ·
-  <a href="https://github.com/Vatthanachai/rustyfiles/issues">Issues</a> ·
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases">Releases</a> ·
+  <a href="https://github.com/Vatthanachai/rusty-explorer/issues">Issues</a> ·
   <a href="LICENSE">MIT license</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Vatthanachai/rustyfiles/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Vatthanachai/rustyfiles"></a>
-  <a href="https://github.com/Vatthanachai/rustyfiles/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frustyfiles%2Fbadges%2Fdownloads.json"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
 </p>
 
 This fork of [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) documents a local Windows 11 x64 build. The `develop`
 branch includes the `no-app-updates` build option and points the Windows app's repository links and add-ons manifest to
-[Vatthanachai/rustyfiles](https://github.com/Vatthanachai/rustyfiles).
+[Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer).
 
 <table>
   <tr>
@@ -384,7 +384,7 @@ its own release. The upstream beta supports Apple silicon and Intel Macs with ma
 
 ### Install on Windows
 
-On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rustyfiles/releases) and run it. The installers are unsigned and in-app updates are disabled.
+On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rusty-explorer/releases) and run it. The installers are unsigned and in-app updates are disabled.
 
 ### Build from source on Windows
 
@@ -392,7 +392,7 @@ Build on Windows 11 x64 with [Rust](https://rustup.rs) 1.95 or newer, Visual Stu
 **Desktop development with C++** workload, and the Windows SDK.
 
 ```powershell
-git clone --branch develop https://github.com/Vatthanachai/rustyfiles.git
+git clone --branch develop https://github.com/Vatthanachai/rusty-explorer.git
 cd rustyfiles
 cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
 .\target\release\rustyfiles.exe
@@ -438,7 +438,7 @@ Remove-Item -Recurse "HKCU:\Software\Classes\CLSID\{DC1C5A9C-E88A-4dde-A5A1-60F8
 
 </details>
 
-Report bugs and suggest changes for this fork in [Vatthanachai/rustyfiles Issues](https://github.com/Vatthanachai/rustyfiles/issues).
+Report bugs and suggest changes for this fork in [Vatthanachai/rusty-explorer Issues](https://github.com/Vatthanachai/rusty-explorer/issues).
 The original project's website and community are at [rustyfiles.com](https://rustyfiles.com) and on [Discord](https://discord.gg/K2banZ36zJ).
 
 ## Under the hood

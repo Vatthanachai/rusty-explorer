@@ -16,13 +16,13 @@ updated: 2026-12-10
 | `0cb58267` | ดาวน์โหลดตัวติดตั้งแล้วตรวจ SHA-256 |
 
 ## ทำไม
-- `installer::REPO` ชี้ไปที่ `Vatthanachai/rustyfiles` แล้ว (commit `1ba7cb93`)
+- `installer::REPO` ชี้ไปที่ `Vatthanachai/rusty-explorer` แล้ว (commit `1ba7cb93`)
 - แต่ `.github/workflows/fork-release.yml` build ด้วย `--features rf-app/no-app-updates` → Velopack updater ปิด และ release มีแค่ `Setup.exe` + `.sha256` ต่อ arch ไม่มี feed → สำเนาที่ติดตั้งจาก release ของเราไม่เคยรู้ว่ามีรุ่นใหม่
 - ผู้ใช้เลือก **ตรวจและแจ้งเตือน** ไม่ใช่ in-app update เต็ม
 
 ## การทำงาน (`crates/rf-app/src/release_check.rs`)
 - `applies()` = `!APP_UPDATES_ENABLED && !is_packaged()` → การ์ดแสดงเฉพาะ build ของเรา
-- `check()` GET `api.github.com/repos/Vatthanachai/rustyfiles/releases?per_page=20` (ureq, 10 s, User-Agent `rustyfiles/<version>` เท่านั้น)
+- `check()` GET `api.github.com/repos/Vatthanachai/rusty-explorer/releases?per_page=20` (ureq, 10 s, User-Agent `rustyfiles/<version>` เท่านั้น)
 - `newest()` pure: ข้าม draft, pre-release เฉพาะเมื่อเปิด beta, หา `-win-<x64|arm64>-Setup.exe` และ `<ชื่อเดียวกัน>.sha256`, รับเฉพาะลิงก์ `https://github.com/`
 - สวิตช์ `release_check_at_start` "Açılışta yeni sürümü denetle" ปิดโดยค่าเริ่มต้น (เช็ก 30 s หลังเปิด; ไม่ทำเมื่อมี `RUSTYFILES_CONFIG_DIR`)
 

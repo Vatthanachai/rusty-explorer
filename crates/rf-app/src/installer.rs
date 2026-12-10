@@ -10,7 +10,7 @@ use std::time::Duration;
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
 
-pub const REPO: &str = "https://github.com/Vatthanachai/rustyfiles";
+pub const REPO: &str = "https://github.com/Vatthanachai/rusty-explorer";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
 pub const APP_ID: &str = "velopack.rustyfiles";
 pub const APP_UPDATES_ENABLED: bool = !cfg!(feature = "no-app-updates");

@@ -372,8 +372,8 @@ mod tests {
             "tag_name": tag,
             "prerelease": pre,
             "draft": draft,
-            "html_url": format!("https://github.com/Vatthanachai/rustyfiles/releases/tag/{tag}"),
-            "assets": assets.iter().map(|n| serde_json::json!({"name": n, "browser_download_url": format!("https://github.com/Vatthanachai/rustyfiles/releases/download/{tag}/{n}")})).collect::<Vec<_>>(),
+            "html_url": format!("https://github.com/Vatthanachai/rusty-explorer/releases/tag/{tag}"),
+            "assets": assets.iter().map(|n| serde_json::json!({"name": n, "browser_download_url": format!("https://github.com/Vatthanachai/rusty-explorer/releases/download/{tag}/{n}")})).collect::<Vec<_>>(),
         })
     }
 
@@ -389,11 +389,11 @@ mod tests {
         ]);
         let r = newest(&json, "1.1.6", false, "x64").unwrap();
         assert_eq!(r.version, "1.1.7");
-        let url = |n: &str| format!("https://github.com/Vatthanachai/rustyfiles/releases/download/v1.1.7/{n}");
+        let url = |n: &str| format!("https://github.com/Vatthanachai/rusty-explorer/releases/download/v1.1.7/{n}");
         assert_eq!(r.setup, Some(("rustyfiles-v1.1.7-win-x64-Setup.exe".to_string(), url("rustyfiles-v1.1.7-win-x64-Setup.exe"))));
         assert_eq!(r.checksum, Some(url("rustyfiles-v1.1.7-win-x64-Setup.exe.sha256")), "the .sha256 beside it");
         assert!(r.verifiable());
-        assert_eq!(r.page, "https://github.com/Vatthanachai/rustyfiles/releases/tag/v1.1.7");
+        assert_eq!(r.page, "https://github.com/Vatthanachai/rusty-explorer/releases/tag/v1.1.7");
         let arm = newest(&json, "1.1.6", false, "arm64").unwrap();
         assert_eq!(arm.setup.map(|s| s.1), Some(url("rustyfiles-v1.1.7-win-arm64-Setup.exe")));
         assert_eq!(arm.checksum, None, "this release published no .sha256 for ARM64");
