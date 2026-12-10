@@ -1,6 +1,6 @@
 name: Signing test
 
-# Run by hand (Actions › Signing test › Run workflow): builds the release files as release.yml does and has SignPath sign them with
+# Run by hand (Actions › Signing test › Run workflow): builds the release files as the upstream release workflow did and has SignPath sign them with
 # the policy given (test-signing by default: a test certificate, nothing is published). It checks the SignPath set-up (the token,
 # the artifact configurations in .signpath/, the approval) before a real release depends on it. The signed files are kept as the
 # run's artifact for a look.
@@ -19,7 +19,7 @@ permissions:
 jobs:
   sign:
     runs-on: windows-latest
-    # (the signing token may live in this environment: see release.yml)
+    # (the signing token may live in this environment)
     environment: release
     env:
       SIGNPATH_ORGANIZATION_ID: 20e56ca1-e084-442d-95a5-748dbdfdc22c
