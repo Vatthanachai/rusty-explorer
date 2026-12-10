@@ -761,7 +761,7 @@ pub fn main() {
     rf_win::thumbs::keep_gdiplus_alive();
     // Logs go to stderr and to rusty-explorer.log in the settings folder; override the level with
     // RUST_LOG. The hybrid renderer (gpui_windows) logs its GPU/CPU switches at info level.
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,gpui_windows=info,rusty-explorer::start=info"))
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("warn,gpui_windows=info,rusty-explorer::start=info,rusty-explorer::menu=info"))
         .target(env_logger::Target::Pipe(Box::new(logfile::Tee::new())))
         .format_timestamp_millis()
         .init();

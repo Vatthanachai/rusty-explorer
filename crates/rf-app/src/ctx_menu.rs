@@ -77,6 +77,64 @@ type MenuLater = Result<Vec<(u8, Vec<ShellItem>)>, String>;
 pub(crate) struct MenuJob {
     first: oneshot::Receiver<MenuFirst>,
     later: oneshot::Receiver<MenuLater>,
+    /// When the job was handed to the worker, and when the worker did each part (Settings › Menu › "Write the menu's timings to
+    /// the log"). Kept for every job: three clock reads, so a menu prepared ahead can still be timed when the setting is turned on.
+    queued: std::time::Instant,
+    times: std::sync::Arc<parking_lot::Mutex<WorkerTimes>>,
+}
+
+/// When the shell's worker began a menu job, gave its first part and filled the submenus it left for later.
+#[derive(Default, Clone, Copy)]
+struct WorkerTimes {
+    begun: Option<std::time::Instant>,
+    answered: Option<std::time::Instant>,
+    /// `true` when the first part left submenus for later (else that step is skipped)
+    left_for_later: bool,
+}
+
+/// One right click's timings (Settings › Menu › "Write the menu's timings to the log"), from the click unless said otherwise. Only
+/// steps: the worker builds every handler's part of the menu together, so nothing here can say which extension took the time.
+#[derive(Debug, Clone, PartialEq)]
+struct MenuTimes {
+    /// "2 items", "the folder's background"
+    what: String,
+    /// the job was started this long before the click, while the pointer rested on the item ("Prepare the menu ahead"); `None`:
+    /// started by the click
+    prepared: Option<std::time::Duration>,
+    /// our menu's window made (its own commands usable from here on)
+    ours: std::time::Duration,
+    /// the worker's own clock: how long the job waited for the worker (busy with other shell work), and how long it took to build
+    /// the first part (all handlers together); `None` when the worker never got to it
+    queue: Option<std::time::Duration>,
+    built: Option<std::time::Duration>,
+    /// Windows' commands in the menu
+    answer: std::time::Duration,
+    /// the submenus left for later back from the worker; `None`: none were left for later, the step was skipped
+    later: Option<std::time::Duration>,
+    failed: bool,
+}
+
+impl std::fmt::Display for MenuTimes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let ms = |d: std::time::Duration| format!("{} ms", d.as_millis());
+        write!(f, "menu timings ({}", self.what)?;
+        match self.prepared {
+            Some(age) => write!(f, ", prepared ahead {:.1} s before the click", age.as_secs_f32())?,
+            None => write!(f, ", built at the click")?,
+        }
+        write!(f, "): our menu {}; Windows' commands {}", ms(self.ours), ms(self.answer))?;
+        if self.failed {
+            write!(f, " (failed)")?;
+        }
+        match (self.queue, self.built) {
+            (Some(q), Some(b)) => write!(f, " (worker: {} waiting for it, {} building, all handlers together)", ms(q), ms(b))?,
+            _ => write!(f, " (worker: no answer)")?,
+        }
+        match self.later {
+            Some(d) => write!(f, "; submenus left for later {}", ms(d)),
+            None => write!(f, "; submenus left for later: none, step skipped"),
+        }
+    }
 }
 
 /// A menu prepared while the pointer rested on these items (Settings › "Prepare the menu ahead").
@@ -93,7 +151,10 @@ fn start_menu_job(target: ShellTarget, own: Vec<String>, send_to: bool, pkg_item
     // The submenus the shell fills only when they open ("Open with", "Cast to device") are left out of the first answer and filled
     // right after it: filling "Open with" took 70–210 ms, and nothing of Windows' showed until it was done.
     let (tx_later, later) = oneshot::channel();
+    let (queued, times) = (std::time::Instant::now(), std::sync::Arc::new(parking_lot::Mutex::new(WorkerTimes::default())));
+    let worker_times = times.clone();
     rf_win::sta::run(move |owner| {
+        worker_times.lock().begun = Some(std::time::Instant::now());
         let packaged = packaged_commands(rf_win::pkgverbs::for_items(&pkg_items, background));
         let own: Vec<OwnProgram> = own
             .into_iter()
@@ -107,13 +168,18 @@ fn start_menu_job(target: ShellTarget, own: Vec<String>, send_to: bool, pkg_item
         let built = if background { rf_win::ctxmenu::build(owner, &target, false) } else { rf_win::ctxmenu::build_deferring(owner, &target) };
         let built = built.map_err(|e| format!("{e:#}"));
         let later = built.as_ref().ok().filter(|(_, items)| items.iter().any(|i| i.deferred.is_some())).map(|(s, _)| *s);
+        {
+            let mut t = worker_times.lock();
+            t.answered = Some(std::time::Instant::now());
+            t.left_for_later = later.is_some();
+        }
         let _ = tx.send((built, own, targets, packaged));
         let _ = tx_later.send(match later {
             Some(session) => rf_win::ctxmenu::fill_deferred(session).map_err(|e| format!("{e:#}")),
             None => Ok(Vec::new()),
         });
     });
-    MenuJob { first, later }
+    MenuJob { first, later, queued, times }
 }
 
 fn cursor() -> (i32, i32) {
@@ -146,6 +212,9 @@ impl FolderView {
             self.show_native_menu(background, window, cx);
             return;
         }
+        // (Settings › Menu › "Write the menu's timings to the log": from here, the right click as this view gets it)
+        let clicked = std::time::Instant::now();
+        let log_timings = menu_set.log_timings;
         let items = if background { Vec::new() } else { self.selection_paths() };
         let Some(dir) = self.menu_dir(&items) else { return };
         let background = background || items.is_empty();
@@ -162,6 +231,7 @@ impl FolderView {
         } else {
             fluent_menu::show_context(menu, window.mouse_position(), window, cx)
         };
+        let ours = clicked.elapsed();
 
         // Shell items in the background: QueryContextMenu can take a second with slow extensions.
         let target = if background { ShellTarget::Background(dir.clone()) } else { ShellTarget::Items(items.clone()) };
@@ -179,14 +249,16 @@ impl FolderView {
         let pkg_items = if background { vec![dir.clone()] } else { items.clone() };
         // a menu prepared while the pointer rested on these same items is used as it is (Settings › "Prepare the menu ahead"); any
         // other prepared one is dropped
-        let job = match self.prepared_menu.take() {
-            Some(p) if !background && p.key == items && p.at.elapsed() < PREPARED_FOR => p.job,
-            _ => start_menu_job(target, own, send_to, pkg_items, background),
+        let (job, prepared) = match self.prepared_menu.take() {
+            Some(p) if !background && p.key == items && p.at.elapsed() < PREPARED_FOR => (p.job, Some(clicked.saturating_duration_since(p.at))),
+            _ => (start_menu_job(target, own, send_to, pkg_items, background), None),
         };
-        let MenuJob { first: rx, later: rx_later } = job;
+        let what = if background { "the folder's background".to_string() } else if items.len() == 1 { "1 item".to_string() } else { format!("{} items", items.len()) };
+        let MenuJob { first: rx, later: rx_later, queued, times } = job;
         let menu_weak = menu_view.downgrade();
         cx.spawn(async move |_, cx| {
             let (result, own, targets, packaged) = rx.await.unwrap_or_else(|_| (Err("cancelled".into()), Vec::new(), Vec::new(), Vec::new()));
+            let failed = result.is_err();
             let session = result.as_ref().ok().map(|(s, _)| *s);
             let (open_with_later, own_later) = cx.update(|cx| {
                 // "Open with" left for later: its row waits for it, and the user's own programs with it
@@ -228,8 +300,23 @@ impl FolderView {
                 }
                 (open_with_later, own_later)
             });
+            let answer = clicked.elapsed();
             // the submenus left for later, filled by the worker right after the rest
             let filled = rx_later.await.unwrap_or_else(|_| Err("cancelled".into()));
+            if log_timings {
+                let w = *times.lock();
+                let report = MenuTimes {
+                    what,
+                    prepared,
+                    ours,
+                    queue: w.begun.map(|b| b.saturating_duration_since(queued)),
+                    built: w.begun.zip(w.answered).map(|(b, a)| a.saturating_duration_since(b)),
+                    answer,
+                    later: w.left_for_later.then(|| clicked.elapsed()),
+                    failed,
+                };
+                log::info!(target: "rusty-explorer::menu", "{report}");
+            }
             let Some(session) = session else { return };
             let _ = cx.update(|cx| {
                 let Some(m) = menu_weak.upgrade() else { return };
@@ -3182,5 +3269,39 @@ mod shell_group_menu_tests {
         assert!(group_keys(GroupBy::Tag, false).contains(&GroupBy::Tag));
         assert!(!group_keys(GroupBy::Tag, false).contains(&GroupBy::Folder));
         assert!(group_keys(GroupBy::Folder, false).contains(&GroupBy::Folder));
+    }
+}
+
+#[cfg(test)]
+mod menu_times_tests {
+    use super::MenuTimes;
+    use std::time::Duration;
+
+    fn ms(n: u64) -> Duration {
+        Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_menu_built_at_the_click_names_every_step() {
+        let t = MenuTimes { what: "2 items".into(), prepared: None, ours: ms(12), queue: Some(ms(3)), built: Some(ms(220)), answer: ms(231), later: Some(ms(300)), failed: false };
+        assert_eq!(
+            t.to_string(),
+            "menu timings (2 items, built at the click): our menu 12 ms; Windows' commands 231 ms (worker: 3 ms waiting for it, 220 ms building, all handlers together); submenus left for later 300 ms"
+        );
+    }
+
+    #[test]
+    fn a_prepared_menu_and_a_skipped_step_say_so() {
+        let t = MenuTimes { what: "1 item".into(), prepared: Some(ms(1250)), ours: ms(9), queue: Some(ms(0)), built: Some(ms(180)), answer: ms(10), later: None, failed: false };
+        let line = t.to_string();
+        assert!(line.contains("prepared ahead 1.2 s before the click") || line.contains("prepared ahead 1.3 s before the click"), "{line}");
+        assert!(line.ends_with("submenus left for later: none, step skipped"), "{line}");
+    }
+
+    #[test]
+    fn a_failed_answer_is_not_a_time_of_the_handlers() {
+        let t = MenuTimes { what: "the folder's background".into(), prepared: None, ours: ms(8), queue: None, built: None, answer: ms(40), later: None, failed: true };
+        let line = t.to_string();
+        assert!(line.contains("Windows' commands 40 ms (failed) (worker: no answer)"), "{line}");
     }
 }
