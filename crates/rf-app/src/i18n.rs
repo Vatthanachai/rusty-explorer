@@ -363,6 +363,18 @@ pub fn renamed(s: &str) -> std::borrow::Cow<'_, str> {
                 out.push_str("'s");
                 kept += 1;
             }
+            // Turkish: after the old name's voiceless "s" the locative and ablative took "'ta"/"'tan"; after the new name's "r"
+            // they take "'da"/"'dan" ("Explorer'da"). The vowel suffixes ('ı, 'ın, 'a, 'lar) fit both names as they are.
+            if !file {
+                for apostrophe in ["'", "\u{2019}"] {
+                    if after.strip_prefix(apostrophe).is_some_and(|r| r.starts_with("ta")) {
+                        out.push_str(apostrophe);
+                        out.push('d');
+                        kept += apostrophe.len() + 1;
+                        break;
+                    }
+                }
+            }
         }
         i += OLD.len();
     }
@@ -519,6 +531,10 @@ mod tests {
         assert_eq!(renamed("Restart rustyfiles"), "Restart Rusty Explorer");
         assert_eq!(renamed("rustyfiles' own list"), "Rusty Explorer's own list");
         assert_eq!(renamed("rustyfiles'ın ayarları"), "Rusty Explorer'ın ayarları", "a Turkish ending is not a possessive s");
+        assert_eq!(renamed("rustyfiles'ta aç"), "Rusty Explorer'da aç", "after the r, -ta becomes -da");
+        assert_eq!(renamed("rustyfiles'tan çık"), "Rusty Explorer'dan çık");
+        assert_eq!(renamed("rustyfiles\u{2019}ta"), "Rusty Explorer\u{2019}da");
+        assert_eq!(renamed("rustyfiles'a ve rustyfiles'lar"), "Rusty Explorer'a ve Rusty Explorer'lar", "vowel endings fit as they are");
         assert_eq!(renamed("rustyfilesin asetukset"), "Rusty Explorerin asetukset", "a word ending stays on");
         assert_eq!(renamed("Rustyfiles-Fenster"), "Rusty Explorer-Fenster");
         assert_eq!(renamed("end rustyfiles.exe and rustyfiles-shellguard.exe"), "end rusty-explorer.exe and rusty-explorer-shellguard.exe");
