@@ -1,4 +1,4 @@
-//! Ön plandaki pencerenin türü (Explorer, masaüstü, iletişim kutusu…) ve içindeki seçili öğe.
+//! The kind of the foreground window (Explorer, the desktop, a dialog…) and the item selected in it.
 
 use std::path::PathBuf;
 
@@ -20,7 +20,7 @@ use crate::wide::wide;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetKind { Explorer, Desktop, Dialog, Everything, DirectoryOpus, None }
 
-/// Pencere sınıfı ve içeriğinden hedef türü (saf).
+/// The target kind from the window class and its contents (pure).
 pub fn classify(class: &str, _title: &str, has_shell_view: bool, has_dui_view: bool) -> TargetKind {
     match class {
         "CabinetWClass" | "ExploreWClass" => TargetKind::Explorer,
@@ -43,7 +43,7 @@ fn child(parent: HWND, class: &str) -> Option<HWND> {
     unsafe { FindWindowExW(Some(parent), None, PCWSTR(c.as_ptr()), PCWSTR::null()) }.ok().filter(|h| !h.is_invalid())
 }
 
-/// Ön plandaki pencere ve türü.
+/// The foreground window and its kind.
 pub fn foreground_target() -> (TargetKind, isize) {
     let h = unsafe { GetForegroundWindow() };
     if h.is_invalid() {
@@ -52,11 +52,11 @@ pub fn foreground_target() -> (TargetKind, isize) {
     let class = class_of(h);
     let shell_view = matches!(class.as_str(), "Progman" | "WorkerW") && child(h, "SHELLDLL_DefView").is_some();
     let dui = class == "#32770" && child(h, "DUIViewWndClassName").is_some();
-    // başlık okunmaz: GetWindowTextW kendi sürecimizin penceresine mesaj gönderir (kancada beklenmemeli)
+    // the title is not read: GetWindowTextW sends a message to a window of our own process (the hook must not wait)
     (classify(&class, "", shell_view, dui), h.0 as isize)
 }
 
-/// Pencerenin iş parçacığında yazı yazılıyor mu (imleç var, menü açık ya da Explorer arama kutusu odakta).
+/// Whether typing is going on in the window's thread (a caret, an open menu, or Explorer's search box in focus).
 pub fn is_typing(hwnd: isize) -> bool {
     let h = HWND(hwnd as *mut _);
     let tid = unsafe { GetWindowThreadProcessId(h, None) };
@@ -79,7 +79,7 @@ fn browser_of(disp: &IDispatch) -> Option<IShellBrowser> {
 }
 
 fn explorer_browser(windows: &IShellWindows, hwnd: HWND) -> Option<IShellBrowser> {
-    // Windows 11 sekmeleri: etkin sekme, en üstteki ShellTabWindowClass çocuğudur.
+    // Windows 11 tabs: the active tab is the topmost ShellTabWindowClass child.
     let tab = child(hwnd, "ShellTabWindowClass");
     let count = unsafe { windows.Count() }.ok()?;
     let mut fallback = None;
@@ -105,7 +105,7 @@ fn desktop_browser(windows: &IShellWindows) -> Option<IShellBrowser> {
     browser_of(&disp)
 }
 
-/// Explorer penceresinde ya da masaüstünde seçili ilk öğenin yolu. Çağıran iş parçacığı COM başlatmış olmalı.
+/// The path of the first item selected in an Explorer window or on the desktop. The calling thread must have initialised COM.
 pub fn selected_path(kind: TargetKind, hwnd: isize) -> Option<PathBuf> {
     let windows: IShellWindows = unsafe { CoCreateInstance(&ShellWindows, None, CLSCTX_ALL) }.ok()?;
     let browser = match kind {
@@ -197,7 +197,7 @@ mod tests {
         assert_eq!(classify("Notepad", "", false, false), TargetKind::None);
     }
 
-    /// Geçici bir klasörde Explorer açar, bir dosyayı seçtirir ve seçimi okur; pencereyi kapatır.
+    /// Opens Explorer in a temporary folder, has it select a file and reads the selection; closes the window.
     #[test]
     #[ignore = "opens an Explorer window on a scratch folder"]
     fn reads_explorer_selection() {

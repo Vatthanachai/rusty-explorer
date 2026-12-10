@@ -1603,7 +1603,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         let repo = tmp.join("repo");
         std::fs::create_dir_all(&repo).unwrap();
         if !git(&tmp, &["--version"]) {
-            eprintln!("git yok: test atlandı");
+            eprintln!("no git: test skipped");
             let _ = std::fs::remove_dir_all(&tmp);
             return;
         }
@@ -1703,7 +1703,7 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         let _ = std::fs::remove_dir_all(&tmp);
         std::fs::create_dir_all(&tmp).unwrap();
         if !git(&tmp, &["--version"]) {
-            eprintln!("git yok: test atlandı");
+            eprintln!("no git: test skipped");
             let _ = std::fs::remove_dir_all(&tmp);
             return None;
         }

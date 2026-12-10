@@ -1,4 +1,4 @@
-//! Hızlı Bakış (QuickLook) için sistem geneli parçalar: tuş süzgeci, kanca, hedef pencere.
+//! The system-wide parts of Quick Look (QuickLook): the key filter, the hook, the target window.
 
 pub mod keys;
 pub mod target;
