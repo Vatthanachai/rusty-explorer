@@ -45,7 +45,6 @@
   <br>
   <a href="https://rustyfiles.com"><img alt="網站" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="加入 Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="在 GitHub 上贊助" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="請我喝杯咖啡" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>由一個人開發。如果 Rusty Explorer 成為你每天使用的檔案管理器，請考慮支持它。</sub>
@@ -54,10 +53,10 @@
 > [!WARNING]
 > **Microsoft Defender 和部分其他防毒軟體可能會將下載的檔案判定為木馬（例如 "Trojan:Win32/Wacatac.B!ml"）。這是誤判。**
 > 這是以機器學習做出的判斷，針對的是安裝程式（Velopack）放在應用程式旁的小型啟動器。我們正在處理：下一個版本會以從本儲存庫建置的自有啟動器取代它，
-> 同時我們正在等待 SignPath Foundation 的程式碼簽章憑證，以便為每個版本簽章。相關檔案已回報給 Microsoft。詳情與進度請見 [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200)。
+> 同時我們正在等待 SignPath Foundation 的程式碼簽章憑證，以便為每個版本簽章。相關檔案已回報給 Microsoft。詳情與進度請見 #1200。
 
 > [!IMPORTANT]
-> **請只從本儲存庫的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（其中連結到此處）、其 [Scoop bucket](https://github.com/gelenmedya/scoop-rustyfiles) 或 [SourceForge 鏡像](https://sourceforge.net/projects/rustyfiles/) 取得 Rusty Explorer。**
+> **請只從本儲存庫的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（其中連結到此處）、其 Scoop bucket 或 [SourceForge 鏡像](https://sourceforge.net/projects/rustyfiles/) 取得 Rusty Explorer。**
 > 已安裝的版本會從 Releases 自動更新。rustyfiles.org 等網站，以及在其他帳號下的本儲存庫副本，都不是我們的；rustyfiles.org 提供的下載檔也不是我們的檔案。Rusty Explorer 的任何人都不會要求你把指令貼到 PowerShell 或「執行」方塊來安裝或修復：任何留言或訊息如此要求，就是惡意軟體。GitHub 會在每個發行檔旁顯示其 SHA-256，而每個版本的發行說明結尾都附有其 VirusTotal 掃描結果。
 
 <p align="center">
@@ -279,12 +278,6 @@ Rusty Explorer 會保存本機磁碟的名稱索引，並從索引回答搜尋�
 
 </details>
 
-## HyperDownload
-
-Rusty Explorer 自己的下載管理員，是一個附加元件：設定 › 附加元件 › HyperDownload › **安裝**。可同時以多個連線下載一個檔案，中斷後能從停下的地方續傳，支援種子與磁力連結，
-有「下載」頁面，並且影片在下載完成前就能在 DirectLook 中播放。它是一個獨立的程式（[原始碼](https://github.com/gelenmedya/hyperdownload)，MIT），只有在你按下安裝時才會下載，
-下載前會先比對 SHA-256 檢查碼，並且可隨時移除。
-
 ## Windows 實驗功能：HyperGlass、Dock 與桌面
 
 預設關閉，且仍處於早期階段：僅在一台配有雙螢幕的電腦上建置與測試。預期會有粗糙的地方，歡迎回報你的發現。Explorer 仍在背後執行；Windows 的任何東西都不會在磁碟上被移除或取代。
@@ -311,7 +304,7 @@ Shelf、色彩標籤、Git 狀態、連線到伺服器、Ferry，以及相同的
 
 ## 安裝
 
-> **請只從本儲存庫的 Releases、[rustyfiles.com](https://rustyfiles.com)、winget、Scoop 或 [SourceForge](https://sourceforge.net/projects/rustyfiles/) 下載 Rusty Explorer。** rustyfiles.org 等相似網站與我們無關：rustyfiles.org 散布的是內含隱藏挖礦程式的副本（[#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)）。
+> **請只從本儲存庫的 Releases、[rustyfiles.com](https://rustyfiles.com)、winget、Scoop 或 [SourceForge](https://sourceforge.net/projects/rustyfiles/) 下載 Rusty Explorer。** rustyfiles.org 等相似網站與我們無關：rustyfiles.org 散布的是內含隱藏挖礦程式的副本（#1204）。
 
 **Windows。** [下載 rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 （約 50 MB）並開啟。若 Windows 顯示「Windows 已保護你的電腦」，請按一下 **其他資訊**，再按 **仍要執行**：安裝程式尚未經過程式碼簽章，而每個版本都會在
@@ -322,14 +315,7 @@ Rusty Explorer 會自動開啟，並出現在你的開始功能表中。不需�
 開啟後將 Rusty Explorer 拖到「應用程式」。它已由 Apple 簽署並完成公證，因此與其他 Mac 應用程式一樣可以直接開啟。
 
 <details>
-<summary><b>Scoop、可攜式、ARM64、預設檔案管理員、解除安裝</b></summary>
-
-**使用 [Scoop](https://scoop.sh)：**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
+<summary><b>可攜式、ARM64、預設檔案管理員、解除安裝</b></summary>
 
 **可攜式或 ARM64：** 可攜式 zip 與 ARM64 安裝程式（`rusty-explorer-win-arm64-Setup.exe`）都位於 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 頁面。
 需要 Windows 11（Windows 10 未經測試）。Linux 已列入規劃。
@@ -454,14 +440,6 @@ Rusty Explorer 還很年輕，它的作者每天都用它取代 Explorer。macOS
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/)，作為 File Explorer 的替代品
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity)，列於 Productivity 類別
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager)，列於 File manager 類別
-- [Scoop](https://scoop.sh)，來自其自己的 bucket（見 [安裝](#安裝)）
-
-## 支持者
-
-Rusty Explorer 免費，並將一直免費。以下使用者透過 [GitHub Sponsors](https://github.com/sponsors/gelenmedya) 與 [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel) 支持它的開發。謝謝！
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## 致謝
 

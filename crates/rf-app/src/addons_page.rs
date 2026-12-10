@@ -140,6 +140,9 @@ pub fn update_waiting() -> Option<String> {
 /// Starts the background checks for add-on updates. (A test copy with its own `RUSTY_EXPLORER_CONFIG_DIR` has its own add-ons there,
 /// so it checks and updates only those; `RUSTY_EXPLORER_ADDONS_MANIFEST` gives it a list of its own.)
 pub fn start_checks(cx: &mut App) {
+    if !addons::ENABLED {
+        return;
+    }
     cx.spawn(async move |cx| {
         cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
         loop {
@@ -426,6 +429,9 @@ fn load_extension(info: AddonInfo, exe: std::path::PathBuf, cx: &mut App) {
 }
 
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
+    if !addons::ENABLED {
+        return vec![div().text_sm().text_color(p.text_secondary).child(t!("Eklentiler bu sürümde kapalı.")).into_any_element()];
+    }
     if state(cx).manifest.is_none() {
         load(cx);
     }

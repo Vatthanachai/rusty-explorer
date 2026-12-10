@@ -9,7 +9,7 @@
 Rusty Explorer คือโปรแกรมจัดการไฟล์ที่เขียนด้วย Rust รองรับแท็บ มุมมองสองพาเนล การเปิดไฟล์บีบอัดเหมือนโฟลเดอร์ และการดูตัวอย่างด้วย <kbd>Space</kbd>
 งานอ่านดิสก์ โหลดภาพตัวอย่าง และคัดลอกไฟล์ทำงานเบื้องหลัง เพื่อให้หน้าต่างยังตอบสนองระหว่างทำงานกับโฟลเดอร์ขนาดใหญ่หรือไดรฟ์เครือข่าย
 
-Rusty Explorer เป็น fork ของ [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) ที่เปลี่ยนชื่อแล้ว สำหรับ build บน Windows 11 x64 ในเครื่อง
+Rusty Explorer เป็น fork ของ gelenmedya/rustyfiles ที่เปลี่ยนชื่อแล้ว สำหรับ build บน Windows 11 x64 ในเครื่อง
 โปรแกรมชื่อ `rusty-explorer.exe` เก็บค่าตั้งไว้ที่ `%APPDATA%\rusty-explorer` และติดตั้งลง `%LOCALAPPDATA%\rusty-explorer` จึงไม่ใช้ค่าตั้งหรือที่ติดตั้งร่วมกับ rustyfiles
 ส่วน Nearby (Ferry) ยังใช้โปรโตคอลของ rustyfiles จึงส่งไฟล์ไปมากับ rustyfiles บนเครื่องอื่นได้
 สาขา `develop` มีตัวเลือก `no-app-updates` และตั้งค่าให้ลิงก์ GitHub กับแหล่งรายการ Add-ons ของแอป Windows ชี้มายัง [Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer)
@@ -41,14 +41,9 @@ Rusty Explorer เป็น fork ของ [gelenmedya/rustyfiles](https://githu
 
 ส่งไฟล์ระหว่างคอมพิวเตอร์ผ่านเครือข่ายท้องถิ่น ใช้ชั้นวางไฟล์ (Shelf) รวบรวมไฟล์ก่อนส่งได้
 
-### HyperDownload
-
-ส่วนเสริมสำหรับดาวน์โหลดไฟล์แบบหยุดและทำต่อได้ ติดตั้งจาก Settings › Add-ons › HyperDownload
-ตัวโปรแกรมเป็น [โปรเจกต์แยก](https://github.com/gelenmedya/hyperdownload) และดาวน์โหลดเมื่อผู้ใช้เลือกติดตั้ง
-
 ### ฟีเจอร์ทดลองบน Windows
 
-HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ทดลองใน Settings ส่วน [รุ่นเบต้าของโปรเจกต์ต้นทาง](https://github.com/gelenmedya/rustyfiles/releases) สำหรับ macOS ใช้ AppKit และแกน Rust ร่วมกัน รองรับ macOS 26 ทั้ง Apple silicon และ Intel
+HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ทดลองใน Settings ส่วน รุ่นเบต้าของโปรเจกต์ต้นทาง สำหรับ macOS ใช้ AppKit และแกน Rust ร่วมกัน รองรับ macOS 26 ทั้ง Apple silicon และ Intel
 
 ## ประสิทธิภาพ
 
@@ -101,5 +96,5 @@ Workflow **Windows Setup Release** จะเผยแพร่ตัวติด
 
 ## เครดิตและสัญญาอนุญาต
 
-ขอบคุณ [gelenmedya และผู้ร่วมพัฒนา Rusty Explorer](https://github.com/gelenmedya/rustyfiles) สำหรับโปรเจกต์ต้นทาง และทีม [GPUI](https://gpui.rs) กับ [gpui-kit](https://github.com/longbridge/gpui-kit) สำหรับส่วนติดต่อผู้ใช้บน Windows
+ขอบคุณ gelenmedya และผู้ร่วมพัฒนา Rusty Explorer สำหรับโปรเจกต์ต้นทาง และทีม [GPUI](https://gpui.rs) กับ [gpui-kit](https://github.com/longbridge/gpui-kit) สำหรับส่วนติดต่อผู้ใช้บน Windows
 Rusty Explorer ใช้สัญญาอนุญาต MIT ตามไฟล์ [LICENSE](LICENSE)

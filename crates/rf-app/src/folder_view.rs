@@ -1472,6 +1472,10 @@ impl FolderView {
 
     /// "Bağlantıdan indir…": asks for a link (one on the clipboard is filled in) and downloads it into this folder with HyperDownload.
     pub fn download_from_link(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // (it downloads with the HyperDownload add-on: nothing to do while add-ons are off)
+        if !crate::addons::ENABLED {
+            return;
+        }
         let Location::Path(dir) = self.location().clone() else { return };
         crate::hyperdownload::ask_link(dir, window, cx);
     }

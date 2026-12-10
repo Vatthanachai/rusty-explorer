@@ -45,7 +45,6 @@
   <br>
   <a href="https://rustyfiles.com"><img alt="Сайт" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="Присоединиться к Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="Спонсировать на GitHub" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Угостите меня кофе" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>Его делает один человек. Если Rusty Explorer станет вашим ежедневным файловым менеджером, пожалуйста, поддержите его.</sub>
@@ -56,10 +55,10 @@
 > ложное срабатывание.** Это оценка на основе машинного обучения, и относится она к небольшому загрузчику, который установщик (Velopack)
 > кладёт рядом с приложением. Мы над этим работаем: в следующей версии этот загрузчик заменён нашим собственным, собранным из этого
 > репозитория, а для подписи каждого выпуска мы ждём сертификат подписи кода от SignPath Foundation. Файлы отправлены в Microsoft.
-> Подробности и новости в [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> Подробности и новости в #1200.
 
 > [!IMPORTANT]
-> **Скачивайте Rusty Explorer только из [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) этого репозитория, с [rustyfiles.com](https://rustyfiles.com) (он ведёт сюда), из его [Scoop-корзины](https://github.com/gelenmedya/scoop-rustyfiles) или с [зеркала на SourceForge](https://sourceforge.net/projects/rustyfiles/).**
+> **Скачивайте Rusty Explorer только из [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) этого репозитория, с [rustyfiles.com](https://rustyfiles.com) (он ведёт сюда), из его Scoop-корзины или с [зеркала на SourceForge](https://sourceforge.net/projects/rustyfiles/).**
 > Установленные копии обновляются сами из Releases. Сайты вроде rustyfiles.org и копии этого репозитория на других аккаунтах не мои, а загрузка, которую предлагал rustyfiles.org, не была нашим файлом. Никто из Rusty Explorer не попросит вас вставить команду в PowerShell или в окно «Выполнить», чтобы установить или починить программу: комментарий или сообщение, которое этого требует, — вредоносное ПО. GitHub показывает SHA-256 каждого файла релиза рядом с ним, а заметки каждого релиза заканчиваются отчётами VirusTotal.
 
 <p align="center">
@@ -329,14 +328,6 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 
 </details>
 
-## HyperDownload
-
-Собственный менеджер загрузок Rusty Explorer, дополнение: Параметры › Дополнения › HyperDownload › **Установить**. Один
-файл по многим соединениям одновременно, приостановка и возобновление с места остановки, торренты и magnet-ссылки,
-страница «Загрузки» и видео, которые воспроизводятся в DirectLook ещё до окончания загрузки. Это отдельная программа
-([исходный код](https://github.com/gelenmedya/hyperdownload), MIT), которая загружается только когда вы нажимаете
-«Установить», перед этим проверяется по SHA-256 и удаляется в любой момент.
-
 ## Экспериментально на Windows: HyperGlass, Dock и рабочий стол
 
 Выключено по умолчанию и пока на ранней стадии: собрано и испытано на одном ПК с двумя мониторами. Ожидайте шероховатостей
@@ -372,7 +363,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 
 ## Установка
 
-> **Скачивайте Rusty Explorer только из Releases этого репозитория, с [rustyfiles.com](https://rustyfiles.com), через winget, Scoop или с [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org и другие похожие сайты не наши: rustyfiles.org раздаёт копию со скрытым криптомайнером ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Скачивайте Rusty Explorer только из Releases этого репозитория, с [rustyfiles.com](https://rustyfiles.com), через winget, Scoop или с [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org и другие похожие сайты не наши: rustyfiles.org раздаёт копию со скрытым криптомайнером (#1204).
 
 **Windows.** [Скачайте rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (около 50 МБ) и откройте его. Если Windows пишет «Windows защитила ваш ПК», нажмите **Подробнее**, затем
@@ -385,14 +376,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 как любое другое приложение для Mac.
 
 <details>
-<summary><b>Scoop, портативная версия, ARM64, файловый менеджер по умолчанию, удаление</b></summary>
-
-**Через [Scoop](https://scoop.sh):**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
+<summary><b>Портативная версия, ARM64, файловый менеджер по умолчанию, удаление</b></summary>
 
 **Портативная версия или ARM64:** портативный zip и установщик ARM64 (`rusty-explorer-win-arm64-Setup.exe`) есть на странице
 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). Требуется Windows 11 (Windows 10 не проверялась).
@@ -529,14 +513,6 @@ Rusty Explorer молод, а его автор пользуется им каж
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), как альтернатива File Explorer
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), в разделе Productivity
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), в разделе File manager
-- [Scoop](https://scoop.sh), из собственного бакета (см. [Установка](#установка))
-
-## Спонсоры
-
-Rusty Explorer бесплатен и останется бесплатным. Эти люди поддерживают его разработку через [GitHub Sponsors](https://github.com/sponsors/gelenmedya) и [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Спасибо!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Благодарности
 

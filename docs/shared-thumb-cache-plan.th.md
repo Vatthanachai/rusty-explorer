@@ -1,6 +1,6 @@
 # แผนวัดและจำกัด thumbnail cache หลายหน้าต่าง
 
-อ้างอิง [แผนพัฒนา Windows](windows-development-plan.th.md) ข้อ 2 และ issue upstream [#1342](https://github.com/gelenmedya/rustyfiles/issues/1342) แผนนี้ต้องวัดหน่วยความจำก่อนตัดสินใจเพิ่มเพดานรวม
+อ้างอิง [แผนพัฒนา Windows](windows-development-plan.th.md) ข้อ 2 และ issue upstream #1342 แผนนี้ต้องวัดหน่วยความจำก่อนตัดสินใจเพิ่มเพดานรวม
 
 ## สิ่งที่พบจากโค้ด
 

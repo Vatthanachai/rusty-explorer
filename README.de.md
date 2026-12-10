@@ -45,7 +45,6 @@
   <br>
   <a href="https://rustyfiles.com"><img alt="Website" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="Dem Discord beitreten" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="Auf GitHub sponsern" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Spendier mir einen Kaffee" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>Von einer einzigen Person entwickelt. Wird Rusty Explorer zum täglichen Dateimanager, hilft jede Unterstützung.</sub>
@@ -56,10 +55,10 @@
 > "Trojan:Win32/Wacatac.B!ml"). Das ist ein Fehlalarm.** Es ist eine Einschätzung per maschinellem Lernen über den kleinen Starter, den
 > das Installationsprogramm (Velopack) neben die App legt. Wir arbeiten daran: Die nächste Version ersetzt diesen Starter durch unseren
 > eigenen, aus diesem Repository gebaut, und wir warten auf ein Code-Signing-Zertifikat der SignPath Foundation, um jedes Release zu
-> signieren. Die Dateien wurden an Microsoft gemeldet. Details und Neuigkeiten in [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> signieren. Die Dateien wurden an Microsoft gemeldet. Details und Neuigkeiten in #1200.
 
 > [!IMPORTANT]
-> **Holen Sie sich Rusty Explorer nur über die [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com) (das hierher verlinkt), aus seinem [Scoop-Bucket](https://github.com/gelenmedya/scoop-rustyfiles) oder von seinem [SourceForge-Spiegel](https://sourceforge.net/projects/rustyfiles/).**
+> **Holen Sie sich Rusty Explorer nur über die [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com) (das hierher verlinkt), aus seinem Scoop-Bucket oder von seinem [SourceForge-Spiegel](https://sourceforge.net/projects/rustyfiles/).**
 > Installierte Kopien aktualisieren sich selbst aus den Releases. Seiten wie rustyfiles.org und Kopien dieses Repositorys unter anderen Konten gehören nicht zu Rusty Explorer, und die Datei, die rustyfiles.org anbot, war nicht unsere. Niemand von Rusty Explorer wird Sie bitten, einen Befehl in PowerShell oder in das Ausführen-Fenster einzufügen, um es zu installieren oder zu reparieren: Ein Kommentar oder eine Nachricht, die das verlangt, ist Schadsoftware. GitHub zeigt neben jeder Release-Datei ihren SHA-256-Wert, und die Versionshinweise jedes Releases enden mit ihren VirusTotal-Prüfungen.
 
 <p align="center">
@@ -284,10 +283,6 @@ Senden Sie Dateien und Ordner an Rusty Explorer auf Ihren anderen Computern im s
 
 </details>
 
-## HyperDownload
-
-Der eigene Download-Manager von Rusty Explorer, ein Add-on: Einstellungen › Add-ons › HyperDownload › **Installieren**. Eine Datei über viele Verbindungen gleichzeitig, pausiert und fortgesetzt, dort wo sie aufgehört hat, Torrents und Magnet-Links, eine Downloads-Seite und Videos, die in DirectLook abgespielt werden, bevor sie fertig sind. Es ist ein eigenes Programm ([Quellcode](https://github.com/gelenmedya/hyperdownload), MIT), wird nur heruntergeladen, wenn Sie auf Installieren klicken, vorher gegen seine SHA-256-Prüfsumme geprüft und lässt sich jederzeit entfernen.
-
 ## Experimentell unter Windows: HyperGlass, das Dock und der Desktop
 
 Standardmäßig aus und noch früh: gebaut und auf einem PC mit zwei Monitoren getestet. Erwarten Sie raue Kanten und melden Sie bitte, was Ihnen auffällt. Der Explorer läuft im Hintergrund weiter; nichts von Windows wird auf der Festplatte entfernt oder ersetzt.
@@ -312,7 +307,7 @@ Derselbe Dateimanager, nativ mit AppKit und Liquid Glass gezeichnet, über demse
 
 ## Installation
 
-> **Lade Rusty Explorer nur aus den Releases dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com), über winget, Scoop oder [SourceForge](https://sourceforge.net/projects/rustyfiles/) herunter.** rustyfiles.org und andere ähnlich aussehende Seiten gehören nicht zu uns: rustyfiles.org verteilt eine Kopie mit verstecktem Krypto-Miner ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Lade Rusty Explorer nur aus den Releases dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com), über winget, Scoop oder [SourceForge](https://sourceforge.net/projects/rustyfiles/) herunter.** rustyfiles.org und andere ähnlich aussehende Seiten gehören nicht zu uns: rustyfiles.org verteilt eine Kopie mit verstecktem Krypto-Miner (#1204).
 
 **Windows.** [rusty-explorer-win-Setup.exe herunterladen](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (etwa 50 MB) und öffnen. Wenn Windows meldet „Windows hat Ihren PC geschützt“, klicken Sie auf **Weitere Informationen** und dann auf
@@ -324,14 +319,7 @@ Rusty Explorer öffnet sich von selbst und steht in Ihrem Startmenü. Kein Admin
 öffnen und Rusty Explorer in Programme ziehen. Es ist von Apple signiert und notariell beglaubigt, daher öffnet es sich wie jede andere Mac-App.
 
 <details>
-<summary><b>Scoop, portabel, ARM64, Standard-Dateimanager, Deinstallation</b></summary>
-
-**Mit [Scoop](https://scoop.sh):**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
+<summary><b>Portabel, ARM64, Standard-Dateimanager, Deinstallation</b></summary>
 
 **Portabel oder ARM64:** Ein portables ZIP und ein ARM64-Installationsprogramm (`rusty-explorer-win-arm64-Setup.exe`) liegen auf der Seite [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). Windows 11 ist erforderlich (Windows 10 ist nicht getestet). Linux ist geplant.
 
@@ -454,14 +442,6 @@ Rusty Explorer ist jung, und sein Autor benutzt es jeden Tag anstelle des Explor
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), als Alternative zum File Explorer
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), im Abschnitt Productivity
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), im Abschnitt File manager
-- [Scoop](https://scoop.sh), aus dem eigenen Bucket (siehe [Installation](#installation))
-
-## Unterstützer
-
-Rusty Explorer ist kostenlos und bleibt es. Diese Menschen unterstützen die Arbeit daran über [GitHub Sponsors](https://github.com/sponsors/gelenmedya) und [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Danke!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Danksagung
 

@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(renamed("Rustyfiles-Fenster"), "Rusty Explorer-Fenster");
         assert_eq!(renamed("end rustyfiles.exe and rustyfiles-shellguard.exe"), "end rusty-explorer.exe and rusty-explorer-shellguard.exe");
         assert_eq!(renamed("see rustyfiles.com, not rustyfiles.org"), "see rustyfiles.com, not rustyfiles.org");
-        assert_eq!(renamed("github.com/gelenmedya/rustyfiles and scoop-rustyfiles"), "github.com/gelenmedya/rustyfiles and scoop-rustyfiles");
+        assert_eq!(renamed("github.com/owner/rustyfiles and scoop-rustyfiles"), "github.com/owner/rustyfiles and scoop-rustyfiles");
         assert!(matches!(renamed("nothing to change"), std::borrow::Cow::Borrowed(_)));
         // a text that lives for the run is made once
         let text = "rustyfiles hazır";

@@ -567,6 +567,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Arşivler nerede açılsın", "Where archives open"),
     ("Eklentiler", "Add-ons"),
     ("Eklentiler rustyfiles'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, rustyfiles'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır.", "Add-ons join rustyfiles as programs of their own: they are downloaded only when you install them, checked against the fingerprint (SHA-256) in rustyfiles' list, and can be removed at any time."),
+    ("Eklentiler bu sürümde kapalı.", "Add-ons are turned off in this build."),
     ("Eklenti listesi okunuyor…", "Reading the list of add-ons…"),
     ("Eklenti listesi okunamadı", "The list of add-ons could not be read"),
     ("Yeniden dene", "Try again"),

@@ -1,5 +1,5 @@
 //! rustyfiles' side of HyperDownload, the download manager add-on (`addons.rs` installs it; its own repository is
-//! `gelenmedya/hyperdownload`). The add-on is a program of its own: rustyfiles starts it when a download is asked for (`serve`,
+//! a separate project). The add-on is a program of its own: rustyfiles starts it when a download is asked for (`serve`,
 //! with its data in rustyfiles' local data, so a portable copy or a test copy keeps it apart), finds its port and secret in its
 //! `rpc.json`, and speaks aria2's JSON-RPC to it on 127.0.0.1. A download is a card of the Status Center, like a copy: its bytes, its
 //! speed, pause and cancel.

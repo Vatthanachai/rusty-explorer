@@ -1,5 +1,5 @@
 //! Add-ons: separate programs rustyfiles can install on the user's click and talk to (the first: HyperDownload, the download
-//! manager, `gelenmedya/hyperdownload`). An add-on is never code loaded into rustyfiles: it is a program of its own in its own
+//! manager). An add-on is never code loaded into rustyfiles: it is a program of its own in its own
 //! folder, so its licence and its crashes stay apart.
 //!
 //! WHERE THEY COME FROM. The list is `addons.json` in rustyfiles' own repository: each add-on's version and, for each processor,
@@ -17,6 +17,12 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+/// Whether add-ons exist in this build. OFF for now: the add-ons the list offered (HyperDownload, HyperTask) are programs from
+/// another author's repositories, and this fork ships nothing from them. While off, no list is fetched, no add-on counts as
+/// installed (so nothing that leans on one, from the download menu items to HyperTask in the Dock, appears or runs) and the
+/// Add-ons page says so. Turning it back on needs a list with add-ons again (`addons.json`).
+pub const ENABLED: bool = false;
 
 pub const MANIFEST_URL: &str = "https://raw.githubusercontent.com/Vatthanachai/rusty-explorer/main/addons.json";
 
@@ -82,6 +88,10 @@ pub(crate) fn dir_of(id: &str) -> Option<PathBuf> {
 
 /// The version of `id` that is installed, if one is.
 pub fn installed(id: &str) -> Option<Installed> {
+    // (the tests still try the store itself: installing, switching versions, removing)
+    if !ENABLED && !cfg!(test) {
+        return None;
+    }
     let d = dir_of(id)?;
     let i: Installed = serde_json::from_slice(&std::fs::read(d.join("installed.json")).ok()?).ok()?;
     d.join(&i.version).join(&i.exe).is_file().then_some(i)
@@ -234,6 +244,9 @@ fn proxy_url(server: &str) -> Option<String> {
 
 /// Reads the list (blocking: call it off the UI thread).
 pub fn fetch_manifest() -> Result<Manifest, String> {
+    if !ENABLED {
+        return Err("add-ons are off in this build".to_string());
+    }
     let from = std::env::var("RUSTY_EXPLORER_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
     let bytes = if from.starts_with("http://") || from.starts_with("https://") {
         let resp = agent().get(&from).call().map_err(|e| e.to_string())?;
@@ -617,7 +630,7 @@ mod tests {
     #[test]
     fn a_list_is_read_and_the_machines_file_is_picked() {
         let m: Manifest = serde_json::from_str(
-            r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://github.com/gelenmedya/hyperdownload",
+            r#"{"addons":[{"id":"hyperdownload","name":"HyperDownload","version":"0.1.0","license":"MIT","source":"https://example.com/hyperdownload",
                "files":{"x64":{"url":"https://x/a-x64.zip","sha256":"ab","size":10},"arm64":{"url":"https://x/a-arm64.zip","sha256":"cd"}}}]}"#,
         )
         .unwrap();

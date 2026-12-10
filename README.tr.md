@@ -44,7 +44,6 @@
   <br>
   <a href="https://rustyfiles.com"><img alt="Web sitesi" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="Discord'a katıl" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="GitHub'da sponsor olun" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Bana kahve ısmarla" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>Tek bir kişi geliştiriyor. Rusty Explorer her gün kullandığınız dosya yöneticisi olursa desteklemeyi düşünebilirsiniz.</sub>
@@ -55,10 +54,10 @@
 > "Trojan:Win32/Wacatac.B!ml"). Bu bir yanlış pozitif.** Makine öğrenmesine dayanan bu tahmin, kurulum programının (Velopack)
 > uygulamanın yanına koyduğu küçük başlatıcıyla ilgili. Üzerinde çalışıyoruz: sonraki sürüm bu başlatıcının yerine bu depodan
 > derlenen kendi başlatıcımızı koyuyor, her sürümü imzalamak için de SignPath Foundation'dan kod imzalama sertifikası bekliyoruz.
-> Dosyalar Microsoft'a bildirildi. Ayrıntılar ve gelişmeler [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200) numaralı başlıkta.
+> Dosyalar Microsoft'a bildirildi. Ayrıntılar ve gelişmeler #1200 numaralı başlıkta.
 
 > [!IMPORTANT]
-> **Rusty Explorer'ı yalnızca bu deponun [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden (oradan buraya bağlanır), [Scoop bucket](https://github.com/gelenmedya/scoop-rustyfiles) ya da [SourceForge yansısı](https://sourceforge.net/projects/rustyfiles/) üzerinden edinin.**
+> **Rusty Explorer'ı yalnızca bu deponun [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden (oradan buraya bağlanır), Scoop bucket ya da [SourceForge yansısı](https://sourceforge.net/projects/rustyfiles/) üzerinden edinin.**
 > Kurulu kopyalar kendilerini Releases'ten günceller. rustyfiles.org gibi siteler ve bu deponun başka hesaplardaki kopyaları bana ait değildir; rustyfiles.org'un sunduğu indirme de bizim dosyamız değildi. Rusty Explorer'tan hiç kimse sizden kurmak ya da düzeltmek için PowerShell'e ya da Çalıştır kutusuna bir komut yapıştırmanızı istemez: bunu isteyen bir yorum ya da mesaj kötü amaçlı yazılımdır. GitHub her sürüm dosyasının SHA-256 değerini yanında gösterir ve her sürümün notları VirusTotal taramalarıyla biter.
 
 <p align="center">
@@ -327,14 +326,6 @@ Ayarlar › Ferry'de açana kadar kapalıdır.
 
 </details>
 
-## HyperDownload
-
-Rusty Explorer'ın kendi indirme yöneticisi, bir eklenti: Ayarlar › Add-ons › HyperDownload › **Install**. Tek bir dosyayı aynı
-anda birçok bağlantıyla indirir, duraklatılıp kaldığı yerden sürdürülür, torrent ve magnet bağlantılarını, bir Downloads
-sayfasını ve bitmeden DirectLook'ta oynayan videoları destekler. Ayrı bir programdır
-([kaynak](https://github.com/gelenmedya/hyperdownload), MIT); yalnızca **Install**'a tıkladığınızda indirilir, önce
-SHA-256 değeriyle denetlenir ve istediğiniz zaman kaldırılabilir.
-
 ## Windows'ta deneysel: HyperGlass, Dock ve masaüstü
 
 Varsayılan olarak kapalı ve erken aşamada: tek bir bilgisayarda, iki monitörle yapılıp denendi. Pürüzler bekleyin ve
@@ -373,7 +364,7 @@ gibi kendini günceller.
 
 ## Kurulum
 
-> **Rusty Explorer'ı yalnızca bu deponun Releases sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden, winget, Scoop ya da [SourceForge](https://sourceforge.net/projects/rustyfiles/) ile indirin.** rustyfiles.org ve benzeri siteler bizim değil: rustyfiles.org gizli bir kripto para madencisi içeren bir kopya dağıtıyor ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Rusty Explorer'ı yalnızca bu deponun Releases sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden, winget, Scoop ya da [SourceForge](https://sourceforge.net/projects/rustyfiles/) ile indirin.** rustyfiles.org ve benzeri siteler bizim değil: rustyfiles.org gizli bir kripto para madencisi içeren bir kopya dağıtıyor (#1204).
 
 **Windows.** [rusty-explorer-win-Setup.exe dosyasını indirin](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (yaklaşık 50 MB) ve açın. Windows, PC'nizi koruduğunu bildiren bir uyarı verirse **Ek bilgi**'ye, sonra **Yine de çalıştır**'a
@@ -386,14 +377,7 @@ açın ve Rusty Explorer'ı Applications'a sürükleyin. Apple tarafından imzal
 uygulamaları gibi açılır.
 
 <details>
-<summary><b>Scoop, taşınabilir sürüm, ARM64, varsayılan dosya yöneticisi, kaldırma</b></summary>
-
-**[Scoop](https://scoop.sh) ile:**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
+<summary><b>Taşınabilir sürüm, ARM64, varsayılan dosya yöneticisi, kaldırma</b></summary>
 
 **Taşınabilir veya ARM64:** taşınabilir bir zip ve bir ARM64 kurulum programı (`rusty-explorer-win-arm64-Setup.exe`)
 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasındadır. Windows 11 gereklidir (Windows 10 denenmedi).
@@ -532,14 +516,6 @@ beta sürümü; Linux ondan sonra gelir. Hata raporları ve pull request'ler mem
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), File Explorer'a alternatif olarak
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), Productivity bölümünde
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), File manager bölümünde
-- [Scoop](https://scoop.sh), kendi bucket'ından ([Kurulum](#kurulum) bölümüne bakın)
-
-## Destekçiler
-
-Rusty Explorer ücretsiz ve ücretsiz kalacak. Bu kişiler gelişimini [GitHub Sponsors](https://github.com/sponsors/gelenmedya) ve [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel) üzerinden destekliyor. Teşekkürler!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Teşekkürler
 
