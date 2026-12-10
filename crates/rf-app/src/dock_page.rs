@@ -654,7 +654,7 @@ pub(crate) fn entries() -> Vec<Entry> {
             None,
             Control::Apps(|s| s.dock_ignored_apps.as_str(), |s, v| s.dock_ignored_apps = v),
         ),
-        // ---- SAĞ ADA
+        // ---- RIGHT ISLAND (SAĞ ADA)
         e(
             "dock-own-cc",
             "dock_own_control_centre",

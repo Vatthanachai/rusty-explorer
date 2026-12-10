@@ -31,21 +31,20 @@
 </table>
 
 <p align="center">
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/gelenmedya/rustyfiles?label=download&labelColor=232326&color=ff6a1a"></a>
-  <a href="https://github.com/gelenmedya/rustyfiles/releases"><img alt="Téléchargements" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fgelenmedya%2Frustyfiles%2Fbadges%2Fdownloads.json"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Dernière version" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Téléchargements" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 et ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
   <img alt="macOS 26 sur Apple silicon et Intel, bêta" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest"><img alt="Chaque version est analysée sur VirusTotal : les rapports sont liés à la fin de ses notes de version" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Chaque version est analysée sur VirusTotal : les rapports sont liés à la fin de ses notes de version" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="Licence MIT" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-win-Setup.exe"><img alt="Télécharger pour Windows" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-mac.dmg"><img alt="Télécharger pour macOS (bêta)" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Télécharger pour Windows" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
+  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Télécharger pour macOS (bêta)" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
   <br>
   <a href="https://rustyfiles.com"><img alt="Site web" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="Rejoindre le Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="Sponsoriser sur GitHub" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Offrez-moi un café" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>Développé par une seule personne. Si Rusty Explorer devient votre gestionnaire de fichiers au quotidien, pensez à le soutenir.</sub>
@@ -56,11 +55,11 @@
 > "Trojan:Win32/Wacatac.B!ml"). C'est un faux positif.** Il s'agit d'une estimation par apprentissage automatique concernant le petit
 > lanceur que l'installateur (Velopack) place à côté de l'application. Nous y travaillons : la prochaine version remplace ce lanceur par
 > le nôtre, compilé à partir de ce dépôt, et nous attendons un certificat de signature de code de SignPath Foundation pour signer chaque
-> version. Les fichiers ont été signalés à Microsoft. Détails et suivi dans [#1200](https://github.com/gelenmedya/rustyfiles/issues/1200).
+> version. Les fichiers ont été signalés à Microsoft. Détails et suivi dans #1200.
 
 > [!IMPORTANT]
-> **Téléchargez Rusty Explorer uniquement depuis les [Releases](https://github.com/gelenmedya/rustyfiles/releases) de ce dépôt, depuis
-> [rustyfiles.com](https://rustyfiles.com) (qui renvoie ici), depuis son [bucket Scoop](https://github.com/gelenmedya/scoop-rustyfiles) ou depuis son [miroir SourceForge](https://sourceforge.net/projects/rustyfiles/).**
+> **Téléchargez Rusty Explorer uniquement depuis les [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de ce dépôt, depuis
+> [rustyfiles.com](https://rustyfiles.com) (qui renvoie ici), depuis son bucket Scoop ou depuis son [miroir SourceForge](https://sourceforge.net/projects/rustyfiles/).**
 > Les copies installées se mettent à jour elles-mêmes depuis Releases. Les sites comme rustyfiles.org et les copies de ce dépôt sous d'autres comptes ne sont pas à moi, et le téléchargement proposé par rustyfiles.org n'était pas notre fichier. Personne de Rusty Explorer ne vous demandera de coller une commande dans PowerShell ou dans la boîte Exécuter pour l'installer ou la réparer : un commentaire ou un message qui le fait est un logiciel malveillant. GitHub affiche le SHA-256 de chaque fichier de version à côté de lui, et les notes de chaque version se terminent par ses analyses VirusTotal.
 
 <p align="center">
@@ -287,10 +286,6 @@ Envoyez des fichiers et des dossiers à Rusty Explorer sur vos autres ordinateur
 
 </details>
 
-## HyperDownload
-
-Le gestionnaire de téléchargement de Rusty Explorer, un module complémentaire : Paramètres › Modules complémentaires › HyperDownload › **Installer**. Un fichier sur plusieurs connexions à la fois, mis en pause et repris là où il s'était arrêté, torrents et liens magnet, une page Téléchargements, et des vidéos qui se lisent dans DirectLook avant d'être terminées. C'est un programme à part ([code source](https://github.com/gelenmedya/hyperdownload), MIT), téléchargé seulement quand vous cliquez sur Installer, vérifié d'abord par sa somme SHA-256, et supprimable à tout moment.
-
 ## Expérimental sous Windows : HyperGlass, le Dock et le bureau
 
 Désactivé par défaut et encore jeune : construit et essayé sur un seul PC à deux écrans. Attendez-vous à des aspérités, et signalez ce que vous trouvez. L'Explorateur continue de tourner en arrière-plan ; rien de Windows n'est retiré ni remplacé sur le disque.
@@ -315,28 +310,21 @@ Le même gestionnaire de fichiers, dessiné nativement avec AppKit et Liquid Gla
 
 ## Installation
 
-> **Téléchargez Rusty Explorer uniquement depuis les Releases de ce dépôt, [rustyfiles.com](https://rustyfiles.com), winget, Scoop ou [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org et les autres sites qui lui ressemblent ne sont pas à nous : rustyfiles.org distribue une copie contenant un mineur de cryptomonnaie caché ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Téléchargez Rusty Explorer uniquement depuis les Releases de ce dépôt, [rustyfiles.com](https://rustyfiles.com), winget, Scoop ou [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org et les autres sites qui lui ressemblent ne sont pas à nous : rustyfiles.org distribue une copie contenant un mineur de cryptomonnaie caché (#1204).
 
-**Windows.** [Télécharger rusty-explorer-win-Setup.exe](https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-win-Setup.exe)
+**Windows.** [Télécharger rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (environ 50 MB), puis ouvrez-le. Si Windows affiche « Windows a protégé votre PC », cliquez sur **Informations complémentaires**, puis sur
 **Exécuter quand même** : le programme d'installation n'est pas encore signé numériquement, et chaque version est analysée sur
 [VirusTotal](https://www.virustotal.com) (les rapports sont liés à la fin de ses notes de version).
 Rusty Explorer s'ouvre tout seul et figure dans votre menu Démarrer. Pas de mot de passe administrateur ; les mises à jour s'installent discrètement en arrière-plan.
 
-**macOS (bêta).** [Télécharger rusty-explorer-mac.dmg](https://github.com/gelenmedya/rustyfiles/releases/latest/download/rustyfiles-mac.dmg),
+**macOS (bêta).** [Télécharger rusty-explorer-mac.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
 ouvrez-le et glissez Rusty Explorer dans Applications. Il est signé et notarié par Apple, il s'ouvre donc comme n'importe quelle autre app Mac.
 
 <details>
-<summary><b>Scoop, version portable, ARM64, gestionnaire de fichiers par défaut, désinstallation</b></summary>
+<summary><b>Version portable, ARM64, gestionnaire de fichiers par défaut, désinstallation</b></summary>
 
-**Avec [Scoop](https://scoop.sh) :**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
-
-**Portable ou ARM64 :** une archive zip portable et un programme d'installation ARM64 (`rusty-explorer-win-arm64-Setup.exe`) se trouvent sur la page des [Releases](https://github.com/gelenmedya/rustyfiles/releases). Windows 11 est requis (Windows 10 n'a pas été testé). Linux est prévu.
+**Portable ou ARM64 :** une archive zip portable et un programme d'installation ARM64 (`rusty-explorer-win-arm64-Setup.exe`) se trouvent sur la page des [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). Windows 11 est requis (Windows 10 n'a pas été testé). Linux est prévu.
 
 **Dossiers et <kbd>Win</kbd>+<kbd>E</kbd> dans Rusty Explorer :** activez Paramètres › Avancé › Définir comme gestionnaire de fichiers par défaut. Vous pouvez le désactiver à tout moment.
 
@@ -356,7 +344,7 @@ Remove-Item -Recurse "HKCU:\Software\Classes\CLSID\{DC1C5A9C-E88A-4dde-A5A1-60F8
 Il vous faut [Rust](https://rustup.rs) 1.95 ou plus récent, et les Visual Studio Build Tools avec la charge de travail « Développement Desktop en C++ » (une dépendance, zstd, compile du code C).
 
 ```powershell
-git clone https://github.com/gelenmedya/rustyfiles
+git clone --branch develop https://github.com/Vatthanachai/rusty-explorer.git
 cd rusty-explorer
 .\scripts\install.ps1            # compile, puis installe pour votre utilisateur
 .\scripts\install.ps1 -Default   # en fait aussi le gestionnaire de fichiers par défaut
@@ -457,14 +445,6 @@ Rusty Explorer est jeune, et son auteur l'utilise chaque jour à la place de l'E
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), comme alternative à l'Explorateur de fichiers
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), dans la section Productivity
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), dans la section File manager
-- [Scoop](https://scoop.sh), depuis son propre bucket (voir [Installation](#installation))
-
-## Soutiens
-
-Rusty Explorer est gratuit et le restera. Ces personnes soutiennent son développement sur [GitHub Sponsors](https://github.com/sponsors/gelenmedya) et [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Merci !
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Remerciements
 

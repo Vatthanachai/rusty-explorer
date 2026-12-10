@@ -36,7 +36,7 @@ fn labels() -> rf_win::tray::Labels {
     }
 }
 
-/// Bu süreç DirectLook: rustyfiles'ın bildirim alanı simgesi gösterilmez (DirectLook'un kendisi var).
+/// This process is DirectLook: rustyfiles' notification area icon is not shown (DirectLook has its own).
 pub static DIRECTLOOK_PROCESS: AtomicBool = AtomicBool::new(false);
 
 /// This process is the dock (`rustyfiles --dock`): a side process like DirectLook, so it owns no tray icon, no name index and no

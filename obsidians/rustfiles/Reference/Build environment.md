@@ -13,6 +13,6 @@ updated: 2026-12-10
 ## git flow
 - `git-flow-next` 2.0.0, feature → `develop`, release/hotfix → `main`
 - `git flow feature finish <name> --no-ff --no-push` **ยังลบ branch บน remote ด้วย** ถ้าต้องการเก็บใช้ `--keepremote`
-- upstream: `git fetch https://github.com/gelenmedya/rustyfiles main` (ไม่มี remote ชื่อ upstream)
+- remote มีแค่ `origin` (`Vatthanachai/rusty-explorer`); ไม่ยุ่งกับ repo ต้นฉบับ
 
 ดู [[Contribution rules]]

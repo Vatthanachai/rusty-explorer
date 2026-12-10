@@ -1,5 +1,5 @@
-//! Metin dosyası yükleme: kodlama tanıma (BOM, UTF-16, UTF-8, chardetng ile eski kod sayfaları)
-//! ve büyük dosyalar için satır dizini (dosya parça parça okunur, yalnız istenen satırlar çözülür).
+//! Loading text files: telling the encoding (BOM, UTF-16, UTF-8, legacy code pages with chardetng)
+//! and a line index for large files (the file is read piece by piece, only the lines asked for are decoded).
 
 use std::fs::File;
 use std::io::Read;
@@ -9,12 +9,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use encoding_rs::{Encoding, UTF_8, UTF_16BE, UTF_16LE};
 use parking_lot::{Mutex, RwLock};
 
-/// Tanıma için okunan bayt sayısı.
+/// How many bytes are read to tell the encoding.
 const SNIFF: usize = 64 * 1024;
-/// Dizinleme parçası.
+/// The size of one indexing piece.
 const CHUNK: usize = 4 << 20;
 
-/// Eski kod sayfası tahmininde kullanılan ülke ipucu (ör. "tr"); uygulama açılışta ayarlar.
+/// The country hint used when guessing a legacy code page (e.g. "tr"); the app sets it at start.
 static LOCALE_TLD: RwLock<Option<&'static [u8]>> = RwLock::new(Some(b"tr"));
 
 pub fn set_locale_hint(tld: Option<&'static [u8]>) {
@@ -24,17 +24,17 @@ pub fn set_locale_hint(tld: Option<&'static [u8]>) {
 fn utf8_valid_prefix(b: &[u8]) -> bool {
     match std::str::from_utf8(b) {
         Ok(_) => true,
-        // sonda yarım kalmış bir karakter: parça sınırı, geçerli say
+        // a character cut off at the end: a piece boundary, count it as valid
         Err(e) => e.error_len().is_none() && b.len() - e.valid_up_to() < 4,
     }
 }
 
-/// Kodlama ve BOM uzunluğu.
+/// The encoding and the BOM's length.
 pub fn detect(head: &[u8]) -> (&'static Encoding, usize) {
     if let Some((enc, bom)) = Encoding::for_bom(head) {
         return (enc, bom);
     }
-    // BOM'suz UTF-16: ASCII ağırlıklı metinde her iki bayttan biri 0
+    // UTF-16 without a BOM: in mostly ASCII text one byte of every two is 0
     if head.len() >= 4 {
         let pairs = head.len() / 2;
         let odd0 = head.chunks_exact(2).filter(|p| p[1] == 0 && p[0] != 0).count();
@@ -54,15 +54,15 @@ pub fn detect(head: &[u8]) -> (&'static Encoding, usize) {
     (d.guess(*LOCALE_TLD.read(), true), 0)
 }
 
-/// Baytları tanınan kodlamayla çözer.
+/// Decodes the bytes with the detected encoding.
 pub fn detect_and_decode(bytes: &[u8]) -> (String, &'static str) {
     let (enc, bom) = detect(&bytes[..bytes.len().min(SNIFF)]);
     let (s, _) = enc.decode_without_bom_handling(&bytes[bom..]);
     (s.into_owned(), enc.name())
 }
 
-/// Satır satır okunan metin dosyası. Satır başları arka planda dizinlenir; dizinlenmiş her
-/// satır hemen okunabilir.
+/// A text file read line by line. The line starts are indexed in the background; every indexed
+/// line can be read at once.
 pub struct TextFile {
     path: PathBuf,
     /// Read at positions (no shared cursor): the indexer's big reads never hold up a line.
@@ -72,7 +72,7 @@ pub struct TextFile {
     enc: &'static Encoding,
     start: u64,
     len: u64,
-    /// Satır başlarının bayt konumları (ilk öğe veri başlangıcı).
+    /// The byte positions of the line starts (the first is where the data begins).
     starts: RwLock<Vec<u64>>,
     scanned: AtomicU64,
     done: AtomicBool,
@@ -128,7 +128,7 @@ impl TextFile {
         }
     }
 
-    /// Bir parça daha dizinler; dosya bittiyse false.
+    /// Indexes one more piece; false when the file has ended.
     pub fn index_chunk(&self) -> bool {
         if self.is_indexed() {
             return false;
@@ -152,7 +152,7 @@ impl TextFile {
                 }
             }
         }
-        // UTF-16'da parça sınırı çift baytta kalsın
+        // in UTF-16 the piece boundary stays on an even byte
         let next = from + buf.len() as u64;
         self.starts.write().extend(found);
         self.scanned.store(next, Ordering::Release);
@@ -167,14 +167,14 @@ impl TextFile {
         while self.index_chunk() {}
     }
 
-    /// Dizinlenmiş satır sayısı (dosyanın sonundaki satır sonundan sonra boş satır sayılmaz).
+    /// The number of indexed lines (no empty line is counted after a line break at the end of the file).
     pub fn line_count(&self) -> usize {
         let s = self.starts.read();
         let n = s.len();
         if self.is_indexed() && n > 1 && *s.last().unwrap() >= self.len { n - 1 } else { n }
     }
 
-    /// `i`. satır (satır sonu olmadan); dizinlenmemişse None.
+    /// Line `i` (without the line break); None if not indexed yet.
     pub fn line(&self, i: usize) -> Option<String> {
         if let Some(s) = self.cache.lock().get(&i) {
             return Some(s.clone());

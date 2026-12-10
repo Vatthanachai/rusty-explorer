@@ -43,7 +43,7 @@ The English and Thai pages document this fork. The other translations describe t
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
 </p>
 
-Rusty Explorer is a fork of [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles), renamed, that documents a local Windows 11 x64
+Rusty Explorer is a fork of gelenmedya/rustyfiles, renamed, that documents a local Windows 11 x64
 build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to
 `%LOCALAPPDATA%\rusty-explorer`, so it does not share an install with a copy of rustyfiles; on its first start it copies rustyfiles'
 settings once, and after that each keeps its own. The `develop` branch includes
@@ -340,14 +340,6 @@ does: right-click › **Send with Ferry**. Off until you turn it on in Settings 
 
 </details>
 
-## HyperDownload
-
-Rusty Explorer's own download manager, an add-on: Settings › Add-ons › HyperDownload › **Install**. One
-file over many connections at once, paused and resumed where it stopped, torrents and magnet links,
-a Downloads page, and videos that play in DirectLook before they have finished. It is a separate
-program ([source](https://github.com/gelenmedya/hyperdownload), MIT), downloaded only when you click
-Install, checked against its SHA-256 first, and removable at any time.
-
 ## Experimental on Windows: HyperGlass, the Dock and the desktop
 
 Off by default and early: built and tried on one PC with two monitors. Expect rough edges, and please
@@ -388,7 +380,7 @@ its own release. The upstream beta supports Apple silicon and Intel Macs with ma
 
 ## Install
 
-> **Only download Rusty Explorer from this repository's Releases, [rustyfiles.com](https://rustyfiles.com), winget, Scoop or [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org and other look-alike sites are not ours: rustyfiles.org serves a copy with a hidden cryptocurrency miner ([#1204](https://github.com/gelenmedya/rustyfiles/issues/1204)).
+> **Only download Rusty Explorer from this repository's Releases, [rustyfiles.com](https://rustyfiles.com), winget, Scoop or [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org and other look-alike sites are not ours: rustyfiles.org serves a copy with a hidden cryptocurrency miner (#1204).
 
 ### Install on Windows
 
@@ -436,9 +428,6 @@ git push origin v1.2.0
 The **Windows Setup Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers and publishes both with
 SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
-
-See the [upstream releases](https://github.com/gelenmedya/rustyfiles/releases) for the original Windows installers, portable downloads
-and macOS beta.
 
 <details>
 <summary><b>Default file manager and Open/Save dialogs</b></summary>
@@ -559,14 +548,6 @@ roadmap.
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), as an alternative to File Explorer
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), in the Productivity section
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), in the File manager section
-- [Scoop](https://github.com/gelenmedya/scoop-rustyfiles), in the upstream project's bucket
-
-## Upstream supporters
-
-Rusty Explorer is free and stays free. These people support its work on [GitHub Sponsors](https://github.com/sponsors/gelenmedya) and [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Thank you!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Thanks
 
@@ -595,8 +576,7 @@ Built with [windows-rs](https://github.com/microsoft/windows-rs), [Velopack](htt
 
 ## Code signing and privacy
 
-The local Windows build described here is unsigned. The original project's signing process is documented in the
-[upstream code signing policy](https://github.com/gelenmedya/rustyfiles#code-signing-policy).
+The local Windows build described here is unsigned.
 
 The [privacy policy](PRIVACY.md) describes network connections the app can make and how to control them. Builds using
 `no-app-updates` ask GitHub for this repository's releases only when you press Check for updates, or once at start if

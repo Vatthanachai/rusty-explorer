@@ -1,6 +1,6 @@
-//! DirectLook ayarları: kendi dosyası `directlook.toml` (rustyfiles'ın `settings.toml`'u ile iki
-//! süreç birbirinin değişikliğini ezmesin diye ayrı). Her değişiklik diskten taze okunur, üzerine
-//! yazılır, kaydedilir.
+//! DirectLook's settings: a file of their own, `directlook.toml` (apart from rustyfiles' `settings.toml` so that the two
+//! processes do not overwrite each other's changes). For each change the file is read fresh from the disk, changed
+//! and saved.
 
 use std::path::{Path, PathBuf};
 
@@ -9,23 +9,23 @@ use serde::{Deserialize, Serialize};
 
 use crate::settings::{LookBackdrop, LookImageTheme};
 
-/// DirectLook ayarları (varsayılanlar QuickLook'unkiler).
+/// DirectLook's settings (the defaults are QuickLook's).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct LookSettings {
-    /// Explorer ve masaüstünde de Boşluk ile önizleme (sistem geneli klavye kancası).
+    /// Space previews in Explorer and on the desktop too (a system-wide keyboard hook).
     pub look_system_wide: bool,
-    /// QuickLook.exe çalışırken de sistem geneli kısayolu aç.
+    /// Turn on the system-wide shortcut even while QuickLook.exe is running.
     pub look_ignore_quicklook: bool,
     pub look_tray_icon: bool,
     pub look_backdrop: LookBackdrop,
-    /// Arka plan rengi (0xRRGGBB), `None` = arka plan olduğu gibi.
+    /// The background colour (0xRRGGBB); `None` = the backdrop as it is.
     pub look_backdrop_color: Option<u32>,
     pub look_topmost: bool,
     /// The one-time switch of "Keep on top" to off has been made (see `load`).
     pub look_topmost_settled: bool,
     pub look_show_in_taskbar: bool,
-    /// Boşluğu basılı tutup bırakınca kapan.
+    /// Close when Space, held down, is let go.
     pub look_hold_to_close: bool,
     pub look_close_on_lost_focus: bool,
     pub look_show_reload: bool,
@@ -33,7 +33,7 @@ pub struct LookSettings {
     pub look_focus_on_open: bool,
     pub look_transition: bool,
     pub look_software_render: bool,
-    /// true: yalnız `look_ext_allowlist`'teki uzantılar; false: `look_ext_blocklist` dışındakiler.
+    /// true: only the extensions in `look_ext_allowlist`; false: all but those in `look_ext_blocklist`.
     pub look_ext_allow_mode: bool,
     pub look_ext_allowlist: String,
     pub look_ext_blocklist: String,
@@ -127,7 +127,7 @@ impl LookSettings {
         }
     }
 
-    /// Yaz-sonra-yeniden-adlandır (yarım dosya kalmaz).
+    /// Write, then rename (no half-written file is left behind).
     pub fn save_to(&self, p: &Path) {
         static LOCK: parking_lot::Mutex<u64> = parking_lot::Mutex::new(0);
         let mut n = LOCK.lock();
@@ -143,8 +143,8 @@ impl LookSettings {
     }
 }
 
-/// Ayarı değiştirir: diskteki güncel hâli okunur (öteki süreç de yazmış olabilir), değişiklik
-/// uygulanır, kaydedilir; bu süreçteki kopya güncellenir.
+/// Changes a setting: the file's current state is read from the disk (the other process may have written it too), the change
+/// is applied and saved, and this process's copy is updated.
 pub fn update(cx: &mut App, f: impl FnOnce(&mut LookSettings)) {
     let mut s = LookSettings::load();
     f(&mut s);
@@ -153,7 +153,7 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut LookSettings)) {
     cx.refresh_windows();
 }
 
-/// Bu süreçteki kopya (yoksa diskten okunur).
+/// This process's copy (read from the disk when there is none yet).
 pub fn get(cx: &mut App) -> &LookSettings {
     if cx.try_global::<LookSettings>().is_none() {
         cx.set_global(LookSettings::load());
@@ -183,11 +183,11 @@ mod tests {
         s.look_volume = 0.5;
         s.save_to(&p);
         assert_eq!(LookSettings::load_from(&p), s);
-        // eski/eksik/bilinmeyen alanlar: varsayılanla doldurulur, dosya bozuk sayılmaz
+        // old, missing or unknown fields: filled with the defaults, and the file is not taken as broken
         std::fs::write(&p, "look_topmost = false\nbilinmeyen = 3\n").unwrap();
         let l = LookSettings::load_from(&p);
         assert!(!l.look_topmost && l.look_transition);
-        // dosya yok: varsayılan
+        // no file: the defaults
         assert_eq!(LookSettings::load_from(&dir.join("yok.toml")), LookSettings::default());
         let _ = std::fs::remove_dir_all(&dir);
     }

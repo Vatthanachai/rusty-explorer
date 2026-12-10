@@ -15,7 +15,7 @@ fn converts_bt709_limited_gray() {
 
 #[test]
 fn converts_bt709_limited_red() {
-    // BT.709 sınırlı aralıkta saf kırmızı: Y=63, Cb=102, Cr=240.
+    // Pure red in BT.709 limited range: Y=63, Cb=102, Cr=240.
     let f = Frame::yuv420_solid(16, 16, 63, 102, 240);
     let rgba = render_offscreen(&f, 16, 16).unwrap();
     let (r, g, b) = px(&rgba, 16, 8, 8);
@@ -24,7 +24,7 @@ fn converts_bt709_limited_red() {
 
 #[test]
 fn letterboxes_with_black() {
-    // 16x16 kare 32x16 hedefe: solda ve sağda 8 piksel siyah kenar.
+    // A 16x16 frame onto a 32x16 target: an 8-pixel black border left and right.
     let f = Frame::yuv420_solid(16, 16, 235, 128, 128);
     let rgba = render_offscreen(&f, 32, 16).unwrap();
     assert_eq!(px(&rgba, 32, 1, 8), (0, 0, 0));
@@ -40,7 +40,7 @@ fn decoded_frame_renders() {
     let f = m.frame_at(0.2).unwrap();
     let rgba = render_offscreen(&f, 160, 90).unwrap();
     assert_eq!(rgba.len(), 160 * 90 * 4);
-    // testsrc2 renkli: tek renkli olmamalı.
+    // testsrc2 is colourful: it must not come out a single colour.
     let first = px(&rgba, 160, 0, 0);
     assert!((0..90).step_by(10).any(|y| (0..160).step_by(10).any(|x| px(&rgba, 160, x, y) != first)));
 }

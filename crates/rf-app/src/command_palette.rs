@@ -32,6 +32,11 @@ fn offered(mut cmds: Vec<Cmd>, terminal: bool) -> Vec<Cmd> {
         let ours = [crate::i18n::t("Terminalde aç"), crate::i18n::t("Terminalde yönetici olarak aç")];
         cmds.retain(|c| !ours.contains(&c.label));
     }
+    // downloading from a link is the HyperDownload add-on's work
+    if !crate::addons::ENABLED {
+        let link = crate::i18n::t("Bağlantıdan indir…");
+        cmds.retain(|c| c.label != link);
+    }
     cmds
 }
 
@@ -565,13 +570,21 @@ mod tests {
 
     #[test]
     fn the_terminal_commands_are_offered_only_where_a_terminal_can_start() {
-        let all = commands().len();
+        // (with add-ons off, "Bağlantıdan indir…" is never offered: see the next test)
+        let all = commands().len() - usize::from(!crate::addons::ENABLED);
         assert_eq!(offered(commands(), true).len(), all);
         let without = offered(commands(), false);
         assert_eq!(without.len(), all - 2);
         for key in ["Terminalde aç", "Terminalde yönetici olarak aç"] {
             assert!(without.iter().all(|c| c.label != crate::i18n::t(key)));
         }
+    }
+
+    #[test]
+    fn downloading_from_a_link_is_offered_only_with_add_ons() {
+        let link = crate::i18n::t("Bağlantıdan indir…");
+        assert!(commands().iter().any(|c| c.label == link), "the command itself stays in the list");
+        assert_eq!(offered(commands(), true).iter().any(|c| c.label == link), crate::addons::ENABLED);
     }
 
     #[test]

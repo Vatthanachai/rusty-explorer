@@ -1,4 +1,4 @@
-//! Sistem geneli klavye kancası: kendi iş parçacığında çalışır, Hızlı Bakış tuşlarını olaya çevirir.
+//! The system-wide keyboard hook: runs on its own thread and turns Quick Look keys into events.
 
 use std::cell::RefCell;
 use std::sync::RwLock;
@@ -26,7 +26,7 @@ pub struct LookEvent {
     pub hwnd: isize,
 }
 
-/// Önizleme penceremizin hwnd'leri: bunlar öndeyken de tuşlar geçerlidir.
+/// The hwnds of our preview windows: the keys count while one of them is in front too.
 static OWN_WINDOWS: RwLock<Vec<isize>> = RwLock::new(Vec::new());
 
 pub fn set_own_windows(hwnds: Vec<isize>) {
@@ -130,8 +130,8 @@ impl HookHandle {
             }
             let _ = h.join();
         }
-        // dağıtım iş parçacığı beklenmez: Explorer'a COM çağrısının içinde (Explorer donmuşsa uzun
-        // süre) olabilir; gönderici düştüğü için kendiliğinden biter
+        // the dispatch thread is not waited for: it may be inside a COM call to Explorer (for a long time
+        // if Explorer hangs); it ends by itself because the sender is dropped
         self.dispatch.take();
     }
 }
@@ -142,7 +142,7 @@ impl Drop for HookHandle {
     }
 }
 
-/// Kancayı kendi iş parçacığında kurar. `on_event` ayrı bir iş parçacığında çağrılır (kanca hiç beklemez).
+/// Installs the hook on its own thread. `on_event` is called on a separate thread (the hook never waits).
 pub fn start(on_event: impl Fn(LookEvent) + Send + 'static) -> HookHandle {
     let (tx, rx) = channel::<LookEvent>();
     let dispatch = std::thread::Builder::new()
@@ -171,7 +171,7 @@ pub fn start(on_event: impl Fn(LookEvent) + Send + 'static) -> HookHandle {
                     WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS,
                 )
             };
-            // mesaj kuyruğu oluşsun: durdurma iletisi (WM_QUIT) daha döngüye girmeden gelirse kaybolmasın
+            // create the message queue now: a stop message (WM_QUIT) that comes before the loop starts must not be lost
             let mut probe = MSG::default();
             unsafe {
                 let _ = windows::Win32::UI::WindowsAndMessaging::PeekMessageW(&mut probe, None, 0, 0, windows::Win32::UI::WindowsAndMessaging::PM_NOREMOVE);
@@ -192,7 +192,7 @@ pub fn start(on_event: impl Fn(LookEvent) + Send + 'static) -> HookHandle {
                     let _ = UnhookWinEvent(fg);
                 }
             }
-            // Gönderici burada düşer: dağıtım iş parçacığı biter.
+            // The sender is dropped here: the dispatch thread ends.
             let st = STATE.with(|s| s.borrow_mut().take());
             if let Some((n, max)) = st.and_then(|s| s.trace) {
                 eprintln!("look-hook: {n} olay, en uzun {:?}", max);
@@ -215,9 +215,9 @@ mod tests {
         assert!(t.elapsed() < std::time::Duration::from_millis(500));
     }
 
-    /// Kancanın tuş başına işi (ön plan sınıflandırma, yazma denetimi, süzgeç): 1000 vuruşun
-    /// %99'u 1 ms altında. (Tek en kötü değer makine yükünde iş parçacığı kesintisini ölçer:
-    /// tam test takımı paralel koşarken bir kez 35 ms görüldü.)
+    /// The hook's work per key (classifying the foreground, the typing check, the filter): 99% of 1000
+    /// strokes under 1 ms. (The single worst value measures thread preemption under machine load:
+    /// 35 ms was seen once while the whole test suite ran in parallel.)
     #[test]
     fn hook_work_under_one_ms() {
         let _quiet = crate::TEST_QUIET.lock().unwrap_or_else(|p| p.into_inner());

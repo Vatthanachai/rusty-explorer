@@ -1,5 +1,5 @@
-//! Deneme penceresi: `cargo run --release -p rf-player --example play_window -- <video> [--sound]`
-//! Videoyu küçük bir pencerede oynatır, bitince kapanır. Varsayılan sessizdir (NullSink).
+//! A test window: `cargo run --release -p rf-player --example play_window -- <video> [--sound]`
+//! Plays the video in a small window and closes when it ends. Silent by default (NullSink).
 
 use std::time::Duration;
 
@@ -12,7 +12,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::w;
 
-/// Pencerenin kendi görüntüsünü (üstünde başka pencere olsa da) 24 bit BMP olarak kaydeder (deneme için).
+/// Saves the window's own picture (even with another window over it) as a 24-bit BMP (for testing).
 fn shot(hwnd: HWND, path: &str) {
     use windows::Win32::Graphics::Gdi::*;
     use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
@@ -25,7 +25,7 @@ fn shot(hwnd: HWND, path: &str) {
         let mem = CreateCompatibleDC(Some(screen));
         let bmp = CreateCompatibleBitmap(screen, w, h);
         let old = SelectObject(mem, bmp.into());
-        // PW_RENDERFULLCONTENT: DirectX içeriği de, pencere arkada kalsa bile.
+        // PW_RENDERFULLCONTENT: DirectX content too, even when the window is behind others.
         let _ = PrintWindow(hwnd, mem, PRINT_WINDOW_FLAGS(2));
         let mut bi = BITMAPINFO::default();
         bi.bmiHeader = BITMAPINFOHEADER { biSize: 40, biWidth: w, biHeight: h, biPlanes: 1, biBitCount: 24, ..Default::default() };
@@ -103,7 +103,7 @@ fn main() -> anyhow::Result<()> {
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 if msg.message == WM_QUIT {
-                    println!("{frames} kare gösterildi");
+                    println!("{frames} frames shown");
                     return Ok(());
                 }
                 let _ = TranslateMessage(&msg);
@@ -124,7 +124,7 @@ fn main() -> anyhow::Result<()> {
                 shot_done = true;
             }
             if player.state().ended {
-                println!("{frames} kare gösterildi, {:?}", player.state());
+                println!("{frames} frames shown, {:?}", player.state());
                 return Ok(());
             }
             std::thread::sleep(Duration::from_millis(4));

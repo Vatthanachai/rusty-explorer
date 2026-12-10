@@ -5,9 +5,8 @@ Short rules for a tool that writes code here (and for the person driving it). Th
 
 ## Before you write anything
 
-1. **Work from today's `main` of `gelenmedya/rustyfiles`.** Fixes land every day. In a fork, `origin`
-   is the fork, and its `main` is usually behind, so name the real repository:
-   `git fetch https://github.com/gelenmedya/rustyfiles main && git rebase FETCH_HEAD`.
+1. **Work from today's `develop` of `Vatthanachai/rusty-explorer`** (`origin`): fixes land there first,
+   and `main` only moves at a release. `git fetch origin && git rebase origin/develop`.
    Read the code as it is there, not the released version the issue was written against.
 2. **Check that the work is still open.** Read the whole issue, its last comments included, and search
    the open and recently merged pull requests for the same fix (`gh pr list --state all --search "<issue number or words>"`).
