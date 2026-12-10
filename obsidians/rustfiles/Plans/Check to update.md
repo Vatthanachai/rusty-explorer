@@ -45,6 +45,6 @@ updated: 2026-12-10
 
 ## ยังไม่ได้ทำ
 - ยังไม่ได้กด **Check for updates** / Download and verify / Run the installer ในแอปจริง (ทดสอบแค่ผ่าน live test)
-- การ์ด release ใช้หัวข้อ "rustyfiles" ซ้ำกับการ์ดเวอร์ชันด้านบน → ควรเป็น "Updates" หรือคล้ายกัน
-- ข้อความตุรกีเขียนโดย agent ควรตรวจ
+- ~~หัวข้อการ์ด release ซ้ำ~~ → `cab3ca44` ใช้ `t!("Güncellemeler")` (Updates)
+- ข้อความตุรกีเขียนโดย agent: อ่านแล้วไวยากรณ์ดูถูก แต่ยังไม่มีเจ้าของภาษาตรวจ
 - ไม่มีการแจ้งเตือนนอกหน้า About

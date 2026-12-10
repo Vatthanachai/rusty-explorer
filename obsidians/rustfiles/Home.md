@@ -12,17 +12,17 @@ updated: 2026-12-10
 - ผลข้างเคียง: v1.1.6 ที่ติดตั้งไปแล้วอ่าน `addons.json` จากชื่อเดิม → ตอนนี้ได้รายการของ upstream (มี HyperTask เพิ่ม) และลิงก์ใน About ของ v1.1.6 ไปที่ fork; v1.1.6 ไม่มีการเช็กรุ่นใหม่
 
 ## เปลี่ยนชื่อ
-- [[Rename to Rusty Explorer]] — 2026-12-10 เปลี่ยนชื่อโปรแกรมทั้งหมดเป็น Rusty Explorer (branch `feature/rename-rusty-explorer`)
+- [[Rename to Rusty Explorer]] — ✅ 2026-12-10 เปลี่ยนชื่อโปรแกรมทั้งหมดเป็น Rusty Explorer รวมเข้า `develop` แล้ว; คัดลอกค่าตั้งเดิม, คำลงท้ายตุรกี, splash ใหม่ (เหลือภาพใน `docs/readme`)
 
 ## แผนงาน
 - [[Windows development plan]] — แผนรวมสามหัวข้อ
 - [[Picker bookmarks]] — ✅ เสร็จ รวมเข้า `develop` แล้ว
 - [[Shared thumbnail cache]] — ✅ เสร็จ รวมเข้า `develop` แล้ว (2026-12-10)
 - [[Check to update]] — ✅ เสร็จ รวมเข้า `develop` แล้ว (2026-12-10) พร้อมตรวจ SHA-256, ซ่อน Community และปุ่มกาแฟ
-- เวลาโหลดเมนูคลิกขวา — ยังไม่เริ่ม (ข้อ 3 ใน [[Windows development plan]])
+- [[Menu timings]] — ✅ เวลาโหลดเมนูคลิกขวา รวมเข้า `develop` แล้ว (2026-12-10) ยังไม่ได้ลองในหน้าต่างจริง
 
 ## แก้ไข
-- [[rf-win test fixes]] — เปิด PR แล้ว: [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) statepipe, [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) pdf, [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) island
+- [[rf-win test fixes]] — [#1818](https://github.com/gelenmedya/rustyfiles/pull/1818) statepipe ✅ merged, [#1820](https://github.com/gelenmedya/rustyfiles/pull/1820) island ✅ merged, [#1819](https://github.com/gelenmedya/rustyfiles/pull/1819) pdf รอ review
 
 ## อ้างอิง
 - [[Crate layout]]
@@ -34,20 +34,24 @@ updated: 2026-12-10
 ## Branch
 | Branch | สถานะ |
 |---|---|
-| `develop` | `d08fe857` merge upstream `main` `836cf5ff` เข้ามาแล้ว (2026-12-10) push แล้ว; README ใช้ย่อหน้าของ fork |
+| `develop` | `0ebeccb1` push แล้ว (2026-12-10): merge upstream `0a638aa6` (`87ff1c2f`), งานเปลี่ยนชื่อ, [[Menu timings]] |
+| `feature/rename-rusty-explorer` | รวมเข้า `develop` แล้ว เหลือแค่ใน local (ลบได้) |
+| `feature/menu-timings` | merge เข้า `develop` แล้ว ลบ local แล้ว (ไม่เคย push) |
 | `feature/picker-bookmarks` | ปิดแล้ว |
 | `feature/shared-thumb-cache` | ปิดด้วย git flow แล้ว (ลบทั้ง local และ remote) |
 | `feature/check-to-update` | ปิดด้วย git flow แล้ว (`--keepremote`): ลบ local, เก็บ branch บน fork ไว้ที่ `0cb58267` |
-| `fix/statepipe-test-hang` | `9953ceaa` rebase บน upstream `836cf5ff` แล้ว push แล้ว ไปที่ `origin` และ `upstream-fork`, PR เปิดแล้ว |
-| `fix/pdf-render-width` | `ca0007ea` rebase บน upstream `836cf5ff` แล้ว push แล้ว ไปที่ `origin` และ `upstream-fork`, PR เปิดแล้ว |
-| `fix/island-test-dpi` | `d5a5c39d` rebase บน upstream `836cf5ff` แล้ว push แล้ว ไปที่ `origin` และ `upstream-fork`, PR เปิดแล้ว |
+| `fix/statepipe-test-hang` | PR #1818 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
+| `fix/pdf-render-width` | `99a5c6c0` (แก้ตามที่ denfry ถาม: ตัด/เติมขอบแทนการย่อ) PR #1819 เปิดอยู่ CI ผ่าน merge กับ upstream `0a638aa6` ได้ไม่มี conflict test PDF 6/0 |
+| `fix/island-test-dpi` | PR #1820 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
 
-## ค้างอยู่ (ตรวจ 2026-12-10)
-- รอ review PR #1818, #1819, #1820 ที่ upstream
-- [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริง, หัวข้อการ์ดซ้ำ "rustyfiles"
-- โปรเซส test `rf_win` ค้าง 3 ตัว (PID 20164, 33728, 47704) ยังอยู่ ต้อง reboot
-- test ของ upstream ที่ไม่ผ่านบนเครื่องนี้หลัง merge: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (race กับ test ที่สลับภาษา, รันเดี่ยวผ่าน); `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` (1158×1637 แทน 827×1170) แก้ด้วย `fix/pdf-render-width`
+## ค้างอยู่ (ตรวจ 2026-12-10 รอบสอง)
+- รอ review PR #1819 (pdf) ที่ upstream — ตอบคำถาม denfry แล้ว ยังไม่มีคำตอบกลับ
+- [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริงในแอป
+- [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
+- [[Rename to Rusty Explorer]]: ภาพใน `docs/readme` ยังเป็นชื่อเดิม (ต้องถ่ายเอง)
+- ข้อความตุรกีที่ agent เขียน (Check to update, Menu timings) ควรให้คนรู้ตุรกีตรวจ
+- test ของ upstream ที่ไม่ผ่านบนเครื่องนี้: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (รันเดี่ยวผ่าน); `rustdecoder` (ffmpeg); test PDF 2 ตัวจนกว่า #1819 จะเข้า
+- ~~โปรเซส test `rf_win` ค้าง~~ หายแล้ว
 
-## ผล test หลัง merge upstream (2026-12-10, `--features rf-app/no-app-updates`, ข้าม `statepipe`)
-- rf-app 1508/0 (รอบแรก 1507/1 จาก test สุ่มพังด้านบน), rf-core 514/0, rf-win 2617/3 (island, pdf, convert_documents: ทั้งสามแก้ใน branch fix)
-- branch fix บน upstream `836cf5ff`: pdf 5/0 (รวม convert_documents), island 6/0, statepipe 4/0
+## ผล test หลัง merge upstream `0a638aa6` (2026-12-10, `--features rf-app/no-app-updates`)
+- rf-app 1562/0 (หลังงานต่อมา 1568/0), rf-core 542/0, rf-win 2659/2 (pdf สองตัว แก้ใน #1819)

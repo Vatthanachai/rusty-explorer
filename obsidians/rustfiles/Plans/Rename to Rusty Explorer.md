@@ -1,7 +1,7 @@
 ---
 tags: [rustyfiles, plan, rename]
 branch: feature/rename-rusty-explorer
-status: in-progress
+status: done
 updated: 2026-12-10
 ---
 # Rename to Rusty Explorer
@@ -40,7 +40,11 @@ updated: 2026-12-10
 - test ที่ต้องแก้เพราะชื่อ: wordmark aspect, command palette ("tyf"), 3 test english-pair + i18n identity (ข้อความแสดงชื่อใหม่), ตัวพิมพ์ใหญ่ `RUSTYFILES.EXE`/`-SHELLGUARD.EXE`, `default_fm` heal (เคยผ่านเพราะ path ของ checkout มีคำว่า rustyfiles)
 - `rustdecoder` (dnx/mpeg2/mxf/prores) ไม่ผ่าน: ffmpeg เปิดไฟล์ชั่วคราวที่ชื่อมี `ThreadId(2)` ไม่ได้ ไม่เกี่ยวกับการเปลี่ยนชื่อ (crate นั้นแก้แค่ description)
 
+## ทำต่อ 2026-12-10 (รวมเข้า `develop`, push แล้ว)
+- `91956ae7` เปิดครั้งแรก **คัดลอก** `%APPDATA%\rustyfiles` → `rusty-explorer` (ไม่ย้าย; เฉพาะเมื่อยังไม่มีโฟลเดอร์ใหม่; ไม่เอา log; ทำใน `settings::app_dir()` ครั้งเดียว, log นอก once เพราะ log file เรียก `app_dir()` เอง) ข้อมูล Ferry ถูกคัดลอกด้วย; `%LOCALAPPDATA%` ไม่คัดลอก (แคช)
+- `ae7229ed` `i18n::renamed()` เปลี่ยน `'ta`/`'tan` → `'da`/`'dan` (Explorer ลงท้าย r ก้อง) สระ `'ı 'ın 'a 'lar` เหมือนเดิม
+- `e1ab0585` splash.gif/.webp ใหม่: ชื่อสองบรรทัด "Rusty / Explorer" (บรรทัดเดียวล้นขอบ) เรนเดอร์ด้วย three + `@fontsource/bricolage-grotesque` จาก npm ในโฟลเดอร์ชั่วคราว
+- merge upstream `0a638aa6`: ชื่อ IPC ใหม่ของ upstream (`glass/reveal.rs`, pipe test ใน `statepipe.rs`) เปลี่ยนเป็น `rusty-explorer`
+
 ## ยังไม่ได้ทำ
-- ภาพหน้าจอใน `docs/readme/*.png` และ `splash.gif` ยังเป็นชื่อเดิม (ต้องถ่าย/เรนเดอร์ใหม่)
-- ไม่มีการย้ายค่าตั้งจาก `%APPDATA%\rustyfiles` อัตโนมัติ
-- ข้อความตุรกีที่ต่อท้ายชื่อ (`'ı`, `'ta`) เขียนไว้สำหรับคำว่า rustyfiles: เสียงสระอาจไม่ตรงกับ Explorer
+- ภาพใน `docs/readme/*.png`: `speed.png` เป็นผลวัด "rustyfiles 0.8.6" จริง (ไม่ควรแก้ชื่อ), `shell.png` ต้องใช้โหมดแทน Explorer และเป็นหน้าจอของผู้พัฒนาเดิม → ต้องถ่ายเอง
