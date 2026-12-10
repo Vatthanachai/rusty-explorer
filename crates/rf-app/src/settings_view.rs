@@ -1900,8 +1900,8 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push(card(
         p,
         L::Gauge,
-        t!("Menü sürelerini günlüğe yaz"),
-        Some(t!("Her sağ tıkta menünün hangi adımda ne kadar beklediği günlük dosyasına bir satır olarak yazılır: menü hemen açılıp Windows'un komutları geç geliyorsa bu satırı hata bildirimine ekleyin.")),
+        t!("Write the menu's timings to the log"),
+        Some(t!("Each right click writes one line to the log file with how long the menu waited at each step: if the menu opens at once but Windows' commands come late, add that line to your bug report.")),
         sw("menu-timings", p, s.menu.log_timings, |s, v| s.menu.log_timings = v),
     ));
 
@@ -5805,8 +5805,8 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             card(
                 p,
                 L::Download,
-                t!("Açılışta yeni sürümü denetle"),
-                Some(t!("Program açıldıktan biraz sonra GitHub'a bir kez sorulur. Kapalıyken yalnızca düğmeye basınca sorulur. Hiçbir şey kendiliğinden indirilmez.")),
+                t!("Check for a new version at start"),
+                Some(t!("GitHub is asked once, a little after the program starts. Off: it is asked only when you press the button. Nothing is downloaded by itself.")),
                 sw("release-at-start", p, s.release_check_at_start, |s, v| s.release_check_at_start = v),
             ),
         );
@@ -5820,19 +5820,19 @@ fn release_card(p: &Palette) -> AnyElement {
     use crate::release_check::{DownloadError, State};
     let state = crate::release_check::state();
     let text = match &state {
-        State::Idle => t!("Yeni sürümler bu deponun GitHub sürümlerinden denetlenir.").to_string(),
+        State::Idle => t!("New versions are looked for in this repository's GitHub releases.").to_string(),
         State::Checking => t!("Denetleniyor…").to_string(),
         State::UpToDate => t!("rustyfiles güncel.").to_string(),
         State::Available(r) if r.verifiable() => format!("{} {}", t!("Yeni sürüm var:"), r.version),
         // (nothing to check it against: not downloaded, the page is offered)
-        State::Available(r) => format!("{} {}. {}", t!("Yeni sürüm var:"), r.version, t!("Bu sürüm SHA-256 değeri yayımlamamış; kurulum dosyası indirilmez.")),
+        State::Available(r) => format!("{} {}. {}", t!("Yeni sürüm var:"), r.version, t!("This release publishes no SHA-256; the installer is not downloaded.")),
         State::Failed(e) => format!("{} {e}", t!("Denetlenemedi:")),
         State::Downloading(v, pct) => format!("{} {v} · {}", t!("İndiriliyor:"), crate::i18n::pct(*pct as f32)),
-        State::Verified { version, .. } => format!("{} {version}. {}", t!("İndirildi:"), t!("SHA-256 değeri yayımlanan değerle aynı.")),
-        State::DownloadFailed(DownloadError::Mismatch) => t!("İndirilen dosyanın SHA-256 değeri yayımlanan değerle uyuşmuyor; dosya silindi.").to_string(),
-        State::DownloadFailed(DownloadError::NoChecksum) => t!("Bu sürüm okunabilir bir SHA-256 değeri yayımlamamış; kurulum dosyası indirilmedi.").to_string(),
-        State::DownloadFailed(DownloadError::ChangedSince) => t!("Kurulum dosyası doğrulandıktan sonra değişmiş; başlatılmadı.").to_string(),
-        State::DownloadFailed(DownloadError::Other(e)) => format!("{} {e}", t!("İndirilemedi:")),
+        State::Verified { version, .. } => format!("{} {version}. {}", t!("İndirildi:"), t!("Its SHA-256 matches the published one.")),
+        State::DownloadFailed(DownloadError::Mismatch) => t!("The downloaded file's SHA-256 does not match the published one; the file was deleted.").to_string(),
+        State::DownloadFailed(DownloadError::NoChecksum) => t!("This release publishes no readable SHA-256; the installer was not downloaded.").to_string(),
+        State::DownloadFailed(DownloadError::ChangedSince) => t!("The installer changed after it was verified; it was not started.").to_string(),
+        State::DownloadFailed(DownloadError::Other(e)) => format!("{} {e}", t!("Could not download:")),
     };
     let check = |label: &'static str| {
         button("rel-check", p, label, |window, cx| {
@@ -5845,7 +5845,7 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Available(r) if r.verifiable() => h_flex()
             .gap_2()
             .child(check(t!("Yeniden denetle")))
-            .child(button("rel-get", p, t!("İndir ve doğrula"), |window, cx| {
+            .child(button("rel-get", p, t!("Download and verify"), |window, cx| {
                 crate::release_check::download_now(cx);
                 window.refresh();
             }))
@@ -5867,7 +5867,7 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Verified { .. } => h_flex()
             .gap_2()
             .child(button("rel-show", p, t!("Klasörde göster"), |_, cx| crate::release_check::show_setup(cx)))
-            .child(button("rel-run", p, t!("Kurulumu başlat"), |_, cx| crate::release_check::run_setup(cx)))
+            .child(button("rel-run", p, t!("Run the installer"), |_, cx| crate::release_check::run_setup(cx)))
             .into_any_element(),
         State::UpToDate | State::Failed(_) | State::DownloadFailed(_) => check(t!("Yeniden denetle")),
         State::Idle => check(t!("Güncellemeleri denetle")),
