@@ -1634,6 +1634,96 @@ pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
     });
 }
 
+/// Audio files written in another audio format next to the originals (the converter): one after another, each in a helper process
+/// of its own (`convert_audio`), the bar moving with the time of the file in work. A file that cannot be converted is named when
+/// the work ends, and the others are still made. A cancel ends the helper and removes the half-written file.
+pub fn convert_audio(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::AudioFormat, options: rf_convert::AudioOptions) {
+    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let (reread, noted) = reread_after();
+    start_with(cx, title, move |t| {
+        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        let mut progress = |overall: f32, name: &str| (t.on_progress)(1000, (overall.clamp(0.0, 1.0) * 1000.0) as u32, Some(name.to_string()));
+        let outcomes = crate::convert_audio::convert_files(&sources, format, &options, &t.cancel, &mut progress);
+        let failed: Vec<(String, String)> = outcomes
+            .iter()
+            .filter_map(|o| o.result.as_ref().err().map(|e| (rf_core::history::display_name(&o.source), format!("{e:#}"))))
+            .collect();
+        for (name, why) in &failed {
+            log::warn!("convert to {}: {name}: {why}", format.label());
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            // (stopped before every file was done: cancelled, not finished)
+            None => Ok(outcomes.len() == sources.len()),
+        }
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
+/// Videos into MP4, their sound, a GIF or one picture, each beside itself (`convert_video`: one helper process a file, Windows' Media
+/// Foundation inside). One after another in one Status Center entry with the bar moving by time inside the file; a stop ends the
+/// helper and removes the half file. The files that could not be converted are said at the end, as for pictures.
+pub fn convert_videos(cx: &mut App, sources: Vec<std::path::PathBuf>, target: rf_convert::VideoTarget, options: rf_convert::VideoOptions) {
+    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), target.label());
+    let (reread, noted) = reread_after();
+    start_with(cx, title, move |t| {
+        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        let progress = |permille: u32, name: &str| (t.on_progress)(1000, permille, Some(name.to_string()));
+        let outcomes = crate::convert_video::convert_all(&sources, target, &options, &t.cancel, &progress);
+        let failed: Vec<(String, String)> = outcomes
+            .iter()
+            .filter_map(|(source, r)| r.as_ref().err().map(|e| (rf_core::history::display_name(source), format!("{e:#}"))))
+            .collect();
+        for (name, why) in &failed {
+            log::warn!("convert to {}: {name}: {why}", target.label());
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            // (stopped before every file was done: cancelled, not finished)
+            None => Ok(outcomes.len() == sources.len()),
+        }
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
+/// Tables and data (CSV, TSV, XLSX, XLS, ODS, JSON) into another table format or an HTML or Markdown table, each beside itself
+/// (`rf_convert::convert_table_file`, run in a helper process per file: see `convert_table`). A file is its share of the bar; the
+/// ones that could not be converted are said at the end, as for pictures.
+pub fn convert_tables(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::TableFormat, options: rf_convert::TableOptions) {
+    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let (reread, noted) = reread_after();
+    start_with(cx, title, move |t| {
+        noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
+        let mut failed: Vec<(String, String)> = Vec::new();
+        let n = sources.len() as u32;
+        for (i, source) in sources.iter().enumerate() {
+            if t.cancel.load(Ordering::Relaxed) {
+                return Ok(false);
+            }
+            (t.on_progress)(n, i as u32, Some(rf_core::history::display_name(source)));
+            match crate::convert_table::convert_file(source, format, &options, &t.cancel) {
+                Ok(Some(_)) => {}
+                Ok(None) => return Ok(false),
+                Err(e) => {
+                    log::warn!("convert to {}: {}: {e:#}", format.label(), source.display());
+                    failed.push((rf_core::history::display_name(source), format!("{e:#}")));
+                }
+            }
+        }
+        match failed.first() {
+            Some((name, why)) => anyhow::bail!(
+                "{}",
+                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+            ),
+            None => Ok(true),
+        }
+    }, Some(Box::new(move |_, cx: &mut App| reread(cx))));
+}
+
 /// A place only Windows' own engine reaches: an item of a shell folder (a phone's, `::{...}`) or of an FTP server.
 fn is_shell_name(p: &std::path::Path) -> bool {
     p.to_string_lossy().starts_with("::") || rf_win::ftp::is_ftp(p)
@@ -1705,9 +1795,12 @@ fn delete_now(cx: &mut App, paths: Vec<std::path::PathBuf>, permanent: bool, rec
     let mark = Arc::new(std::sync::Mutex::new(None::<std::path::PathBuf>));
     let marker = mark.clone();
     let listed = paths.clone();
+    let deleted = paths.clone();
     let (reread, noted) = reread_after();
     let on_done: OnDone = Box::new(move |_, cx: &mut App| {
         reread(cx);
+        // what was deleted leaves the tags (only what is really gone: a part that failed keeps its tags)
+        crate::tags::forget_deleted(cx, deleted);
         if !permanent {
             crate::workspace::reload_bins(cx);
         }

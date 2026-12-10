@@ -1653,7 +1653,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::ListPlus,
         t!("Sağ tık menüsünde her zaman tüm komutlar"),
-        Some(t!("Kapalıyken seyrek kullanılan komutlar (Çoğalt, Kullanan programlar, Kalıcı olarak sil, Kısayol oluştur, takma ad, disk kullanımı…) menüde gösterilmez. Shift+sağ tık Windows'un klasik menüsünü açar.")),
+        Some(t!("Kapalıyken seyrek kullanılan komutlar (Çoğalt, Kullanan programlar, Kalıcı olarak sil, Kısayol oluştur, takma ad, disk kullanımı…) menüde gösterilmez; Shift+sağ tık hepsini gösterir.")),
         sw("menu-all", p, s.menu_show_all, |s, v| s.menu_show_all = v),
     ));
     part_at(v.len(), Sub::Tabs);
@@ -1810,12 +1810,19 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .map(|(i, (label, on, set))| {
                     // (Create shortcut is one of the seldom-used commands, which come with Shift+F10 (Shift+right-click is Windows' classic menu, issue 833): said here, where its switch is, since
                     // a Discord report took the switch for broken)
-                    let hint = (label == t!("Kısayol oluştur")).then(|| t!("Shift+F10 ile gelir, ya da \"Sağ tık menüsünde her zaman tüm komutlar\" açıkken (Shift+sağ tık Windows'un klasik menüsünü açar)"));
+                    let hint = (label == t!("Kısayol oluştur")).then(|| t!("Shift+sağ tık ya da Shift+F10 ile gelir, ya da \"Sağ tık menüsünde her zaman tüm komutlar\" açıkken"));
                     sub(&pp, label, hint, switch(("ctx-sw", i), &pp, on, move |_, cx| settings::update(cx, |s| set(s, !on))))
                 })
                 .collect()
         },
         cx,
+    ));
+    v.push(card(
+        p,
+        L::Replace,
+        t!("Dönüştürme halkası"),
+        Some(t!("Bir dosyaya orta tıklayınca ya da dosyaları sürüklerken geldikleri klasörde bir an durunca biçimler imlecin çevresinde açılır. Bir biçimde uzun durunca dönüştürme ayarları açılır.")),
+        sw("convert-ring", p, s.menu.convert_ring, |s, v| s.menu.convert_ring = v),
     ));
     v.push(card(
         p,
@@ -1845,7 +1852,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::Layers,
         t!("Programların komutları"),
-        Some(t!("Windows 11'in yeni menüsündekiler, klasik menüdekiler ya da ikisi birden. Klasik menünün tamamı Shift+sağ tıkla açılmaya devam eder.")),
+        Some(t!("Windows 11'in yeni menüsündekiler, klasik menüdekiler ya da ikisi birden.")),
         dropdown(
             "program-cmds",
             p,
@@ -1863,8 +1870,16 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::Menu,
         t!("Her zaman klasik Windows menüsü"),
-        Some(t!("Sağ tık, rustyfiles'ın menüsü yerine Windows'un klasik menüsünü açar (Shift+sağ tıkın açtığı)")),
+        Some(t!("Sağ tık, rustyfiles'ın menüsü yerine Windows'un klasik menüsünü açar")),
         sw("always-classic", p, s.menu.always_classic, |s, v| s.menu.always_classic = v),
+    ));
+    // (Shift+right-click opened the classic menu until issue 833; kept as a choice, off)
+    v.push(card(
+        p,
+        L::Menu,
+        t!("Shift+sağ tık Windows'un klasik menüsünü açsın"),
+        Some(t!("Kapalıyken Shift+sağ tık rustyfiles'ın menüsünü bütün komutlarıyla açar.")),
+        sw("shift-classic", p, s.menu.shift_classic, |s, v| s.menu.shift_classic = v),
     ));
     v.push(card(
         p,
@@ -2728,7 +2743,12 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             L::House,
             t!("Komut çubuğu Ana Sayfa'da da dursun"),
             Some(t!("Ana Sayfa açıkken komut çubuğu gizlenmez, düğmeleri soluk kalır: çift bölmede bölmeler arasında geçince listeler yerinden oynamaz")),
-            sw("commandbar-on-home", p, s.commandbar_on_home, |s, v| s.commandbar_on_home = v),
+            // (the Windows look has its own value, on by default: see `commandbar_on_home_explorer_look`, issue 1734)
+            if s.windows_file_explorer_theme {
+                sw("commandbar-on-home", p, s.commandbar_on_home_explorer_look, |s, v| s.commandbar_on_home_explorer_look = v)
+            } else {
+                sw("commandbar-on-home", p, s.commandbar_on_home, |s, v| s.commandbar_on_home = v)
+            },
         )),
         (ag(AppearanceGroup::Toolbar), card(
             p,
@@ -4053,6 +4073,20 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Everything açıksa ve klasör boyutlarını dizinliyorsa (Seçenekler › Dizinler › Klasör boyutunu dizinle), klasör boyutları diski taramadan onun dizininden gelir. Everything'in bilmediği klasörler yalnızca «Klasör boyutlarını hesapla» açıkken ya da elle istendiğinde ölçülür.")),
         sw("sizes-everything", p, s.folder_sizes_everything, |s, v| s.folder_sizes_everything = v),
     ));
+    // issue 1378
+    v.push(card(
+        p,
+        L::Copy,
+        t!("Smallest duplicate file"),
+        Some(t!("Disk usage's Duplicates tab does not compare files smaller than this")),
+        dropdown(
+            "dupes-min",
+            p,
+            s.duplicates_min_mb,
+            std::iter::once((0, t!("Any size").to_string())).chain([1u32, 10, 100, 1024].into_iter().map(|m| (m, rf_core::format::size(m as u64 * 1024 * 1024)))).collect(),
+            |s, v| s.duplicates_min_mb = v,
+        ),
+    ));
 
     // Files' folder aliases: "@name" in the address box
     part_at(v.len(), Sub::AppearanceSidebar);
@@ -4960,7 +4994,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Windows başladığında rustyfiles'ı aç"),
             None,
             switch("start-win", p, start_on, move |window, _| {
-                if let Ok(exe) = std::env::current_exe() {
+                if let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
                     if let Err(e) = rf_win::dialogs::set_start_with_windows(&exe, !start_on) {
                         log::warn!("start with Windows: {e}");
                     }
@@ -5119,7 +5153,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             t!("Varsayılan dosya yöneticisi olarak ayarla"),
             Some(t!("Klasörler, Win+E ve Dosya Gezgini'nin kendisi (aramadan ya da kısayolundan açılsa da) rustyfiles ile açılır. Yalnızca bu kullanıcı için; istediğiniz an geri alınır.")),
             switch("dfm", p, dfm_on, move |window, _| {
-                let exe = std::env::current_exe().map(|e| e.display().to_string()).unwrap_or_default();
+                let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
                 std::thread::spawn(move || {
                     let classes = rf_win::default_fm::CLASSES;
                     let r = if dfm_on { rf_win::default_fm::disable(classes) } else { rf_win::default_fm::enable(&exe, classes) };
@@ -5171,7 +5205,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // rustyfiles as the Windows shell from the next sign-in (experimental): the per-user Winlogon Shell value names the guard, which
     // gives Explorer back on its own when the shell cannot run (rf_win::shell_switch). Only an installed copy has the guard.
     part_at(out.len(), Sub::Integration);
-    if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)) {
+    // (not in the Store edition: Winlogon would have to start the guard from the package's folder, which changes with every Store
+    // update, and a sign-in whose shell is gone falls back to Explorer only through that same guard)
+    if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged()) {
         let on = rf_win::shell_switch::is_on(&guard);
         out.push(card(
             p,
@@ -5222,7 +5258,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             text.push_str(t!("Bu program artık bulunamıyor, bu yüzden klasörler açılmıyor olabilir (\"Uygulama bulunamadı\")."));
         }
         let take = button("dfm-take-over", p, t!("Yine de rustyfiles kullansın"), |window, _| {
-            let exe = std::env::current_exe().map(|e| e.display().to_string()).unwrap_or_default();
+            let exe = std::env::current_exe().map(|e| rf_win::package::launch_path(&e).display().to_string()).unwrap_or_default();
             std::thread::spawn(move || {
                 let classes = rf_win::default_fm::CLASSES;
                 // (its values are kept and put back when the default file manager is turned off)

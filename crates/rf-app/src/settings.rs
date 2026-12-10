@@ -570,6 +570,9 @@ pub struct MenuPrefs {
     pub compress: bool,
     /// "Dönüştür": pictures into another format, next to the originals (the converter).
     pub convert: bool,
+    /// The convert ring: resting while dragging files over the folder they come from shows their target formats around the
+    /// pointer, and letting go on one converts them (the converter's step 1c, Filee-style).
+    pub convert_ring: bool,
     pub tags: bool,
     /// "Seç": select all, none, invert (Discord, 2026-11-29: "a new context sub menu that gives you options to quickly select/de-select
     /// items without having to rely on keyboard shortcuts").
@@ -595,6 +598,9 @@ pub struct MenuPrefs {
     /// A right click opens Windows' classic menu (the one Shift+right-click gives) instead of ours: for those who set Windows 11 to
     /// the classic menu everywhere (Discord, 2026-11-29).
     pub always_classic: bool,
+    /// Shift+right-click opens Windows' classic menu, as it did until issue 833 (off: rustyfiles' menu with every command, which the
+    /// settings and tips had promised).
+    pub shift_classic: bool,
     /// A right click on Home's recent items opens rustyfiles' own menu, as on any file, instead of Windows' (issue 594).
     pub home_recent_own_menu: bool,
     /// An item's menu is built in the background once the pointer rests on it, so that a right click on it opens at once (the
@@ -621,6 +627,7 @@ impl Default for MenuPrefs {
             pin: true,
             compress: true,
             convert: true,
+            convert_ring: true,
             tags: true,
             select: true,
             shelf: true,
@@ -632,6 +639,7 @@ impl Default for MenuPrefs {
             program_commands: ProgramCommands::Both,
             hidden_commands: Vec::new(),
             always_classic: false,
+            shift_classic: false,
             home_recent_own_menu: false,
             prepare_on_hover: false,
             open: true,
@@ -903,7 +911,8 @@ pub struct Settings {
     /// such a file on a double click, all of them stand first under "Open with". Only rustyfiles follows them.
     pub open_rules: Vec<rf_core::openrules::OpenRule>,
     /// Closing the last window keeps rustyfiles in the notification area (Files' "leave app
-    /// running in the background"): the next window opens instantly.
+    /// running in the background"): the next window opens instantly. On for a new install since 2026-12-10 (a folder opened from
+    /// scratch took several times as long, and the speed tests people ran showed that start); a settings file keeps its own value.
     pub run_in_background: bool,
     /// Status bar: listing time and the GPU/CPU renderer badge (developer info).
     pub show_perf_info: bool,
@@ -1022,6 +1031,8 @@ pub struct Settings {
     /// dragged (issue 284: "I kept trying to drag the middle divider, but I cannot"). 0.5 is the middle.
     pub dual_pane_split: f32,
     pub menu: MenuPrefs,
+    /// The conversion dialogs' kept rows, by family and format ("picture:JPEG"): see `convert_defaults`.
+    pub convert_defaults: std::collections::BTreeMap<String, Vec<usize>>,
     pub smooth_scroll: bool,
 
     // ---- Appearance
@@ -1054,6 +1065,9 @@ pub struct Settings {
     /// The command bar stays on Home too, greyed out, in every look (the Windows look always keeps it, issue 229): with Home in one
     /// pane and a folder in the other, focusing one or the other no longer moves both lists up and down (off; discussion 1234).
     pub commandbar_on_home: bool,
+    /// The same choice in the Windows File Explorer look, kept apart because that look has always kept the bar on Home (issue 229):
+    /// on by default, so nothing changes for anyone; off hides it on Home in that look too (issue 1734).
+    pub commandbar_on_home_explorer_look: bool,
     /// The search of an Open/Save dialog starts over every indexed drive (the globe as it was last left in a dialog; discussion
     /// 1231). Not a choice of Settings: where the user left the globe.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -1215,6 +1229,9 @@ pub struct Settings {
     /// once, in a few milliseconds, without walking the disk (`rf_win::everything`). A folder it does not know is walked only with
     /// `calculate_folder_sizes` on, or when its size is asked for by hand.
     pub folder_sizes_everything: bool,
+    /// Disk usage's Duplicates tab leaves out files under this many MB (0: every file that is not empty). 1 MB by default, as agreed
+    /// in issue 1378: small files are many, take long to compare and free little.
+    pub duplicates_min_mb: u32,
     /// Folders show their size on disk (files rounded up to whole clusters) instead of the sum
     /// of their file sizes.
     pub folder_size_on_disk: bool,
@@ -1257,6 +1274,9 @@ pub struct Settings {
     pub sidebar_user_folders: bool,
     /// HyperDownload's row stands with the pinned folders, at the top of the sidebar, instead of above the Recycle Bin.
     pub hd_pinned_top: bool,
+    /// HyperDownload's page opens in its own window, not in a tab (off; Discord, 2026-12-09: "opens hyperdownload in a separate window,
+    /// which could then be enabled or disabled as needed").
+    pub hd_own_window: bool,
     /// HyperDownload and the Recycle Bin stand in the sidebar's list, under the tags, and scroll with it: where they were before
     /// they moved to the bottom, above Settings (the user, 2026-12-08). Off: at the bottom.
     pub sidebar_bin_in_list: bool,
@@ -1488,6 +1508,10 @@ pub struct Settings {
     pub dock_preview_middle_close: bool,
     /// A right click on an app's icon in the dock opens the dock's own app menu (on). Off: it does nothing, as before.
     pub dock_app_menu: bool,
+    /// A right click in the room between two islands of the dock, or between the dock and the edge it stands at, opens the dock's own
+    /// menu, the one of the empty glass (off). Off: the click goes to what is behind the dock, the desktop's menu on the bare desktop.
+    /// On, that room takes every other click too.
+    pub dock_gap_menu: bool,
     /// While a window is maximised on the dock's monitor the middle island drops to the side islands' height, the band it reserves
     /// shrinks with it, and it grows back when the pointer comes near (on; the dock itself is opt-in). Off: the dock of before.
     pub dock_thin_when_maximized: bool,
@@ -1661,7 +1685,7 @@ impl Default for Settings {
             hidden_places: Vec::new(),
             accent_color: String::new(),
             open_rules: Vec::new(),
-            run_in_background: false,
+            run_in_background: true,
             show_perf_info: false,
             notify_long_ops: true,
             sound_long_ops: false,
@@ -1714,6 +1738,7 @@ impl Default for Settings {
             dual_pane_tab_titles: false,
             dual_pane_split: 0.5,
             menu: MenuPrefs::default(),
+            convert_defaults: Default::default(),
             smooth_scroll: true,
             show_scrollbar: true,
             scrollbar_always: false,
@@ -1727,6 +1752,7 @@ impl Default for Settings {
             compact_menus: false,
             commandbar_over_list: false,
             commandbar_on_home: false,
+            commandbar_on_home_explorer_look: true,
             picker_search_everywhere: false,
             command_bar_height: 0,
             compact_items: false,
@@ -1803,6 +1829,7 @@ impl Default for Settings {
             preview_folder_size_on_request: false,
             folder_sizes_on_network: true,
             folder_sizes_everything: false,
+            duplicates_min_mb: 1,
             folder_size_on_disk: false,
             fast_file_ops: true,
             copy_disk_kinds: Default::default(),
@@ -1819,6 +1846,7 @@ impl Default for Settings {
             show_libraries: false,
             sidebar_user_folders: false,
             hd_pinned_top: false,
+            hd_own_window: false,
             sidebar_bin_in_list: false,
             addons_auto_update: false,
             sidebar_drive_space: false,
@@ -1907,6 +1935,7 @@ impl Default for Settings {
             dock_hover_previews: true,
             dock_preview_middle_close: false,
             dock_app_menu: true,
+            dock_gap_menu: false,
             dock_thin_when_maximized: true,
             dock_start_recommended: true,
             // on: the Start panel grows out of the island; the switch on the Dock page turns it off

@@ -368,7 +368,7 @@ fn update_jump_list(places: &crate::places::Places) {
         }
         *last = Some((pins.clone(), recent.clone(), labels));
     }
-    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return };
     // A run of changes is ONE write: of the last of them, a moment after it (`TURN` says which change is the last). WHY: the recent
     // folders can change several times within a second (nine times in five seconds in a user's log), every change started a write
     // on a thread of its own, and the writes collided ("unable to remove the file to be replaced", see `rf_win::jumplist::set`).
@@ -558,6 +558,9 @@ pub fn any_main_window(cx: &App) -> bool {
         .is_some_and(|g| g.0.iter().any(|(h, ws)| ws.upgrade().is_some() && open.iter().any(|w| w.window_id() == h.window_id())))
 }
 
+pub(crate) const WIN_E_ARG: &str = "--win-e";
+pub(crate) const WIN_E_PLACE: &str = "shell:MyComputerFolder";
+
 /// A second launch's message that asks for a file to be shown selected in its folder
 /// (`rustyfiles /select,<file>`, like Explorer).
 pub const SELECT_PREFIX: &str = "\u{1}select:";
@@ -675,6 +678,7 @@ fn session_key(left: &[String], panes: &[crate::settings::SessionPane], marks: &
 /// What a launch message opens: a folder (or Home), and maybe a name to select there.
 pub fn parse_launch(msg: &str) -> (Location, Option<String>) {
     let m = msg.trim();
+    let m = if m == WIN_E_ARG { WIN_E_PLACE } else { m };
     if let Some(rest) = m.strip_prefix(SHELL_PREFIX) {
         let (parsing, name) = rest.split_once('\t').unwrap_or((rest, ""));
         return (Location::Shell { parsing: parsing.to_string(), name: name.to_string() }, None);
@@ -810,7 +814,7 @@ pub static START_SELECT: std::sync::Mutex<Option<String>> = std::sync::Mutex::ne
 static LOOK_FOLLOWED: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
 
 /// Whether any non-picker main browser window is currently open.
-fn has_browser_window(cx: &App) -> bool {
+pub(crate) fn has_browser_window(cx: &App) -> bool {
     let open = cx.windows();
     cx.try_global::<OpenWorkspaces>().is_some_and(|g| {
         g.0.iter().any(|(h, ws)| {
@@ -820,11 +824,34 @@ fn has_browser_window(cx: &App) -> bool {
     })
 }
 
-/// Start location for a new window opened from an IPC launch when no existing window took it:
-/// `None` restores the session (or startup pages) when no browser window is open and no target
-/// was given, so reopening the app from background mode behaves like a fresh start.
-fn launch_window_start(msg: &str, has_browser_window: bool, loc: Location) -> Option<Location> {
-    if msg.trim().is_empty() && !has_browser_window { None } else { Some(loc) }
+#[derive(Debug, PartialEq)]
+pub(crate) enum WindowStart {
+    Default,
+    At(Location),
+    RestoreAndAdd(Location),
+}
+
+impl From<Option<Location>> for WindowStart {
+    fn from(start: Option<Location>) -> Self {
+        start.map_or(Self::Default, Self::At)
+    }
+}
+
+pub(crate) fn can_restore_win_e_session(prefs: &crate::settings::Settings) -> bool {
+    prefs.run_in_background && prefs.startup == crate::settings::StartupPref::Continue && !prefs.session_tabs.is_empty()
+}
+
+fn launch_window_start(msg: &str, has_browser_window: bool, loc: Location, prefs: &crate::settings::Settings) -> WindowStart {
+    if !has_browser_window {
+        if msg.trim().is_empty() {
+            return WindowStart::Default;
+        }
+        // A Win+E that names a place must not replace the saved tabs when reopening from the background (issue 1516).
+        if msg.trim() == WIN_E_ARG && can_restore_win_e_session(prefs) {
+            return WindowStart::RestoreAndAdd(loc);
+        }
+    }
+    WindowStart::At(loc)
 }
 
 pub fn route_ipc(msg: String, cx: &mut App) {
@@ -928,9 +955,9 @@ pub fn route_ipc_shown(msg: String, cx: &mut App) -> bool {
         }
     }
     *START_SELECT.lock().unwrap() = select;
-    let start = launch_window_start(&msg, has_browser_window(cx), loc);
+    let start = launch_window_start(&msg, has_browser_window(cx), loc, cx.global::<crate::settings::Settings>());
     // (a new window comes to the front the same way: issue 379)
-    let made = crate::open_main_window_in_front(start, cx).is_some();
+    let made = crate::open_main_window_in_front_with_start(start, None, cx).is_some();
     crate::shell::desktop::open::mark("main: a new window was made for the place");
     made
 }
@@ -1041,8 +1068,8 @@ pub(crate) fn tab_terminal_dir(loc: &Location) -> Option<PathBuf> {
 }
 
 impl Workspace {
-    pub fn new(
-        start: Option<Location>,
+    pub(crate) fn new(
+        start: WindowStart,
         ipc: Option<futures::channel::mpsc::UnboundedReceiver<String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -1358,6 +1385,11 @@ impl Workspace {
             _palette_sub: None,
             _subs: { let mut s = subs; s.push(shelf_sub); s },
         };
+        let (start, extra_tab) = match start {
+            WindowStart::Default => (None, None),
+            WindowStart::At(loc) => (Some(loc), None),
+            WindowStart::RestoreAndAdd(loc) => (None, Some(loc)),
+        };
         match start {
             Some(loc) => {
                 let select = START_SELECT.lock().unwrap().take();
@@ -1400,6 +1432,9 @@ impl Workspace {
                 this.activate(0, window, cx);
             }
             None => this.open_tab(Location::Home, window, cx),
+        }
+        if let Some(loc) = extra_tab {
+            this.open_tab(loc, window, cx);
         }
         // The tabs a window opens WITH are simply there: the opening animation is for a tab that is opened in a window one is looking
         // at. WHY: `open_tab` started it for the first tab too, so every new window spent its first third of a second growing its
@@ -2622,6 +2657,11 @@ impl Workspace {
             self.activate(ix, window, cx);
             return;
         }
+        // HyperDownload's page in its own window, when the setting says so (the page's own button does it for one time)
+        if matches!(loc, Location::Downloads) && cx.global::<crate::settings::Settings>().hd_own_window {
+            crate::downloads_view::open_window(cx);
+            return;
+        }
         // HyperDownload's page asked for in a tab while another tab shows it: that tab comes to the front (issue 1412)
         if matches!(loc, Location::Downloads)
             && let Some(ix) = self.tab_showing(&loc, cx)
@@ -3165,7 +3205,22 @@ impl Workspace {
         // while there are few, shrinking as more open, scrolling only below the minimum.
         // (pinned tabs are narrow and take their own width off the strip first)
         let pinned_n = self.tabs.iter().filter(|t| t.pinned).count();
-        let strip = (self.viewport_w - 150. - TITLEBAR_LEAD - 40. - pinned_n as f32 * (TAB_PINNED_W + 4.)).max(120.);
+        // A pinned tab the user named shows that name beside its icon (issue 1724: the name was set and then never seen), as wide as
+        // the name within a limit; an unnamed pinned tab stays the icon alone, as in browsers.
+        let (name_px, name_style) = (rems(0.875).to_pixels(window.rem_size()), window.text_style());
+        let pinned_ws: Vec<f32> = self
+            .tabs
+            .iter()
+            .map(|t| match t.name.as_deref().filter(|_| t.pinned) {
+                Some(n) => {
+                    let w = window.text_system().layout_line(n, name_px, &[name_style.to_run(n.len())], None).width;
+                    (f32::from(w) + TAB_PINNED_NAMED_CHROME_W).clamp(TAB_PINNED_W, TAB_PINNED_NAMED_MAX_W)
+                }
+                None => TAB_PINNED_W,
+            })
+            .collect();
+        let pinned_total: f32 = self.tabs.iter().zip(&pinned_ws).filter(|(t, _)| t.pinned).map(|(_, w)| w + 4.).sum();
+        let strip = (self.viewport_w - 150. - TITLEBAR_LEAD - 40. - pinned_total).max(120.);
         let n = (self.tabs.len() - pinned_n).max(1) as f32;
         let tab_w = ((strip - 4.) / n - 4.).clamp(TAB_MIN_W, TAB_MAX_W);
         // Settings > Appearance > "Tabs as wide as their names" (issue 119): each tab its measured name plus its icon and buttons, within
@@ -3177,7 +3232,6 @@ impl Workspace {
         let tab_path = cx.global::<crate::settings::Settings>().tab_shows_path;
         // Settings > Appearance > "Dual pane: both panes' folders on the tab" (issue 915)
         let dual_tab_titles = cx.global::<crate::settings::Settings>().dual_pane_tab_titles;
-        let (name_px, name_style) = (rems(0.875).to_pixels(window.rem_size()), window.text_style());
         let roomy = fit_names || tab_w >= 110.;
         let close_buttons = cx.global::<crate::settings::Settings>().tab_close_buttons;
         let mut tab_claimed = false;
@@ -3196,6 +3250,7 @@ impl Workspace {
             let pinned = tab.pinned;
             // the user's own name replaces the folder's name (and the path and the other pane's folder) in the tab
             let custom = tab.name.clone();
+            let named_pin = pinned && custom.is_some();
             let title = custom.clone().unwrap_or(title);
             let tab_dir = location.path().map(Path::to_path_buf);
             let shell_tab_icon = if windows_theme && matches!(&location, Location::Path(_)) {
@@ -3227,7 +3282,7 @@ impl Workspace {
                 None => path_title.clone().unwrap_or_else(|| title.clone().into()),
             };
             let tab_w = if pinned {
-                TAB_PINNED_W
+                pinned_ws[i]
             } else if fit_names {
                 let measured = match &hint {
                     Some(h) => format!("{shown}  {h}"),
@@ -3274,7 +3329,8 @@ impl Workspace {
                     .pr_1()
                     .gap_2()
                     .items_center()
-                    .when(pinned, |d| d.px(px(0.)).justify_center())
+                    .when(pinned && !named_pin, |d| d.px(px(0.)).justify_center())
+                    .when(named_pin, |d| d.px_2())
                     // A closed shape that stands a little above the strip's bottom (issue 168: "since the base of the tab shape doesn't
                     // rest on anything, it looks strange"): nothing under the strip continues the tab, so a tab open at the bottom
                     // looked cut off. Over glass the selected tab is the engine's lens, whose shape is drawn standing on the strip.
@@ -3306,7 +3362,7 @@ impl Workspace {
                             .overflow_hidden()
                             .whitespace_nowrap()
                             .text_ellipsis()
-                            .when(pinned, |d| d.hidden())
+                            .when(pinned && !named_pin, |d| d.hidden())
                             .when(path_title.is_some(), |d| d.text_xs())
                             .map(|d| match hint.clone() {
                                 // the name first, the telling folder after it in a lighter colour; the name gives way last
@@ -3720,6 +3776,7 @@ impl Workspace {
                     let _ = me.update(cx, |ws, cx| ws.navigate(Location::Downloads, w, cx));
                 }
             }),
+            Item::action(t!("Ayrı pencerede aç"), MenuIcon::Lucide(L::PictureInPicture2), |_: &mut Window, cx: &mut App| crate::downloads_view::open_window(cx)),
             Item::action(t!("Yeni sekmede aç"), MenuIcon::Lucide(L::SquarePlus), {
                 let me = me.clone();
                 move |w: &mut Window, cx: &mut App| {
@@ -6543,6 +6600,9 @@ const DRAG_HOVER_MS: u64 = 500;
 const TAB_MIN_W: f32 = 72.;
 /// A pinned tab: its icon and little else.
 const TAB_PINNED_W: f32 = 36.;
+/// A named pinned tab: its padding, icon and gap beside the name, and the most it may take (issue 1724).
+const TAB_PINNED_NAMED_CHROME_W: f32 = 8. + 14. + 8. + 8.;
+const TAB_PINNED_NAMED_MAX_W: f32 = 160.;
 const TAB_MAX_W: f32 = 220.;
 /// A tab's width besides its name: the padding, the icon and its gap, the close button and its gap.
 const TAB_CHROME_W: f32 = 12. + 14. + 8. + 8. + 22. + 4. + 2.;
@@ -7523,10 +7583,14 @@ impl Render for Workspace {
         let toolbar = self.render_toolbar(&p, cx);
         let bookmarks_bar = self.render_bookmarks_bar(&p, window, cx);
         // the command bar acts on folder contents: not on Home, Settings, the Recycle Bin…
-        // (the Windows look keeps it on Home too, greyed out as Explorer's is: it went away and the page jumped up, issue 229)
-        let explorer_look = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
+        // (the Windows look keeps it on Home too by default, greyed out as Explorer's is: it went away and the page jumped up,
+        // issue 229; its own switch can hide it there, issue 1734)
+        let on_home = {
+            let s = cx.global::<crate::settings::Settings>();
+            if s.windows_file_explorer_theme { s.commandbar_on_home_explorer_look } else { s.commandbar_on_home }
+        };
         let show_commandbar = matches!(self.active_tab().read(cx).location(), Location::Path(_) | Location::Search { .. } | Location::Library { .. } | Location::Tag(_) | Location::Shell { .. })
-            || ((explorer_look || cx.global::<crate::settings::Settings>().commandbar_on_home) && matches!(self.active_tab().read(cx).location(), Location::Home));
+            || (on_home && matches!(self.active_tab().read(cx).location(), Location::Home));
         let commandbar = (show_commandbar && show_toolbar).then(|| self.render_commandbar(&p, cx).into_any_element());
         // (Settings › "The command bar over the list only" keeps it over the list in the Windows look too, clear of the sidebar)
         let over_list = cx.global::<crate::settings::Settings>().commandbar_over_list;
@@ -8584,13 +8648,38 @@ mod launch_tests {
 
     #[test]
     fn empty_launch_restores_session_only_when_no_browser_window_is_open() {
-        use super::launch_window_start;
-        assert_eq!(launch_window_start("", false, Location::Home), None);
-        assert_eq!(launch_window_start("  ", false, Location::Home), None);
-        assert_eq!(launch_window_start("", true, Location::Home), Some(Location::Home));
+        use super::{WindowStart, launch_window_start};
+        let prefs = crate::settings::Settings::default();
+        assert_eq!(launch_window_start("", false, Location::Home, &prefs), WindowStart::Default);
+        assert_eq!(launch_window_start("  ", false, Location::Home, &prefs), WindowStart::Default);
+        assert_eq!(launch_window_start("", true, Location::Home, &prefs), WindowStart::At(Location::Home));
+    }
+
+    #[test]
+    fn win_e_reopening_from_background_keeps_the_saved_session_and_opens_this_pc() {
+        use super::{WIN_E_ARG, WIN_E_PLACE, WindowStart, launch_window_start};
+        use crate::settings::{Settings, StartupPref};
+
+        let (target, select) = parse_launch(WIN_E_ARG);
+        assert_eq!(target, Location::from_shell_name(WIN_E_PLACE).unwrap());
+        assert_eq!(select, None);
+        let mut prefs = Settings::default();
+        prefs.run_in_background = true;
+        prefs.session_tabs.push(r"C:\Saved".into());
+        assert_eq!(launch_window_start(WIN_E_ARG, false, target.clone(), &prefs), WindowStart::RestoreAndAdd(target.clone()));
+        assert_eq!(launch_window_start(WIN_E_ARG, true, target.clone(), &prefs), WindowStart::At(target.clone()));
+        assert_eq!(launch_window_start(WIN_E_PLACE, false, target.clone(), &prefs), WindowStart::At(target.clone()));
         let docs = Location::Path(PathBuf::from(r"C:\Docs"));
-        assert_eq!(launch_window_start(r"C:\Docs", false, docs.clone()), Some(docs.clone()));
-        assert_eq!(launch_window_start(r"C:\Docs", true, docs.clone()), Some(docs));
+        assert_eq!(launch_window_start(r"C:\Docs", false, docs.clone(), &prefs), WindowStart::At(docs));
+
+        prefs.startup = StartupPref::Pages;
+        assert_eq!(launch_window_start(WIN_E_ARG, false, target.clone(), &prefs), WindowStart::At(target.clone()));
+        prefs.startup = StartupPref::Continue;
+        prefs.run_in_background = false;
+        assert_eq!(launch_window_start(WIN_E_ARG, false, target.clone(), &prefs), WindowStart::At(target.clone()));
+        prefs.run_in_background = true;
+        prefs.session_tabs.clear();
+        assert_eq!(launch_window_start(WIN_E_ARG, false, target.clone(), &prefs), WindowStart::At(target));
     }
 
     /// Issue 20: a window split in two panes at different folders came back with one pane. The second pane of a tab is kept with its
