@@ -917,6 +917,9 @@ pub struct Settings {
     /// that IS a beta takes the next betas whatever this says (`installer::takes_betas`): whoever installed one by hand is in the
     /// beta program until a release arrives, which is newer than its betas.
     pub beta_updates: bool,
+    /// The builds without Velopack's updater (this repository's releases, `release_check`) look for a new release on GitHub a little
+    /// after start. Off by default: no request is made unless the user turns this on or presses the About page's button.
+    pub release_check_at_start: bool,
     /// The one-time "star it on GitHub" strip: first start (Unix ms), starts so far, and
     /// whether it was answered (starred or dismissed).
     pub first_start_ms: i64,
@@ -1664,6 +1667,7 @@ impl Default for Settings {
             sound_long_ops: false,
             auto_update: true,
             beta_updates: false,
+            release_check_at_start: false,
             first_start_ms: 0,
             starts: 0,
             star_asked: false,

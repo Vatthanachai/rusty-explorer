@@ -5675,8 +5675,62 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     if crate::installer::APP_UPDATES_ENABLED {
         v.insert(2, update_card(p, &s));
         v.splice(3..3, own_updates);
+    } else if crate::release_check::applies() {
+        // (this repository's builds: no updater of their own, so the card only looks for a newer release: `release_check`)
+        v.insert(2, release_card(p));
+        v.insert(
+            3,
+            card(
+                p,
+                L::Download,
+                t!("Açılışta yeni sürümü denetle"),
+                Some(t!("Program açıldıktan biraz sonra GitHub'a bir kez sorulur. Kapalıyken yalnızca düğmeye basınca sorulur. Hiçbir şey kendiliğinden indirilmez.")),
+                sw("release-at-start", p, s.release_check_at_start, |s, v| s.release_check_at_start = v),
+            ),
+        );
     }
     v
+}
+
+/// The About page's update card in the builds without Velopack's updater: what the last look at the releases found, and the
+/// installer of a newer one, opened in the browser (`release_check`).
+fn release_card(p: &Palette) -> AnyElement {
+    use crate::release_check::State;
+    let state = crate::release_check::state();
+    let text = match &state {
+        State::Idle => t!("Yeni sürümler bu deponun GitHub sürümlerinden denetlenir.").to_string(),
+        State::Checking => t!("Denetleniyor…").to_string(),
+        State::UpToDate => t!("rustyfiles güncel.").to_string(),
+        State::Available(r) => format!("{} {}", t!("Yeni sürüm var:"), r.version),
+        State::Failed(e) => format!("{} {e}", t!("Denetlenemedi:")),
+    };
+    let check = |label: &'static str| {
+        button("rel-check", p, label, |window, cx| {
+            crate::release_check::check_now(cx);
+            window.refresh();
+        })
+    };
+    let control = match state {
+        State::Checking => div().into_any_element(),
+        State::Available(r) => {
+            let target = r.setup.clone().unwrap_or(r.page.clone());
+            let label = if r.setup.is_some() { t!("Kurulum dosyasını indir") } else { t!("Sürümler sayfası") };
+            h_flex()
+                .gap_2()
+                .child(check(t!("Yeniden denetle")))
+                .child(button("rel-get", p, label, move |_, _| {
+                    // (in the browser, off this thread: the user runs the installer as they ran the first one)
+                    let url = target.clone();
+                    std::thread::spawn(move || {
+                        let _ = rf_win::shell::open(std::path::Path::new(&url));
+                    });
+                }))
+                .into_any_element()
+        }
+        State::UpToDate | State::Failed(_) => check(t!("Yeniden denetle")),
+        State::Idle => check(t!("Güncellemeleri denetle")),
+    };
+    card(p, L::RefreshCw, "rustyfiles", Some(text.as_str()), control)
 }
 
 /// Shows or hides a section of the Home page (`Settings::home_hidden`).

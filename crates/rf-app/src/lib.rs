@@ -93,6 +93,7 @@ mod program_launch;
 mod properties_view;
 mod quick_commands;
 mod quick_search;
+mod release_check;
 mod quicklook;
 mod run_names;
 mod settings_rows;
@@ -1189,6 +1190,8 @@ pub fn main() {
         // updates from GitHub Releases (installed copies only)
         installer::set_beta_updates(cx.global::<settings::Settings>().beta_updates);
         installer::spawn_checks(cx, |cx| cx.refresh_windows());
+        // the builds without Velopack's updater: a new release is looked for on GitHub, at start only when the user asks for it
+        release_check::check_at_start(cx);
         // add-on updates: looked for in the background, offered in the status bar (or installed, when the user wants that)
         if !bar_preview {
             addons_page::start_checks(cx);
