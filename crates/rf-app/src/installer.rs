@@ -570,6 +570,9 @@ pub fn star_due(s: &crate::settings::Settings) -> bool {
 
 /// Where a coffee is bought (the README's button).
 pub const DONATE: &str = "https://www.buymeacoffee.com/ozerguzel";
+/// Whether this build asks for a coffee at all: the About page's row and the strip that comes now and then ([`donate_due`]). Off in
+/// this repository's builds: the page is the original author's, and the strip speaks in his name. Kept, to come back with one switch.
+pub const SHOW_DONATE: bool = false;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 

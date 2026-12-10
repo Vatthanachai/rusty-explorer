@@ -7698,7 +7698,7 @@ impl Render for Workspace {
             None
         };
         // now and then, a note from the author; its message changes each time it is answered
-        let donate_strip = (self.picker.is_none() && crate::installer::donate_due(cx.global::<crate::settings::Settings>())).then(|| {
+        let donate_strip = (crate::installer::SHOW_DONATE && self.picker.is_none() && crate::installer::donate_due(cx.global::<crate::settings::Settings>())).then(|| {
             let s = cx.global::<crate::settings::Settings>();
             let all = crate::donate::messages(s.starts);
             let message = all[s.donate_seen as usize % all.len()].clone();
