@@ -26,17 +26,20 @@ updated: 2026-12-10
 ## Branch
 | Branch | สถานะ |
 |---|---|
-| `develop` | `0cb58267` รวม picker-bookmarks, release 1.1.6, shared-thumb-cache และ check-to-update (fast-forward) push แล้ว |
+| `develop` | `d08fe857` merge upstream `main` `836cf5ff` เข้ามาแล้ว (2026-12-10) push แล้ว; README ใช้ย่อหน้าของ fork |
 | `feature/picker-bookmarks` | ปิดแล้ว |
 | `feature/shared-thumb-cache` | ปิดด้วย git flow แล้ว (ลบทั้ง local และ remote) |
 | `feature/check-to-update` | ปิดด้วย git flow แล้ว (`--keepremote`): ลบ local, เก็บ branch บน fork ไว้ที่ `0cb58267` |
-| `fix/statepipe-test-hang` | `2f6f6b40` push แล้ว แตกจาก upstream `main` |
-| `fix/pdf-render-width` | `dde917d3` push แล้ว แตกจาก upstream `main` |
-| `fix/island-test-dpi` | `248a0560` push แล้ว แตกจาก upstream `main` |
+| `fix/statepipe-test-hang` | `9953ceaa` rebase บน upstream `836cf5ff` แล้ว push แล้ว |
+| `fix/pdf-render-width` | `ca0007ea` rebase บน upstream `836cf5ff` แล้ว push แล้ว |
+| `fix/island-test-dpi` | `d5a5c39d` rebase บน upstream `836cf5ff` แล้ว push แล้ว |
 
 ## ค้างอยู่ (ตรวจ 2026-12-10)
-- ซิงก์ fork กับ upstream: `develop` ตามหลัง upstream `main` 142 commit, conflict ที่ `README.md` (README ของ fork) ต้องแก้เอง
-- เปิด PR ของ [[rf-win test fixes]] ไปที่ upstream: ยังไม่มี PR, upstream เดินไป 11 commit (ไม่มีอันที่แก้เรื่องเดียวกัน) ต้อง rebase ก่อน
-- [[Check to update]]: เปิดดูในแอปจริงแล้ว ยังไม่ได้กด Check for updates / ดาวน์โหลดจริง, หัวข้อการ์ดซ้ำ "rustyfiles"
+- เปิด PR ของ [[rf-win test fixes]] ไม่ได้: `Vatthanachai/rustyfiles` บน GitHub ไม่ใช่ fork ของ `gelenmedya/rustyfiles` (`isFork: false`) ต้องมี fork จริงก่อน เนื้อความ PR เขียนไว้แล้ว
+- [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริง, หัวข้อการ์ดซ้ำ "rustyfiles"
 - โปรเซส test `rf_win` ค้าง 3 ตัว (PID 20164, 33728, 47704) ยังอยู่ ต้อง reboot
-- `.gitignore`, `.ignore`, `obsidians/` commit ลง `develop` แล้ว (2026-12-10)
+- test ของ upstream ที่ไม่ผ่านบนเครื่องนี้หลัง merge: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (race กับ test ที่สลับภาษา, รันเดี่ยวผ่าน); `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` (1158×1637 แทน 827×1170) แก้ด้วย `fix/pdf-render-width`
+
+## ผล test หลัง merge upstream (2026-12-10, `--features rf-app/no-app-updates`, ข้าม `statepipe`)
+- rf-app 1508/0 (รอบแรก 1507/1 จาก test สุ่มพังด้านบน), rf-core 514/0, rf-win 2617/3 (island, pdf, convert_documents: ทั้งสามแก้ใน branch fix)
+- branch fix บน upstream `836cf5ff`: pdf 5/0 (รวม convert_documents), island 6/0, statepipe 4/0

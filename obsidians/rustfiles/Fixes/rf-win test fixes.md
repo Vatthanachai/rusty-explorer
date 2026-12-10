@@ -5,7 +5,7 @@ updated: 2026-12-10
 ---
 # rf-win test fixes
 
-พบตอนรัน `cargo test -p rf-app -p rf-win -p rf-core` ระหว่างทำ [[Shared thumbnail cache]] เครื่องนี้ตั้ง display scale **150 %** (AppliedDPI 144) แยกเป็น 3 branch จาก upstream `main` (`daa67609`) ตามกฎ PR เดียวต่อหนึ่งการเปลี่ยนแปลง push ขึ้น fork แล้ว **ยังไม่เปิด PR**
+พบตอนรัน `cargo test -p rf-app -p rf-win -p rf-core` ระหว่างทำ [[Shared thumbnail cache]] เครื่องนี้ตั้ง display scale **150 %** (AppliedDPI 144) แยกเป็น 3 branch จาก upstream `main` (`daa67609`) ตามกฎ PR เดียวต่อหนึ่งการเปลี่ยนแปลง push ขึ้น fork แล้ว **ยังไม่เปิด PR** — 2026-12-10 rebase ทั้งสามบน upstream `836cf5ff` (ไม่มี conflict) test ผ่าน แต่ `gh pr create` ไม่ได้เพราะ repo ของเราไม่ใช่ GitHub fork; `fix/pdf-render-width` แก้ test ใหม่ของ upstream `convert_documents::our_pdf_is_drawn_by_windows_and_split_into_page_pictures` ด้วย (ผ่าน `Pdf::render` เดียวกัน)
 
 | ปัญหา | สาเหตุ | แก้ | branch |
 |---|---|---|---|
