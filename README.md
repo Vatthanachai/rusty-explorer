@@ -45,7 +45,8 @@ The English and Thai pages document this fork. The other translations describe t
 
 Rusty Explorer is a fork of [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles), renamed, that documents a local Windows 11 x64
 build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to
-`%LOCALAPPDATA%\rusty-explorer`, so it does not share settings or an install with a copy of rustyfiles. The `develop` branch includes
+`%LOCALAPPDATA%\rusty-explorer`, so it does not share an install with a copy of rustyfiles; on its first start it copies rustyfiles'
+settings once, and after that each keeps its own. The `develop` branch includes
 the `no-app-updates` build option and points the Windows app's repository links and add-ons manifest to
 [Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer). Nearby (Ferry) still speaks rustyfiles' protocol, so it
 sends files to and from rustyfiles on other devices.
@@ -71,14 +72,14 @@ sends files to and from rustyfiles on other devices.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/readme/projects-dark.png">
-  <img alt="Rusty Explorer showing a Projects folder in details view, with tabs, a breadcrumb bar and pinned folders in the sidebar; the window is glass over the desktop's wallpaper" src="docs/readme/projects-light.png" width="100%">
+  <img alt="Rusty Explorer showing a Projects folder in details view, with tabs, a breadcrumb bar and pinned folders in the sidebar" src="docs/readme/projects-light.png" width="100%">
 </picture>
 
-<sub>Windows, with the experimental HyperGlass backdrop (Settings › Appearance). The default is Mica, as in Explorer.</sub>
+<sub>Windows 11, with the Solid backdrop (Settings › Appearance). The default is Mica, as in Explorer.</sub>
 
 ## How fast
 
-These measurements are from the upstream project. Run Settings › Speed test to measure your own build.
+These measurements are from the upstream project, taken before the rename, so the charts show its name, rustyfiles. Run Settings › Speed test to measure your own build.
 
 <img alt="Opening folders: Rusty Explorer against File Explorer, Files, Arke and Sigma" src="docs/readme/compare-speed.png" width="100%">
 
@@ -107,7 +108,7 @@ no process of the app was running.
 | Memory with 100,000 files listed | 52 MB | 63 MB | 87 MB | 278 MB | 73 MB | 66 MB | 226 MB | 140 MB |
 
 [Sigma File Manager](https://github.com/aleksey-hoffman/sigma-file-manager) starts in 346 ms; it can't be told which folder to open,
-so it has no row of its own. Measured on one machine (Ryzen 7 9800X3D, 32 GB, NVMe SSD, Windows 11): Rusty Explorer 1.1.5, Files 4.3 and
+so it has no row of its own. Measured on one machine (Ryzen 7 9800X3D, 32 GB, NVMe SSD, Windows 11): rustyfiles 1.1.5, Files 4.3 and
 Arke 0.12 on 2026-12-08; File Explorer (except the empty folder), Explorer++ and Double Commander on 2026-12-02. Memory is the private working set of the window's
 own process (Task Manager's figure); for apps with several processes it counts only that one.
 
@@ -303,7 +304,7 @@ each language is one JSON file in `crates/rf-app/locales/`.
 
 </details>
 
-<img alt="Rusty Explorer showing a folder of Windows' wallpapers in grid view, one of them selected and shown in the preview pane on the right, on the HyperGlass backdrop" src="docs/readme/grid.png" width="100%">
+<img alt="Rusty Explorer showing a folder of Windows' wallpapers in grid view, one of them selected and shown in the preview pane on the right" src="docs/readme/grid.png" width="100%">
 
 ## DirectLook
 
@@ -391,7 +392,20 @@ its own release. The upstream beta supports Apple silicon and Intel Macs with ma
 
 ### Install on Windows
 
-On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rusty-explorer/releases) and run it. The installers are unsigned and in-app updates are disabled.
+On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from the fork's [GitHub Releases](https://github.com/Vatthanachai/rusty-explorer/releases) and run it. The installers are unsigned, so
+Windows SmartScreen may warn before it starts. Updates are not installed by themselves: Settings › About › **Check for updates** looks at
+this repository's releases, downloads the new `Setup.exe` and checks it against the SHA-256 the release publishes before you run it.
+
+#### Moving from rustyfiles
+
+Rusty Explorer 1.2.0 is the first version under the new name, and it installs beside rustyfiles instead of over it.
+
+- On its first start it copies your settings, tags, bookmarks and layouts from `%APPDATA%\rustyfiles`. The old folder is left as it was;
+  thumbnails and folder sizes are built again.
+- What rustyfiles registered in Windows does not move over: if you used it as the default file manager, the shell, the Open/Save
+  dialogs or to start with Windows, turn those on again in Rusty Explorer's Settings.
+- Uninstall rustyfiles from Windows Settings › Apps when you no longer need it. Its uninstaller removes only its own registrations.
+- Environment variables are now named `RUSTY_EXPLORER_*` (they were `RUSTYFILES_*`).
 
 ### Build from source on Windows
 
@@ -405,22 +419,22 @@ cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-ele
 .\target\release\rusty-explorer.exe
 ```
 
-The `no-app-updates` feature removes the manual update controls and prevents background update checks and application of pending
-updates. To move the build to another folder, copy `rusty-explorer.exe`, `directlook.exe`, `rusty-explorer-shellguard.exe`,
+The `no-app-updates` feature leaves out Velopack's updater: nothing is downloaded or applied in the background. Settings › About
+keeps **Check for updates**, which asks this repository's releases only when you press it (or at start, if you turn that on). To move the build to another folder, copy `rusty-explorer.exe`, `directlook.exe`, `rusty-explorer-shellguard.exe`,
 `rusty-explorer-elevated.exe` and `rusty_explorer_dialog.dll` together from `target/release/`.
 
 ### Publish a release of this fork
 
 Push the release commit containing the workflow, then push a tag that matches the workspace version in `Cargo.toml`.
-For version `1.1.5`, run the following from the release commit.
+For version `1.2.0`, run the following from the release commit.
 
 ```powershell
-git tag v1.1.5
-git push origin v1.1.5
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 The **Windows Setup Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers and publishes both with
-SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.1.5-beta.1`, publishes a GitHub
+SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 See the [upstream releases](https://github.com/gelenmedya/rustyfiles/releases) for the original Windows installers, portable downloads
@@ -585,7 +599,8 @@ The local Windows build described here is unsigned. The original project's signi
 [upstream code signing policy](https://github.com/gelenmedya/rustyfiles#code-signing-policy).
 
 The [privacy policy](PRIVACY.md) describes network connections the app can make and how to control them. Builds using
-`no-app-updates` skip the application's GitHub update checks.
+`no-app-updates` ask GitHub for this repository's releases only when you press Check for updates, or once at start if
+"Check for a new version at start" is on (off by default).
 
 ## License
 

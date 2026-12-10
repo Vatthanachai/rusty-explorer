@@ -10,7 +10,7 @@ Rusty Explorer คือโปรแกรมจัดการไฟล์ท�
 งานอ่านดิสก์ โหลดภาพตัวอย่าง และคัดลอกไฟล์ทำงานเบื้องหลัง เพื่อให้หน้าต่างยังตอบสนองระหว่างทำงานกับโฟลเดอร์ขนาดใหญ่หรือไดรฟ์เครือข่าย
 
 Rusty Explorer เป็น fork ของ [gelenmedya/rustyfiles](https://github.com/gelenmedya/rustyfiles) ที่เปลี่ยนชื่อแล้ว สำหรับ build บน Windows 11 x64 ในเครื่อง
-โปรแกรมชื่อ `rusty-explorer.exe` เก็บค่าตั้งไว้ที่ `%APPDATA%\rusty-explorer` และติดตั้งลง `%LOCALAPPDATA%\rusty-explorer` จึงไม่ใช้ค่าตั้งหรือที่ติดตั้งร่วมกับ rustyfiles
+โปรแกรมชื่อ `rusty-explorer.exe` เก็บค่าตั้งไว้ที่ `%APPDATA%\rusty-explorer` และติดตั้งลง `%LOCALAPPDATA%\rusty-explorer` จึงไม่ใช้ที่ติดตั้งร่วมกับ rustyfiles ตอนเปิดครั้งแรกจะคัดลอกค่าตั้งของ rustyfiles มาครั้งเดียว หลังจากนั้นต่างฝ่ายต่างใช้ของตัวเอง
 ส่วน Nearby (Ferry) ยังใช้โปรโตคอลของ rustyfiles จึงส่งไฟล์ไปมากับ rustyfiles บนเครื่องอื่นได้
 สาขา `develop` มีตัวเลือก `no-app-updates` และตั้งค่าให้ลิงก์ GitHub กับแหล่งรายการ Add-ons ของแอป Windows ชี้มายัง [Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer)
 
@@ -53,11 +53,21 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 ## ประสิทธิภาพ
 
 ในการทดสอบของโปรเจกต์ต้นทาง โฟลเดอร์ที่มีไฟล์ 100,000 รายการเปิดได้ใน 105 มิลลิวินาทีเมื่อแอปทำงานอยู่เบื้องหลัง และ 211 มิลลิวินาทีเมื่อเริ่มแอปใหม่
-ทดสอบกับเครื่องของคุณได้ที่ Settings › Speed test และดูตารางเปรียบเทียบใน [README ภาษาอังกฤษ](README.md#how-fast)
+ตัวเลขเหล่านี้วัดก่อนเปลี่ยนชื่อ กราฟใน README ภาษาอังกฤษจึงยังแสดงชื่อ rustyfiles ทดสอบกับเครื่องของคุณได้ที่ Settings › Speed test และดูตารางเปรียบเทียบใน [README ภาษาอังกฤษ](README.md#how-fast)
 
 ## ติดตั้งบน Windows
 
-บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัลและปิดการอัปเดตในแอป
+บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัล Windows SmartScreen จึงอาจเตือนก่อนเปิด
+แอปไม่ติดตั้งอัปเดตเอง แต่ Settings › About › **Check for updates** จะดู Releases ของ repo นี้ ดาวน์โหลด `Setup.exe` รุ่นใหม่ และตรวจกับค่า SHA-256 ที่ release เผยแพร่ไว้ก่อนให้คุณเปิด
+
+### ย้ายมาจาก rustyfiles
+
+Rusty Explorer 1.2.0 เป็นรุ่นแรกที่ใช้ชื่อใหม่ และติดตั้งแยกจาก rustyfiles ไม่ได้ทับของเดิม
+
+- ตอนเปิดครั้งแรกจะคัดลอกค่าตั้ง แท็ก บุ๊กมาร์ก และเลย์เอาต์จาก `%APPDATA%\rustyfiles` มาให้ โฟลเดอร์เดิมยังอยู่ครบ ส่วนภาพตัวอย่างและขนาดโฟลเดอร์จะสร้างใหม่
+- สิ่งที่ rustyfiles ลงทะเบียนไว้ใน Windows ไม่ได้ย้ายมาด้วย ถ้าเคยตั้งเป็นตัวจัดการไฟล์หลัก ใช้แทน shell ใช้กับหน้าต่าง Open/Save หรือให้เปิดพร้อม Windows ให้เปิดตัวเลือกนั้นอีกครั้งใน Settings ของ Rusty Explorer
+- ถอน rustyfiles ได้ที่ Windows Settings › Apps เมื่อไม่ใช้แล้ว ตัวถอนของมันลบเฉพาะรายการที่มันลงทะเบียนเอง
+- ตัวแปรแวดล้อมเปลี่ยนชื่อเป็น `RUSTY_EXPLORER_*` (เดิม `RUSTYFILES_*`)
 
 <a id="build-windows"></a>
 
@@ -68,31 +78,32 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 ```powershell
 git clone --branch develop https://github.com/Vatthanachai/rusty-explorer.git
 cd rusty-explorer
-cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard --features rf-app/no-app-updates
+cargo build --release --locked -p rf-app -p rf-dialog -p rf-shellguard -p rf-elevate --features rf-app/no-app-updates
 .\target\release\rusty-explorer.exe
 ```
 
-ตัวเลือก `no-app-updates` ซ่อนปุ่มตรวจอัปเดตในหน้า About ปิดการตรวจอัปเดตเบื้องหลัง และป้องกันการติดตั้งอัปเดตที่ค้างอยู่ตอนเปิดแอป
+ตัวเลือก `no-app-updates` ตัดตัวอัปเดตของ Velopack ออก จึงไม่มีการดาวน์โหลดหรือติดตั้งอัปเดตเบื้องหลัง หน้า About ยังมีปุ่ม **Check for updates** ซึ่งถาม Releases ของ repo นี้เฉพาะตอนกด (หรือตอนเปิดแอป ถ้าเปิดตัวเลือกนั้นไว้)
 หากต้องการย้ายชุดโปรแกรมไปยังโฟลเดอร์อื่น ให้คัดลอกไฟล์ต่อไปนี้จาก `target/release/` ไว้ด้วยกัน
 
 - `rusty-explorer.exe`
 - `directlook.exe`
 - `rusty-explorer-shellguard.exe`
+- `rusty-explorer-elevated.exe`
 - `rusty_explorer_dialog.dll`
 
 ไฟล์ที่ build ในเครื่องชุดนี้ไม่มีลายเซ็นดิจิทัล ดูรายละเอียดการเชื่อมต่อเครือข่ายของแอปได้ใน [นโยบายความเป็นส่วนตัว](PRIVACY.md)
 
 ## เผยแพร่ Release ของ fork
 
-Push commit ที่มี workflow ขึ้น GitHub ก่อน จากนั้นสร้างและ push tag ที่ตรงกับเวอร์ชันใน `Cargo.toml` ตัวอย่างสำหรับเวอร์ชัน `1.1.5`
+Push commit ที่มี workflow ขึ้น GitHub ก่อน จากนั้นสร้างและ push tag ที่ตรงกับเวอร์ชันใน `Cargo.toml` ตัวอย่างสำหรับเวอร์ชัน `1.2.0`
 
 ```powershell
-git tag v1.1.5
-git push origin v1.1.5
+git tag v1.2.0
+git push origin v1.2.0
 ```
 
 Workflow **Windows Setup Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น พร้อมไฟล์ SHA-256 ของแต่ละรุ่นบนหน้า Releases ของ fork
-ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.1.5-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
+ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.2.0-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา
 
