@@ -45,7 +45,6 @@
   <br>
   <a href="https://rustyfiles.com"><img alt="ウェブサイト" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="Discord に参加" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="GitHub でスポンサーになる" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="コーヒーをおごる" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>一人で開発しています。Rusty Explorer が毎日使うファイルマネージャーになったら、ぜひ支援をご検討ください。</sub>
@@ -57,7 +56,7 @@
 > また、すべてのリリースに署名するため、SignPath Foundation のコード署名証明書を待っています。ファイルは Microsoft に報告済みです。詳細と最新情報は #1200 をご覧ください。
 
 > [!IMPORTANT]
-> **Rusty Explorer は、このリポジトリの [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（ここにリンクしています）、[Scoop バケット](https://github.com/gelenmedya/scoop-rustyfiles)、または [SourceForge のミラー](https://sourceforge.net/projects/rustyfiles/) からだけ入手してください。**
+> **Rusty Explorer は、このリポジトリの [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（ここにリンクしています）、Scoop バケット、または [SourceForge のミラー](https://sourceforge.net/projects/rustyfiles/) からだけ入手してください。**
 > インストール済みのものは Releases から自動で更新されます。rustyfiles.org などのサイトや、別のアカウントにあるこのリポジトリのコピーは私のものではなく、rustyfiles.org が提供したダウンロードは私たちのファイルではありませんでした。Rusty Explorer の誰も、インストールや修正のためにコマンドを PowerShell や「ファイル名を指定して実行」に貼り付けるよう求めることはありません。そうするコメントやメッセージはマルウェアです。GitHub は各リリースファイルの SHA-256 をファイルの横に表示し、すべてのリリースのノートは VirusTotal のスキャン結果で終わります。
 
 <p align="center">
@@ -273,10 +272,6 @@ Rusty Explorer はローカルドライブの名前インデックスを保持�
 
 </details>
 
-## HyperDownload
-
-Rusty Explorer 独自のダウンロードマネージャーで、アドオンです。設定 › アドオン › HyperDownload › **インストール**。1つのファイルを複数の接続で同時に取得し、止まったところで一時停止と再開ができ、トレントとマグネットリンクに対応し、ダウンロードのページがあり、完了する前から動画を DirectLook で再生できます。独立したプログラムです（[ソース](https://github.com/gelenmedya/hyperdownload)、MIT）。インストールをクリックしたときだけダウンロードされ、まず SHA-256 で確認され、いつでも削除できます。
-
 ## Windows での実験的機能: HyperGlass、Dock、デスクトップ
 
 既定ではオフで、まだ初期段階です。2台のモニターを持つ1台の PC で作って試しました。粗いところがあるかもしれません。見つけたことを報告してください。Explorer は下で動き続けます。Windows のものはディスク上で削除も置き換えもされません。
@@ -308,14 +303,7 @@ Rusty Explorer 独自のダウンロードマネージャーで、アドオン�
 **macOS（ベータ版）。** [rusty-explorer-mac.dmg をダウンロード](https://github.com/Vatthanachai/rusty-explorer/releases/latest)して開き、Rusty Explorer を「アプリケーション」にドラッグします。Apple による署名と公証があるので、ほかの Mac アプリと同じように開きます。
 
 <details>
-<summary><b>Scoop、ポータブル、ARM64、既定のファイルマネージャー、アンインストール</b></summary>
-
-**[Scoop](https://scoop.sh) を使う場合:**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
+<summary><b>ポータブル、ARM64、既定のファイルマネージャー、アンインストール</b></summary>
 
 **ポータブル版または ARM64 版:** ポータブルの zip と ARM64 版インストーラー（`rusty-explorer-win-arm64-Setup.exe`）が [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) ページにあります。Windows 11 が必要です（Windows 10 では未検証）。Linux は計画中です。
 
@@ -436,14 +424,6 @@ Rusty Explorer はまだ若く、作者は Explorer の代わりに毎日使っ�
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/)（File Explorer の代替として）
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity)（Productivity の項目）
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager)（File manager の項目）
-- [Scoop](https://scoop.sh)（独自のバケットから。[インストール](#インストール)を参照）
-
-## サポーター
-
-Rusty Explorer は無料で、これからも無料です。次の方々が [GitHub Sponsors](https://github.com/sponsors/gelenmedya) と [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel) で開発を支えてくれています。ありがとうございます！
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## 謝辞
 

@@ -339,14 +339,6 @@ does: right-click › **Send with Ferry**. Off until you turn it on in Settings 
 
 </details>
 
-## HyperDownload
-
-Rusty Explorer's own download manager, an add-on: Settings › Add-ons › HyperDownload › **Install**. One
-file over many connections at once, paused and resumed where it stopped, torrents and magnet links,
-a Downloads page, and videos that play in DirectLook before they have finished. It is a separate
-program ([source](https://github.com/gelenmedya/hyperdownload), MIT), downloaded only when you click
-Install, checked against its SHA-256 first, and removable at any time.
-
 ## Experimental on Windows: HyperGlass, the Dock and the desktop
 
 Off by default and early: built and tried on one PC with two monitors. Expect rough edges, and please
@@ -542,14 +534,6 @@ roadmap.
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), as an alternative to File Explorer
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), in the Productivity section
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), in the File manager section
-- [Scoop](https://github.com/gelenmedya/scoop-rustyfiles), in the upstream project's bucket
-
-## Upstream supporters
-
-Rusty Explorer is free and stays free. These people support its work on [GitHub Sponsors](https://github.com/sponsors/gelenmedya) and [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Thank you!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Thanks
 

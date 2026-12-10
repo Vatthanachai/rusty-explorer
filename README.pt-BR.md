@@ -45,7 +45,6 @@
   <br>
   <a href="https://rustyfiles.com"><img alt="Site" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
   <a href="https://discord.gg/K2banZ36zJ"><img alt="Entre no Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://github.com/sponsors/gelenmedya"><img alt="Patrocinar no GitHub" src="https://img.shields.io/badge/Sponsor-EA4AAA?style=flat-square&logo=githubsponsors&logoColor=white"></a>
   <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Me pague um café" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
   <br>
   <sub>Feito por uma só pessoa. Se o Rusty Explorer virar o seu gerenciador de arquivos do dia a dia, considere apoiá-lo.</sub>
@@ -59,7 +58,7 @@
 > cada versão. Os arquivos foram enviados à Microsoft. Detalhes e novidades em #1200.
 
 > [!IMPORTANT]
-> **Baixe o Rusty Explorer somente pelas [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) deste repositório, em [rustyfiles.com](https://rustyfiles.com) (que leva até aqui), pelo seu [bucket do Scoop](https://github.com/gelenmedya/scoop-rustyfiles) ou pelo [espelho no SourceForge](https://sourceforge.net/projects/rustyfiles/).**
+> **Baixe o Rusty Explorer somente pelas [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) deste repositório, em [rustyfiles.com](https://rustyfiles.com) (que leva até aqui), pelo seu bucket do Scoop ou pelo [espelho no SourceForge](https://sourceforge.net/projects/rustyfiles/).**
 > As cópias instaladas se atualizam sozinhas pelas Releases. Sites como rustyfiles.org e cópias deste repositório em outras contas não são meus, e o download que o rustyfiles.org oferecia não era o nosso arquivo. Ninguém do Rusty Explorer vai pedir que você cole um comando no PowerShell ou na caixa Executar para instalar ou consertar algo: um comentário ou mensagem que faça isso é malware. O GitHub mostra o SHA-256 de cada arquivo de release ao lado dele, e as notas de cada release terminam com os relatórios do VirusTotal.
 
 <p align="center">
@@ -336,14 +335,6 @@ faz: clique com o botão direito › **Enviar com Ferry**. Desligado até você 
 
 </details>
 
-## HyperDownload
-
-O gerenciador de downloads próprio do Rusty Explorer, um complemento: Configurações › Complementos › HyperDownload › **Instalar**. Um
-arquivo por muitas conexões ao mesmo tempo, pausado e retomado de onde parou, torrents e links magnet,
-uma página de Downloads, e vídeos que tocam no DirectLook antes de terminarem. É um programa separado
-([código-fonte](https://github.com/gelenmedya/hyperdownload), MIT), baixado só quando você clica em
-Instalar, verificado pelo seu SHA-256 antes, e removível a qualquer momento.
-
 ## Experimental no Windows: HyperGlass, o Dock e a área de trabalho
 
 Desligado por padrão e no começo: construído e testado em um PC com dois monitores. Espere arestas ásperas, e por favor
@@ -398,14 +389,7 @@ abra-o e arraste o Rusty Explorer para Aplicativos. Ele é assinado e notarizado
 app do Mac.
 
 <details>
-<summary><b>Scoop, portátil, ARM64, gerenciador de arquivos padrão, desinstalação</b></summary>
-
-**Com o [Scoop](https://scoop.sh):**
-
-```powershell
-scoop bucket add rusty-explorer https://github.com/gelenmedya/scoop-rustyfiles
-scoop install rusty-explorer/rusty-explorer
-```
+<summary><b>Portátil, ARM64, gerenciador de arquivos padrão, desinstalação</b></summary>
 
 **Portátil ou ARM64:** um zip portátil e um instalador ARM64 (`rusty-explorer-win-arm64-Setup.exe`) estão na
 página de [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). É necessário o Windows 11
@@ -544,14 +528,6 @@ beta sobre o mesmo núcleo, e o Linux vem depois dele. Relatos de bugs e pull re
 - [AlternativeTo](https://alternativeto.net/software/rustyfiles/about/), como alternativa ao Explorador de Arquivos
 - [Awesome GPUI](https://github.com/zed-industries/awesome-gpui#productivity), na seção Productivity
 - [Awesome Rust](https://github.com/rust-unofficial/awesome-rust#file-manager), na seção de gerenciadores de arquivos
-- [Scoop](https://scoop.sh), pelo seu próprio bucket (veja [Instalação](#instalação))
-
-## Apoiadores
-
-O Rusty Explorer é gratuito e continuará sendo. Estas pessoas apoiam o desenvolvimento pelo [GitHub Sponsors](https://github.com/sponsors/gelenmedya) e pelo [Buy Me a Coffee](https://buymeacoffee.com/ozerguzel). Obrigado!
-
-- [mul0095](https://github.com/mul0095)
-- [nqt-mnm](https://github.com/nqt-mnm)
 
 ## Agradecimentos
 

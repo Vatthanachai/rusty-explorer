@@ -41,11 +41,6 @@ Rusty Explorer เป็น fork ของ gelenmedya/rustyfiles ที่เป
 
 ส่งไฟล์ระหว่างคอมพิวเตอร์ผ่านเครือข่ายท้องถิ่น ใช้ชั้นวางไฟล์ (Shelf) รวบรวมไฟล์ก่อนส่งได้
 
-### HyperDownload
-
-ส่วนเสริมสำหรับดาวน์โหลดไฟล์แบบหยุดและทำต่อได้ ติดตั้งจาก Settings › Add-ons › HyperDownload
-ตัวโปรแกรมเป็น [โปรเจกต์แยก](https://github.com/gelenmedya/hyperdownload) และดาวน์โหลดเมื่อผู้ใช้เลือกติดตั้ง
-
 ### ฟีเจอร์ทดลองบน Windows
 
 HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ทดลองใน Settings ส่วน รุ่นเบต้าของโปรเจกต์ต้นทาง สำหรับ macOS ใช้ AppKit และแกน Rust ร่วมกัน รองรับ macOS 26 ทั้ง Apple silicon และ Intel
