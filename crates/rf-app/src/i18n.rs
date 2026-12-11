@@ -335,7 +335,7 @@ const FILE_NAME: &str = "rusty-explorer";
 /// `s` with the program's old name "rustyfiles" changed to [`NAME`], or to [`FILE_NAME`] where it names a file. WHY HERE: the
 /// texts and their translations in every language still say "rustyfiles", and a text's key is the id of its translations
 /// (`key_id`), so renaming the keys would lose them all; the name is put in when a text is shown instead. Left as they are: a
-/// name inside another one (a link, `scoop-rustyfiles`, a path) and the website (`rustyfiles.com`, `.org`).
+/// name inside another one (a link, a word joined to it by a hyphen such as `old-rustyfiles`, a path) and the website (`rustyfiles.com`, `.org`).
 pub fn renamed(s: &str) -> std::borrow::Cow<'_, str> {
     const OLD: &str = "rustyfiles";
     if !s.as_bytes().windows(OLD.len()).any(|w| w.eq_ignore_ascii_case(OLD.as_bytes())) {
@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(renamed("Rustyfiles-Fenster"), "Rusty Explorer-Fenster");
         assert_eq!(renamed("end rustyfiles.exe and rustyfiles-shellguard.exe"), "end rusty-explorer.exe and rusty-explorer-shellguard.exe");
         assert_eq!(renamed("see rustyfiles.com, not rustyfiles.org"), "see rustyfiles.com, not rustyfiles.org");
-        assert_eq!(renamed("github.com/owner/rustyfiles and scoop-rustyfiles"), "github.com/owner/rustyfiles and scoop-rustyfiles");
+        assert_eq!(renamed("github.com/owner/rustyfiles and old-rustyfiles"), "github.com/owner/rustyfiles and old-rustyfiles");
         assert!(matches!(renamed("nothing to change"), std::borrow::Cow::Borrowed(_)));
         // a text that lives for the run is made once
         let text = "rustyfiles hazır";
