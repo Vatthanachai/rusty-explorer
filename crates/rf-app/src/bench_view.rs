@@ -465,9 +465,11 @@ fn card_svg(r: &Results) -> String {
 
     // the footer
     let shared_note = if keep.iter().any(|x| x.2) { format!(" · * {}", t!("uygulama zaten çalışıyordu (sıfırdan açılış değil)")) } else { String::new() };
+    // the program's name, not rustyfiles.com: that site is the original project's, not where this build comes from
     s.push_str(&format!(
-        r##"<text x="{m}" y="{}" {HEAD} font-size="20" fill="{EMBER}">rustyfiles.com</text><text x="{}" y="{}" {BODY} font-size="14" fill="{FAINT}" text-anchor="end">{}{}</text></svg>"##,
+        r##"<text x="{m}" y="{}" {HEAD} font-size="20" fill="{EMBER}">{}</text><text x="{}" y="{}" {BODY} font-size="14" fill="{FAINT}" text-anchor="end">{}{}</text></svg>"##,
         h - 34.0,
+        esc(crate::i18n::NAME),
         w - m,
         h - 34.0,
         esc(t!("Kendi bildirdiği sonuç · ücretsiz ve açık kaynak · Windows")),
@@ -1008,6 +1010,13 @@ mod tests {
         let text = super::summary_text(&sample());
         assert!(text.contains("Rusty Explorer ·"));
         assert!(!text.contains("rustyfiles.com"));
+    }
+
+    #[test]
+    fn the_card_is_signed_with_the_programs_name_not_the_original_site() {
+        let svg = super::card_svg(&sample());
+        assert!(svg.contains(">Rusty Explorer</text>"), "{svg}");
+        assert!(!svg.contains("rustyfiles.com"));
     }
 
     #[test]
