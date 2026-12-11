@@ -507,18 +507,28 @@ impl Workspace {
             return;
         }
         match bookmarks::local_path(target) {
-            Some(path) if !path.is_file() => {
-                let loc = Location::Path(path);
-                if let Some(shift) = new_tab {
-                    self.open_tab_as_set(loc, shift, window, cx);
-                } else {
-                    self.active_tab().clone().update(cx, |v, cx| v.navigate(loc, cx));
-                }
-            }
             Some(path) => {
-                if let Err(e) = rf_win::shell::open(&path) {
-                    log::warn!("bookmark: {e:#}");
-                }
+                // Folder or file is asked on a worker: for a share that cannot be reached (a NAS that is off, a laptop away from the
+                // office) `is_file` waits for the network to give up, 21 s measured here, and the window stood still that long.
+                cx.spawn_in(window, async move |this, cx| {
+                    let probe = path.clone();
+                    let is_file = cx.background_executor().spawn(async move { probe.is_file() }).await;
+                    let _ = this.update_in(cx, |ws, window, cx| {
+                        if is_file {
+                            if let Err(e) = rf_win::shell::open(&path) {
+                                log::warn!("bookmark: {e:#}");
+                            }
+                            return;
+                        }
+                        let loc = Location::Path(path);
+                        if let Some(shift) = new_tab {
+                            ws.open_tab_as_set(loc, shift, window, cx);
+                        } else {
+                            ws.active_tab().clone().update(cx, |v, cx| v.navigate(loc, cx));
+                        }
+                    });
+                })
+                .detach();
             }
             None => {
                 if let Err(e) = rf_win::shell::open(Path::new(target)) {

@@ -328,11 +328,13 @@ pub fn sps(b: &mut BitReader) -> Result<Sps> {
     if b.flag()? {
         let (l, r, t, bo) = (b.ue()?, b.ue()?, b.ue()?, b.ue()?);
         let (ux, uy) = if s.chroma_format_idc == 0 { (1, 2 - s.frame_mbs_only as u32) } else { (2, 2 * (2 - s.frame_mbs_only as u32)) };
-        s.crop = (l * ux, r * ux, t * uy, bo * uy);
         let (w, h) = s.coded_size();
-        if s.crop.0 + s.crop.1 >= w || s.crop.2 + s.crop.3 >= h {
+        // (checked: the offsets come from the file, and a product that wrapped around passed the test with a wrong rectangle)
+        let fits = |a: u32, z: u32, unit: u32, size: u32| a.checked_add(z).and_then(|s| s.checked_mul(unit)).is_some_and(|s| s < size);
+        if !fits(l, r, ux, w) || !fits(t, bo, uy, h) {
             return Err(Error::Invalid("cropping rectangle"));
         }
+        s.crop = (l * ux, r * ux, t * uy, bo * uy);
     }
     if b.flag()? {
         // a damaged VUI must not lose the stream
@@ -592,6 +594,52 @@ pub fn slice_header<'a>(b: &mut BitReader, nal_unit_type: u8, nal_ref_idc: u8, p
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Writes bits MSB first, Exp-Golomb as the readers take it.
+    #[derive(Default)]
+    struct Bits(Vec<bool>);
+    impl Bits {
+        fn u(&mut self, n: u32, v: u64) -> &mut Self {
+            for i in (0..n).rev() {
+                self.0.push(v >> i & 1 == 1);
+            }
+            self
+        }
+        fn ue(&mut self, v: u32) -> &mut Self {
+            let x = v as u64 + 1;
+            let len = 64 - x.leading_zeros();
+            self.u(len - 1, 0).u(len, x)
+        }
+        fn bytes(&mut self) -> Vec<u8> {
+            self.u(1, 1);
+            while self.0.len() % 8 != 0 {
+                self.0.push(false);
+            }
+            self.0.chunks(8).map(|c| c.iter().fold(0u8, |a, &b| a << 1 | b as u8)).collect()
+        }
+    }
+
+    /// A baseline SPS of 4x3 macroblocks (64x48) with the cropping rectangle given (in chroma units: 2 samples each).
+    fn sps_with_crop(l: u32, r: u32, t: u32, b: u32) -> Vec<u8> {
+        let mut w = Bits::default();
+        w.u(8, 66).u(8, 0).u(8, 30).ue(0); // profile, constraints, level, id
+        w.ue(0).ue(2).ue(1).u(1, 0); // log2_max_frame_num, poc type 2, refs, no gaps
+        w.ue(3).ue(2).u(1, 1).u(1, 1); // 4 x 3 macroblocks, frames only, direct 8x8
+        w.u(1, 1).ue(l).ue(r).ue(t).ue(b);
+        w.u(1, 0); // no VUI
+        w.bytes()
+    }
+
+    /// The offsets come from the file: a product that wrapped around (or overflowed, in a debug build) must not pass as a rectangle.
+    #[test]
+    fn a_cropping_rectangle_beyond_the_picture_is_refused() {
+        let ok = sps(&mut BitReader::new(&sps_with_crop(0, 4, 0, 4))).unwrap();
+        assert_eq!(ok.display_size(), (56, 40));
+        for (l, r, t, b) in [(32, 0, 0, 0), (0, 0, 24, 0), (u32::MAX / 2, u32::MAX / 2, 0, 0), (2_147_483_648, 0, 0, 0)] {
+            let got = sps(&mut BitReader::new(&sps_with_crop(l.min(u32::MAX - 1), r, t, b)));
+            assert!(matches!(got, Err(Error::Invalid("cropping rectangle"))), "{l} {r} {t} {b}: {got:?}");
+        }
+    }
 
     #[test]
     fn default_lists_are_complete() {

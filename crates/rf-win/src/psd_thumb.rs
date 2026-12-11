@@ -27,6 +27,12 @@ use crate::thumbs::Bgra;
 const RESOURCES_MAX: u64 = 64 << 20;
 /// Largest width × height accepted (PSB allows 300 000 × 300 000).
 const PIXELS_MAX: u64 = 300_000 * 300_000;
+/// Largest side of a PSD and of a PSB, and the most channels either has, as the format defines them. The product alone let a header of
+/// a few bytes name a row of 8 GB or an RLE table of hundreds of GB, and an allocation that fails ends the whole program (the release
+/// build aborts) while the folder is only being drawn.
+const SIDE_MAX_PSD: u32 = 30_000;
+const SIDE_MAX_PSB: u32 = 300_000;
+const CHANNELS_MAX: u16 = 56;
 
 pub fn handles(path: &Path) -> bool {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
@@ -81,7 +87,10 @@ fn read(file: File, size: u32) -> Option<RgbaImage> {
         return None;
     }
     let hd = Header { psb: version == 2, channels: be16(&h[12..14]), height: be32(&h[14..18]), width: be32(&h[18..22]), depth: be16(&h[22..24]), mode: be16(&h[24..26]) };
-    if hd.width == 0 || hd.height == 0 || hd.width as u64 * hd.height as u64 > PIXELS_MAX {
+    let side_max = if hd.psb { SIDE_MAX_PSB } else { SIDE_MAX_PSD };
+    if hd.width == 0 || hd.height == 0 || hd.width > side_max || hd.height > side_max || hd.channels > CHANNELS_MAX
+        || hd.width as u64 * hd.height as u64 > PIXELS_MAX
+    {
         return None;
     }
     // colour mode data
@@ -189,12 +198,18 @@ fn merged(f: &mut File, start: u64, hd: &Header, size: u32) -> Option<RgbaImage>
         1 => {
             let entry = if hd.psb { 4 } else { 2 };
             let count = channels.checked_mul(h)?;
-            let mut table = vec![0u8; count.checked_mul(entry)?];
+            // only the rows of the planes drawn are read; the table's full length tells where the data starts
+            let mut table = vec![0u8; (planes * h).checked_mul(entry)?];
             let mut br = BufReader::with_capacity(256 << 10, &mut *f);
             br.read_exact(&mut table).ok()?;
             let lens: Vec<u32> = table.chunks_exact(entry).map(|e| if entry == 4 { be32(e) } else { be16(e) as u32 }).collect();
+            // PackBits makes at most one byte more of every 128, and a row's length beyond that is not a row (nor read into memory)
+            let packed_max = row_bytes + row_bytes / 128 + 2;
+            if lens.iter().any(|&l| l as usize > packed_max) {
+                return None;
+            }
             let mut offsets = Vec::with_capacity(planes * h);
-            let mut at = data_at + table.len() as u64;
+            let mut at = data_at + count.checked_mul(entry)? as u64;
             for &l in lens.iter().take(planes * h) {
                 offsets.push(at);
                 at += l as u64;
@@ -334,6 +349,51 @@ mod tests {
         assert_eq!(img.get_pixel(0, 0).0, [255, 0, 0, 255]);
         assert_eq!(img.get_pixel(1, 0).0, [0, 255, 0, 255]);
         assert_eq!(img.get_pixel(2, 1).0, [30, 60, 90, 255]);
+    }
+
+    /// A header with the sizes given, no resources, no layers and the compression given: what follows is cut short.
+    fn header_only(psb: bool, channels: u16, height: u32, width: u32, compression: u16) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(b"8BPS");
+        v.extend_from_slice(&(if psb { 2u16 } else { 1 }).to_be_bytes());
+        v.extend_from_slice(&[0; 6]);
+        v.extend_from_slice(&channels.to_be_bytes());
+        v.extend_from_slice(&height.to_be_bytes());
+        v.extend_from_slice(&width.to_be_bytes());
+        v.extend_from_slice(&16u16.to_be_bytes());
+        v.extend_from_slice(&3u16.to_be_bytes()); // RGB
+        v.extend_from_slice(&0u32.to_be_bytes()); // colour mode data
+        v.extend_from_slice(&0u32.to_be_bytes()); // resources
+        if psb {
+            v.extend_from_slice(&0u64.to_be_bytes());
+        } else {
+            v.extend_from_slice(&0u32.to_be_bytes());
+        }
+        v.extend_from_slice(&compression.to_be_bytes());
+        v.extend_from_slice(&[0; 16]);
+        v
+    }
+
+    /// A few bytes of header must not make the reader ask for gigabytes: a failed allocation ends the whole program (the release
+    /// build aborts), while the folder with the file is only being drawn.
+    #[test]
+    fn sizes_from_a_crafted_header_are_not_allocated() {
+        // a row of 8 GB (width x height is within the product limit)
+        assert!(decode(&header_only(true, 3, 1, 4_000_000_000, 0)).is_none());
+        // an RLE table of 65535 channels x 1.3 million rows
+        assert!(decode(&header_only(true, 65535, 1_300_000, 1, 1)).is_none());
+    }
+
+    /// An RLE row whose length in the table is far beyond what PackBits makes of the row is refused before it is read.
+    #[test]
+    fn a_huge_rle_row_length_is_refused() {
+        let mut v = header_only(true, 3, 1, 3, 1);
+        v.truncate(v.len() - 16);
+        for _ in 0..3 {
+            v.extend_from_slice(&u32::MAX.to_be_bytes());
+        }
+        v.extend_from_slice(&[0; 16]);
+        assert!(decode(&v).is_none());
     }
 
     #[test]

@@ -384,9 +384,19 @@ fn download_within(body_limit: std::time::Duration, url: &str, to: &Path, total:
     Ok(sink.hash.finalize().iter().map(|b| format!("{b:02x}")).collect())
 }
 
+/// Whether a version from the list can be the name of its folder: letters, digits and `.-_+`, not starting with a dot. The
+/// version is joined to the add-on's folder and that path is emptied with `remove_dir_all` before the new files go in, so
+/// `..\..` or a full path (which `join` takes in place of the folder) would have deleted a folder outside the store.
+fn plain_version(v: &str) -> bool {
+    !v.is_empty() && !v.starts_with('.') && v.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'))
+}
+
 /// Installs (or updates to) `info`'s version for this machine: download, SHA-256 check, unpack beside any older version, switch
 /// `installed.json`, remove the older versions. Blocking.
 pub fn install(info: &AddonInfo, progress: &dyn Fn(u64, u64), cancelled: &dyn Fn() -> bool) -> Result<Installed, String> {
+    if !plain_version(&info.version) {
+        return Err(format!("the list names a version that cannot be a folder name: {:?}", info.version));
+    }
     let file = info.file().ok_or_else(|| format!("no {} build of {}", arch(), info.name))?;
     let dir = dir_of(&info.id).ok_or("no folder for add-ons")?;
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
@@ -639,6 +649,20 @@ mod tests {
         // a list from a later version with fields this one does not know is still read
         let later: Manifest = serde_json::from_str(r#"{"addons":[{"id":"x","name":"X","version":"1","license":"MIT","source":"s","new":1}],"more":true}"#).unwrap();
         assert!(later.addons[0].file().is_none());
+    }
+
+    /// A version is a folder name beside the others, and that folder is emptied first: nothing that leads elsewhere.
+    #[test]
+    fn a_version_that_is_not_a_plain_folder_name_is_refused_before_anything_happens() {
+        for v in ["1.0.0", "0.1.0-beta_2", "2+build.5"] {
+            assert!(plain_version(v), "{v}");
+        }
+        for v in ["", "..", "..\\..\\Documents", "../x", "C:\\Users", "/etc", ".hidden", "1.0\\..\\..", "a b", "1:0"] {
+            assert!(!plain_version(v), "{v}");
+            let info = AddonInfo { id: "demo".into(), name: "Demo".into(), version: v.into(), license: "MIT".into(), source: String::new(), extension: None, files: Default::default() };
+            let err = install(&info, &|_, _| {}, &|| false).unwrap_err();
+            assert!(err.contains("version"), "{v}: {err}");
+        }
     }
 
     #[test]

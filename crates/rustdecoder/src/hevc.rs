@@ -589,10 +589,14 @@ pub fn sps(b: &mut BitReader) -> Result<Sps> {
             2 => (2, 1),
             _ => (1, 1),
         };
-        crop.0 = r!(b, ue, "conf_win_left_offset") * sx;
-        crop.1 = r!(b, ue, "conf_win_right_offset") * sx;
-        crop.2 = r!(b, ue, "conf_win_top_offset") * sy;
-        crop.3 = r!(b, ue, "conf_win_bottom_offset") * sy;
+        let (l, r, t, bo) = (r!(b, ue, "conf_win_left_offset"), r!(b, ue, "conf_win_right_offset"), r!(b, ue, "conf_win_top_offset"), r!(b, ue, "conf_win_bottom_offset"));
+        // The window has to leave a picture: `d3d11::read_back` reads the texture at these offsets through a raw pointer, and a
+        // window wider than the picture (from a damaged or crafted file) made it read far past the mapped memory.
+        let fits = |a: u32, z: u32, unit: u32, size: u32| a.checked_add(z).and_then(|s| s.checked_mul(unit)).is_some_and(|s| s < size);
+        if !fits(l, r, sx, width) || !fits(t, bo, sy, height) {
+            return Err(Error::Invalid("conformance window"));
+        }
+        crop = (l * sx, r * sx, t * sy, bo * sy);
     }
     let bit_depth_luma = r!(b, ue, "bit_depth_luma_minus8") + 8;
     let bit_depth_chroma = r!(b, ue, "bit_depth_chroma_minus8") + 8;
@@ -938,4 +942,56 @@ pub fn pps(b: &mut BitReader) -> Result<Pps> {
         slice_segment_header_extension_present,
         range_extension,
     })
+}
+
+#[cfg(test)]
+mod crop_tests {
+    use super::*;
+
+    /// Writes bits MSB first, Exp-Golomb as the readers take it.
+    #[derive(Default)]
+    struct Bits(Vec<bool>);
+    impl Bits {
+        fn u(&mut self, n: u32, v: u64) -> &mut Self {
+            for i in (0..n).rev() {
+                self.0.push(v >> i & 1 == 1);
+            }
+            self
+        }
+        fn ue(&mut self, v: u32) -> &mut Self {
+            let x = v as u64 + 1;
+            let len = 64 - x.leading_zeros();
+            self.u(len - 1, 0).u(len, x)
+        }
+        fn bytes(&mut self) -> Vec<u8> {
+            self.u(1, 1);
+            while self.0.len() % 8 != 0 {
+                self.0.push(false);
+            }
+            self.0.chunks(8).map(|c| c.iter().fold(0u8, |a, &b| a << 1 | b as u8)).collect()
+        }
+    }
+
+    /// An SPS of 64x48, 4:2:0, cut after the conformance window (enough for the window's check).
+    fn sps_with_window(l: u32, r: u32, t: u32, b: u32) -> Vec<u8> {
+        let mut w = Bits::default();
+        w.u(4, 0).u(3, 0).u(1, 1); // vps id, one sub-layer, nesting
+        w.u(2, 0).u(1, 0).u(5, 1).u(32, 1 << 30).u(4, 0b1001).u(44, 0).u(8, 60); // profile_tier_level, Main
+        w.ue(0).ue(1).ue(64).ue(48); // sps id, 4:2:0, 64 x 48
+        w.u(1, 1).ue(l).ue(r).ue(t).ue(b);
+        w.bytes()
+    }
+
+    /// `d3d11::read_back` reads the texture at the window's offsets through a raw pointer: a window larger than the picture must
+    /// be refused where it is read.
+    #[test]
+    fn a_conformance_window_beyond_the_picture_is_refused() {
+        for (l, r, t, b) in [(32, 0, 0, 0), (0, 0, 0, 24), (16, 16, 0, 0), (u32::MAX - 1, 0, 0, 0), (2_147_483_648, 2_147_483_648, 0, 0)] {
+            let got = sps(&mut BitReader::new(&sps_with_window(l, r, t, b)));
+            assert!(matches!(got, Err(Error::Invalid("conformance window"))), "{l} {r} {t} {b}: {got:?}");
+        }
+        // a window that leaves a picture is read, and what follows it (cut off here) is what fails
+        let got = sps(&mut BitReader::new(&sps_with_window(2, 2, 0, 4)));
+        assert!(!matches!(got, Err(Error::Invalid("conformance window"))), "{got:?}");
+    }
 }

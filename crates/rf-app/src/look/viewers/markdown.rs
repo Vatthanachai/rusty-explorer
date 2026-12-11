@@ -331,7 +331,7 @@ impl Viewer for MarkdownViewer {
         f.is_file() && EXTENSIONS.contains(&f.ext.as_str())
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
-        let text = if f.ext == "ipynb" { std::fs::read(&f.path).map_err(|e| e.to_string()).and_then(|b| notebook(&b)) } else { read(&f.path).map_err(|e| e.to_string()) };
+        let text = if f.ext == "ipynb" { super::read_whole(&f.path).and_then(|b| notebook(&b)) } else { read(&f.path).map_err(|e| e.to_string()) };
         match text {
             Ok(t) => self.text = Some(cx.new(|cx| TextViewState::markdown(&html_blocks_as_text(&github_alerts(&t)), cx))),
             Err(e) => self.error = Some(e),
