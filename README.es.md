@@ -50,14 +50,6 @@
   <sub>Lo desarrolla una sola persona. Si Rusty Explorer se vuelve tu gestor de archivos de cada día, cualquier apoyo ayuda.</sub>
 </p>
 
-> [!IMPORTANT]
-> **Obtén Rusty Explorer solo desde las [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de este repositorio, desde
-> [rustyfiles.com](https://rustyfiles.com) (que enlaza aquí), desde su bucket de Scoop o desde su [réplica en SourceForge](https://sourceforge.net/projects/rustyfiles/).**
-> Las copias instaladas se actualizan solas desde Releases. Sitios como rustyfiles.org y las copias de este repositorio en otras cuentas
-> no son míos, y la descarga que ofrecía rustyfiles.org no era nuestro archivo. Nadie de Rusty Explorer te pedirá que pegues un comando en
-> PowerShell ni en el cuadro Ejecutar para instalarlo o arreglarlo: un comentario o mensaje que lo haga es malware. GitHub muestra el SHA-256
-> de cada archivo de la versión junto a él, y las notas de cada versión terminan con sus análisis de VirusTotal.
-
 <p align="center">
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
@@ -366,7 +358,7 @@ Apple silicon e Intel, con macOS 26 (Tahoe). Se actualiza sola, igual que la app
 
 ## Instalación
 
-> **Descarga Rusty Explorer solo desde las Releases de este repositorio, [rustyfiles.com](https://rustyfiles.com), winget, Scoop o [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org y otros sitios parecidos no son nuestros: rustyfiles.org distribuye una copia con un minero de criptomonedas oculto (#1204).
+> **Descarga Rusty Explorer solo desde las [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de este repositorio.** rustyfiles.com y los paquetes de rustyfiles en winget, Scoop y SourceForge son del proyecto original, no de este fork.
 
 **Windows.** [Descargar rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (unos 50 MB) y ábrelo. Si Windows dice «Windows protegió su PC», haz clic en **Más información** y luego en

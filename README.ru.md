@@ -50,10 +50,6 @@
   <sub>Его делает один человек. Если Rusty Explorer станет вашим ежедневным файловым менеджером, пожалуйста, поддержите его.</sub>
 </p>
 
-> [!IMPORTANT]
-> **Скачивайте Rusty Explorer только из [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) этого репозитория, с [rustyfiles.com](https://rustyfiles.com) (он ведёт сюда), из его Scoop-корзины или с [зеркала на SourceForge](https://sourceforge.net/projects/rustyfiles/).**
-> Установленные копии обновляются сами из Releases. Сайты вроде rustyfiles.org и копии этого репозитория на других аккаунтах не мои, а загрузка, которую предлагал rustyfiles.org, не была нашим файлом. Никто из Rusty Explorer не попросит вас вставить команду в PowerShell или в окно «Выполнить», чтобы установить или починить программу: комментарий или сообщение, которое этого требует, — вредоносное ПО. GitHub показывает SHA-256 каждого файла релиза рядом с ним, а заметки каждого релиза заканчиваются отчётами VirusTotal.
-
 <p align="center">
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
@@ -356,7 +352,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 
 ## Установка
 
-> **Скачивайте Rusty Explorer только из Releases этого репозитория, с [rustyfiles.com](https://rustyfiles.com), через winget, Scoop или с [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org и другие похожие сайты не наши: rustyfiles.org раздаёт копию со скрытым криптомайнером (#1204).
+> **Скачивайте Rusty Explorer только из [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) этого репозитория.** rustyfiles.com и пакеты rustyfiles в winget, Scoop и SourceForge относятся к исходному проекту, а не к этому форку.
 
 **Windows.** [Скачайте rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (около 50 МБ) и откройте его. Если Windows пишет «Windows защитила ваш ПК», нажмите **Подробнее**, затем

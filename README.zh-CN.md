@@ -50,12 +50,6 @@
   <sub>由一个人开发。如果 Rusty Explorer 成为你每天使用的文件管理器，请考虑支持它。</sub>
 </p>
 
-> [!IMPORTANT]
-> **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（它会链接到这里）、其 Scoop bucket 或 [SourceForge 镜像](https://sourceforge.net/projects/rustyfiles/) 获取 Rusty Explorer。**
-> 已安装的副本会从 Releases 自动更新。rustyfiles.org 等网站，以及其他账号下的本仓库副本，都不是我的；rustyfiles.org 提供的下载文件也不是我们的文件。
-> Rusty Explorer 的任何人都不会请你把命令粘贴到 PowerShell 或“运行”框中来安装或修复：这样要求的评论或消息就是恶意软件。GitHub 会在每个发布文件旁边显示其 SHA-256，
-> 每个版本的发布说明末尾都附有它的 VirusTotal 扫描结果。
-
 <p align="center">
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
@@ -331,7 +325,7 @@ Dock、桌面、HyperSearch 和 DirectLook 目前仍仅在 Windows 上提供，H
 
 ## 安装
 
-> **请只从本仓库的 Releases、[rustyfiles.com](https://rustyfiles.com)、winget、Scoop 或 [SourceForge](https://sourceforge.net/projects/rustyfiles/) 下载 Rusty Explorer。** rustyfiles.org 等相似网站与我们无关：rustyfiles.org 分发的是带有隐藏挖矿程序的副本（#1204）。
+> **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 下载 Rusty Explorer。** rustyfiles.com 以及 winget、Scoop 和 SourceForge 上的 rustyfiles 软件包属于原项目，而不是这个分支。
 
 **Windows。** [下载 rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 （约 50 MB），然后打开它。如果 Windows 提示“Windows 已保护你的电脑”，请点击 **更多信息**，再点击 **仍要运行**：安装程序尚未进行代码签名，
