@@ -7184,8 +7184,16 @@ pub fn open_in_ide(dir: PathBuf, ide: String) {
             // "automatic": the first of the editors we know that is installed (`rf_win::editors`; looked for here, on this thread)
             match rf_win::editors::installed().first() {
                 Some(editor) => std::process::Command::new(&editor.exe).arg(&dir).spawn(),
-                // none of them: `code` on the PATH, as it always was (a .cmd launcher: through cmd, without a console window)
-                None => std::process::Command::new("cmd").args(["/c", "code", "."]).current_dir(&dir).creation_flags(CREATE_NO_WINDOW).spawn(),
+                // none of them: `code` on the PATH, as it always was (a .cmd launcher: through cmd, without a console window).
+                // cmd looks for a program in its working folder before the PATH, so a `code.bat` inside the folder being
+                // opened (a downloaded or extracted one) would run instead of the editor; this variable makes cmd skip that
+                // folder, the same rule `rf_win::runcmd` keeps for the address bar
+                None => std::process::Command::new("cmd")
+                    .args(["/c", "code", "."])
+                    .current_dir(&dir)
+                    .env("NoDefaultCurrentDirectoryInExePath", "1")
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .spawn(),
             }
         } else {
             std::process::Command::new(&ide).arg(&dir).spawn()
