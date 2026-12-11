@@ -65,7 +65,7 @@ updated: 2026-12-10
 - `scoop-rustyfiles`: manifest ยังชี้ release ของ `gelenmedya/rustyfiles`
 - test ของ hypertask `a_program_without_its_own_icon_gets_the_generic_one` สุ่มพังตอนรันรวม (รันเดี่ยวผ่าน)
 - [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริงในแอป (ลองได้หลัง v1.2.0 เผยแพร่ ด้วยรุ่นที่เก่ากว่า)
-- การคัดลอกค่าตั้งจาก `%APPDATA%\rustyfiles`: ยังไม่ได้ลองกับโปรไฟล์จริง
+- ~~การคัดลอกค่าตั้งจาก `%APPDATA%\rustyfiles`~~ ลองแล้ว 2026-12-11: ติดตั้ง v1.2.0 คู่กับ rustyfiles v1.1.6 ได้ `settings.toml`, `tags.json`, `layouts.json` มาครบ โฟลเดอร์เก่าไม่ถูกแตะ; log ไม่มี error ใหม่ (`window not found` / `0x80070578` มีใน rustyfiles เดิมอยู่แล้ว)
 - [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
 - แอป macOS ยังไม่ได้ build หลังแก้ลิงก์ (ต้องใช้ Mac)
 - test ของ upstream ที่ไม่ผ่านบนเครื่องนี้: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (รันเดี่ยวผ่าน); `rustdecoder` (ffmpeg) — test PDF ผ่านแล้วบน `develop` (6/0) หลัง merge `fix/pdf-render-width`
