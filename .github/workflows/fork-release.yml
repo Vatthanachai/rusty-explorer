@@ -81,7 +81,7 @@ jobs:
             --packTitle "Rusty Explorer" --runtime $runtime --channel $runtime -o packed `
             -i crates/rf-app/assets/rusty-explorer.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#ff6a1a'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          # The portable zip is what the Scoop bucket (Vatthanachai/scoop-rustyfiles) installs; the app keeps its data in data\ beside it
+          # The portable zip is what the Scoop bucket (Vatthanachai/scoop-rusty-explorer) installs; the app keeps its data in data\ beside it
           foreach ($kind in 'Setup.exe', 'Portable.zip') {
             $asset = "rusty-explorer-${env:GITHUB_REF_NAME}-$runtime-$kind"
             Copy-Item -LiteralPath "packed/rusty-explorer-$runtime-$kind" -Destination "release-assets/$asset"
