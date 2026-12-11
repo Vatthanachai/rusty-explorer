@@ -72,9 +72,31 @@ pub fn is_elevated() -> bool {
     }
 }
 
-/// `C:\Program Files` (the native one: ProgramW6432 is set for every process on a 64-bit Windows, ProgramFiles otherwise).
+/// `C:\Program Files` (the native one), as the machine's own settings name it.
+///
+/// WHY NOT `%ProgramW6432%` / `%ProgramFiles%`: the copy is safe only because it lies where nobody but an administrator writes (see
+/// lib.rs). The environment is the user's: any program of theirs can put a `ProgramW6432` of its own in `HKCU\Environment`, and an
+/// elevated process is given the user's variables too. `install` would then copy the helper into a folder that program writes, and
+/// register a task that runs it with the highest rights without asking again. `ProgramFilesDir` under HKLM is written by
+/// administrators only, and this process reads the native view of it (x64 and ARM64 builds alike).
 fn program_files() -> PathBuf {
-    std::env::var_os("ProgramW6432").or_else(|| std::env::var_os("ProgramFiles")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Program Files"))
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let mut buf = [0u16; 512];
+    let mut len = (buf.len() * 2) as u32;
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            w!(r"SOFTWARE\Microsoft\Windows\CurrentVersion"),
+            w!("ProgramFilesDir"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr().cast()),
+            Some(&mut len),
+        )
+    };
+    let n = (len as usize / 2).min(buf.len());
+    let dir = String::from_utf16_lossy(&buf[..n]).trim_end_matches('\0').to_string();
+    if read.is_ok() && !dir.is_empty() { PathBuf::from(dir) } else { PathBuf::from(r"C:\Program Files") }
 }
 
 /// Where the task's copy of the helper lies.
@@ -600,4 +622,22 @@ pub fn run_elevated(helper: &Path, args: &str) -> PromptResult {
         let _ = CloseHandle(info.hProcess);
     }
     PromptResult::Ran(code)
+}
+
+#[cfg(test)]
+mod tests {
+    /// A `ProgramW6432` / `ProgramFiles` of the user's own must not move where the helper is copied (see `program_files`).
+    #[test]
+    fn program_files_is_not_taken_from_the_environment() {
+        let real = super::program_files();
+        assert!(real.is_absolute(), "{}", real.display());
+        let planted = std::env::temp_dir().join("rf-elevate-planted");
+        // (no other test of this crate reads these variables)
+        unsafe {
+            std::env::set_var("ProgramW6432", &planted);
+            std::env::set_var("ProgramFiles", &planted);
+        }
+        assert_eq!(super::program_files(), real);
+        assert!(!super::installed_exe().starts_with(&planted));
+    }
 }
