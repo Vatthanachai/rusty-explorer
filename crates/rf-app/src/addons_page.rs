@@ -430,7 +430,7 @@ fn load_extension(info: AddonInfo, exe: std::path::PathBuf, cx: &mut App) {
 
 pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     if !addons::ENABLED {
-        return vec![div().text_sm().text_color(p.text_secondary).child(t!("Eklentiler bu sürümde kapalı.")).into_any_element()];
+        return vec![div().text_sm().text_color(p.text_secondary).child(t!("Add-ons are turned off in this build.")).into_any_element()];
     }
     if state(cx).manifest.is_none() {
         load(cx);

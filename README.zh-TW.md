@@ -34,35 +34,16 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="下載次數" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11，x64 與 ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <img alt="搭載 Apple 晶片或 Intel 的 macOS 26，測試版" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="每個版本都會在 VirusTotal 掃描：報告連結列在其發行說明結尾" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT 授權" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="下載 Windows 版" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="下載 macOS 版（測試版）" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <br>
-  <a href="https://rustyfiles.com"><img alt="網站" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
-  <a href="https://discord.gg/K2banZ36zJ"><img alt="加入 Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="請我喝杯咖啡" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
-  <br>
-  <sub>由一個人開發。如果 Rusty Explorer 成為你每天使用的檔案管理器，請考慮支持它。</sub>
 </p>
-
-> [!WARNING]
-> **Microsoft Defender 和部分其他防毒軟體可能會將下載的檔案判定為木馬（例如 "Trojan:Win32/Wacatac.B!ml"）。這是誤判。**
-> 這是以機器學習做出的判斷，針對的是安裝程式（Velopack）放在應用程式旁的小型啟動器。我們正在處理：下一個版本會以從本儲存庫建置的自有啟動器取代它，
-> 同時我們正在等待 SignPath Foundation 的程式碼簽章憑證，以便為每個版本簽章。相關檔案已回報給 Microsoft。詳情與進度請見 #1200。
 
 > [!IMPORTANT]
-> **請只從本儲存庫的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（其中連結到此處）、其 Scoop bucket 或 [SourceForge 鏡像](https://sourceforge.net/projects/rustyfiles/) 取得 Rusty Explorer。**
-> 已安裝的版本會從 Releases 自動更新。rustyfiles.org 等網站，以及在其他帳號下的本儲存庫副本，都不是我們的；rustyfiles.org 提供的下載檔也不是我們的檔案。Rusty Explorer 的任何人都不會要求你把指令貼到 PowerShell 或「執行」方塊來安裝或修復：任何留言或訊息如此要求，就是惡意軟體。GitHub 會在每個發行檔旁顯示其 SHA-256，而每個版本的發行說明結尾都附有其 VirusTotal 掃描結果。
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
-</p>
+> **請只從本儲存庫的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 取得 Rusty Explorer。** 每個發行檔案都附有一個 `.sha256` 檔案，GitHub 也會在每個檔案旁顯示其 SHA-256：執行前請與你下載的檔案核對。Rusty Explorer 的任何人都不會要求你把指令貼到 PowerShell 或「執行」方塊中來安裝或修復它：提出這種要求的留言或訊息就是惡意軟體。
 
 <table>
   <tr>
@@ -182,7 +163,7 @@ Rusty Explorer 會保存本機磁碟的名稱索引，並從索引回答搜尋�
 
 #### 壓縮檔
 
-以 [rarchive](https://github.com/gelenmedya/rarchive) 讀取 RAR，這是我們自己的引擎，對比官方的 UnRAR（解碼並檢查每個 CRC，壓縮檔已在檔案快取中）：
+以 [rarchive](https://github.com/Vatthanachai/rarchive) 讀取 RAR，這是我們自己的引擎，對比官方的 UnRAR（解碼並檢查每個 CRC，壓縮檔已在檔案快取中）：
 
 | 壓縮檔 | UnRAR | rarchive |
 |---|--:|--:|
@@ -237,7 +218,7 @@ Rusty Explorer 會保存本機磁碟的名稱索引，並從索引回答搜尋�
 
 **檔案。** 重新命名、複製、移動、移到資源回收筒的刪除，以及資料夾扁平化，都可以復原與重做。批次重新命名。複製、移動到另一個窗格，或將複製的文字或圖片貼成新檔案。完整的 Explorer 右鍵選單（包括「傳送到」）；可與 Explorer、桌面、瀏覽器與 Outlook 進行拖放；分頁、釘選的資料夾、資料夾與程式都能作為放置目標。使用 [Ferry](#ferry) 將檔案傳送到你的其他電腦，並可用 [HyperDownload](#hyperdownload) 下載。
 
-**壓縮檔。** ZIP、7z、RAR、tar 系列與 ISO 都能像資料夾一樣開啟，包括有密碼保護的 ZIP、7z 與 RAR。可在 ZIP、7z 與 tar 內新增、刪除與重新命名。在每個核心上都能建立 ZIP、7z 與 tar.zst。讀取由 [rarchive](https://github.com/gelenmedya/rarchive) 負責，這是我們自己的純 Rust 引擎（也[登載於 crates.io](https://crates.io/crates/rarchive)）：解碼一個 1.3 GB 的 WinRAR 壓縮檔，速度比 UnRAR 快十倍。
+**壓縮檔。** ZIP、7z、RAR、tar 系列與 ISO 都能像資料夾一樣開啟，包括有密碼保護的 ZIP、7z 與 RAR。可在 ZIP、7z 與 tar 內新增、刪除與重新命名。在每個核心上都能建立 ZIP、7z 與 tar.zst。讀取由 [rarchive](https://github.com/Vatthanachai/rarchive) 負責，這是我們自己的純 Rust 引擎（也[登載於 crates.io](https://crates.io/crates/rarchive)）：解碼一個 1.3 GB 的 WinRAR 壓縮檔，速度比 UnRAR 快十倍。
 
 **Windows。** 可選擇設為預設檔案管理員：資料夾、<kbd>Win</kbd>+<kbd>E</kbd>、本機與資源回收筒都會在 Rusty Explorer 中開啟。也可選擇讓其他應用程式的「開啟」、「儲存」與「選取資料夾」對話框同樣在 Rusty Explorer 中開啟（設定 › 進階），並且那裡的釘選按鈕可為每個應用程式保留一個起始資料夾。在「相片」或其他 Store 應用程式中開啟的圖片與影片會帶著所在的資料夾，因此其「上一張」與「下一張」可以運作。Explorer 的 `/select,` 與 `shell:` 路徑可以使用。Mica、深色模式與系統強調色。當遊戲或轉譯佔滿 GPU 時，繪圖會切換到 CPU 再切回，不會閃爍。
 
@@ -304,7 +285,7 @@ Shelf、色彩標籤、Git 狀態、連線到伺服器、Ferry，以及相同的
 
 ## 安裝
 
-> **請只從本儲存庫的 Releases、[rustyfiles.com](https://rustyfiles.com)、winget、Scoop 或 [SourceForge](https://sourceforge.net/projects/rustyfiles/) 下載 Rusty Explorer。** rustyfiles.org 等相似網站與我們無關：rustyfiles.org 散布的是內含隱藏挖礦程式的副本（#1204）。
+> **請只從本儲存庫的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 下載 Rusty Explorer。** rustyfiles.com 以及 winget、Scoop 與 SourceForge 上的 rustyfiles 套件屬於原專案，而不是這個分支。
 
 **Windows。** [下載 rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 （約 50 MB）並開啟。若 Windows 顯示「Windows 已保護你的電腦」，請按一下 **其他資訊**，再按 **仍要執行**：安裝程式尚未經過程式碼簽章，而每個版本都會在
@@ -350,7 +331,8 @@ cd rusty-explorer
 
 </details>
 
-**有問題或點子？** 歡迎來 [Discord](https://discord.gg/K2banZ36zJ) 打聲招呼，或造訪 [rustyfiles.com](https://rustyfiles.com)。
+本分支的問題回報與修改建議請提交到 [Vatthanachai/rusty-explorer Issues](https://github.com/Vatthanachai/rusty-explorer/issues)。
+原專案的網站與社群在 [rustyfiles.com](https://rustyfiles.com) 和 [Discord](https://discord.gg/K2banZ36zJ)。
 
 ## 內部結構
 
@@ -393,7 +375,7 @@ cd rusty-explorer
 | `macos/`、`crates/rf-mac` | macOS 應用程式（AppKit）及其與 Rust 核心的橋接 |
 
 Windows 介面以 [GPUI](https://gpui.rs) 建構，這是 Zed 編輯器背後的框架。它的 Windows 層是一個分支，加入了 GPU／CPU 切換功能：
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows)。
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
 
 </details>
 

@@ -308,8 +308,8 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
         card(
             p,
             L::Image,
-            t!("Sınır tüm pencereler için ortak"),
-            Some(t!("Açıkken sınır her pencereye ayrı ayrı değil, tüm pencerelerin önbelleklerine birlikte uygulanır; birkaç pencerenin gösterdiği bir resim bir kez sayılır. Arka plandaki pencerelerin resimleri önce atılır.")),
+            t!("One limit for all windows"),
+            Some(t!("When on, the limit applies to the caches of all windows together instead of to each window on its own; a picture several windows show counts once. Pictures of windows in the background go first.")),
             switch("thumb-shared", p, shared_on, move |_, cx| {
                 crate::settings::update(cx, |s| s.thumb_cache_shared = !shared_on);
             }),

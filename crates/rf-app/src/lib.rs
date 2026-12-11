@@ -9,6 +9,7 @@ mod convert_cli;
 mod convert_defaults;
 mod convert_ring;
 mod convert_table;
+mod convert_doc_helper;
 mod convert_video;
 mod convert_video_helper;
 mod convert_documents;
@@ -644,7 +645,7 @@ mod fork_tests {
         }
         assert_eq!(sources.len(), 1, "exactly one gpui-pre-windows in Cargo.lock: {sources:?}");
         assert!(!sources[0].contains("registry+"), "gpui-pre-windows comes from the registry, the fork's patch is not applied: {}", sources[0]);
-        assert!(sources[0].contains("gelenmedya/gpui-pre-windows") || sources[0].contains("a local path"), "{}", sources[0]);
+        assert!(sources[0].contains("Vatthanachai/gpui-pre-windows") || sources[0].contains("a local path"), "{}", sources[0]);
     }
 }
 
@@ -746,6 +747,11 @@ pub fn main() {
     if convert_table::is_arg(std::env::args().nth(1).as_deref()) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(convert_table::run(&rest));
+    }
+    // `--document-helper <file> <doc|text> <format>`: one document or text file converted in a process of its own (see convert_doc_helper)
+    if convert_doc_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(convert_doc_helper::run(&rest));
     }
     // `--shell-probe`: what the shell host finds, windowless and read-only, before anything else is done (see shell::probe)
     if std::env::args().nth(1).as_deref() == Some(shell::probe::ARG) {

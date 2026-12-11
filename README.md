@@ -43,6 +43,9 @@ The English and Thai pages document this fork. The other translations describe t
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
 </p>
 
+> [!IMPORTANT]
+> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
+
 Rusty Explorer is a fork of gelenmedya/rustyfiles, renamed, that documents a local Windows 11 x64
 build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to
 `%LOCALAPPDATA%\rusty-explorer`, so it does not share an install with a copy of rustyfiles; on its first start it copies rustyfiles'
@@ -186,7 +189,7 @@ doesn't follow junctions, which is why it finds 454 fewer duplicates.
 
 #### Archives
 
-Reading RAR with [rarchive](https://github.com/gelenmedya/rarchive), our own engine, against the
+Reading RAR with [rarchive](https://github.com/Vatthanachai/rarchive), our own engine, against the
 official UnRAR (decode and check every CRC, archives in the file cache):
 
 | Archive | UnRAR | rarchive |
@@ -268,7 +271,7 @@ files to your other computers with [Ferry](#ferry), and download with [HyperDown
 
 **Archives.** ZIP, 7z, RAR, the tar family and ISO open like folders, password-protected ZIP, 7z
 and RAR included. Add, delete and rename inside ZIP, 7z and tar. Create ZIP, 7z and tar.zst on every
-core. Reading is done by [rarchive](https://github.com/gelenmedya/rarchive), our own pure-Rust
+core. Reading is done by [rarchive](https://github.com/Vatthanachai/rarchive), our own pure-Rust
 engine (also [on crates.io](https://crates.io/crates/rarchive)): it decodes a 1.3 GB WinRAR archive
 ten times faster than UnRAR.
 
@@ -380,7 +383,7 @@ its own release. The upstream beta supports Apple silicon and Intel Macs with ma
 
 ## Install
 
-> **Only download Rusty Explorer from this repository's Releases, [rustyfiles.com](https://rustyfiles.com), winget, Scoop or [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org and other look-alike sites are not ours: rustyfiles.org serves a copy with a hidden cryptocurrency miner (#1204).
+> **Only download Rusty Explorer from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** rustyfiles.com and the rustyfiles packages on winget, Scoop and SourceForge are the original project's, not this fork's.
 
 ### Install on Windows
 
@@ -494,7 +497,7 @@ Every shortcut can be changed in Settings › Actions: click a command, then pre
 
 The Windows interface is built with [GPUI](https://gpui.rs), the framework behind the Zed editor. Its
 Windows layer is a fork that adds the GPU/CPU switch:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

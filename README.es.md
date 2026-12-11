@@ -34,41 +34,16 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Descargas" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 y ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <img alt="macOS 26 en Apple silicon e Intel, beta" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Cada versión se analiza en VirusTotal: los informes están enlazados al final de sus notas" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Descargar para Windows" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Descargar para macOS (beta)" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <br>
-  <a href="https://rustyfiles.com"><img alt="Sitio web" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
-  <a href="https://discord.gg/K2banZ36zJ"><img alt="Únete al Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="Invítame a un café" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
-  <br>
-  <sub>Lo desarrolla una sola persona. Si Rusty Explorer se vuelve tu gestor de archivos de cada día, cualquier apoyo ayuda.</sub>
 </p>
-
-> [!WARNING]
-> **Microsoft Defender y otros antivirus pueden marcar la descarga como troyano (por ejemplo "Trojan:Win32/Wacatac.B!ml"). Es un falso
-> positivo.** Es una estimación por aprendizaje automático sobre el pequeño lanzador que el instalador (Velopack) coloca junto a la
-> aplicación. Estamos trabajando en ello: la próxima versión sustituye ese lanzador por uno propio, compilado desde este repositorio, y
-> estamos esperando un certificado de firma de código de SignPath Foundation para firmar cada versión. Los archivos se han notificado a
-> Microsoft. Detalles y novedades en #1200.
 
 > [!IMPORTANT]
-> **Obtén Rusty Explorer solo desde las [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de este repositorio, desde
-> [rustyfiles.com](https://rustyfiles.com) (que enlaza aquí), desde su bucket de Scoop o desde su [réplica en SourceForge](https://sourceforge.net/projects/rustyfiles/).**
-> Las copias instaladas se actualizan solas desde Releases. Sitios como rustyfiles.org y las copias de este repositorio en otras cuentas
-> no son míos, y la descarga que ofrecía rustyfiles.org no era nuestro archivo. Nadie de Rusty Explorer te pedirá que pegues un comando en
-> PowerShell ni en el cuadro Ejecutar para instalarlo o arreglarlo: un comentario o mensaje que lo haga es malware. GitHub muestra el SHA-256
-> de cada archivo de la versión junto a él, y las notas de cada versión terminan con sus análisis de VirusTotal.
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
-</p>
+> **Obtén Rusty Explorer solo desde las [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de este repositorio.** Cada archivo de una versión viene con un archivo `.sha256`, y GitHub muestra el SHA-256 de cada archivo junto a él: compáralo con tu descarga antes de ejecutarla. Nadie de Rusty Explorer te pedirá que pegues un comando en PowerShell ni en el cuadro Ejecutar para instalarlo o arreglarlo: un comentario o mensaje que lo haga es malware.
 
 <table>
   <tr>
@@ -196,7 +171,7 @@ Busca en seis hilos de prioridad baja, así que el resto del equipo sigue respon
 
 #### Archivos comprimidos
 
-Lectura de RAR con [rarchive](https://github.com/gelenmedya/rarchive), nuestro propio motor, frente al UnRAR oficial
+Lectura de RAR con [rarchive](https://github.com/Vatthanachai/rarchive), nuestro propio motor, frente al UnRAR oficial
 (decodificar y comprobar cada CRC, archivos en la caché del sistema):
 
 | Archivo | UnRAR | rarchive |
@@ -267,7 +242,7 @@ y descarga con [HyperDownload](#hyperdownload).
 
 **Archivos comprimidos.** ZIP, 7z, RAR, la familia tar e ISO se abren como carpetas, incluidos los ZIP, 7z y RAR protegidos
 con contraseña. Añadir, eliminar y renombrar dentro de ZIP, 7z y tar. Crear ZIP, 7z y tar.zst en todos los núcleos. La lectura
-la hace [rarchive](https://github.com/gelenmedya/rarchive), nuestro propio motor en Rust puro (también
+la hace [rarchive](https://github.com/Vatthanachai/rarchive), nuestro propio motor en Rust puro (también
 [en crates.io](https://crates.io/crates/rarchive)): descomprime un archivo WinRAR de 1.3 GB diez veces más rápido que UnRAR.
 
 **Windows.** Opcionalmente, el gestor de archivos predeterminado: las carpetas, <kbd>Win</kbd>+<kbd>E</kbd>, Este equipo y la
@@ -373,7 +348,7 @@ Apple silicon e Intel, con macOS 26 (Tahoe). Se actualiza sola, igual que la app
 
 ## Instalación
 
-> **Descarga Rusty Explorer solo desde las Releases de este repositorio, [rustyfiles.com](https://rustyfiles.com), winget, Scoop o [SourceForge](https://sourceforge.net/projects/rustyfiles/).** rustyfiles.org y otros sitios parecidos no son nuestros: rustyfiles.org distribuye una copia con un minero de criptomonedas oculto (#1204).
+> **Descarga Rusty Explorer solo desde las [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de este repositorio.** rustyfiles.com y los paquetes de rustyfiles en winget, Scoop y SourceForge son del proyecto original, no de este fork.
 
 **Windows.** [Descargar rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (unos 50 MB) y ábrelo. Si Windows dice «Windows protegió su PC», haz clic en **Más información** y luego en
@@ -427,8 +402,8 @@ cd rusty-explorer
 
 </details>
 
-**¿Preguntas o ideas?** Pásate a saludar en [Discord](https://discord.gg/K2banZ36zJ), o visita
-[rustyfiles.com](https://rustyfiles.com).
+Informa de errores y propón cambios para este fork en los [Issues de Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer/issues).
+El sitio web y la comunidad del proyecto original están en [rustyfiles.com](https://rustyfiles.com) y en [Discord](https://discord.gg/K2banZ36zJ).
 
 ## Por dentro
 
@@ -472,7 +447,7 @@ Cada atajo se puede cambiar en Configuración › Acciones: haz clic en un coman
 
 La interfaz de Windows está construida con [GPUI](https://gpui.rs), el framework detrás del editor Zed. Su
 capa de Windows es una bifurcación que añade el cambio GPU/CPU:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

@@ -450,6 +450,12 @@ pub fn dimensions(path: &Path) -> Option<(u32, u32)> {
         }
     }
     if ext == "svg" || ext == "svgz" {
+        // (an SVG has no header to read: its size comes from parsing all of it, on DirectLook's interface thread: 0.7 s for a 20 MB
+        // drawing here, every window standing still. A larger one opens at the window's own size, as a RAW photo does, and its
+        // picture is drawn on a worker as before.)
+        if std::fs::metadata(path).ok()?.len() > 2 << 20 {
+            return None;
+        }
         let bytes = std::fs::read(path).ok()?;
         let tree = resvg::usvg::Tree::from_data(&bytes, &resvg::usvg::Options::default()).ok()?;
         return Some((tree.size().width().round() as u32, tree.size().height().round() as u32));
@@ -890,6 +896,22 @@ mod tests {
         assert_eq!(dimensions(&data("look/a.png")), Some((64, 48)));
         assert_eq!(dimensions(&data("look/rot6.jpg")), Some((40, 60)));
         assert_eq!(dimensions(&data("look/a.svg")), Some((80, 60)));
+    }
+
+    /// A large drawing is not parsed on the interface thread just for its size.
+    #[test]
+    fn a_large_svg_gives_no_size_without_being_parsed() {
+        let dir = std::env::temp_dir().join(format!("rf-svg-size-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("big.svg");
+        let mut s = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="60">"#);
+        while s.len() <= 2 << 20 {
+            s.push_str(r#"<rect width="1" height="1"/>"#);
+        }
+        s.push_str("</svg>");
+        std::fs::write(&p, &s).unwrap();
+        assert_eq!(dimensions(&p), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

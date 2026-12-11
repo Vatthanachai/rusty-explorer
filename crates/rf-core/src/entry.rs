@@ -165,6 +165,10 @@ fn glob(p: &[char], s: &[char]) -> bool {
 }
 
 pub fn contains_ignore_case(haystack: &str, needle: &str) -> bool {
+    // (an empty needle is in every name, as `str::contains` has it: `windows(0)` panics, and only the non-ASCII way answered so)
+    if needle.is_empty() {
+        return true;
+    }
     if needle.is_ascii() && haystack.is_ascii() {
         let n = needle.as_bytes();
         haystack.as_bytes().windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
@@ -206,6 +210,14 @@ pub fn fold_case(s: &str) -> String {
 #[cfg(test)]
 mod fold_tests {
     use super::*;
+
+    /// Found by fuzzing: an empty needle panicked on ASCII names ("window size must be non-zero") and matched on the others.
+    #[test]
+    fn an_empty_needle_is_in_every_name() {
+        for name in ["", "a.txt", "Şeker.txt"] {
+            assert!(contains_ignore_case(name, ""), "{name:?}");
+        }
+    }
 
     #[test]
     fn turkish_matching() {

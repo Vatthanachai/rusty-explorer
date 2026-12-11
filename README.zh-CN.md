@@ -34,37 +34,16 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="下载次数" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11，x64 与 ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <img alt="macOS 26，Apple 芯片与 Intel，测试版" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="每个版本都会在 VirusTotal 上扫描：报告链接位于其发布说明末尾" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT 许可证" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="下载 Windows 版" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="下载 macOS 版（测试版）" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <br>
-  <a href="https://rustyfiles.com"><img alt="官方网站" src="https://img.shields.io/badge/rustyfiles.com-232326?style=flat-square&logo=googlechrome&logoColor=white"></a>
-  <a href="https://discord.gg/K2banZ36zJ"><img alt="加入 Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white"></a>
-  <a href="https://www.buymeacoffee.com/ozerguzel"><img alt="请我喝杯咖啡" src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=flat-square&logo=buymeacoffee&logoColor=black"></a>
-  <br>
-  <sub>由一个人开发。如果 Rusty Explorer 成为你每天使用的文件管理器，请考虑支持它。</sub>
 </p>
-
-> [!WARNING]
-> **Microsoft Defender 和部分其他杀毒软件可能会把下载的文件识别为木马（例如 "Trojan:Win32/Wacatac.B!ml"）。这是误报。**
-> 这是基于机器学习的判断，针对的是安装程序（Velopack）放在应用旁边的小型启动器。我们正在处理：下一个版本会用从本仓库构建的自有启动器替换它，
-> 同时我们正在等待 SignPath Foundation 的代码签名证书，以便为每个版本签名。相关文件已提交给 Microsoft。详情和进展见 #1200。
 
 > [!IMPORTANT]
-> **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（它会链接到这里）、其 Scoop bucket 或 [SourceForge 镜像](https://sourceforge.net/projects/rustyfiles/) 获取 Rusty Explorer。**
-> 已安装的副本会从 Releases 自动更新。rustyfiles.org 等网站，以及其他账号下的本仓库副本，都不是我的；rustyfiles.org 提供的下载文件也不是我们的文件。
-> Rusty Explorer 的任何人都不会请你把命令粘贴到 PowerShell 或“运行”框中来安装或修复：这样要求的评论或消息就是恶意软件。GitHub 会在每个发布文件旁边显示其 SHA-256，
-> 每个版本的发布说明末尾都附有它的 VirusTotal 扫描结果。
-
-<p align="center">
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
-  <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
-</p>
+> **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 获取 Rusty Explorer。** 每个发布文件都附带一个 `.sha256` 文件，GitHub 也会在每个文件旁显示其 SHA-256：运行前请与你下载的文件核对。Rusty Explorer 的任何人都不会要求你把命令粘贴到 PowerShell 或“运行”框中来安装或修复它：提出这种要求的评论或消息就是恶意软件。
 
 <table>
   <tr>
@@ -188,7 +167,7 @@ Rusty Explorer 运行期间，文件夹监视器会保持索引为最新；两�
 
 #### 压缩包
 
-使用 [rarchive](https://github.com/gelenmedya/rarchive)（我们自研的引擎）读取 RAR，与官方 UnRAR 对比（解码并校验每个 CRC，压缩包位于文件缓存中）：
+使用 [rarchive](https://github.com/Vatthanachai/rarchive)（我们自研的引擎）读取 RAR，与官方 UnRAR 对比（解码并校验每个 CRC，压缩包位于文件缓存中）：
 
 | 压缩包 | UnRAR | rarchive |
 |---|--:|--:|
@@ -252,7 +231,7 @@ Windows 已识别的云盘文件夹（OneDrive、Proton Drive、Dropbox、MEGA �
 使用 [Ferry](#ferry) 将文件发送到你的其他电脑，使用 [HyperDownload](#hyperdownload) 下载文件。
 
 **压缩包。** ZIP、7z、RAR、tar 系列与 ISO 均可像文件夹一样打开，包括受密码保护的 ZIP、7z 和 RAR。可在 ZIP、7z 和 tar 内部添加、删除和重命名。
-可在所有内核上创建 ZIP、7z 和 tar.zst。读取由 [rarchive](https://github.com/gelenmedya/rarchive) 完成，这是我们自研的纯 Rust
+可在所有内核上创建 ZIP、7z 和 tar.zst。读取由 [rarchive](https://github.com/Vatthanachai/rarchive) 完成，这是我们自研的纯 Rust
 引擎（也[发布在 crates.io 上](https://crates.io/crates/rarchive)）：解码一个 1.3 GB 的 WinRAR 压缩包，速度是 UnRAR 的十倍。
 
 **Windows。** 可选择将其设为默认文件管理器：文件夹、<kbd>Win</kbd>+<kbd>E</kbd>、此电脑和回收站都会在 Rusty Explorer 中打开。
@@ -336,7 +315,7 @@ Dock、桌面、HyperSearch 和 DirectLook 目前仍仅在 Windows 上提供，H
 
 ## 安装
 
-> **请只从本仓库的 Releases、[rustyfiles.com](https://rustyfiles.com)、winget、Scoop 或 [SourceForge](https://sourceforge.net/projects/rustyfiles/) 下载 Rusty Explorer。** rustyfiles.org 等相似网站与我们无关：rustyfiles.org 分发的是带有隐藏挖矿程序的副本（#1204）。
+> **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 下载 Rusty Explorer。** rustyfiles.com 以及 winget、Scoop 和 SourceForge 上的 rustyfiles 软件包属于原项目，而不是这个分支。
 
 **Windows。** [下载 rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 （约 50 MB），然后打开它。如果 Windows 提示“Windows 已保护你的电脑”，请点击 **更多信息**，再点击 **仍要运行**：安装程序尚未进行代码签名，
@@ -384,7 +363,8 @@ cd rusty-explorer
 
 </details>
 
-**有问题或建议？** 欢迎到 [Discord](https://discord.gg/K2banZ36zJ) 打个招呼，或访问 [rustyfiles.com](https://rustyfiles.com)。
+本分支的问题报告和修改建议请提交到 [Vatthanachai/rusty-explorer Issues](https://github.com/Vatthanachai/rusty-explorer/issues)。
+原项目的网站和社区在 [rustyfiles.com](https://rustyfiles.com) 和 [Discord](https://discord.gg/K2banZ36zJ)。
 
 ## 底层原理
 
@@ -427,7 +407,7 @@ cd rusty-explorer
 | `macos/`，`crates/rf-mac` | macOS 应用（AppKit）及其与 Rust 核心之间的桥接 |
 
 Windows 界面使用 [GPUI](https://gpui.rs) 构建，这是 Zed 编辑器背后的框架。其 Windows 层是一个分支，增加了 GPU/CPU 切换功能：
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows)。
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
 
 </details>
 

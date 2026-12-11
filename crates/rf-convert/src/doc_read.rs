@@ -1385,7 +1385,8 @@ fn docx_runs(parent: roxmltree::Node<'_, '_>, style: &Style, spans: &mut Vec<Spa
                             Some("separate") => {
                                 in_instr = false;
                                 let t = instr.trim();
-                                if t.len() > 9 && t[..9].eq_ignore_ascii_case("HYPERLINK") {
+                                // (`get`: the instruction is any text, and a letter of more than one byte may lie across byte 9)
+                                if t.len() > 9 && t.get(..9).is_some_and(|w| w.eq_ignore_ascii_case("HYPERLINK")) {
                                     let url = t[9..].trim().trim_matches('"').trim().to_string();
                                     let url = url.split('"').next().unwrap_or("").to_string();
                                     if !url.is_empty() && !t.contains("\\l ") {
@@ -1790,6 +1791,27 @@ mod tests {
         }
         assert_eq!(resolve_in_zip("OEBPS/text/c1.xhtml", "../img/a%20b.png#x"), "OEBPS/img/a b.png");
         assert_eq!(resolve_in_zip("content.opf", "x/y.html"), "x/y.html");
+    }
+
+    /// A field's instruction is any text the file holds: a letter of more than one byte across its ninth byte was cut in two while
+    /// the instruction was compared with "HYPERLINK", a panic, and the conversion runs in the app's own process (the release build
+    /// aborts on a panic). A real link field is still read.
+    #[test]
+    fn a_field_instruction_with_any_letters_is_read_without_a_panic() {
+        use std::io::Write;
+        let w = "xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"";
+        let field = |instr: &str| {
+            let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            z.start_file("word/document.xml", zip::write::SimpleFileOptions::default()).unwrap();
+            let body = format!("<w:document {w}><w:body><w:p><w:r><w:fldChar w:fldCharType=\"begin\"/></w:r><w:r><w:instrText>{instr}</w:instrText></w:r><w:r><w:fldChar w:fldCharType=\"separate\"/></w:r><w:r><w:t>shown</w:t></w:r><w:r><w:fldChar w:fldCharType=\"end\"/></w:r></w:p></w:body></w:document>");
+            z.write_all(body.as_bytes()).unwrap();
+            docx(&z.finish().unwrap().into_inner()).unwrap()
+        };
+        for instr in ["ABCDEFGH\u{e7}x", "HYPERLIN\u{130}K \"x\"", "\u{15e}\u{130}RKET ADI", "\u{1f600}\u{1f600}\u{1f600}"] {
+            assert!(!field(instr).blocks.is_empty(), "{instr}");
+        }
+        let d = field("HYPERLINK \"https://example.com/a\"");
+        assert!(format!("{d:?}").contains("https://example.com/a"), "{d:?}");
     }
 
     /// A Word file as Word writes it: the list is in the paragraph style, a footnote and a header have text, a bold run follows a field.
