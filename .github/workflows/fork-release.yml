@@ -118,7 +118,7 @@ jobs:
             sha256sum --check --strict "$setup.sha256"
             assets+=("$setup" "$setup.sha256")
           done
-          tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)
+          tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
           if [[ "$tagged_commit" != "$BUILT_COMMIT" ]]; then
             echo "Tag $GITHUB_REF_NAME no longer points to the built commit." >&2
             exit 1
