@@ -44,8 +44,9 @@ updated: 2026-12-10
 ## Branch
 | Branch | สถานะ |
 |---|---|
-| `main` | `abf3b07d` = release 1.2.0 (tag `v1.2.0`), push แล้ว |
-| `develop` | `d69646ce` push แล้ว (2026-12-10): merge `main` กลับมาหลัง release 1.2.0 |
+| `main` | `e3179d47` = release 1.2.0 + hotfix workflow (tag `v1.2.0` ย้ายมาที่นี่ 2026-12-11), push แล้ว |
+| `develop` | `10380540` push แล้ว (2026-12-11): hotfix workflow + ใช้ fork ของ dependency |
+| `hotfix/release-tag-lookup`, `feature/own-dependency-forks` | merge แล้ว ลบ local แล้ว (ไม่เคย push) (2026-12-11) |
 | `release/1.2.0` | merge เข้า `main` และ tag แล้ว ลบ local แล้ว (ไม่เคย push) |
 | `feature/english-comments`, `feature/repo-links`, `feature/no-upstream-links` | merge เข้า `develop` แล้ว ลบ local แล้ว (ไม่เคย push) |
 | `feature/rename-rusty-explorer` | รวมเข้า `develop` แล้ว ลบ local แล้ว |
@@ -57,8 +58,12 @@ updated: 2026-12-10
 | `fix/pdf-render-width` | merge เข้า `develop` (`6b4b0f53`) แล้ว PR #1819 ปิดเอง; ลบ branch ทุกที่แล้ว (2026-12-10) |
 | `fix/island-test-dpi` | PR #1820 merged แล้ว ลบทั้ง local, `origin`, `upstream-fork` (2026-12-10) |
 
-## ค้างอยู่ (ตรวจ 2026-12-10 รอบสาม)
-- release v1.2.0: รอ workflow เสร็จแล้วใส่ข้อความจาก [[v1.2.0 notes]]
+## ค้างอยู่ (ตรวจ 2026-12-11)
+- ~~release v1.2.0~~ เผยแพร่แล้ว 2026-12-11 พร้อมข้อความจาก [[v1.2.0 notes]] (รอบแรกตกที่ขั้น publish: `commits/tags/<tag>` ได้ HTTP 422 แก้เป็น `commits/refs/tags/<tag>`)
+- repo ของ dependency (rarchive, hyperdownload, hypertask, gpui-pre-windows, scoop-rustyfiles) อยู่ใต้ `Vatthanachai` และออกจาก fork network แล้ว: Rusty Explorer กับ HyperTask ดึง `gpui-pre-windows` จาก fork เรา (rev เดิม); `rarchive` ยังมาจาก crates.io
+- GitHub Actions ของ `hypertask` และ `scoop-rustyfiles` ยังไม่ลงทะเบียน workflow: ต้องกดเปิดในแท็บ Actions เอง; fork ของ hyperdownload/hypertask ไม่มี release (ต้องสร้างเองถ้าจะเปิด add-on)
+- `scoop-rustyfiles`: manifest ยังชี้ release ของ `gelenmedya/rustyfiles`
+- test ของ hypertask `a_program_without_its_own_icon_gets_the_generic_one` สุ่มพังตอนรันรวม (รันเดี่ยวผ่าน)
 - [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริงในแอป (ลองได้หลัง v1.2.0 เผยแพร่ ด้วยรุ่นที่เก่ากว่า)
 - การคัดลอกค่าตั้งจาก `%APPDATA%\rustyfiles`: ยังไม่ได้ลองกับโปรไฟล์จริง
 - [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
