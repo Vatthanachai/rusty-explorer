@@ -188,7 +188,7 @@ Junctions, weshalb sie 454 Duplikate weniger findet.
 
 #### Archive
 
-RAR lesen mit [rarchive](https://github.com/gelenmedya/rarchive), unserer eigenen Engine, im Vergleich zum offiziellen UnRAR
+RAR lesen mit [rarchive](https://github.com/Vatthanachai/rarchive), unserer eigenen Engine, im Vergleich zum offiziellen UnRAR
 (jede CRC dekodieren und prüfen, Archive im Dateicache):
 
 | Archiv | UnRAR | rarchive |
@@ -243,7 +243,7 @@ Alle Zahlen: ein Rechner (Ryzen 7 9800X3D, 32 GB, NVMe-SSD, Windows 11), Novembe
 
 **Dateien.** Rückgängig und Wiederholen für Umbenennen, Kopieren, Verschieben, Löschen in den Papierkorb und das Abflachen von Ordnern. Massenumbenennung. Duplizieren, Kopieren oder Verschieben in den anderen Bereich, und kopierten Text oder ein Bild als neue Datei einfügen. Das vollständige Kontextmenü des Explorers mit „Senden an“, Drag & Drop mit dem Explorer, dem Desktop, Browsern und Outlook sowie Ablageziele auf Tabs, angehefteten Ordnern, Ordnern und Programmen. Dateien an Ihre anderen Computer senden mit [Ferry](#ferry) und herunterladen mit [HyperDownload](#hyperdownload).
 
-**Archive.** ZIP, 7z, RAR, die tar-Familie und ISO öffnen sich wie Ordner, passwortgeschützte ZIP-, 7z- und RAR-Dateien eingeschlossen. Hinzufügen, Löschen und Umbenennen innerhalb von ZIP, 7z und tar. Erstellen von ZIP, 7z und tar.zst auf jedem Kern. Das Lesen übernimmt [rarchive](https://github.com/gelenmedya/rarchive), unsere eigene reine Rust-Engine (auch [auf crates.io](https://crates.io/crates/rarchive)): Sie dekodiert ein 1.3 GB großes WinRAR-Archiv zehnmal schneller als UnRAR.
+**Archive.** ZIP, 7z, RAR, die tar-Familie und ISO öffnen sich wie Ordner, passwortgeschützte ZIP-, 7z- und RAR-Dateien eingeschlossen. Hinzufügen, Löschen und Umbenennen innerhalb von ZIP, 7z und tar. Erstellen von ZIP, 7z und tar.zst auf jedem Kern. Das Lesen übernimmt [rarchive](https://github.com/Vatthanachai/rarchive), unsere eigene reine Rust-Engine (auch [auf crates.io](https://crates.io/crates/rarchive)): Sie dekodiert ein 1.3 GB großes WinRAR-Archiv zehnmal schneller als UnRAR.
 
 **Windows.** Optional der Standard-Dateimanager: Ordner, <kbd>Win</kbd>+<kbd>E</kbd>, Dieser PC und der Papierkorb öffnen sich in Rusty Explorer. Optional öffnen sich auch die Dialoge „Öffnen“, „Speichern“ und „Ordner auswählen“ anderer Apps in Rusty Explorer (Einstellungen › Erweitert), und eine Anheften-Schaltfläche dort merkt sich einen Startordner für jede App. Bilder und Videos, die in Fotos oder einer anderen Store-App geöffnet werden, kommen mit ihrem Ordner, sodass Zurück und Weiter funktionieren. Die Pfade `/select,` und `shell:` des Explorers funktionieren. Mica, dunkler Modus und die Systemakzentfarbe. Wenn ein Spiel oder ein Rendering die GPU auslastet, wechselt das Zeichnen ohne Flackern auf die CPU und wieder zurück.
 
@@ -397,7 +397,7 @@ Jede Tastenkombination lässt sich unter Einstellungen › Aktionen ändern: Kli
 | `macos/`, `crates/rf-mac` | Die macOS-App (AppKit) und ihre Brücke zum Rust-Kern |
 
 Die Windows-Oberfläche wird mit [GPUI](https://gpui.rs) gebaut, dem Framework hinter dem Editor Zed. Ihre Windows-Schicht ist ein Fork, der den Wechsel zwischen GPU und CPU ergänzt:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

@@ -191,7 +191,7 @@ ce qui fait qu'elle trouve 454 doublons de moins.
 
 #### Archives
 
-Lecture de RAR avec [rarchive](https://github.com/gelenmedya/rarchive), notre propre moteur, face à l'UnRAR officiel (décodage et
+Lecture de RAR avec [rarchive](https://github.com/Vatthanachai/rarchive), notre propre moteur, face à l'UnRAR officiel (décodage et
 vérification de chaque CRC, archives dans le cache de fichiers) :
 
 | Archive | UnRAR | rarchive |
@@ -246,7 +246,7 @@ Tous les chiffres : une machine (Ryzen 7 9800X3D, 32 GB, SSD NVMe, Windows 11), 
 
 **Fichiers.** Annuler et rétablir pour les renommages, copies, déplacements, suppressions vers la Corbeille et l'aplatissement de dossiers. Renommage en masse. Dupliquer, copier ou déplacer vers l'autre volet, et coller un texte copié ou une image comme nouveau fichier. Le menu contextuel complet de l'Explorateur avec Envoyer vers, glisser-déposer avec l'Explorateur, le bureau, les navigateurs et Outlook, et des zones de dépôt sur les onglets, dossiers épinglés, dossiers et programmes. Envoyez des fichiers à vos autres ordinateurs avec [Ferry](#ferry), et téléchargez avec [HyperDownload](#hyperdownload).
 
-**Archives.** ZIP, 7z, RAR, la famille tar et ISO s'ouvrent comme des dossiers, y compris les ZIP, 7z et RAR protégés par mot de passe. Ajout, suppression et renommage à l'intérieur de ZIP, 7z et tar. Création de ZIP, 7z et tar.zst sur chaque cœur. La lecture est assurée par [rarchive](https://github.com/gelenmedya/rarchive), notre propre moteur en Rust pur (aussi [sur crates.io](https://crates.io/crates/rarchive)) : il décode une archive WinRAR de 1.3 GB dix fois plus vite que UnRAR.
+**Archives.** ZIP, 7z, RAR, la famille tar et ISO s'ouvrent comme des dossiers, y compris les ZIP, 7z et RAR protégés par mot de passe. Ajout, suppression et renommage à l'intérieur de ZIP, 7z et tar. Création de ZIP, 7z et tar.zst sur chaque cœur. La lecture est assurée par [rarchive](https://github.com/Vatthanachai/rarchive), notre propre moteur en Rust pur (aussi [sur crates.io](https://crates.io/crates/rarchive)) : il décode une archive WinRAR de 1.3 GB dix fois plus vite que UnRAR.
 
 **Windows.** En option, le gestionnaire de fichiers par défaut : les dossiers, <kbd>Win</kbd>+<kbd>E</kbd>, Ce PC et la Corbeille s'ouvrent dans Rusty Explorer. En option aussi, les boîtes Ouvrir, Enregistrer et Sélectionner un dossier des autres applications s'ouvrent dans Rusty Explorer (Paramètres › Avancé), et un bouton d'épingle à cet endroit conserve un dossier de départ pour chaque application. Les images et vidéos ouvertes dans Photos ou une autre application du Store arrivent avec leur dossier, pour que Précédent et Suivant fonctionnent. Les chemins `/select,` et `shell:` de l'Explorateur fonctionnent. Mica, le mode sombre et la couleur d'accentuation du système. Quand un jeu ou un rendu sature le GPU, le dessin passe au CPU puis revient, sans scintillement.
 
@@ -400,7 +400,7 @@ Chaque raccourci se modifie dans Paramètres › Actions : cliquez sur une comma
 | `macos/`, `crates/rf-mac` | L'application macOS (AppKit) et son pont vers le cœur Rust |
 
 L'interface Windows est construite avec [GPUI](https://gpui.rs), le framework derrière l'éditeur Zed. Sa couche Windows est un fork qui ajoute le basculement GPU/CPU :
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

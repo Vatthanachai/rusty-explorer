@@ -188,7 +188,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 
 #### Архивы
 
-Чтение RAR с помощью [rarchive](https://github.com/gelenmedya/rarchive), нашего собственного движка, в сравнении
+Чтение RAR с помощью [rarchive](https://github.com/Vatthanachai/rarchive), нашего собственного движка, в сравнении
 с официальным UnRAR (декодирование и проверка каждого CRC, архивы в кэше файлов):
 
 | Архив | UnRAR | rarchive |
@@ -261,7 +261,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 файлы на другие компьютеры через [Ferry](#ferry) и скачивайте через [HyperDownload](#hyperdownload).
 
 **Архивы.** ZIP, 7z, RAR, семейство tar и ISO открываются как папки, включая ZIP, 7z и RAR с паролем. Добавление, удаление
-и переименование внутри ZIP, 7z и tar. Создание ZIP, 7z и tar.zst на каждом ядре. Чтение выполняет [rarchive](https://github.com/gelenmedya/rarchive),
+и переименование внутри ZIP, 7z и tar. Создание ZIP, 7z и tar.zst на каждом ядре. Чтение выполняет [rarchive](https://github.com/Vatthanachai/rarchive),
 наш собственный движок на чистом Rust (также [на crates.io](https://crates.io/crates/rarchive)): он декодирует архив WinRAR
 на 1.3 ГБ в десять раз быстрее UnRAR.
 
@@ -461,7 +461,7 @@ cd rusty-explorer
 | `macos/`, `crates/rf-mac` | Приложение для macOS (AppKit) и его мост к ядру на Rust |
 
 Интерфейс Windows построен на [GPUI](https://gpui.rs), фреймворке редактора Zed. Его слой для Windows — форк, который добавляет
-переключение GPU/CPU: [gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+переключение GPU/CPU: [Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 
