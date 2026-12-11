@@ -1657,9 +1657,14 @@ pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
                 return Ok(false);
             }
             (t.on_progress)(n, i as u32, Some(rf_core::history::display_name(source)));
-            if let Err(e) = rf_convert::convert_text_file(source, format) {
-                log::warn!("convert to {}: {}: {e:#}", format.label(), source.display());
-                failed.push((rf_core::history::display_name(source), format!("{e:#}")));
+            // (in a helper process: the Markdown parser panics on some lists, see convert_doc_helper)
+            match crate::convert_doc_helper::convert(source, crate::convert_doc_helper::Job::Text(format), &t.cancel) {
+                Ok(Some(_)) => {}
+                Ok(None) => return Ok(false),
+                Err(e) => {
+                    log::warn!("convert to {}: {}: {e:#}", format.label(), source.display());
+                    failed.push((rf_core::history::display_name(source), format!("{e:#}")));
+                }
             }
         }
         match failed.first() {

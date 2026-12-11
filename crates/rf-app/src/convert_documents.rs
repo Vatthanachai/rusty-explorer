@@ -117,10 +117,15 @@ pub fn convert_documents(cx: &mut App, sources: Vec<PathBuf>, format: DocFormat)
             }
             let name = rf_core::history::display_name(source);
             (t.on_progress)(n, i as u32, Some(name.clone()));
-            // (the readers are our own safe Rust; a panic in one still ends only this file where panics unwind)
-            let result = std::panic::catch_unwind(|| rf_convert::convert_document_file(source, format)).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read")));
+            // in a helper process: a reader that panics (the Markdown parser does on some lists) ends only that process (see
+            // convert_doc_helper)
+            let result = crate::convert_doc_helper::convert(source, crate::convert_doc_helper::Job::Document(format), &t.cancel);
             match result {
-                Ok(done) => report.note(&name, sources.len() > 1, &done.notes),
+                Ok(Some((_, notes))) => report.note(&name, sources.len() > 1, &notes),
+                Ok(None) => {
+                    report.complete = false;
+                    break;
+                }
                 Err(e) => {
                     log::warn!("convert to {}: {}: {e:#}", format.label(), source.display());
                     report.failed.push((name, format!("{e:#}")));
