@@ -50,6 +50,9 @@
   <sub>由一个人开发。如果 Rusty Explorer 成为你每天使用的文件管理器，请考虑支持它。</sub>
 </p>
 
+> [!IMPORTANT]
+> **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 获取 Rusty Explorer。** 每个发布文件都附带一个 `.sha256` 文件，GitHub 也会在每个文件旁显示其 SHA-256：运行前请与你下载的文件核对。Rusty Explorer 的任何人都不会要求你把命令粘贴到 PowerShell 或“运行”框中来安装或修复它：提出这种要求的评论或消息就是恶意软件。
+
 <p align="center">
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>
