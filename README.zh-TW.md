@@ -34,14 +34,12 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="下載次數" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11，x64 與 ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <img alt="搭載 Apple 晶片或 Intel 的 macOS 26，測試版" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="每個版本都會在 VirusTotal 掃描：報告連結列在其發行說明結尾" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT 授權" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="下載 Windows 版" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="下載 macOS 版（測試版）" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
 </p>
 
 > [!IMPORTANT]
@@ -333,7 +331,8 @@ cd rusty-explorer
 
 </details>
 
-**有問題或點子？** 歡迎來 [Discord](https://discord.gg/K2banZ36zJ) 打聲招呼，或造訪 [rustyfiles.com](https://rustyfiles.com)。
+本分支的問題回報與修改建議請提交到 [Vatthanachai/rusty-explorer Issues](https://github.com/Vatthanachai/rusty-explorer/issues)。
+原專案的網站與社群在 [rustyfiles.com](https://rustyfiles.com) 和 [Discord](https://discord.gg/K2banZ36zJ)。
 
 ## 內部結構
 
