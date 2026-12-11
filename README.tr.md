@@ -49,6 +49,9 @@
   <sub>Tek bir kişi geliştiriyor. Rusty Explorer her gün kullandığınız dosya yöneticisi olursa desteklemeyi düşünebilirsiniz.</sub>
 </p>
 
+> [!IMPORTANT]
+> **Rusty Explorer'ı yalnızca bu deponun [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasından edinin.** Bir sürümün her dosyasıyla birlikte bir `.sha256` dosyası gelir ve GitHub her dosyanın SHA-256 değerini yanında gösterir: çalıştırmadan önce indirdiğiniz dosyayla karşılaştırın. Rusty Explorer'dan hiç kimse sizden kurmak ya da onarmak için PowerShell'e veya Çalıştır kutusuna bir komut yapıştırmanızı istemez: bunu isteyen bir yorum ya da mesaj kötü amaçlı yazılımdır.
+
 <p align="center">
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>

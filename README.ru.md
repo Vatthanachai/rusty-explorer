@@ -50,6 +50,9 @@
   <sub>Его делает один человек. Если Rusty Explorer станет вашим ежедневным файловым менеджером, пожалуйста, поддержите его.</sub>
 </p>
 
+> [!IMPORTANT]
+> **Скачивайте Rusty Explorer только из [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) этого репозитория.** К каждому файлу выпуска прилагается файл `.sha256`, а GitHub показывает SHA-256 каждого файла рядом с ним: сверьте его со скачанным файлом перед запуском. Никто из Rusty Explorer не попросит вас вставить команду в PowerShell или окно «Выполнить», чтобы установить или исправить программу: комментарий или сообщение с такой просьбой — это вредоносная программа.
+
 <p align="center">
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily" width="250" height="55"></a>
   <a href="https://trendshift.io/repositories/346358?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-346358"><img alt="Rusty Explorer on Trendshift: Rust repository of the day" src="https://trendshift.io/api/badge/trendshift/repositories/346358/daily?language=Rust" width="250" height="55"></a>

@@ -18,6 +18,9 @@ Rusty Explorer เป็น fork ของ gelenmedya/rustyfiles ที่เป
 
 [![รุ่นล่าสุด](https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer)](https://github.com/Vatthanachai/rusty-explorer/releases) [![ยอดดาวน์โหลด](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json)](https://github.com/Vatthanachai/rusty-explorer/releases)
 
+> [!IMPORTANT]
+> **ดาวน์โหลด Rusty Explorer จาก [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) ของ repo นี้เท่านั้น** ไฟล์ทุกไฟล์ใน release มีไฟล์ `.sha256` มาด้วย และ GitHub แสดงค่า SHA-256 ไว้ข้างแต่ละไฟล์ ให้เทียบกับไฟล์ที่ดาวน์โหลดมาก่อนเปิด ไม่มีใครจาก Rusty Explorer จะขอให้คุณวางคำสั่งลงใน PowerShell หรือช่อง Run เพื่อติดตั้งหรือแก้ปัญหา ความคิดเห็นหรือข้อความที่ขอแบบนั้นคือมัลแวร์
+
 ## คุณสมบัติ
 
 - **เรียกดูไฟล์** จัดแท็บหรือแยกแท็บออกเป็นหน้าต่างใหม่ บันทึกและเปิดเซสชันเดิม ใช้มุมมองรายละเอียด ตาราง รายการ คอลัมน์ หรือสองพาเนล พร้อมแท็กสีและแถบแสดงตัวอย่าง
