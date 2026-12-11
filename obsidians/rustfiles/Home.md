@@ -1,6 +1,6 @@
 ---
 tags: [rustyfiles, moc]
-updated: 2026-12-10
+updated: 2026-12-11
 ---
 # Rusty Explorer (เดิม rustyfiles)
 
@@ -13,6 +13,7 @@ updated: 2026-12-10
 - ไม่มีลิงก์ไป repo ต้นฉบับในโปรเจกต์แล้ว เหลือแค่ชื่อในเครดิต (ข้อความธรรมดา), `LICENSE` (MIT ต้องเก็บ), gpui-pre-windows และ rarchive (ตัดสินใจคงไว้ 2026-12-10)
 
 ## Release
+- **รุ่นถัดไป** — ร่างข้อความ [[Next release notes]] (fix จาก [[Risk audit 2026-12]])
 - **v1.2.0** — tag `v1.2.0` บน `main` (`abf3b07d`) push 2026-12-10 → `fork-release.yml` build; ร่างข้อความ [[v1.2.0 notes]] (ใส่ด้วย `gh release edit` หลัง workflow เสร็จ)
 
 ## เปลี่ยนชื่อ
@@ -32,6 +33,7 @@ updated: 2026-12-10
 - ไม่มีลิงก์ repo ต้นฉบับ, ลบ `release.yml` ของต้นฉบับ, **ปิด add-on** (`addons::ENABLED = false`, HyperDownload/HyperTask), ลบ Sponsor/Scoop/FUNDING — merge `9c20f8c4`
 
 ## แก้ไข
+- [[Risk audit 2026-12]] — ✅ ตรวจความเสี่ยงทั้ง repo 26 task, แก้ 11 จุด (ความปลอดภัย, แอปปิด, interface ค้าง) merge `2a18eb9e` เข้า `develop` และ push แล้ว (2026-12-11) ยังไม่ได้ลองในหน้าต่างจริง
 - [[rf-win test fixes]] — #1818 statepipe ✅ merged, #1820 island ✅ merged, #1819 pdf ปิดเอง (2026-12-10) — โค้ดอยู่ใน `develop` แล้ว
 
 ## อ้างอิง
@@ -45,7 +47,8 @@ updated: 2026-12-10
 | Branch | สถานะ |
 |---|---|
 | `main` | `e3179d47` = release 1.2.0 + hotfix workflow (tag `v1.2.0` ย้ายมาที่นี่ 2026-12-11), push แล้ว |
-| `develop` | `10380540` push แล้ว (2026-12-11): hotfix workflow + ใช้ fork ของ dependency |
+| `develop` | `2a18eb9e` push แล้ว (2026-12-11): merge [[Risk audit 2026-12]] |
+| `feature/open-in-editor-ignores-folder-scripts` | ปิดด้วย git flow (`--no-ff`) แล้ว ลบ local แล้ว (ไม่เคย push branch) (2026-12-11) |
 | `hotfix/release-tag-lookup`, `feature/own-dependency-forks` | merge แล้ว ลบ local แล้ว (ไม่เคย push) (2026-12-11) |
 | `release/1.2.0` | merge เข้า `main` และ tag แล้ว ลบ local แล้ว (ไม่เคย push) |
 | `feature/english-comments`, `feature/repo-links`, `feature/no-upstream-links` | merge เข้า `develop` แล้ว ลบ local แล้ว (ไม่เคย push) |
@@ -69,6 +72,8 @@ updated: 2026-12-10
 - ~~การคัดลอกค่าตั้งจาก `%APPDATA%\rustyfiles`~~ ลองแล้ว 2026-12-11: ติดตั้ง v1.2.0 คู่กับ rustyfiles v1.1.6 ได้ `settings.toml`, `tags.json`, `layouts.json` มาครบ โฟลเดอร์เก่าไม่ถูกแตะ; log ไม่มี error ใหม่ (`window not found` / `0x80070578` มีใน rustyfiles เดิมอยู่แล้ว)
 - [[Menu timings]]: ยังไม่ได้คลิกขวาจริง (ไฟล์/พื้นที่ว่าง, เปิด/ปิด Prepare the menu ahead)
 - แอป macOS ยังไม่ได้ build หลังแก้ลิงก์ (ต้องใช้ Mac)
+- [[Risk audit 2026-12]]: ยังไม่ได้ลองในหน้าต่างจริง, ยังไม่ได้ build ARM64 บนเครื่องนี้, ยังไม่ได้รายงาน bug `markdown` 1.0.0 `to_mdast` ให้ upstream
+- test `rf-win` `dock::icons` สองตัว (ไอคอน explorer.exe / Recycle Bin) สุ่มพังตอนรันรวม (รันเดี่ยวผ่าน) ไม่เกี่ยวกับการแก้
 - test ของ upstream ที่ไม่ผ่านบนเครื่องนี้: `transfer_view::speeds_are_in_the_apps_own_sizes` สุ่มพัง (รันเดี่ยวผ่าน); `rustdecoder` (ffmpeg) — test PDF ผ่านแล้วบน `develop` (6/0) หลัง merge `fix/pdf-render-width`
 - `badges` (orphan branch บน `origin`) ต้องเก็บไว้: README ใช้ `downloads.json` จากมัน
 - ถ้า build ฟ้อง `rustyfiles-shellguard` ไม่มี bin: cache ชื่อเดิมค้างใน `target` (เช่นจาก worktree ของ upstream) → `cargo clean -p rf-shellguard`
