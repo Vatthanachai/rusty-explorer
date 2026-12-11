@@ -15,7 +15,7 @@ crc32fast.workspace = true
 zip.workspace = true
 sevenz-rust2.workspace = true
 lzma-rust2.workspace = true
-# our archive engine (crates.io/crates/rarchive, github.com/gelenmedya/rarchive)
+# our archive engine (crates.io/crates/rarchive, github.com/Vatthanachai/rarchive)
 rarchive = "0.1"
 hadris-iso.workspace = true
 hadris-fs.workspace = true

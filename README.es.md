@@ -196,7 +196,7 @@ Busca en seis hilos de prioridad baja, así que el resto del equipo sigue respon
 
 #### Archivos comprimidos
 
-Lectura de RAR con [rarchive](https://github.com/gelenmedya/rarchive), nuestro propio motor, frente al UnRAR oficial
+Lectura de RAR con [rarchive](https://github.com/Vatthanachai/rarchive), nuestro propio motor, frente al UnRAR oficial
 (decodificar y comprobar cada CRC, archivos en la caché del sistema):
 
 | Archivo | UnRAR | rarchive |
@@ -267,7 +267,7 @@ y descarga con [HyperDownload](#hyperdownload).
 
 **Archivos comprimidos.** ZIP, 7z, RAR, la familia tar e ISO se abren como carpetas, incluidos los ZIP, 7z y RAR protegidos
 con contraseña. Añadir, eliminar y renombrar dentro de ZIP, 7z y tar. Crear ZIP, 7z y tar.zst en todos los núcleos. La lectura
-la hace [rarchive](https://github.com/gelenmedya/rarchive), nuestro propio motor en Rust puro (también
+la hace [rarchive](https://github.com/Vatthanachai/rarchive), nuestro propio motor en Rust puro (también
 [en crates.io](https://crates.io/crates/rarchive)): descomprime un archivo WinRAR de 1.3 GB diez veces más rápido que UnRAR.
 
 **Windows.** Opcionalmente, el gestor de archivos predeterminado: las carpetas, <kbd>Win</kbd>+<kbd>E</kbd>, Este equipo y la
@@ -472,7 +472,7 @@ Cada atajo se puede cambiar en Configuración › Acciones: haz clic en un coman
 
 La interfaz de Windows está construida con [GPUI](https://gpui.rs), el framework detrás del editor Zed. Su
 capa de Windows es una bifurcación que añade el cambio GPU/CPU:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

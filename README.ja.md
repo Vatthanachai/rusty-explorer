@@ -178,7 +178,7 @@ Rusty Explorer はローカルドライブの名前インデックスを保持�
 
 #### 書庫
 
-自前のエンジン [rarchive](https://github.com/gelenmedya/rarchive) で RAR を読み、公式の UnRAR と比較しました（すべてのデータをデコードし、すべての CRC を確認。書庫はファイルキャッシュ内）:
+自前のエンジン [rarchive](https://github.com/Vatthanachai/rarchive) で RAR を読み、公式の UnRAR と比較しました（すべてのデータをデコードし、すべての CRC を確認。書庫はファイルキャッシュ内）:
 
 | 書庫 | UnRAR | rarchive |
 |---|--:|--:|
@@ -232,7 +232,7 @@ Rusty Explorer はローカルドライブの名前インデックスを保持�
 
 **ファイル。** 名前の変更、コピー、移動、ごみ箱への削除、フォルダーの平坦化について、元に戻すとやり直しができます。一括名前変更。もう一方のペインへの複製、コピー、移動。コピーしたテキストや画像を新しいファイルとして貼り付け。Send to を含む Explorer のコンテキストメニュー全体、Explorer、デスクトップ、ブラウザー、Outlook とのドラッグ＆ドロップ、そしてタブ、固定したフォルダー、フォルダー、プログラムへのドロップ先。ファイルを他のコンピューターに送るには [Ferry](#ferry) を、ダウンロードには [HyperDownload](#hyperdownload) を使います。
 
-**書庫。** ZIP、7z、RAR、tar 系、ISO をフォルダーのように開きます。パスワード付きの ZIP、7z、RAR も含みます。ZIP、7z、tar の中では追加、削除、名前変更ができます。ZIP、7z、tar.zst の作成はどのコアでも可能です。読み取りは自前の純 Rust エンジン [rarchive](https://github.com/gelenmedya/rarchive)（[crates.io にも](https://crates.io/crates/rarchive)）で行い、1.3 GB の WinRAR 書庫を UnRAR の10倍速くデコードします。
+**書庫。** ZIP、7z、RAR、tar 系、ISO をフォルダーのように開きます。パスワード付きの ZIP、7z、RAR も含みます。ZIP、7z、tar の中では追加、削除、名前変更ができます。ZIP、7z、tar.zst の作成はどのコアでも可能です。読み取りは自前の純 Rust エンジン [rarchive](https://github.com/Vatthanachai/rarchive)（[crates.io にも](https://crates.io/crates/rarchive)）で行い、1.3 GB の WinRAR 書庫を UnRAR の10倍速くデコードします。
 
 **Windows。** 任意で既定のファイルマネージャーに: フォルダー、<kbd>Win</kbd>+<kbd>E</kbd>、この PC、ごみ箱が Rusty Explorer で開きます。任意で、他のアプリの「開く」「保存」「フォルダーの選択」ダイアログも Rusty Explorer で開けます（設定 › 詳細設定）。そこにあるピンのボタンで、アプリごとに開始フォルダーを保持できます。フォトや他の Store アプリで開いた写真や動画は、そのフォルダーと一緒に来るので、前へ・次へが機能します。Explorer の `/select,` と `shell:` のパスも動きます。Mica、ダークモード、システムのアクセントカラー。ゲームやレンダリングが GPU を使い切ると、描画は CPU に移り、ちらつきなく戻ります。
 
@@ -379,7 +379,7 @@ cd rusty-explorer
 | `macos/`、`crates/rf-mac` | macOS アプリ（AppKit）と Rust コアへのブリッジ |
 
 Windows のインターフェースは [GPUI](https://gpui.rs) で作られています。Zed エディターを支えるフレームワークです。その Windows 層は、GPU/CPU の切り替えを加えたフォークです:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows)。
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
 
 </details>
 

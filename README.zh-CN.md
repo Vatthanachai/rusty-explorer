@@ -188,7 +188,7 @@ Rusty Explorer 运行期间，文件夹监视器会保持索引为最新；两�
 
 #### 压缩包
 
-使用 [rarchive](https://github.com/gelenmedya/rarchive)（我们自研的引擎）读取 RAR，与官方 UnRAR 对比（解码并校验每个 CRC，压缩包位于文件缓存中）：
+使用 [rarchive](https://github.com/Vatthanachai/rarchive)（我们自研的引擎）读取 RAR，与官方 UnRAR 对比（解码并校验每个 CRC，压缩包位于文件缓存中）：
 
 | 压缩包 | UnRAR | rarchive |
 |---|--:|--:|
@@ -252,7 +252,7 @@ Windows 已识别的云盘文件夹（OneDrive、Proton Drive、Dropbox、MEGA �
 使用 [Ferry](#ferry) 将文件发送到你的其他电脑，使用 [HyperDownload](#hyperdownload) 下载文件。
 
 **压缩包。** ZIP、7z、RAR、tar 系列与 ISO 均可像文件夹一样打开，包括受密码保护的 ZIP、7z 和 RAR。可在 ZIP、7z 和 tar 内部添加、删除和重命名。
-可在所有内核上创建 ZIP、7z 和 tar.zst。读取由 [rarchive](https://github.com/gelenmedya/rarchive) 完成，这是我们自研的纯 Rust
+可在所有内核上创建 ZIP、7z 和 tar.zst。读取由 [rarchive](https://github.com/Vatthanachai/rarchive) 完成，这是我们自研的纯 Rust
 引擎（也[发布在 crates.io 上](https://crates.io/crates/rarchive)）：解码一个 1.3 GB 的 WinRAR 压缩包，速度是 UnRAR 的十倍。
 
 **Windows。** 可选择将其设为默认文件管理器：文件夹、<kbd>Win</kbd>+<kbd>E</kbd>、此电脑和回收站都会在 Rusty Explorer 中打开。
@@ -427,7 +427,7 @@ cd rusty-explorer
 | `macos/`，`crates/rf-mac` | macOS 应用（AppKit）及其与 Rust 核心之间的桥接 |
 
 Windows 界面使用 [GPUI](https://gpui.rs) 构建，这是 Zed 编辑器背后的框架。其 Windows 层是一个分支，增加了 GPU/CPU 切换功能：
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows)。
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
 
 </details>
 

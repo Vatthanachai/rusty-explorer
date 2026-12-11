@@ -186,7 +186,7 @@ doesn't follow junctions, which is why it finds 454 fewer duplicates.
 
 #### Archives
 
-Reading RAR with [rarchive](https://github.com/gelenmedya/rarchive), our own engine, against the
+Reading RAR with [rarchive](https://github.com/Vatthanachai/rarchive), our own engine, against the
 official UnRAR (decode and check every CRC, archives in the file cache):
 
 | Archive | UnRAR | rarchive |
@@ -268,7 +268,7 @@ files to your other computers with [Ferry](#ferry), and download with [HyperDown
 
 **Archives.** ZIP, 7z, RAR, the tar family and ISO open like folders, password-protected ZIP, 7z
 and RAR included. Add, delete and rename inside ZIP, 7z and tar. Create ZIP, 7z and tar.zst on every
-core. Reading is done by [rarchive](https://github.com/gelenmedya/rarchive), our own pure-Rust
+core. Reading is done by [rarchive](https://github.com/Vatthanachai/rarchive), our own pure-Rust
 engine (also [on crates.io](https://crates.io/crates/rarchive)): it decodes a 1.3 GB WinRAR archive
 ten times faster than UnRAR.
 
@@ -494,7 +494,7 @@ Every shortcut can be changed in Settings › Actions: click a command, then pre
 
 The Windows interface is built with [GPUI](https://gpui.rs), the framework behind the Zed editor. Its
 Windows layer is a fork that adds the GPU/CPU switch:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

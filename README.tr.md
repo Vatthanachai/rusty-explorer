@@ -188,7 +188,7 @@ noktalarını (junction) izlemez, bu yüzden 454 yinelenen daha az bulur.
 
 #### Arşivler
 
-RAR okuma: [rarchive](https://github.com/gelenmedya/rarchive), kendi motorumuz, resmi UnRAR'a karşı (her CRC'yi çöz ve
+RAR okuma: [rarchive](https://github.com/Vatthanachai/rarchive), kendi motorumuz, resmi UnRAR'a karşı (her CRC'yi çöz ve
 denetle, arşivler dosya önbelleğinde):
 
 | Arşiv | UnRAR | rarchive |
@@ -262,7 +262,7 @@ bilgisayarlarınıza [Ferry](#ferry) ile gönderin, [HyperDownload](#hyperdownlo
 
 **Arşivler.** ZIP, 7z, RAR, tar ailesi ve ISO klasör gibi açılır; parola korumalı ZIP, 7z ve RAR dahil. ZIP, 7z ve tar
 içinde ekleme, silme ve yeniden adlandırma yapılabilir. Her çekirdekte ZIP, 7z ve tar.zst oluşturulabilir. Okuma, kendi saf
-Rust motorumuz [rarchive](https://github.com/gelenmedya/rarchive) ile yapılır (ayrıca
+Rust motorumuz [rarchive](https://github.com/Vatthanachai/rarchive) ile yapılır (ayrıca
 [crates.io üzerinde](https://crates.io/crates/rarchive)): 1.3 GB'lık bir WinRAR arşivini UnRAR'dan on kat hızlı çözer.
 
 **Windows.** İsteğe bağlı olarak varsayılan dosya yöneticisi: klasörler, <kbd>Win</kbd>+<kbd>E</kbd>, Bu Bilgisayar ve
@@ -462,7 +462,7 @@ Her kısayol Settings › Actions'da değiştirilebilir: bir komuta tıklayın, 
 | `macos/`, `crates/rf-mac` | macOS uygulaması (AppKit) ve Rust çekirdeğine köprüsü |
 
 Windows arayüzü, Zed editörünün altyapısı olan [GPUI](https://gpui.rs) ile yapıldı. Windows katmanı, GPU/CPU geçişini
-ekleyen bir çatallamadır (fork): [gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+ekleyen bir çatallamadır (fork): [Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 

@@ -191,7 +191,7 @@ não segue junções, por isso encontra 454 duplicatas a menos.
 
 #### Arquivos compactados
 
-Lendo RAR com o [rarchive](https://github.com/gelenmedya/rarchive), nosso próprio motor, contra o
+Lendo RAR com o [rarchive](https://github.com/Vatthanachai/rarchive), nosso próprio motor, contra o
 UnRAR oficial (decodificar e verificar cada CRC, arquivos no cache do sistema):
 
 | Arquivo | UnRAR | rarchive |
@@ -264,7 +264,7 @@ arquivos para os seus outros computadores com o [Ferry](#ferry), e baixe com o [
 
 **Arquivos compactados.** ZIP, 7z, RAR, a família tar e ISO abrem como pastas, incluindo ZIP, 7z
 e RAR protegidos por senha. Adicione, exclua e renomeie dentro de ZIP, 7z e tar. Crie ZIP, 7z e tar.zst em todos os
-núcleos. A leitura é feita pelo [rarchive](https://github.com/gelenmedya/rarchive), nosso próprio
+núcleos. A leitura é feita pelo [rarchive](https://github.com/Vatthanachai/rarchive), nosso próprio
 motor em Rust puro (também [no crates.io](https://crates.io/crates/rarchive)): ele decodifica um arquivo WinRAR de 1.3 GB
 dez vezes mais rápido que o UnRAR.
 
@@ -475,7 +475,7 @@ Todo atalho pode ser alterado em Configurações › Ações: clique em um coman
 
 A interface do Windows é construída com [GPUI](https://gpui.rs), o framework por trás do editor Zed. A sua
 camada do Windows é um fork que adiciona a troca GPU/CPU:
-[gelenmedya/gpui-pre-windows](https://github.com/gelenmedya/gpui-pre-windows).
+[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
 
 </details>
 
