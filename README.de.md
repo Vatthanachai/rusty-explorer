@@ -34,14 +34,12 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Neueste Version" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 und ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <img alt="macOS 26 auf Apple Silicon und Intel, Beta" src="https://img.shields.io/badge/macOS_26-Apple_silicon_and_Intel_(beta)-3d3d44?labelColor=232326">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Jede Version wird auf VirusTotal geprüft: Die Berichte sind am Ende ihrer Versionshinweise verlinkt" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT-Lizenz" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
 <p align="center">
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Download für Windows" src="https://img.shields.io/badge/Download_for_Windows-FF6A1A?style=for-the-badge&logo=windows11&logoColor=white"></a>
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Download für macOS (Beta)" src="https://img.shields.io/badge/Download_for_macOS_(beta)-232326?style=for-the-badge&logo=apple&logoColor=white"></a>
 </p>
 
 > [!IMPORTANT]
@@ -334,8 +332,8 @@ cd rusty-explorer
 
 </details>
 
-**Fragen oder Ideen?** Schauen Sie auf [Discord](https://discord.gg/K2banZ36zJ) vorbei oder besuchen Sie
-[rustyfiles.com](https://rustyfiles.com).
+Fehler und Änderungsvorschläge für diesen Fork gehören in die [Issues von Vatthanachai/rusty-explorer](https://github.com/Vatthanachai/rusty-explorer/issues).
+Website und Community des ursprünglichen Projekts finden Sie auf [rustyfiles.com](https://rustyfiles.com) und im [Discord](https://discord.gg/K2banZ36zJ).
 
 ## Unter der Haube
 
