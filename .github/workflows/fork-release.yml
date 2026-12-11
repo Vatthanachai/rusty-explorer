@@ -78,13 +78,16 @@ jobs:
           $runtime = 'win-${{ matrix.arch }}'
           $version = $env:GITHUB_REF_NAME.Substring(1)
           & ./.velopack/vpk.exe --skip-updates pack -u rusty-explorer -v $version -p publish -e rusty-explorer.exe `
-            --packTitle "Rusty Explorer" --runtime $runtime --channel $runtime --noPortable -o packed `
+            --packTitle "Rusty Explorer" --runtime $runtime --channel $runtime -o packed `
             -i crates/rf-app/assets/rusty-explorer.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#ff6a1a'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $setup = "rusty-explorer-${env:GITHUB_REF_NAME}-$runtime-Setup.exe"
-          Copy-Item -LiteralPath "packed/rusty-explorer-$runtime-Setup.exe" -Destination "release-assets/$setup"
-          $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$setup").Hash.ToLowerInvariant()
-          Set-Content -LiteralPath "release-assets/$setup.sha256" -Value "$hash  $setup`n" -Encoding ascii -NoNewline
+          # The portable zip is what the Scoop bucket (Vatthanachai/scoop-rustyfiles) installs; the app keeps its data in data\ beside it
+          foreach ($kind in 'Setup.exe', 'Portable.zip') {
+            $asset = "rusty-explorer-${env:GITHUB_REF_NAME}-$runtime-$kind"
+            Copy-Item -LiteralPath "packed/rusty-explorer-$runtime-$kind" -Destination "release-assets/$asset"
+            $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath "release-assets/$asset").Hash.ToLowerInvariant()
+            Set-Content -LiteralPath "release-assets/$asset.sha256" -Value "$hash  $asset`n" -Encoding ascii -NoNewline
+          }
       - name: Upload release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -114,9 +117,11 @@ jobs:
         run: |
           assets=()
           for arch in x64 arm64; do
-            setup="rusty-explorer-${GITHUB_REF_NAME}-win-$arch-Setup.exe"
-            sha256sum --check --strict "$setup.sha256"
-            assets+=("$setup" "$setup.sha256")
+            for kind in Setup.exe Portable.zip; do
+              asset="rusty-explorer-${GITHUB_REF_NAME}-win-$arch-$kind"
+              sha256sum --check --strict "$asset.sha256"
+              assets+=("$asset" "$asset.sha256")
+            done
           done
           tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
           if [[ "$tagged_commit" != "$BUILT_COMMIT" ]]; then
@@ -129,5 +134,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
-            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64). These installers are unsigned and in-app updates are disabled.' \
+            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64), or unzip the Portable.zip anywhere. These installers are unsigned and in-app updates are disabled.' \
             --generate-notes "${release_options[@]}"
