@@ -50,13 +50,6 @@
   <sub>Feito por uma só pessoa. Se o Rusty Explorer virar o seu gerenciador de arquivos do dia a dia, considere apoiá-lo.</sub>
 </p>
 
-> [!WARNING]
-> **O Microsoft Defender e alguns outros antivírus podem marcar o download como cavalo de Troia (por exemplo
-> "Trojan:Win32/Wacatac.B!ml"). É um falso positivo.** É uma estimativa por aprendizado de máquina sobre o pequeno inicializador que o
-> instalador (Velopack) coloca ao lado do app. Estamos trabalhando nisso: a próxima versão troca esse inicializador pelo nosso,
-> compilado a partir deste repositório, e estamos aguardando um certificado de assinatura de código da SignPath Foundation para assinar
-> cada versão. Os arquivos foram enviados à Microsoft. Detalhes e novidades em #1200.
-
 > [!IMPORTANT]
 > **Baixe o Rusty Explorer somente pelas [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) deste repositório, em [rustyfiles.com](https://rustyfiles.com) (que leva até aqui), pelo seu bucket do Scoop ou pelo [espelho no SourceForge](https://sourceforge.net/projects/rustyfiles/).**
 > As cópias instaladas se atualizam sozinhas pelas Releases. Sites como rustyfiles.org e cópias deste repositório em outras contas não são meus, e o download que o rustyfiles.org oferecia não era o nosso arquivo. Ninguém do Rusty Explorer vai pedir que você cole um comando no PowerShell ou na caixa Executar para instalar ou consertar algo: um comentário ou mensagem que faça isso é malware. O GitHub mostra o SHA-256 de cada arquivo de release ao lado dele, e as notas de cada release terminam com os relatórios do VirusTotal.

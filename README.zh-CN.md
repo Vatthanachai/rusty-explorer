@@ -50,11 +50,6 @@
   <sub>由一个人开发。如果 Rusty Explorer 成为你每天使用的文件管理器，请考虑支持它。</sub>
 </p>
 
-> [!WARNING]
-> **Microsoft Defender 和部分其他杀毒软件可能会把下载的文件识别为木马（例如 "Trojan:Win32/Wacatac.B!ml"）。这是误报。**
-> 这是基于机器学习的判断，针对的是安装程序（Velopack）放在应用旁边的小型启动器。我们正在处理：下一个版本会用从本仓库构建的自有启动器替换它，
-> 同时我们正在等待 SignPath Foundation 的代码签名证书，以便为每个版本签名。相关文件已提交给 Microsoft。详情和进展见 #1200。
-
 > [!IMPORTANT]
 > **请只从本仓库的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（它会链接到这里）、其 Scoop bucket 或 [SourceForge 镜像](https://sourceforge.net/projects/rustyfiles/) 获取 Rusty Explorer。**
 > 已安装的副本会从 Releases 自动更新。rustyfiles.org 等网站，以及其他账号下的本仓库副本，都不是我的；rustyfiles.org 提供的下载文件也不是我们的文件。

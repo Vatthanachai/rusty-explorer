@@ -50,13 +50,6 @@
   <sub>Von einer einzigen Person entwickelt. Wird Rusty Explorer zum täglichen Dateimanager, hilft jede Unterstützung.</sub>
 </p>
 
-> [!WARNING]
-> **Microsoft Defender und einige andere Virenscanner melden den Download unter Umständen als Trojaner (zum Beispiel
-> "Trojan:Win32/Wacatac.B!ml"). Das ist ein Fehlalarm.** Es ist eine Einschätzung per maschinellem Lernen über den kleinen Starter, den
-> das Installationsprogramm (Velopack) neben die App legt. Wir arbeiten daran: Die nächste Version ersetzt diesen Starter durch unseren
-> eigenen, aus diesem Repository gebaut, und wir warten auf ein Code-Signing-Zertifikat der SignPath Foundation, um jedes Release zu
-> signieren. Die Dateien wurden an Microsoft gemeldet. Details und Neuigkeiten in #1200.
-
 > [!IMPORTANT]
 > **Holen Sie sich Rusty Explorer nur über die [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) dieses Repositorys, von [rustyfiles.com](https://rustyfiles.com) (das hierher verlinkt), aus seinem Scoop-Bucket oder von seinem [SourceForge-Spiegel](https://sourceforge.net/projects/rustyfiles/).**
 > Installierte Kopien aktualisieren sich selbst aus den Releases. Seiten wie rustyfiles.org und Kopien dieses Repositorys unter anderen Konten gehören nicht zu Rusty Explorer, und die Datei, die rustyfiles.org anbot, war nicht unsere. Niemand von Rusty Explorer wird Sie bitten, einen Befehl in PowerShell oder in das Ausführen-Fenster einzufügen, um es zu installieren oder zu reparieren: Ein Kommentar oder eine Nachricht, die das verlangt, ist Schadsoftware. GitHub zeigt neben jeder Release-Datei ihren SHA-256-Wert, und die Versionshinweise jedes Releases enden mit ihren VirusTotal-Prüfungen.

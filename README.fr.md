@@ -50,13 +50,6 @@
   <sub>Développé par une seule personne. Si Rusty Explorer devient votre gestionnaire de fichiers au quotidien, pensez à le soutenir.</sub>
 </p>
 
-> [!WARNING]
-> **Microsoft Defender et d'autres antivirus peuvent signaler le téléchargement comme un cheval de Troie (par exemple
-> "Trojan:Win32/Wacatac.B!ml"). C'est un faux positif.** Il s'agit d'une estimation par apprentissage automatique concernant le petit
-> lanceur que l'installateur (Velopack) place à côté de l'application. Nous y travaillons : la prochaine version remplace ce lanceur par
-> le nôtre, compilé à partir de ce dépôt, et nous attendons un certificat de signature de code de SignPath Foundation pour signer chaque
-> version. Les fichiers ont été signalés à Microsoft. Détails et suivi dans #1200.
-
 > [!IMPORTANT]
 > **Téléchargez Rusty Explorer uniquement depuis les [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) de ce dépôt, depuis
 > [rustyfiles.com](https://rustyfiles.com) (qui renvoie ici), depuis son bucket Scoop ou depuis son [miroir SourceForge](https://sourceforge.net/projects/rustyfiles/).**

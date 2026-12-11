@@ -49,13 +49,6 @@
   <sub>Tek bir kişi geliştiriyor. Rusty Explorer her gün kullandığınız dosya yöneticisi olursa desteklemeyi düşünebilirsiniz.</sub>
 </p>
 
-> [!WARNING]
-> **Microsoft Defender ve bazı başka antivirüs programları indirilen dosyayı truva atı olarak işaretleyebilir (örneğin
-> "Trojan:Win32/Wacatac.B!ml"). Bu bir yanlış pozitif.** Makine öğrenmesine dayanan bu tahmin, kurulum programının (Velopack)
-> uygulamanın yanına koyduğu küçük başlatıcıyla ilgili. Üzerinde çalışıyoruz: sonraki sürüm bu başlatıcının yerine bu depodan
-> derlenen kendi başlatıcımızı koyuyor, her sürümü imzalamak için de SignPath Foundation'dan kod imzalama sertifikası bekliyoruz.
-> Dosyalar Microsoft'a bildirildi. Ayrıntılar ve gelişmeler #1200 numaralı başlıkta.
-
 > [!IMPORTANT]
 > **Rusty Explorer'ı yalnızca bu deponun [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasından, [rustyfiles.com](https://rustyfiles.com) adresinden (oradan buraya bağlanır), Scoop bucket ya da [SourceForge yansısı](https://sourceforge.net/projects/rustyfiles/) üzerinden edinin.**
 > Kurulu kopyalar kendilerini Releases'ten günceller. rustyfiles.org gibi siteler ve bu deponun başka hesaplardaki kopyaları bana ait değildir; rustyfiles.org'un sunduğu indirme de bizim dosyamız değildi. Rusty Explorer'tan hiç kimse sizden kurmak ya da düzeltmek için PowerShell'e ya da Çalıştır kutusuna bir komut yapıştırmanızı istemez: bunu isteyen bir yorum ya da mesaj kötü amaçlı yazılımdır. GitHub her sürüm dosyasının SHA-256 değerini yanında gösterir ve her sürümün notları VirusTotal taramalarıyla biter.

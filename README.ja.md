@@ -50,11 +50,6 @@
   <sub>一人で開発しています。Rusty Explorer が毎日使うファイルマネージャーになったら、ぜひ支援をご検討ください。</sub>
 </p>
 
-> [!WARNING]
-> **Microsoft Defender などのウイルス対策ソフトが、ダウンロードしたファイルをトロイの木馬（例: "Trojan:Win32/Wacatac.B!ml"）として検出することがあります。これは誤検知です。**
-> 機械学習による推定で、インストーラー（Velopack）がアプリの横に置く小さなランチャーが対象です。現在対応中です。次のバージョンではこのランチャーを、このリポジトリからビルドした独自のものに置き換えます。
-> また、すべてのリリースに署名するため、SignPath Foundation のコード署名証明書を待っています。ファイルは Microsoft に報告済みです。詳細と最新情報は #1200 をご覧ください。
-
 > [!IMPORTANT]
 > **Rusty Explorer は、このリポジトリの [Releases](https://github.com/Vatthanachai/rusty-explorer/releases)、[rustyfiles.com](https://rustyfiles.com)（ここにリンクしています）、Scoop バケット、または [SourceForge のミラー](https://sourceforge.net/projects/rustyfiles/) からだけ入手してください。**
 > インストール済みのものは Releases から自動で更新されます。rustyfiles.org などのサイトや、別のアカウントにあるこのリポジトリのコピーは私のものではなく、rustyfiles.org が提供したダウンロードは私たちのファイルではありませんでした。Rusty Explorer の誰も、インストールや修正のためにコマンドを PowerShell や「ファイル名を指定して実行」に貼り付けるよう求めることはありません。そうするコメントやメッセージはマルウェアです。GitHub は各リリースファイルの SHA-256 をファイルの横に表示し、すべてのリリースのノートは VirusTotal のスキャン結果で終わります。
