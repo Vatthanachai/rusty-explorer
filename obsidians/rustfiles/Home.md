@@ -61,8 +61,8 @@ updated: 2026-12-10
 ## ค้างอยู่ (ตรวจ 2026-12-11)
 - ~~release v1.2.0~~ เผยแพร่แล้ว 2026-12-11 พร้อมข้อความจาก [[v1.2.0 notes]] (รอบแรกตกที่ขั้น publish: `commits/tags/<tag>` ได้ HTTP 422 แก้เป็น `commits/refs/tags/<tag>`)
 - repo ของ dependency (rarchive, hyperdownload, hypertask, gpui-pre-windows, scoop-rustyfiles) อยู่ใต้ `Vatthanachai` และออกจาก fork network แล้ว: Rusty Explorer กับ HyperTask ดึง `gpui-pre-windows` จาก fork เรา (rev เดิม); `rarchive` ยังมาจาก crates.io
-- GitHub Actions ของ `hypertask` และ `scoop-rustyfiles` ยังไม่ลงทะเบียน workflow: ต้องกดเปิดในแท็บ Actions เอง; fork ของ hyperdownload/hypertask ไม่มี release (ต้องสร้างเองถ้าจะเปิด add-on)
-- `scoop-rustyfiles`: manifest ยังชี้ release ของ `gelenmedya/rustyfiles`
+- GitHub Actions ของ `hypertask` และ `scoop-rustyfiles` เปิดแล้ว (CI ผ่านทั้งคู่ 2026-12-11); fork ของ hyperdownload/hypertask ไม่มี release (ต้องสร้างเองถ้าจะเปิด add-on)
+- `scoop-rustyfiles` (2026-12-11): `bucket/rusty-explorer.json` ชี้ release ของเรา (Portable.zip x64/arm64, hash จาก `.sha256`); `rustyfiles.json` ย้ายไป `deprecated/`. release ใส่ Portable.zip ตั้งแต่รุ่นหลัง 1.2.0 (`fork-release.yml`) → ก่อนถึงตอนนั้น `scoop install` โหลด 1.2.0 ไม่ได้; หลังออกรุ่นถัดไปให้ดูว่า Excavator อัปเดต manifest เองหรือเปล่า
 - test ของ hypertask `a_program_without_its_own_icon_gets_the_generic_one` สุ่มพังตอนรันรวม (รันเดี่ยวผ่าน)
 - [[Check to update]]: ยังไม่ได้กด Check for updates / ดาวน์โหลดจริงในแอป (ลองได้หลัง v1.2.0 เผยแพร่ ด้วยรุ่นที่เก่ากว่า)
 - ~~การคัดลอกค่าตั้งจาก `%APPDATA%\rustyfiles`~~ ลองแล้ว 2026-12-11: ติดตั้ง v1.2.0 คู่กับ rustyfiles v1.1.6 ได้ `settings.toml`, `tags.json`, `layouts.json` มาครบ โฟลเดอร์เก่าไม่ถูกแตะ; log ไม่มี error ใหม่ (`window not found` / `0x80070578` มีใน rustyfiles เดิมอยู่แล้ว)
