@@ -43,3 +43,36 @@ pub(crate) fn file_name(p: &std::path::Path) -> String {
     let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| p.to_string_lossy().into_owned());
     crate::rtl::display_text(&name)
 }
+
+/// The most a viewer reads in one piece when it needs the whole file (a font, a notebook): above the largest real ones (a CJK font
+/// collection is about 120 MB).
+pub(crate) const WHOLE_MAX: u64 = 256 << 20;
+
+/// The whole file, if it is at most [`WHOLE_MAX`] long. A viewer prepares on the interface thread: `std::fs::read` of a huge file
+/// named `.ttf` or `.ipynb` read all of it there (1 GB: 0.38 s from a local disk, minutes from a slow share) and kept it in memory.
+pub(crate) fn read_whole(path: &std::path::Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    std::fs::File::open(path).and_then(|f| f.take(WHOLE_MAX + 1).read_to_end(&mut buf)).map_err(|e| e.to_string())?;
+    if buf.len() as u64 > WHOLE_MAX {
+        return Err(crate::t!("Boyut çok büyük").to_string());
+    }
+    Ok(buf)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_file_above_the_limit_is_refused_without_reading_it_all() {
+        let dir = std::env::temp_dir().join(format!("rf-read-whole-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (small, big) = (dir.join("a.ttf"), dir.join("b.ttf"));
+        std::fs::write(&small, b"font").unwrap();
+        // (a sparse length: nothing is written)
+        std::fs::File::create(&big).unwrap().set_len(super::WHOLE_MAX + 1).unwrap();
+        assert_eq!(super::read_whole(&small).unwrap(), b"font");
+        assert!(super::read_whole(&big).is_err());
+        assert!(super::read_whole(&dir.join("missing.ttf")).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

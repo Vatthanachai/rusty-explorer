@@ -60,7 +60,7 @@ impl Viewer for FontViewer {
         f.is_file() && EXTENSIONS.contains(&f.ext.as_str())
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
-        match std::fs::read(&f.path) {
+        match super::read_whole(&f.path) {
             Ok(data) => match read_info(&data) {
                 Some(info) => {
                     if let Err(e) = cx.text_system().add_fonts(vec![Cow::Owned(data)]) {
@@ -71,7 +71,7 @@ impl Viewer for FontViewer {
                 }
                 None => self.error = Some(crate::t!("Yazı tipi okunamadı").to_string()),
             },
-            Err(e) => self.error = Some(e.to_string()),
+            Err(e) => self.error = Some(e),
         }
         Prepared::new((900.0, 760.0), super::file_name(&f.path))
     }
