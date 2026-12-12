@@ -1,32 +1,21 @@
-<!-- rustyfiles logo: dark folder with an ember bolt (bolt: Lucide "zap", ISC). Source of tools/make_icon.py -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.00 -53.09 1027.28 1027.28">
+<!-- Rusty Explorer logo: a green R (Bricolage Grotesque 96pt SemiBold, SIL OFL 1.1, see fonts/OFL.txt) on a black tile. Source of tools/make_icon.py -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
   <defs>
-    <linearGradient id="backd1200" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="801">
-      <stop offset="0" stop-color="#4a4a4f"/><stop offset="1" stop-color="#1c1c1f"/>
+    <linearGradient id="rx-tile" x1="0" y1="32" x2="0" y2="992" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b1d1c"/><stop offset="1" stop-color="#030303"/>
     </linearGradient>
-    <linearGradient id="frontd1200" gradientUnits="userSpaceOnUse" x1="0" y1="159" x2="0" y2="800">
-      <stop offset="0" stop-color="#2c2c31"/><stop offset="1" stop-color="#050506"/>
+    <linearGradient id="rx-rim" x1="0" y1="32" x2="0" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.14"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
     </linearGradient>
-    <linearGradient id="boltd1200" gradientUnits="userSpaceOnUse" x1="430" y1="222" x2="600" y2="737">
-      <stop offset="0" stop-color="#ffd2a6"/><stop offset="1" stop-color="#ff6a1a"/>
-    </linearGradient>
-    <linearGradient id="rimd1200" gradientUnits="userSpaceOnUse" x1="0" y1="159" x2="0" y2="420">
-      <stop offset="0" stop-color="#fff" stop-opacity="0.16"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="boltlod1200" gradientUnits="userSpaceOnUse" x1="500" y1="420" x2="640" y2="737">
-      <stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#d9480f"/>
-    </linearGradient>
-    <radialGradient id="glowd1200" gradientUnits="userSpaceOnUse" cx="514" cy="539.5" r="330">
-      <stop offset="0" stop-color="#ff6a1a" stop-opacity="0.34"/><stop offset="1" stop-color="#ff6a1a" stop-opacity="0"/>
+    <radialGradient id="rx-glow" cx="512" cy="540" r="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22c55e" stop-opacity="0.28"/><stop offset="1" stop-color="#22c55e" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="boltzd1200" x1="0" y1="0" x2="0.3" y2="1">
-      <stop offset="0" stop-color="#ffd2a6"/><stop offset="1" stop-color="#ff6a1a"/>
+    <linearGradient id="rx-letter" x1="0" y1="232" x2="0" y2="792" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#86efac"/><stop offset="1" stop-color="#16a34a"/>
     </linearGradient>
-    <clipPath id="fcd1200"><path d="M129.37 159.36l768.54 0c70.55,0 128.09,57.54 128.09,128.09l0 504.27c0,70.55 -57.54,128.09 -128.09,128.09l-768.54 0c-70.55,0 -128.09,-57.54 -128.09,-128.09l0 -504.27c0,-70.55 57.54,-128.09 128.09,-128.09z"/></clipPath>
   </defs>
-  <path d="M129.37 0l157.46 0c35.27,0 65.63,12.57 90.57,37.52l14.27 14.27c24.94,24.94 55.3,37.52 90.57,37.52l415.66 0c70.55,0 128.09,57.54 128.09,128.09l0 504.27c0,70.55 -57.54,128.09 -128.09,128.09l-768.54 0c-70.55,0 -128.09,-57.54 -128.09,-128.09l0 -593.58c0,-70.55 57.54,-128.09 128.09,-128.09z" fill="url(#backd1200)"/>
-  <path d="M129.37 159.36l768.54 0c70.55,0 128.09,57.54 128.09,128.09l0 504.27c0,70.55 -57.54,128.09 -128.09,128.09l-768.54 0c-70.55,0 -128.09,-57.54 -128.09,-128.09l0 -504.27c0,-70.55 57.54,-128.09 128.09,-128.09z" fill="url(#frontd1200)"/>
-  <rect x="0" y="150" width="1028" height="780" fill="url(#glowd1200)" clip-path="url(#fcd1200)"/>
-  <path d="M129.37 159.36l768.54 0c70.55,0 128.09,57.54 128.09,128.09l0 504.27c0,70.55 -57.54,128.09 -128.09,128.09l-768.54 0c-70.55,0 -128.09,-57.54 -128.09,-128.09l0 -504.27c0,-70.55 57.54,-128.09 128.09,-128.09z" fill="none" stroke="url(#rimd1200)" stroke-width="5"/>
-  <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" transform="translate(201.0 227.5) scale(26)" fill="url(#boltzd1200)"/>
+  <path d="M200 32h624c92.8 0 168 75.2 168 168v624c0 92.8-75.2 168-168 168H200c-92.8 0-168-75.2-168-168V200c0-92.8 75.2-168 168-168z" fill="url(#rx-tile)"/>
+  <path d="M200 32h624c92.8 0 168 75.2 168 168v624c0 92.8-75.2 168-168 168H200c-92.8 0-168-75.2-168-168V200c0-92.8 75.2-168 168-168z" fill="url(#rx-glow)"/>
+  <path d="M200 32h624c92.8 0 168 75.2 168 168v624c0 92.8-75.2 168-168 168H200c-92.8 0-168-75.2-168-168V200c0-92.8 75.2-168 168-168z" fill="none" stroke="url(#rx-rim)" stroke-width="6"/>
+  <path d="M293.4 792H401.2V590.1H492C570 590.1 594.6 627.4 607.4 689.3L628.6 792H747.4L718.5 680C699 604.5 670.2 552.7 568.3 545.9V539.2C686.3 529.8 727 466.2 727 398.3C727 286.3 634.5 232 508.1 232H293.4ZM401.2 505.2V320.2H498.8C576.8 320.2 615 352.5 615 415.3C615 476.4 572.6 505.2 494.5 505.2Z" fill="url(#rx-letter)"/>
 </svg>
