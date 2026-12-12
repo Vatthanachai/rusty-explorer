@@ -1,5 +1,5 @@
 """Writes crates/rf-app/assets/rusty-explorer-wordmark.svg: the logo (assets/rusty-explorer.svg) beside the name, "Rusty" in ink and
-"Explorer" in ember, with the letters drawn as outlines from Bricolage Grotesque 96pt SemiBold (assets/fonts), so the file is the
+"Explorer" in the logo's green, with the letters drawn as outlines from Bricolage Grotesque 96pt SemiBold (assets/fonts), so the file is the
 whole picture on its own: no font needed to show it. The speed test card and the About page draw it; the site and posts can
 use it as it is.
 
@@ -18,7 +18,8 @@ from fontTools.ttLib import TTFont
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / "crates" / "rf-app" / "assets"
 FONT = ASSETS / "fonts" / "BricolageGrotesque96pt-SemiBold.otf"
-INK, EMBER = "#f2f0ec", "#ff6a1a"
+# green: the logo's R, dark enough to read on a light theme as well
+INK, GREEN = "#f2f0ec", "#16a34a"
 
 LOGO_SIZE = 1000.0  # the logo is drawn in a square this big
 TEXT_SIZE = 640.0  # the name's font size, in the same units
@@ -49,7 +50,7 @@ def main():
     baseline = LOGO_SIZE * 0.80
     x = LOGO_SIZE + GAP
     parts = []
-    for word, colour in (("Rusty ", INK), ("Explorer", EMBER)):
+    for word, colour in (("Rusty ", INK), ("Explorer", GREEN)):
         pen = SVGPathPen(glyphs)
         for gid, adv, xo, yo in shape(data, word):
             # font units have y up; the SVG has y down
