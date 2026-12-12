@@ -13,7 +13,7 @@ updated: 2026-12-12
 - ไม่มีลิงก์ไป repo ต้นฉบับในโปรเจกต์แล้ว เหลือแค่ชื่อในเครดิต (ข้อความธรรมดา), `LICENSE` (MIT ต้องเก็บ), gpui-pre-windows และ rarchive (ตัดสินใจคงไว้ 2026-12-10)
 
 ## Release
-- **v1.2.2** — ไอคอน R สีเขียวและสีเขียวทั้งแอป; tag `v1.2.2` บน `main` push 2026-12-12 → `fork-release.yml` build; ร่างข้อความ [[v1.2.2 notes]] (ใส่ด้วย `gh release edit` หลัง workflow เสร็จ)
+- **v1.2.2** — ไอคอน R สีเขียวและสีเขียวทั้งแอป; tag `v1.2.2` บน `main` (`277b94ea`) push 2026-12-12 → `fork-release.yml` build เสร็จ, published แล้ว (ไฟล์ครบ 8) และใส่ข้อความ [[v1.2.2 notes]] แล้ว 2026-12-12
 - **v1.2.1** — tag `v1.2.1` บน `main` (`321231f4`) push 2026-12-11 → `fork-release.yml` build เสร็จ, published แล้ว (ไฟล์ครบ 8) และใส่ข้อความ [[v1.2.1 notes]] แล้ว 2026-12-12 (fix จาก [[Risk audit 2026-12]])
 - **v1.2.0** — tag `v1.2.0` บน `main` (`abf3b07d`) push 2026-12-10 → `fork-release.yml` build; ร่างข้อความ [[v1.2.0 notes]] (ใส่ด้วย `gh release edit` หลัง workflow เสร็จ)
 
