@@ -21,8 +21,8 @@ pub const ARG: &str = "--update-splash";
 const ANIMATION: &[u8] = include_bytes!("../assets/splash.webp");
 const W: f32 = 520.;
 const H: f32 = 300.;
-/// The bar's colour, as Setup.exe's (`--splashProgressColor`).
-const ORANGE: u32 = 0xff6a1a;
+/// The bar's colour, as Setup.exe's (`--splashProgressColor`): the green of the R icon.
+const GREEN: u32 = 0x22c55e;
 const GIVE_UP: Duration = Duration::from_secs(120);
 
 struct Splash {
@@ -51,7 +51,7 @@ impl Render for Splash {
                         .top_0()
                         .bottom_0()
                         .w(px(W * 0.3))
-                        .bg(rgb(ORANGE))
+                        .bg(rgb(GREEN))
                         .with_animation("run", Animation::new(Duration::from_millis(1400)).repeat(), |d, t| d.left(px(-W * 0.3 + t * W * 1.3))),
                 ),
             )

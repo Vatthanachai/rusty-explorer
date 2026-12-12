@@ -79,7 +79,7 @@ jobs:
           $version = $env:GITHUB_REF_NAME.Substring(1)
           & ./.velopack/vpk.exe --skip-updates pack -u rusty-explorer -v $version -p publish -e rusty-explorer.exe `
             --packTitle "Rusty Explorer" --runtime $runtime --channel $runtime -o packed `
-            -i crates/rf-app/assets/rusty-explorer.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#ff6a1a'
+            -i crates/rf-app/assets/rusty-explorer.ico -s crates/rf-app/assets/splash.gif --splashProgressColor '#22c55e'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           # The portable zip is what the Scoop bucket (Vatthanachai/scoop-rusty-explorer) installs; the app keeps its data in data\ beside it
           foreach ($kind in 'Setup.exe', 'Portable.zip') {
