@@ -1,7 +1,9 @@
-// Builds the Mac app icon (an .icns) from the rustyfiles logo, the same SVG the Windows icon
-// is made from (crates/rf-app/assets/rustyfiles.svg). macOS 26 puts icons that are not a
-// rounded square into a grey tile of its own, so the logo is set on a dark rounded square
-// (the brand's #050505 → #1c1c1f) on Apple's icon grid: an 824 px body in a 1024 px canvas.
+// Builds the Mac app icon (an .icns) from the logo, the same SVG the Windows icon is made from
+// (crates/rf-app/assets/rusty-explorer.svg). macOS 26 puts icons that are not a rounded square
+// into a grey tile of its own, so the icon is a rounded square on Apple's icon grid: an 824 px
+// body in a 1024 px canvas. The logo brings its own black tile (32-992 of its 1024 box), so it is
+// drawn scaled until that tile fills the body and clipped to Apple's corner, not set on a second
+// tile of ours.
 //
 // Usage: swift macos/tools/make_icon.swift <logo.svg> <out.icns>
 import AppKit
@@ -22,16 +24,17 @@ func render(_ px: Int) -> Data {
     let s = CGFloat(px) / 1024
     let body = NSRect(x: 100 * s, y: 100 * s, width: 824 * s, height: 824 * s)
     let tile = NSBezierPath(roundedRect: body, xRadius: 185 * s, yRadius: 185 * s)
-    NSGradient(starting: NSColor(srgbRed: 0x2a / 255, green: 0x2a / 255, blue: 0x2e / 255, alpha: 1),
-               ending: NSColor(srgbRed: 0x05 / 255, green: 0x05 / 255, blue: 0x06 / 255, alpha: 1))!
-        .draw(in: tile, angle: -90)
+    // the logo, its tile (960 of its 1024 units) over the whole body; Apple's corner is rounder
+    // than the logo's, so the clip hides the logo's own corners
+    NSGraphicsContext.saveGraphicsState()
+    tile.addClip()
+    let side = 824 * s * 1024 / 960
+    logo.draw(in: NSRect(x: body.midX - side / 2, y: body.midY - side / 2, width: side, height: side))
+    NSGraphicsContext.restoreGraphicsState()
     // a hairline of light along the top edge, as Apple's own dark icons have
     NSColor(white: 1, alpha: 0.10).setStroke()
     tile.lineWidth = max(1, 2 * s)
     tile.stroke()
-    // the logo, centred, filling about three quarters of the tile
-    let side = 824 * s * 0.80
-    logo.draw(in: NSRect(x: body.midX - side / 2, y: body.midY - side / 2, width: side, height: side))
     NSGraphicsContext.restoreGraphicsState()
     return rep.representation(using: .png, properties: [:])!
 }
