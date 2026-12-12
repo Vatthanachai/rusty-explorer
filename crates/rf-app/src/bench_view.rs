@@ -306,13 +306,14 @@ fn with_accent(text: &str, x: &str, accent: &str) -> String {
 }
 
 /// The result card as SVG (1200 × 675, the size social sites show whole), in the look of rustyfiles' posts: the near-black
-/// background with its dot grid and ember glow, the wordmark, a headline in Bricolage Grotesque that says in words what was
+/// background with its dot grid and green glow, the wordmark, a headline in Bricolage Grotesque that says in words what was
 /// measured, the bars, and the big numbers in Doto, each with what it counts and both times under it.
 fn card_svg(r: &Results) -> String {
     const INK: &str = "#f2f0ec";
     const DIM: &str = "#9d9ba2";
     const FAINT: &str = "#6c6a72";
-    const EMBER: &str = "#ff6a1a";
+    // the green of the logo's R (was ember orange before the green R icon)
+    const GREEN: &str = "#3ddc76";
     // (quoted: a family name with "96pt" in it is not a CSS identifier, and an unquoted one dropped the whole list)
     const HEAD: &str = "font-family=\"'Bricolage Grotesque 96pt', 'Bricolage Grotesque 96pt SemiBold', 'Segoe UI'\" font-weight=\"600\"";
     const BODY: &str = "font-family=\"'Bricolage Grotesque', 'Segoe UI'\" font-weight=\"400\"";
@@ -342,9 +343,9 @@ fn card_svg(r: &Results) -> String {
         r##"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">
 <defs>
 <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1" fill="#ffffff" fill-opacity="0.055"/></pattern>
-<radialGradient id="glow" cx="0.86" cy="0.02" r="0.62"><stop offset="0" stop-color="{EMBER}" stop-opacity="0.30"/><stop offset="1" stop-color="{EMBER}" stop-opacity="0"/></radialGradient>
-<radialGradient id="glow2" cx="0.02" cy="1.0" r="0.45"><stop offset="0" stop-color="#d9480f" stop-opacity="0.13"/><stop offset="1" stop-color="#d9480f" stop-opacity="0"/></radialGradient>
-<linearGradient id="hot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{EMBER}"/><stop offset="1" stop-color="#ff8a45"/></linearGradient>
+<radialGradient id="glow" cx="0.86" cy="0.02" r="0.62"><stop offset="0" stop-color="{GREEN}" stop-opacity="0.30"/><stop offset="1" stop-color="{GREEN}" stop-opacity="0"/></radialGradient>
+<radialGradient id="glow2" cx="0.02" cy="1.0" r="0.45"><stop offset="0" stop-color="#16a34a" stop-opacity="0.13"/><stop offset="1" stop-color="#16a34a" stop-opacity="0"/></radialGradient>
+<linearGradient id="hot" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="{GREEN}"/><stop offset="1" stop-color="#86efac"/></linearGradient>
 </defs>
 <rect width="{w}" height="{h}" fill="#050505"/>
 <rect width="{w}" height="{h}" fill="url(#dots)"/>
@@ -363,9 +364,9 @@ fn card_svg(r: &Results) -> String {
 
     // the headline, in words: what was opened, and how it went against File Explorer
     let second = match (ours, explorer) {
-        (Some(a), Some(b)) if b > a * 1.05 => with_accent(t!("Dosya Gezgini'nden {x} hızlı açar"), &times(b, a), EMBER),
+        (Some(a), Some(b)) if b > a * 1.05 => with_accent(t!("Dosya Gezgini'nden {x} hızlı açar"), &times(b, a), GREEN),
         (Some(_), Some(_)) => esc(t!("Dosya Gezgini kadar hızlı açar")),
-        (Some(a), None) => with_accent(t!("{x} içinde açar"), &ms(a), EMBER),
+        (Some(a), None) => with_accent(t!("{x} içinde açar"), &ms(a), GREEN),
         _ => String::new(),
     };
     s.push_str(&format!(
@@ -397,7 +398,7 @@ fn card_svg(r: &Results) -> String {
             if mine { "url(#hot)" } else { "#3a3940" },
             w - m,
             y + 15.0,
-            if mine { EMBER } else { DIM },
+            if mine { GREEN } else { DIM },
             esc(&ms(*v)),
             if *shared { " *" } else { "" },
         ));
@@ -451,7 +452,7 @@ fn card_svg(r: &Results) -> String {
                 None => esc(&num),
             };
             s.push_str(&format!(
-                r##"<text x="{x}" y="{}" fill="{EMBER}"><tspan {NUM} font-size="46">{}</tspan><tspan {HEAD} font-size="30" dx="3">{sign}</tspan><tspan {BODY} font-size="19" fill="{DIM}" dx="8">{}</tspan></text><text x="{x}" y="{}" {BODY} font-size="17" fill="{INK}">{}</text><text x="{x}" y="{}" {BODY} font-size="14" fill="{FAINT}">{}</text>"##,
+                r##"<text x="{x}" y="{}" fill="{GREEN}"><tspan {NUM} font-size="46">{}</tspan><tspan {HEAD} font-size="30" dx="3">{sign}</tspan><tspan {BODY} font-size="19" fill="{DIM}" dx="8">{}</tspan></text><text x="{x}" y="{}" {BODY} font-size="17" fill="{INK}">{}</text><text x="{x}" y="{}" {BODY} font-size="14" fill="{FAINT}">{}</text>"##,
                 cy + 50.0,
                 digits,
                 esc(c.word),
@@ -467,7 +468,7 @@ fn card_svg(r: &Results) -> String {
     let shared_note = if keep.iter().any(|x| x.2) { format!(" · * {}", t!("uygulama zaten çalışıyordu (sıfırdan açılış değil)")) } else { String::new() };
     // the program's name, not rustyfiles.com: that site is the original project's, not where this build comes from
     s.push_str(&format!(
-        r##"<text x="{m}" y="{}" {HEAD} font-size="20" fill="{EMBER}">{}</text><text x="{}" y="{}" {BODY} font-size="14" fill="{FAINT}" text-anchor="end">{}{}</text></svg>"##,
+        r##"<text x="{m}" y="{}" {HEAD} font-size="20" fill="{GREEN}">{}</text><text x="{}" y="{}" {BODY} font-size="14" fill="{FAINT}" text-anchor="end">{}{}</text></svg>"##,
         h - 34.0,
         esc(crate::i18n::NAME),
         w - m,
