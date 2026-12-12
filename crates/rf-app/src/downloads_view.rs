@@ -35,12 +35,13 @@ const HISTORY: usize = 100;
 /// The piece map's cells.
 const MAP_CELLS: usize = 120;
 
-/// HyperDownload's ember (its logo's colour) and the hot cap of a writing connection.
+/// HyperDownload's accent and the hot cap of a writing connection. Green like the app's R icon (it was ember orange, the old
+/// logo's colour); a middle green so the bars show on the light theme as well as the dark.
 pub fn ember() -> Hsla {
-    rgb(0xff6a1a).into()
+    rgb(0x22c55e).into()
 }
 fn ember_hot() -> Hsla {
-    rgb(0xffc59a).into()
+    rgb(0xbbf7d0).into()
 }
 
 /// A download the add-on is working on.
