@@ -322,7 +322,7 @@ manager, and if you turn it on it works in Explorer and on the desktop too (Sett
 Send files and folders to Rusty Explorer on your other computers on the same network, the way AirDrop
 does: right-click › **Send with Ferry**. Off until you turn it on in Settings › Ferry.
 
-<img alt="Settings › Ferry with two nearby devices, a paired Windows PC with its measured speed and a MacBook with an estimated one; a Windows notification asks whether to accept files from the MacBook, and the status bar shows a transfer at 61 percent" src="docs/readme/ferry.png" width="100%">
+<img alt="Settings › Ferry with two nearby devices, a paired Windows PC with its measured speed and a Windows laptop with an estimated one; a Windows notification asks whether to accept files from the laptop, and the status bar shows a transfer at 61 percent" src="docs/readme/ferry.png" width="100%">
 
 <sub>A drawing of Settings › Ferry with invented devices, in the app's own words and layout.</sub>
 
