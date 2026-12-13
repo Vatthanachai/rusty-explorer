@@ -7,10 +7,13 @@
 //! and at start only when "Check for a new version at start" is on (off by default: no request is made unless the user asks for it).
 //! The request carries no more than the program's name and version.
 //!
-//! THE DOWNLOAD IS VERIFIED. When the user asks for it, the Setup.exe is downloaded into their Downloads folder together with the
-//! `.sha256` file the release workflow publishes beside it, and kept only when its SHA-256 is the published one; a release without
-//! that file is not downloaded (its page is offered instead). The installer is hashed again just before it is started, so a file
-//! changed in the folder after the check is not run. What this does NOT prove: the `.sha256` sits in the same release, so whoever
+//! THE DOWNLOAD IS VERIFIED. When the user asks for it, the Setup.exe is downloaded together with the `.sha256` file the release
+//! workflow publishes beside it, and kept only when its SHA-256 is the published one; a release without that file is not downloaded
+//! (its page is offered instead). It goes into a folder made new and empty for it, not the Downloads folder: an installer looks for
+//! some of its DLLs in its own folder first, and Downloads is where a web page can leave a file without asking. Before it is
+//! started the installer is opened so that nothing can change or delete it, hashed again through that same handle, and started while
+//! the handle is still held: a file changed after the check is not run, not even one changed between that last hash and the start.
+//! What this does NOT prove: the `.sha256` sits in the same release, so whoever
 //! could replace the installer there could replace it too. It catches a broken or tampered download, not a compromised release; that
 //! would take a signed installer, which these are not. Nothing is installed without the user pressing the button.
 
@@ -226,17 +229,40 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// The SHA-256 of a file on disk, lower-case hex.
+/// The SHA-256 of a file on disk, lower-case hex. (The tests' only: the installer is hashed through [`hold_and_hash`].)
+#[cfg(test)]
 fn sha256_of(path: &Path) -> std::io::Result<String> {
     copy_hashing(std::fs::File::open(path)?, std::io::sink(), u64::MAX, |_| {}).map(|(h, _)| h)
+}
+
+/// `path` opened so that, while the handle lives, nobody else can write, rename or delete it (others may still read it, which is
+/// what starting it takes), and its SHA-256 read through that handle.
+fn hold_and_hash(path: &Path) -> std::io::Result<(std::fs::File, String)> {
+    use std::os::windows::fs::OpenOptionsExt;
+    // FILE_SHARE_READ alone: no FILE_SHARE_WRITE, no FILE_SHARE_DELETE
+    let mut file = std::fs::OpenOptions::new().read(true).share_mode(0x1).open(path)?;
+    let (hash, _) = copy_hashing(&mut file, std::io::sink(), u64::MAX, |_| {})?;
+    Ok((file, hash))
 }
 
 /// No installer is this big; a server that sends more is not sending one.
 const MAX_SETUP: u64 = 1 << 30;
 
-/// Where the installer is put: the user's Downloads folder (or the temporary folder when there is none).
-fn download_dir() -> PathBuf {
-    dirs::download_dir().unwrap_or_else(std::env::temp_dir)
+/// Where the installer is put: a folder made for it now under `base` (the temporary folder), so nothing was in it before. Not the
+/// Downloads folder (see the module notes), and not the app's own `%LOCALAPPDATA%\rusty-explorer`, which is the folder the installer
+/// installs into.
+fn download_dir(base: &Path) -> std::io::Result<PathBuf> {
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    for n in 0..100u32 {
+        let dir = base.join(format!("rusty-explorer-setup-{}-{stamp}-{n}", std::process::id()));
+        // (`create_dir`, not `create_dir_all`: one that is already there is someone else's, never used)
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Err(std::io::Error::other("no new folder for the installer could be made"))
 }
 
 /// Downloads `r`'s installer into `dir` and keeps it only when its SHA-256 is the published one. Blocking; sets
@@ -305,7 +331,10 @@ pub fn download_now(cx: &mut gpui_kit::App) {
     set(State::Downloading(r.version.clone(), 0));
     cx.spawn(async move |cx| {
         let version = r.version.clone();
-        let run = cx.background_executor().spawn(async move { download_verified(&r, &download_dir()) });
+        let run = cx.background_executor().spawn(async move {
+            let dir = download_dir(&std::env::temp_dir()).map_err(|e| DownloadError::Other(e.to_string()))?;
+            download_verified(&r, &dir)
+        });
         // (the percent moves on the card while it downloads)
         let mut run = std::pin::pin!(run);
         let result = loop {
@@ -325,17 +354,23 @@ pub fn download_now(cx: &mut gpui_kit::App) {
     cx.refresh_windows();
 }
 
-/// "Run the installer": hashed once more and started only when it is still the file that was verified.
+/// "Run the installer": held so that nothing can change it, hashed once more through that handle, and started while it is still
+/// held, only when it is still the file that was verified.
 pub fn run_setup(cx: &mut gpui_kit::App) {
     let State::Verified { path, sha256, .. } = state() else { return };
+    let (tx, rx) = futures::channel::oneshot::channel::<bool>();
+    // (a thread of its own, as before: the shell's start of a program is not for the interface's thread)
+    std::thread::spawn(move || {
+        let held = hold_and_hash(&path).ok().filter(|(_, h)| *h == sha256);
+        let started = held.is_some();
+        if let Some((_file, _)) = held {
+            // the handle (`_file`) is dropped only after the start: by then the program runs from the file
+            let _ = rf_win::shell::open(&path);
+        }
+        let _ = tx.send(started);
+    });
     cx.spawn(async move |cx| {
-        let check = path.clone();
-        let same = cx.background_executor().spawn(async move { sha256_of(&check).is_ok_and(|h| h == sha256) }).await;
-        if same {
-            std::thread::spawn(move || {
-                let _ = rf_win::shell::open(&path);
-            });
-        } else {
+        if !rx.await.unwrap_or(false) {
             set(State::DownloadFailed(DownloadError::ChangedSince));
             cx.update(|cx| cx.refresh_windows());
         }
@@ -537,6 +572,49 @@ mod tests {
         std::fs::write(&p, b"abc").unwrap();
         assert_eq!(sha256_of(&p).unwrap(), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
         let _ = std::fs::remove_file(&p);
+    }
+
+    #[test]
+    fn each_download_gets_a_new_empty_folder() {
+        let base = std::env::temp_dir().join(format!("rf-release-dirs-{}", std::process::id()));
+        std::fs::create_dir_all(&base).unwrap();
+        let a = download_dir(&base).unwrap();
+        // something left in the first folder (as a web page could leave a DLL in Downloads) never reaches the next download
+        std::fs::write(a.join("version.dll"), b"x").unwrap();
+        let b = download_dir(&base).unwrap();
+        assert_ne!(a, b);
+        assert!(b.starts_with(&base));
+        assert_eq!(std::fs::read_dir(&b).unwrap().count(), 0, "made empty, not found");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn the_held_installer_cannot_be_changed_or_deleted_until_it_is_let_go() {
+        let p = std::env::temp_dir().join(format!("rf-release-held-{}.exe", std::process::id()));
+        std::fs::write(&p, b"abc").unwrap();
+        let (file, hash) = hold_and_hash(&p).unwrap();
+        assert_eq!(hash, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert!(std::fs::OpenOptions::new().write(true).open(&p).is_err(), "no writing while held");
+        assert!(std::fs::remove_file(&p).is_err(), "no deleting while held");
+        assert!(std::fs::rename(&p, p.with_extension("old")).is_err(), "no swapping while held");
+        assert_eq!(std::fs::read(&p).unwrap(), b"abc", "reading, as starting it does, still works");
+        drop(file);
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    #[test]
+    fn a_held_program_still_starts() {
+        // a small program of Windows' own stands in for the installer
+        let Some(sys) = std::env::var_os("SystemRoot") else { return };
+        let dir = std::env::temp_dir().join(format!("rf-release-start-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let exe = dir.join("whoami.exe");
+        std::fs::copy(std::path::Path::new(&sys).join(r"System32\whoami.exe"), &exe).unwrap();
+        let (file, _) = hold_and_hash(&exe).unwrap();
+        let out = std::process::Command::new(&exe).output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        drop(file);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
