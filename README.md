@@ -82,7 +82,8 @@ sends files to and from rustyfiles on other devices.
 
 ## How fast
 
-These measurements are from the upstream project, taken before the rename, so the charts show its name, rustyfiles. Run Settings › Speed test to measure your own build.
+These measurements are from the upstream project, taken before the rename with rustyfiles 1.0.7 and 1.1.5; the charts carry the new name
+and colours (`tools/readme-cards/make_cards.py` draws them) but the numbers are the upstream ones. Run Settings › Speed test to measure your own build.
 
 <img alt="Opening folders: Rusty Explorer against File Explorer, Files, Arke and Sigma" src="docs/readme/compare-speed.png" width="100%">
 
