@@ -12,11 +12,10 @@
 //! 4. only when there is no tray window of Explorer's to pass it to, answer what a tray would (`model::ApplyOutcome::answer`; 0 for
 //!    everything else).
 //!
-//! PANICS. Step 3 runs inside `catch_unwind`. That is a help in the test and development profiles only: the release profile of this
-//! workspace sets `panic = "abort"`, where `catch_unwind` does nothing and a panic ends the process. What keeps a message from being
-//! lost there is the ORDER above (Explorer has the message before any of our own code that could panic has run), and the handler
-//! code is written not to panic (checked indexing and arithmetic in the model and the pixel code; the parser is fuzzed). A panic in a
-//! release build still ends the dock process, and the window with it (see `docs/design/tray-host.md`).
+//! PANICS. Step 3 runs inside `catch_unwind`: a panic there is counted and logged, and the host goes on (every profile unwinds; the
+//! release build aborted on a panic until 2026-12). What keeps the message itself from being lost is the ORDER above (Explorer has the
+//! message before any of our own code that could panic has run), and the handler code is still written not to panic (checked indexing
+//! and arithmetic in the model and the pixel code; the parser is fuzzed). See `docs/design/tray-host.md`.
 //!
 //! Every method takes `&self` and the window procedure may be entered again while it waits for Explorer in step 2: nothing here holds
 //! a lock across the relay.
@@ -138,8 +137,7 @@ impl Core {
         }
     }
 
-    /// Runs `f`. In a build that unwinds, a panic is counted and logged and `None` comes back. In the release profile (`panic =
-    /// "abort"`) this is just `Some(f())`: see the module docs.
+    /// Runs `f`. A panic is counted and logged and `None` comes back (every profile unwinds: see the module docs).
     fn guarded<T>(&self, f: impl FnOnce() -> T) -> Option<T> {
         match catch_unwind(AssertUnwindSafe(f)) {
             Ok(v) => Some(v),
@@ -500,7 +498,7 @@ mod tests {
 
     #[test]
     fn explorer_has_the_message_before_any_pixel_or_owner_work_starts() {
-        // Under `panic = "abort"` a bug in our own code ends the process, so nothing of ours may run before Explorer has the message.
+        // A bug in our own code may still end the process (a panic that cannot be caught), so nothing of ours may run before Explorer has the message.
         // The sender is still blocked in its SendMessage while we read the picture, so reading afterwards is safe.
         let r = rig(Some(200), CoreConfig::default());
         r.pixels.set(-256, 16, 16, 9); // 0xFFFFFF00 sign-extended

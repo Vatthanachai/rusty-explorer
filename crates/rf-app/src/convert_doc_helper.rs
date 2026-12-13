@@ -5,7 +5,7 @@
 //! WHY ITS OWN PROCESS. The readers take files from anywhere, and the Markdown one is a third-party parser (`markdown`): its
 //! `to_mdast` panics ("entered unreachable code: mismatched ... ListUnordered / ListOrdered") on as little as "- ```\n1.", a list
 //! item with an unclosed code fence before a numbered list, which a README can hold. The conversion ran on a worker thread of the
-//! app behind `catch_unwind`, and the release build aborts on a panic (`panic = "abort"`): converting such a file closed the file
+//! app behind `catch_unwind`, and the release build then aborted on a panic (`panic = "abort"`, until 2026-12): converting such a file closed the file
 //! manager. In a helper process the worst that happens is that this one file is reported as not converted, as for tables
 //! (`convert_table`; AGENTS.md: a part that fails must not take down another).
 //!

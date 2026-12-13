@@ -203,8 +203,8 @@ struct Comp {
 /// module's notes) or one whose 1/8 picture is smaller than `size`. `prep` runs at the start of every thread this starts
 /// (the caller lowers their priority there).
 ///
-/// A damaged file must not panic here: the release build aborts on a panic (`panic = "abort"`), so there is no `catch_unwind` to
-/// lean on. Every read of the file's bytes is checked, and a test feeds the decoder damaged files.
+/// A damaged file must not panic here: a decoder must not lean on `catch_unwind` (a panic in a GPUI task
+/// cannot unwind, and the release build aborted on every panic until 2026-12). Every read of the file's bytes is checked, and a test feeds the decoder damaged files.
 pub fn decode(bytes: &[u8], size: u32, threads: usize, skip_rows: bool, prep: &(dyn Fn() + Sync)) -> Option<DcJpeg> {
     if !bytes.starts_with(&[0xFF, 0xD8]) {
         return None;

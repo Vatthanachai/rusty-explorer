@@ -47,8 +47,8 @@
 //!
 //! FAILURE NEVER BREAKS THE WINDOW. On any error for a window the engine takes its glass off, lifts the capture exclusion, logs it and
 //! sets [`GlassState::Failed`]; the app then falls back to another backdrop. [`detach`] clears a failed window's entry. (A PANIC on the
-//! engine thread is caught and turned into the same failure only in debug builds and tests: the release profile is `panic = "abort"`, where
-//! a panic ends the process like any other panic of the app. The engine code therefore has no `unwrap` or `expect` on a path that can fail.)
+//! engine thread is caught and turned into the same failure; the release build unwinds as debug builds do. The engine code still has no
+//! `unwrap` or `expect` on a path that can fail.)
 //!
 //! THE BRIGHTNESS BEHIND THE GLASS. The loop guard reads one coarse level of each window's backdrop back at every draw that looks at the
 //! backdrop; the mean brightness of the part under the glass is worked out from the same bytes (`luma.rs`), kept per window and given
@@ -550,7 +550,7 @@ fn send(mut cmd: Cmd) -> bool {
     }
     let (tx, rx) = crossbeam_channel::unbounded();
     let spawned = std::thread::Builder::new().name("rf-glass".into()).spawn(move || {
-        // only effective in debug builds and tests (see the module docs): a release build aborts on a panic
+        // a panic of the engine becomes a failure of its windows (see the module docs)
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine::run(rx)));
         if r.is_err() {
             log::error!("glass: the engine thread panicked");

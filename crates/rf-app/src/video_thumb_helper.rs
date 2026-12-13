@@ -1,7 +1,7 @@
 //! The helper process of the video thumbnails: `rusty-explorer.exe --thumb-helper` (the file manager's side and the protocol are in
 //! `video_thumb`). It decodes a video's first picture on the graphics card and answers with the thumbnail's pixels.
 //!
-//! WHY ITS OWN PROCESS. The release profile aborts on a panic, and a graphics driver can crash outright: whichever of them happens
+//! WHY ITS OWN PROCESS. A panic in a GPUI task ends the whole process, and a graphics driver can crash outright: whichever of them happens
 //! while a file is decoded ends only this process, and the file manager shows the shell's thumbnail for that file.
 //!
 //! WHAT IT CAN DO. Only what its parent asks on stdin, one request after another: read the named video (read only), answer on stdout.

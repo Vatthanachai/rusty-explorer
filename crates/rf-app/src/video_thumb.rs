@@ -5,8 +5,8 @@
 //! against 15.7 s. The shell starts Media Foundation for each file; here the file's index is read, one picture is decoded by
 //! the video engine, converted and averaged down on the GPU, and only the thumbnail's pixels come back.
 //!
-//! WHY A PROCESS. The release profile is `panic = "abort"`: a panic in rustdecoder (a damaged or hostile file) or a graphics driver
-//! that crashes ends the whole process, and a thread with `catch_unwind` cannot hold that. A thumbnail is made while a folder is
+//! WHY A PROCESS. A graphics driver that crashes ends the whole process, and no `catch_unwind` holds that; so did a panic in rustdecoder
+//! (a damaged or hostile file) while the release profile was `panic = "abort"` (until 2026-12), and so does one in a GPUI task. A thumbnail is made while a folder is
 //! merely browsed, so the file manager must not be what dies. The decoding therefore runs in this same exe started as
 //! `rusty-explorer.exe --thumb-helper` (see `video_thumb_helper`); this file is the side of the file manager.
 //!

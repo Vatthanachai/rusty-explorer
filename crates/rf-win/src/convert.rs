@@ -89,8 +89,8 @@ pub fn pictures(sources: &[PathBuf], format: PictureFormat, options: &PictureOpt
                 if cancel.load(Ordering::Relaxed) {
                     return None;
                 }
-                // (a decoder that panics on a broken file ends this file, not the batch. Only where panics unwind: the released
-                // build aborts on a panic, here as for every picture decoder in the app; the lasting answer is a helper process)
+                // (a decoder that panics on a broken file ends this file, not the batch: the release build unwinds; only a panic in a
+                // GPUI task cannot, so this runs outside one)
                 let result = std::panic::catch_unwind(|| picture(source, format, options)).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read as a picture")));
                 let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 progress(done.fetch_add(1, Ordering::Relaxed) + 1, total, &name);
