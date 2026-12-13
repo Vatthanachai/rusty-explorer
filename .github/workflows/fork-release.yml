@@ -102,12 +102,39 @@ jobs:
     permissions:
       contents: write
     steps:
+      # only the public key the app carries, from the tagged commit: the signatures are checked against it below
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: crates/rf-app/assets/release-key.der
+          sparse-checkout-cone-mode: false
       - name: Download release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: windows-*-release
           path: release-assets/
           merge-multiple: true
+      # The app downloads an update only when its .sha256 carries this signature (crates/rf-app/src/release_check.rs). The private key
+      # is in this secret only; without it nothing is published.
+      - name: Sign the checksums
+        working-directory: release-assets
+        shell: bash
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [[ -z "$RELEASE_SIGNING_KEY" ]]; then
+            echo "The RELEASE_SIGNING_KEY secret is not set; the release is not published unsigned." >&2
+            exit 1
+          fi
+          key="$RUNNER_TEMP/release-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key")
+          for sum in *.sha256; do
+            sha256sum --check --strict "$sum"
+            openssl pkeyutl -sign -inkey "$key" -rawin -in "$sum" -out "$sum.sig"
+            # against the key in the app: a wrong secret fails here, not on the users' PCs
+            openssl pkeyutl -verify -pubin -keyform DER -inkey "$GITHUB_WORKSPACE/crates/rf-app/assets/release-key.der" -rawin -in "$sum" -sigfile "$sum.sig"
+          done
       - name: Publish GitHub release
         working-directory: release-assets
         shell: bash
@@ -120,7 +147,7 @@ jobs:
             for kind in Setup.exe Portable.zip; do
               asset="rusty-explorer-${GITHUB_REF_NAME}-win-$arch-$kind"
               sha256sum --check --strict "$asset.sha256"
-              assets+=("$asset" "$asset.sha256")
+              assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
             done
           done
           tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
@@ -134,5 +161,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
-            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64), or unzip the Portable.zip anywhere. These installers are unsigned and in-app updates are disabled.' \
+            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64), or unzip the Portable.zip anywhere. These installers are unsigned and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der).' \
             --generate-notes "${release_options[@]}"

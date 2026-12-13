@@ -8,14 +8,18 @@
 //! The request carries no more than the program's name and version.
 //!
 //! THE DOWNLOAD IS VERIFIED. When the user asks for it, the Setup.exe is downloaded together with the `.sha256` file the release
-//! workflow publishes beside it, and kept only when its SHA-256 is the published one; a release without that file is not downloaded
-//! (its page is offered instead). It goes into a folder made new and empty for it, not the Downloads folder: an installer looks for
+//! workflow publishes beside it and that file's Ed25519 signature (`.sha256.sig`), and kept only when the signature is one made with
+//! this project's key ([`RELEASE_KEY`]) and the installer's SHA-256 is the one so signed; a release without both files is not
+//! downloaded (its page is offered instead). It goes into a folder made new and empty for it, not the Downloads folder: an installer looks for
 //! some of its DLLs in its own folder first, and Downloads is where a web page can leave a file without asking. Before it is
 //! started the installer is opened so that nothing can change or delete it, hashed again through that same handle, and started while
 //! the handle is still held: a file changed after the check is not run, not even one changed between that last hash and the start.
-//! What this does NOT prove: the `.sha256` sits in the same release, so whoever
-//! could replace the installer there could replace it too. It catches a broken or tampered download, not a compromised release; that
-//! would take a signed installer, which these are not. Nothing is installed without the user pressing the button.
+//! Why signed: the `.sha256` sits in the same release, so whoever could replace the installer there (a stolen token, a broken
+//! workflow) could replace it too. The signing key is in no release and in no file of the repository, only in the release
+//! workflow's secrets, so a changed release cannot carry a valid signature. The signed text names the installer, and the installer's
+//! name the release's tag: an older signed installer put up under a newer tag is refused too. What it still does NOT prove: that the
+//! workflow itself built what it signed (the installers are not Authenticode-signed either). Nothing is installed without the user
+//! pressing the button.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -35,12 +39,14 @@ pub struct Release {
     pub setup: Option<(String, String)>,
     /// The `.sha256` file published beside that Setup.exe, when there is one.
     pub checksum: Option<String>,
+    /// That file's signature (`.sha256.sig`), when there is one.
+    pub signature: Option<String>,
 }
 
 impl Release {
-    /// Whether the installer can be downloaded and verified: both files are there.
+    /// Whether the installer can be downloaded and verified: all three files are there.
     pub fn verifiable(&self) -> bool {
-        self.setup.is_some() && self.checksum.is_some()
+        self.setup.is_some() && self.checksum.is_some() && self.signature.is_some()
     }
 }
 
@@ -67,6 +73,8 @@ pub enum DownloadError {
     NoChecksum,
     /// The installer changed in the folder after it was verified: it is not started.
     ChangedSince,
+    /// The `.sha256` file is not signed with this project's key (or its signature is missing): nothing is downloaded.
+    BadSignature,
     Other(String),
 }
 
@@ -101,11 +109,11 @@ fn on_github(url: &str) -> bool {
 }
 
 /// The newest release in GitHub's answer to `/releases` (`json`) that is newer than `current`: drafts never, pre-releases only with
-/// `betas`; its Setup.exe is the asset whose name ends in `-win-<arch>-Setup.exe`. `None` when nothing is newer (or the answer is not a
-/// list of releases). Pure.
+/// `betas`; its Setup.exe is the asset the release workflow names after the tag, `rusty-explorer-<tag>-win-<arch>-Setup.exe` (that
+/// name is in the signed `.sha256`, so an installer of another version under this tag is not taken). `None` when nothing is newer (or
+/// the answer is not a list of releases). Pure.
 pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Release> {
     let list: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
-    let suffix = format!("-win-{arch}-Setup.exe");
     let mut best: Option<Release> = None;
     for r in &list {
         if r["draft"].as_bool().unwrap_or(false) || (r["prerelease"].as_bool().unwrap_or(false) && !betas) {
@@ -128,13 +136,15 @@ pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Rele
                 Some((name.to_string(), url.to_string()))
             })
         };
-        let setup = asset(&|n: &str| n.ends_with(&suffix));
-        let checksum = setup.as_ref().and_then(|(name, _)| {
-            let sum = format!("{name}.sha256");
-            asset(&|n: &str| n == sum).map(|(_, url)| url)
-        });
+        let setup_name = format!("rusty-explorer-{}-win-{arch}-Setup.exe", tag.trim());
+        let setup = asset(&|n: &str| n == setup_name);
+        let beside = |ext: &str| {
+            let want = format!("{setup_name}{ext}");
+            setup.as_ref().and_then(|_| asset(&|n: &str| n == want)).map(|(_, url)| url)
+        };
+        let (checksum, signature) = (beside(".sha256"), beside(".sha256.sig"));
         let page = r["html_url"].as_str().filter(|u| on_github(u)).map(str::to_string).unwrap_or_else(|| format!("{}/releases/tag/{tag}", crate::installer::REPO));
-        best = Some(Release { version, page, setup, checksum });
+        best = Some(Release { version, page, setup, checksum, signature });
     }
     best
 }
@@ -185,8 +195,9 @@ pub fn check_now(cx: &mut gpui_kit::App) {
     cx.refresh_windows();
 }
 
-/// The SHA-256 a `.sha256` file names for `file_name`: its first line, "<64 hex digits>" and, when there is one, the file's name after
-/// it ("<hash>  name" or "<hash> *name", as `sha256sum` writes it), which must be the installer's. Lower case. Pure.
+/// The SHA-256 a `.sha256` file names for `file_name`: its first line, "<64 hex digits>" and the file's name after it ("<hash>  name"
+/// or "<hash> *name", as `sha256sum` writes it), which must be the installer's. The name is required: it is what ties the signed hash
+/// to this release's installer. Lower case. Pure.
 pub fn parse_checksum(text: &str, file_name: &str) -> Option<String> {
     let line = text.trim_start_matches('\u{feff}').lines().find(|l| !l.trim().is_empty())?;
     let mut parts = line.split_whitespace();
@@ -194,12 +205,23 @@ pub fn parse_checksum(text: &str, file_name: &str) -> Option<String> {
     if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
-    if let Some(name) = parts.next()
-        && name.trim_start_matches('*') != file_name
-    {
+    if parts.next()?.trim_start_matches('*') != file_name {
         return None;
     }
     Some(hash.to_ascii_lowercase())
+}
+
+/// The public half of the key the release workflow signs each `.sha256` with: Ed25519, as `openssl pkey -pubout -outform DER` writes
+/// it (a 12-byte header, then the 32-byte key). The private half is only in the workflow's secrets (`RELEASE_SIGNING_KEY`).
+const RELEASE_KEY: &[u8] = include_bytes!("../assets/release-key.der");
+
+/// The DER header of an Ed25519 public key (SubjectPublicKeyInfo, OID 1.3.101.112).
+const ED25519_DER_HEADER: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+
+/// Whether `sig` is the Ed25519 signature of `text` by `key` (in the DER form of [`RELEASE_KEY`]). Pure.
+fn signed_by(key: &[u8], text: &[u8], sig: &[u8]) -> bool {
+    let Some(raw) = key.strip_prefix(&ED25519_DER_HEADER[..]).filter(|k| k.len() == 32) else { return false };
+    ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, raw).verify(text, sig).is_ok()
 }
 
 /// Copies `from` into `to` while hashing it: (SHA-256 in lower-case hex, bytes). Stops with an error past `max` bytes. `progress` is
@@ -265,10 +287,10 @@ fn download_dir(base: &Path) -> std::io::Result<PathBuf> {
     Err(std::io::Error::other("no new folder for the installer could be made"))
 }
 
-/// Downloads `r`'s installer into `dir` and keeps it only when its SHA-256 is the published one. Blocking; sets
-/// `State::Downloading` as it goes.
+/// Downloads `r`'s installer into `dir` and keeps it only when its SHA-256 is the published one and that is signed with
+/// [`RELEASE_KEY`]. Blocking; sets `State::Downloading` as it goes.
 fn download_verified(r: &Release, dir: &Path) -> Result<(PathBuf, String), DownloadError> {
-    let (Some((name, url)), Some(sum_url)) = (&r.setup, &r.checksum) else { return Err(DownloadError::NoChecksum) };
+    let (Some((name, url)), Some(sum_url), Some(sig_url)) = (&r.setup, &r.checksum, &r.signature) else { return Err(DownloadError::NoChecksum) };
     let ua = format!("rusty-explorer/{}", crate::installer::version());
     // (a download takes as long as it takes; only a connection that stops sending is given up on)
     let agent: ureq::Agent = ureq::Agent::config_builder()
@@ -278,13 +300,22 @@ fn download_verified(r: &Release, dir: &Path) -> Result<(PathBuf, String), Downl
         .build()
         .into();
     let other = |e: &dyn std::fmt::Display| DownloadError::Other(e.to_string());
-    // the published SHA-256 first: without it nothing is downloaded
-    let mut resp = agent.get(sum_url).header("User-Agent", &ua).call().map_err(|e| other(&e))?;
-    if resp.status() != 200 {
-        return Err(DownloadError::NoChecksum);
+    // (a small file as its bytes: the signature is over those exactly)
+    let small = |url: &str, missing: DownloadError| -> Result<Vec<u8>, DownloadError> {
+        let mut resp = agent.get(url).header("User-Agent", &ua).call().map_err(|e| other(&e))?;
+        if resp.status() != 200 {
+            return Err(missing);
+        }
+        resp.body_mut().with_config().limit(4096).read_to_vec().map_err(|_| missing)
+    };
+    // the published SHA-256 and its signature first: without both nothing is downloaded
+    let text = small(sum_url, DownloadError::NoChecksum)?;
+    let sig = small(sig_url, DownloadError::BadSignature)?;
+    if !signed_by(RELEASE_KEY, &text, &sig) {
+        log::warn!("release check: the .sha256 of {name} is not signed with this project's key");
+        return Err(DownloadError::BadSignature);
     }
-    let text = resp.body_mut().with_config().limit(4096).read_to_string().map_err(|_| DownloadError::NoChecksum)?;
-    let want = parse_checksum(&text, name).ok_or(DownloadError::NoChecksum)?;
+    let want = std::str::from_utf8(&text).ok().and_then(|t| parse_checksum(t, name)).ok_or(DownloadError::NoChecksum)?;
     let mut resp = agent.get(url).header("User-Agent", &ua).call().map_err(|e| other(&e))?;
     if resp.status() != 200 {
         return Err(DownloadError::Other(format!("GitHub {}", resp.status())));
@@ -419,7 +450,7 @@ mod tests {
     #[test]
     fn a_newer_release_is_found_with_the_setup_of_this_architecture() {
         let json = list(vec![
-            release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Setup.exe", "rusty-explorer-v1.1.7-win-arm64-Setup.exe", "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256"]),
+            release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Setup.exe", "rusty-explorer-v1.1.7-win-arm64-Setup.exe", "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256", "rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256.sig"]),
             release("v1.1.6", false, false, &["rusty-explorer-v1.1.6-win-x64-Setup.exe"]),
         ]);
         let r = newest(&json, "1.1.6", false, "x64").unwrap();
@@ -427,6 +458,7 @@ mod tests {
         let url = |n: &str| format!("https://github.com/Vatthanachai/rusty-explorer/releases/download/v1.1.7/{n}");
         assert_eq!(r.setup, Some(("rusty-explorer-v1.1.7-win-x64-Setup.exe".to_string(), url("rusty-explorer-v1.1.7-win-x64-Setup.exe"))));
         assert_eq!(r.checksum, Some(url("rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256")), "the .sha256 beside it");
+        assert_eq!(r.signature, Some(url("rusty-explorer-v1.1.7-win-x64-Setup.exe.sha256.sig")), "and its signature");
         assert!(r.verifiable());
         assert_eq!(r.page, "https://github.com/Vatthanachai/rusty-explorer/releases/tag/v1.1.7");
         let arm = newest(&json, "1.1.6", false, "arm64").unwrap();
@@ -488,8 +520,70 @@ mod tests {
         assert_eq!(r.page, format!("{}/releases/tag/v1.1.7", crate::installer::REPO));
     }
 
+    #[test]
+    fn a_setup_of_another_version_under_this_tag_is_not_taken() {
+        // an older installer, its .sha256 and signature all genuine, put up again under a newer tag: that would install the old one
+        let old = "rusty-explorer-v1.1.6-win-x64-Setup.exe";
+        let json = list(vec![release("v1.1.8", false, false, &[old, &format!("{old}.sha256"), &format!("{old}.sha256.sig")])]);
+        let r = newest(&json, "1.1.7", false, "x64").unwrap();
+        assert_eq!(r.setup, None);
+        assert!(!r.verifiable());
+    }
+
+    #[test]
+    fn without_its_signature_a_setup_is_not_downloaded() {
+        let name = "rusty-explorer-v1.1.7-win-x64-Setup.exe";
+        let json = list(vec![release("v1.1.7", false, false, &[name, &format!("{name}.sha256")])]);
+        let r = newest(&json, "1.1.6", false, "x64").unwrap();
+        assert!(r.checksum.is_some());
+        assert_eq!(r.signature, None);
+        assert!(!r.verifiable(), "a .sha256 alone proves nothing about who made the release");
+        let dir = std::env::temp_dir().join(format!("rf-release-unsigned-{}", std::process::id()));
+        assert_eq!(download_verified(&r, &dir), Err(DownloadError::NoChecksum), "and nothing is fetched for it");
+        assert!(!dir.exists());
+    }
+
+    /// `key`'s public half in the DER form of [`RELEASE_KEY`].
+    fn der(pair: &ring::signature::Ed25519KeyPair) -> Vec<u8> {
+        use ring::signature::KeyPair;
+        [&ED25519_DER_HEADER[..], pair.public_key().as_ref()].concat()
+    }
+
+    fn new_pair() -> ring::signature::Ed25519KeyPair {
+        let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+        ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap()
+    }
+
+    #[test]
+    fn a_signature_counts_only_for_its_own_text_and_key() {
+        let (pair, other) = (new_pair(), new_pair());
+        let text = format!("{HASH}  rusty-explorer-v1.1.7-win-x64-Setup.exe\n");
+        let sig = pair.sign(text.as_bytes());
+        assert!(signed_by(&der(&pair), text.as_bytes(), sig.as_ref()));
+        let changed = text.replacen('0', "1", 1);
+        assert!(!signed_by(&der(&pair), changed.as_bytes(), sig.as_ref()), "another hash");
+        assert!(!signed_by(&der(&other), text.as_bytes(), sig.as_ref()), "another key");
+        assert!(!signed_by(&der(&pair), text.as_bytes(), &sig.as_ref()[..63]), "cut short");
+        assert!(!signed_by(&der(&pair), text.as_bytes(), &[]), "none");
+        assert!(!signed_by(&der(&pair)[12..], text.as_bytes(), sig.as_ref()), "a key without its header is not read");
+    }
+
+    /// The key in the repository is the release workflow's: this text was signed with its private half the way the workflow signs a
+    /// `.sha256` (`openssl pkeyutl -sign -rawin`). The text is no checksum, so the signature is of no use to anyone else.
+    #[test]
+    fn the_release_key_checks_what_the_workflow_signs() {
+        assert_eq!(RELEASE_KEY.len(), 44);
+        assert!(RELEASE_KEY.starts_with(&ED25519_DER_HEADER));
+        let text = "Rusty Explorer release key check, not a checksum.\n";
+        assert_eq!(parse_checksum(text, "rusty-explorer-v1.1.7-win-x64-Setup.exe"), None);
+        let sig = "04bfb6669d3d4218e236a2d9a3d9eefa36638750c3be8d5fb5217d0d853f8d6e8634031c5ae94f2adc6c680b1f2b9aee14beef3f6be401408115d4f1062fab02";
+        let sig: Vec<u8> = (0..sig.len()).step_by(2).map(|i| u8::from_str_radix(&sig[i..i + 2], 16).unwrap()).collect();
+        assert!(signed_by(RELEASE_KEY, text.as_bytes(), &sig));
+        assert!(!signed_by(RELEASE_KEY, b"Rusty Explorer release key check, not a checksum.", &sig), "one byte less");
+    }
+
     /// Manual, needs the network: this repository's real releases are read and an older copy is offered the newest one with its
-    /// Setup.exe. `cargo test -p rf-app --lib release_check::tests::the_real_releases_offer_a_setup -- --ignored --nocapture`
+    /// Setup.exe. Needs a release made after the signing began: older ones publish no `.sha256.sig`. `cargo test -p rf-app --lib release_check::tests::the_real_releases_offer_a_setup -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn the_real_releases_offer_a_setup() {
@@ -499,11 +593,11 @@ mod tests {
         let r = newest(&text, "0.0.1", false, "x64").expect("a release");
         println!("{r:?}");
         assert!(r.setup.as_ref().is_some_and(|(n, _)| n.ends_with("-win-x64-Setup.exe")), "{r:?}");
-        assert!(r.verifiable(), "the release publishes the .sha256: {r:?}");
+        assert!(r.verifiable(), "the release publishes the .sha256 and its signature: {r:?}");
     }
 
     /// Against the real repository: the newest installer comes down, matches its published SHA-256, and a copy changed by one byte
-    /// does not (run by hand: `cargo test -p rf-app --features rf-app/no-app-updates the_real_installer -- --ignored`).
+    /// does not (needs a signed release, like the test above; run by hand: `cargo test -p rf-app --features rf-app/no-app-updates the_real_installer -- --ignored`).
     #[test]
     #[ignore]
     fn the_real_installer_downloads_and_verifies() {
@@ -532,7 +626,6 @@ mod tests {
         assert_eq!(parse_checksum(&format!("{HASH}  {name}"), name).as_deref(), Some(HASH));
         assert_eq!(parse_checksum(&format!("{HASH} *{name}\n"), name).as_deref(), Some(HASH), "binary mode");
         assert_eq!(parse_checksum(&format!("{}  {name}", HASH.to_uppercase()), name).as_deref(), Some(HASH), "upper case is the same hash");
-        assert_eq!(parse_checksum(HASH, name).as_deref(), Some(HASH), "the hash alone");
         assert_eq!(parse_checksum(&format!("\u{feff}\n{HASH}  {name}"), name).as_deref(), Some(HASH), "a BOM and a blank line first");
     }
 
@@ -542,6 +635,7 @@ mod tests {
         assert_eq!(parse_checksum(&format!("{HASH}  rusty-explorer-v1.1.6-win-arm64-Setup.exe"), name), None, "another file's");
         assert_eq!(parse_checksum(&format!("{}  {name}", &HASH[..63]), name), None, "too short");
         assert_eq!(parse_checksum(&format!("{}g  {name}", &HASH[..63]), name), None, "not hex");
+        assert_eq!(parse_checksum(HASH, name), None, "the hash alone: the name is what ties it to this installer");
         assert_eq!(parse_checksum("", name), None);
         assert_eq!(parse_checksum("<html>Not Found</html>", name), None);
     }

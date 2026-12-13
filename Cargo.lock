@@ -6821,6 +6821,7 @@ dependencies = [
  "rf-nearby",
  "rf-player",
  "rf-win",
+ "ring",
  "rustdecoder",
  "serde",
  "serde_json",

@@ -5825,12 +5825,13 @@ fn release_card(p: &Palette) -> AnyElement {
         State::UpToDate => t!("rustyfiles güncel.").to_string(),
         State::Available(r) if r.verifiable() => format!("{} {}", t!("Yeni sürüm var:"), r.version),
         // (nothing to check it against: not downloaded, the page is offered)
-        State::Available(r) => format!("{} {}. {}", t!("Yeni sürüm var:"), r.version, t!("This release publishes no SHA-256; the installer is not downloaded.")),
+        State::Available(r) => format!("{} {}. {}", t!("Yeni sürüm var:"), r.version, t!("This release publishes no signed SHA-256; the installer is not downloaded.")),
         State::Failed(e) => format!("{} {e}", t!("Denetlenemedi:")),
         State::Downloading(v, pct) => format!("{} {v} · {}", t!("İndiriliyor:"), crate::i18n::pct(*pct as f32)),
-        State::Verified { version, .. } => format!("{} {version}. {}", t!("İndirildi:"), t!("Its SHA-256 matches the published one.")),
+        State::Verified { version, .. } => format!("{} {version}. {}", t!("İndirildi:"), t!("Its SHA-256 matches the one signed with this project's key.")),
         State::DownloadFailed(DownloadError::Mismatch) => t!("The downloaded file's SHA-256 does not match the published one; the file was deleted.").to_string(),
         State::DownloadFailed(DownloadError::NoChecksum) => t!("This release publishes no readable SHA-256; the installer was not downloaded.").to_string(),
+        State::DownloadFailed(DownloadError::BadSignature) => t!("The release's SHA-256 is not signed with this project's key; the installer was not downloaded.").to_string(),
         State::DownloadFailed(DownloadError::ChangedSince) => t!("The installer changed after it was verified; it was not started.").to_string(),
         State::DownloadFailed(DownloadError::Other(e)) => format!("{} {e}", t!("Could not download:")),
     };

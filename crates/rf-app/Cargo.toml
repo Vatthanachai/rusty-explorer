@@ -22,6 +22,8 @@ path = "src/bin/directlook.rs"
 # feature has no dependencies of its own, and it reaches Velopack's downloads too (one ureq in the tree).
 ureq = { version = "3.5", features = ["socks-proxy"] }
 sha2.workspace = true
+# the update's checksum is checked against the release key's Ed25519 signature (already in the tree through rf-nearby)
+ring = "0.17"
 rf-core.workspace = true
 # the Open/Save dialog request types (the DLL itself is a separate build output)
 rf-dialog = { path = "../rf-dialog" }
