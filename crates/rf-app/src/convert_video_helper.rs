@@ -2,7 +2,7 @@
 //! <quality> <fps> <gif side> <at ms>` (the file manager's side and the protocol are in `convert_video`; the work is
 //! `rf_win::convert_video`).
 //!
-//! WHY ITS OWN PROCESS. The release profile aborts on a panic, and a video decoder, an encoder or a graphics driver can crash outright
+//! WHY ITS OWN PROCESS. A panic in a GPUI task ends the whole process, and a video decoder, an encoder or a graphics driver can crash outright
 //! on a broken or odd file: whichever of them happens ends only this process, and the conversion is reported as failed.
 //!
 //! WHAT IT CAN DO. Read the one video named on its command line (read only) and write the one new file named there, which the caller

@@ -81,7 +81,7 @@ pub(crate) fn github_alerts(md: &str) -> String {
 ///
 /// gpui-base 0.9.0 draws an HTML block through its own HTML parser, and every paragraph that parser makes gets the same element id
 /// (`"p"`, it has no place in the source to tell them apart). Two of them share one layout state, the second reads the first one's
-/// cached lines, and `inline_flow.rs:498` indexes past the end: a panic, so the app closes (`panic = "abort"`). Every README with
+/// cached lines, and `inline_flow.rs:498` indexes past the end: a panic while drawing, so the app closes (it cannot unwind out of the window procedure). Every README with
 /// a centred header did it. gpui-base 0.9.1 fixes it but needs gpui-pre 0.3.12, and our GPUI fork is 0.3.11; until then no HTML
 /// block reaches the parser. Links stay links (`[text](url)`), `<b>` / `<i>` stay bold / italic, `<h1>`..`<h6>` stay headings,
 /// a picture leaves its alt text, every other tag and every comment goes. HTML inside an ordinary paragraph is left alone (that

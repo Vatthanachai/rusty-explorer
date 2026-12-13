@@ -211,8 +211,8 @@ mod tests {
         }
     }
 
-    /// The release build aborts on a panic (`panic = "abort"`), so the `catch_unwind` above holds nothing there: the decoder itself
-    /// must not panic on any bytes. Random damage to the head and to the scan, with and without a restart interval, decoded
+    /// The `catch_unwind` above holds nothing where a panic cannot unwind (a GPUI task; any release build before 2026-12): the decoder
+    /// itself must not panic on any bytes. Random damage to the head and to the scan, with and without a restart interval, decoded
     /// directly (a panic fails this test) on one thread and on several.
     #[test]
     fn damaged_files_never_panic_the_decoder() {

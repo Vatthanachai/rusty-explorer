@@ -2,8 +2,8 @@
 //! that reads one table file (CSV, XLSX, XLS, ODS, JSON...) and writes the converted one(s) next to it, and the Status Center job's
 //! way of running it (`convert_files`).
 //!
-//! WHY ITS OWN PROCESS. A workbook is a file from anywhere, read by third-party parsers (calamine) in a build that aborts on a panic
-//! (`panic = "abort"`), and a huge or hostile file can also take very long or fill the memory. In a helper process the worst that
+//! WHY ITS OWN PROCESS. A workbook is a file from anywhere, read by third-party parsers (calamine) where a panic in a GPUI task ends
+//! the whole process, and a huge or hostile file can also take very long or fill the memory. In a helper process the worst that
 //! happens is that this one file is reported as not converted; the file manager and its other jobs go on (AGENTS.md: a part that
 //! fails must not take down another).
 //!

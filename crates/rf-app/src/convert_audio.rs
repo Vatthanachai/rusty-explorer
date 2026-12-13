@@ -2,7 +2,8 @@
 //! converts ONE file (`rf_win::convert_audio::convert_file`) and tells what it does on stdout, one line at a time:
 //! `DEST <path>` when the new file exists, `P <permille>` as it goes, and at the end `OK <path>` or `ERR <why>`.
 //!
-//! WHY ITS OWN PROCESS. The decoders are third party code reading files of any origin, the release profile aborts on a panic, and
+//! WHY ITS OWN PROCESS. The decoders are third party code reading files of any origin, a panic in a GPUI task ends the whole process (it cannot unwind out of
+//! Windows' callbacks), and
 //! Windows' encoders are drivers of a kind: whatever goes wrong with one file ends that process only, and the file manager says so
 //! for that file and goes on with the rest.
 //!

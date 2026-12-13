@@ -200,7 +200,10 @@ opt-level = 2
 opt-level = 3
 lto = "thin"
 codegen-units = 4
-panic = "abort"
+# Unwind, as debug builds and tests always have: the `catch_unwind` of our own threads (the tray host, the taskbar, glass, the shell
+# engine guard, the picture converter, the thumbnail store and more) holds a panic in a released build too, instead of the process
+# ending. A panic in a GPUI task or a window procedure still ends the process: it cannot unwind out of Windows' callbacks (Rust 1.81+).
+panic = "unwind"
 strip = true
 debug = false
 

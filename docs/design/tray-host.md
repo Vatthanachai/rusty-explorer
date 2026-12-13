@@ -252,12 +252,11 @@ from the interface's rectangle; (2) pass the message on and take Explorer's answ
 the owner, update the model; (4) answer. The icon's picture is still alive in step 3: the sender is blocked in its own
 `SendMessage` until our window procedure returns, and only then may it destroy its `HICON`.
 
-**Panics.** Step 3 sits inside `catch_unwind`, and so does the whole window procedure. That helps in the test and development
-profiles ONLY: the release profile of this workspace sets `panic = "abort"`, where `catch_unwind` does nothing and a panic anywhere in
-the handler ends the dock's process. The window goes with the process and Explorer's is first again; what the order buys is that
-the message that was being handled has already reached Explorer. Nothing is promised beyond that: a panic in the host takes the dock
-down. The code is written not to panic (checked indexing and arithmetic in the model and the pixel code; the parser is fuzzed), and
-the `handler_panics` count exists for the unwinding profiles.
+**Panics.** Step 3 sits inside `catch_unwind`, and so does the whole window procedure. Every profile unwinds (the release profile
+set `panic = "abort"` until 2026-12, where a panic anywhere in the handler ended the dock's process): a panic in the handler is
+counted in `handler_panics` and logged, and the host goes on. What the order buys is that the message that was being handled has
+already reached Explorer, so even a panic that cannot be caught loses no message. The code is still written not to panic (checked
+indexing and arithmetic in the model and the pixel code; the parser is fuzzed).
 
 A test sends 6000 random and mutated blocks and checks that each one was passed on exactly once. Other tests check the order
 (`nothing_of_ours_runs_before_explorer...`: at the moment the relay sees the message no counter of ours has moved; the pixels are
@@ -313,8 +312,8 @@ the real `Shell_NotifyIconGetRect` for a known rectangle, and keep the packing f
 * The window procedure can be entered again while it waits for Explorer: another program's `WM_COPYDATA` is delivered to a thread that
   is inside `SendMessageTimeout`. Nothing is borrowed across that wait (the `Core` is behind an `Rc` that is cloned out of its cell,
   the relay's cache lock is released before the send). A test makes a second message arrive inside the relay.
-* The whole window procedure is inside `catch_unwind`, which keeps a panic from crossing the `extern "system"` boundary in the
-  unwinding profiles. In the release profile (`panic = "abort"`) it does nothing; see the forwarding rule.
+* The whole window procedure is inside `catch_unwind`, which keeps a panic from crossing the `extern "system"` boundary (where it
+  would end the process); see the forwarding rule.
 * The 250 ms keeper asks `FindWindow("Shell_TrayWnd")` which window is first (the very call programs make; the window manager stops
   at the first match) and raises OUR window only when it is not. It no longer walks every top-level window. `raised` counts the
   raises: a number that keeps growing means Explorer re-asserts its own place and the keeper is fighting it (a finding for the

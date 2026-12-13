@@ -21,10 +21,9 @@
 //! THE WINDOW PROCEDURE. It can be entered again while it waits for Explorer (another program's `WM_COPYDATA` is delivered to a thread
 //! inside `SendMessageTimeout`), so it keeps no `RefCell` borrowed across a call that can wait: the `Core` is behind an `Rc` that is
 //! cloned out of its cell for the call, and the lifecycle's cell is borrowed only for the short window operations. A panic must not
-//! cross the `extern "system"` boundary (that aborts the process): the whole procedure runs inside `catch_unwind`. That works in the
-//! test and development profiles only; the release profile sets `panic = "abort"`, where `catch_unwind` is inert and a panic ends the
-//! process (the window goes with it). What protects the messages there is the order in `core.rs` (Explorer has a message before any
-//! code of ours that could panic runs).
+//! cross the `extern "system"` boundary (that aborts the process): the whole procedure runs inside `catch_unwind`, and a panic drops only the
+//! message it was handling (every profile unwinds). The order in `core.rs` (Explorer has a message before any code of ours that could
+//! panic runs) keeps even that one from being lost.
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;

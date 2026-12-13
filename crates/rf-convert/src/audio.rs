@@ -9,7 +9,7 @@
 //! Why no OGG Vorbis or Opus target: there is no encoder for them in pure Rust (the usable ones are C libraries) and Windows has no
 //! encoder for them, so they are left out rather than done badly.
 //!
-//! A decoder of a third party reads untrusted files, and the released build aborts on a panic: `rf_app::convert_audio` runs all of
+//! A decoder of a third party reads untrusted files, and a panic in a GPUI task ends the whole process: `rf_app::convert_audio` runs all of
 //! this in a helper process, so a bad file ends that process only.
 
 use std::fs::File;

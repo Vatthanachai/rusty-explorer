@@ -11,7 +11,7 @@
 //! | a `stop` on the pipe (the main app's switch, an update, an outside caller) | "dock: stopped" without the cause | [`Exit::StopMessage`] |
 //! | every island window closed for another reason (`on_window_closed`) | "dock: stopped" without the cause | [`Exit::IslandsClosed`] |
 //! | the session ends (`WM_ENDSESSION`) | nothing | [`Exit::SessionEnding`] (written by `rf_win::dock::system`) |
-//! | a panic (the release build aborts after the hook) | `crash.log` only | the same line in the log: [`on_panic`] |
+//! | a panic that ends the process (one in a GPUI task or a window procedure; one a `catch_unwind` holds does not) | `crash.log` only | the same line, "unless it is caught": [`on_panic`] |
 //! | the application loop returns for a reason none of the rows above wrote (`lib.rs`, after `run`) | nothing | [`Exit::RunReturned`], written by [`after_run`] only when no other line was |
 //!
 //! WHICH ONE ENDED THE 2026-11-12 DOCK is not provable from here (the log of that run is not in this checkout). The first row fits every
@@ -105,12 +105,19 @@ pub fn after_run() {
     }
 }
 
-/// From the panic hook: the host's process says it panicked, with the place and the message. Other processes (the main app) are left to
-/// `crash.log` as before.
+/// From the panic hook: the host's process says it panicked, with the place and the message. The hook cannot tell whether a
+/// `catch_unwind` will hold the panic (the release build unwinds), and one that does leaves the host running: so the line says
+/// "unless it is caught" and does not count as the reason written, and a later end that nothing explains still gets the catch-all.
+/// Other processes (the main app) are left to `crash.log` as before.
 pub fn on_panic(info: &std::panic::PanicHookInfo<'_>) {
     if crate::background::DOCK_PROCESS.load(std::sync::atomic::Ordering::Relaxed) {
-        log_exit(Exit::Panic, &info.to_string());
+        log::warn!("{}", panic_line(&info.to_string()));
     }
+}
+
+/// The line of a panic in the host's process.
+fn panic_line(detail: &str) -> String {
+    format!("{} unless it is caught", line(Exit::Panic, detail))
 }
 
 #[cfg(test)]
@@ -137,6 +144,16 @@ mod tests {
     fn the_line_names_the_reason_and_the_detail() {
         assert_eq!(line(Exit::StopMessage, ""), "shell host exits: a stop message arrived on the host's pipe");
         assert_eq!(line(Exit::Panic, " src\\x.rs:1 boom "), "shell host exits: a panic (src\\x.rs:1 boom)");
+        assert_eq!(panic_line("src\\x.rs:1 boom"), "shell host exits: a panic (src\\x.rs:1 boom) unless it is caught");
+    }
+
+    #[test]
+    fn a_panic_does_not_count_as_the_reason_written() {
+        // (a panic a `catch_unwind` holds leaves the host running: its later end, if nothing says why, still gets the catch-all)
+        let src = include_str!("exits.rs");
+        let body = &src[src.find("pub fn on_panic").unwrap()..];
+        let body = &body[..body.find("\n}").unwrap()];
+        assert!(!body.contains("log_exit") && !body.contains("WRITTEN"), "{body}");
     }
 
     /// Each reason is written from the place where that path ends (the source is searched, so a path cannot lose its line unnoticed).

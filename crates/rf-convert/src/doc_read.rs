@@ -1795,7 +1795,7 @@ mod tests {
 
     /// A field's instruction is any text the file holds: a letter of more than one byte across its ninth byte was cut in two while
     /// the instruction was compared with "HYPERLINK", a panic, and the conversion runs in the app's own process (the release build
-    /// aborts on a panic). A real link field is still read.
+    /// then aborted on a panic). A real link field is still read.
     #[test]
     fn a_field_instruction_with_any_letters_is_read_without_a_panic() {
         use std::io::Write;
