@@ -415,6 +415,22 @@ mod tests {
         assert!(super::notebook(b"{}").is_err() && super::notebook(b"not json").is_err());
     }
 
+    /// RUSTSEC-2026-0650: serde_json before 1.0.157 let a crafted object (its key `$serde_json::private::RawValue`, nested inside
+    /// itself) past its limit of 128 levels and ran out of stack while reading it as a `Value`. A stack overflow ends the process
+    /// whatever catches panics, and a notebook is read here as soon as DirectLook shows the file: a `.ipynb` made this way closed the
+    /// app. The payload is the advisory's own. (On 1.0.154 this test does not fail, it takes the test run down.)
+    #[test]
+    fn a_notebook_nested_past_the_limit_does_not_overflow_the_stack() {
+        let mut nested = "1".to_string();
+        for _ in 0..400 {
+            let text = format!("{}{nested}{}", "[".repeat(120), "]".repeat(120)).replace('\\', "\\u005c").replace('"', "\\u0022");
+            nested = format!(r#"{{"$serde_json::private::RawValue":"{text}"}}"#);
+        }
+        // (read on a thread with the stack the app's workers have; a stack overflow would end the whole run here)
+        let read = std::thread::Builder::new().stack_size(2 << 20).spawn(move || super::notebook(nested.as_bytes()).is_ok()).unwrap().join().unwrap();
+        assert!(!read, "it is no notebook");
+    }
+
     /// Issue 802: a saved web page reaches DirectLook as Markdown with no tag left; headings, links and paragraphs stay.
     #[test]
     fn a_web_page_becomes_markdown_with_no_tag_left() {
