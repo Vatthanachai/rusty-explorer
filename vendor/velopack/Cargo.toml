@@ -163,8 +163,8 @@ features = [
 version = "1.4"
 
 [dependencies.zip]
-version = "8.6"
-features = ["deflate"]
+version = "9.3"
+features = ["deflate-flate2-zlib-rs"]
 default-features = false
 
 [dev-dependencies.tempfile]
