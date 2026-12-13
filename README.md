@@ -14,12 +14,12 @@
 
 The English and Thai pages document this fork. The other translations describe the upstream project.
 
-<img alt="Rusty Explorer: a file manager for Windows and macOS that never freezes. Written in Rust. Drawn as a Rusty Explorer window on a folder of 100,000 files, opened in 105 ms" src="docs/readme/cover.png" width="100%">
+<img alt="Rusty Explorer: a file manager for Windows that never freezes. Written in Rust. Drawn as a Rusty Explorer window on a folder of 100,000 files, opened in 105 ms" src="docs/readme/cover.png" width="100%">
 
 <p align="center">
   <b>A file manager that never waits on the disk.</b><br>
   Tabs, dual panes, archives that open like folders and a preview on <kbd>Space</kbd>.<br>
-  Written from scratch in Rust, for Windows and now macOS.
+  Written from scratch in Rust, for Windows.
 </p>
 
 <table align="center">
@@ -339,7 +339,7 @@ does: right-click › **Send with Ferry**. Off until you turn it on in Settings 
   its name. Received files are marked as downloaded, so SmartScreen asks before a program among them
   runs.
 - Each device shows an estimated speed, and **Test speed** measures it both ways in a few seconds.
-- The macOS app speaks the same protocol, written down in [docs/nearby-protocol.md](docs/nearby-protocol.md).
+- The protocol is written down in [docs/nearby-protocol.md](docs/nearby-protocol.md).
   Windows Firewall may ask about Ferry: allow it for private networks.
 
 </details>
@@ -374,14 +374,6 @@ disk.
 
 </details>
 
-## macOS (beta)
-
-The same file manager, drawn natively with AppKit and Liquid Glass over the same Rust core: tabs,
-dual pane, every view, Quick Look on <kbd>Space</kbd>, archives as folders, bulk rename, disk usage,
-the Shelf, colour tags, Git status, Connect to Server, Ferry and the same 49 languages. The Dock, the
-desktop, HyperSearch and DirectLook stay on Windows for now, and HyperDownload's Mac build follows in
-its own release. The upstream beta supports Apple silicon and Intel Macs with macOS 26 (Tahoe).
-
 ## Install
 
 > **Only download Rusty Explorer from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** rustyfiles.com and the rustyfiles packages on winget, Scoop and SourceForge are the original project's, not this fork's.
@@ -412,7 +404,7 @@ or run `ie4uinit.exe -show` (no administrator rights needed) and sign out and ba
 
 The icon is drawn in `crates/rf-app/assets/rusty-explorer.svg`, with `rusty-explorer-small.svg` for 16 to 24 px (a flat tile and a
 larger R, so it stays readable in the taskbar). After changing either, `python tools/make_icon.py` makes the `.ico` and `.png` again
-and `python tools/make_wordmark.py` the logo with the name; on a Mac, `macos/build.sh` makes the app's icon from the same SVG.
+and `python tools/make_wordmark.py` the logo with the name.
 
 ### Build from source on Windows
 
@@ -500,12 +492,11 @@ Every shortcut can be changed in Settings › Actions: click a command, then pre
 |---|---|
 | `crates/rf-app` | The Windows interface, and its two programs: `rusty-explorer` and `directlook` (`src/look/`) |
 | `crates/rf-win` | Windows and shell integration, the file operation engine |
-| `crates/rf-core` | The model shared by both platforms: locations, history, entries, formats |
+| `crates/rf-core` | The shared model: locations, history, entries, formats |
 | `crates/rf-archive` | Archive operations: browse, extract, create, edit |
-| `crates/rf-nearby` | Ferry, shared with the macOS app |
+| `crates/rf-nearby` | Ferry |
 | `crates/rf-player` | DirectLook's video and audio player |
 | `crates/rustdecoder` | Our own video engine, work in progress: MP4/MOV and MKV/WebM; H.264, HEVC, VP9 and AV1 decoded on the graphics card through D3D11 Video, bit-exact with ffmpeg / dav1d in its tests; ProRes and DNxHR on the CPU; audio and A/V sync ([design](docs/design/rustdecoder.md)) |
-| `macos/`, `crates/rf-mac` | The macOS app (AppKit) and its bridge to the Rust core |
 
 The Windows interface is built with [GPUI](https://gpui.rs), the framework behind the Zed editor. Its
 Windows layer is a fork that adds the GPU/CPU switch:
@@ -555,8 +546,7 @@ Explorer and changes nothing of Windows on disk.
 
 ## Status
 
-This fork focuses on the local Windows x64 build. The upstream macOS app is in beta on the same Rust core. Linux is on the upstream
-roadmap.
+This fork focuses on the local Windows x64 build. Linux is on the upstream roadmap.
 
 ## Where the upstream project is listed
 

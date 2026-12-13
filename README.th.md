@@ -46,7 +46,7 @@ Rusty Explorer เป็น fork ของ gelenmedya/rustyfiles ที่เป
 
 ### ฟีเจอร์ทดลองบน Windows
 
-HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ทดลองใน Settings ส่วน รุ่นเบต้าของโปรเจกต์ต้นทาง สำหรับ macOS ใช้ AppKit และแกน Rust ร่วมกัน รองรับ macOS 26 ทั้ง Apple silicon และ Intel
+HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ทดลองใน Settings
 
 ## ประสิทธิภาพ
 
@@ -74,7 +74,7 @@ Windows เก็บไอคอนที่เคยแสดงไว้ใน
 ให้เลิกปักหมุดแล้วปักหมุดใหม่ หรือรัน `ie4uinit.exe -show` (ไม่ต้องใช้สิทธิ์ผู้ดูแลระบบ) แล้ว sign out และ sign in ใหม่
 
 ต้นฉบับของไอคอนอยู่ที่ `crates/rf-app/assets/rusty-explorer.svg` และ `rusty-explorer-small.svg` สำหรับขนาด 16 ถึง 24 px (แผ่นเรียบและตัว R ใหญ่ขึ้น เพื่อให้อ่านออกบน taskbar)
-เมื่อแก้ไฟล์ใดไฟล์หนึ่ง ให้รัน `python tools/make_icon.py` เพื่อสร้าง `.ico` และ `.png` ใหม่ และ `python tools/make_wordmark.py` สำหรับโลโก้คู่กับชื่อ ส่วนบน Mac `macos/build.sh` สร้างไอคอนของแอปจาก SVG เดียวกัน
+เมื่อแก้ไฟล์ใดไฟล์หนึ่ง ให้รัน `python tools/make_icon.py` เพื่อสร้าง `.ico` และ `.png` ใหม่ และ `python tools/make_wordmark.py` สำหรับโลโก้คู่กับชื่อ
 
 <a id="build-windows"></a>
 
