@@ -59,6 +59,17 @@ fn from_portable(value: &str, profile: &str) -> String {
     }
 }
 
+/// `value` without the password of the address it is (`ftp://user:pw@host/x` becomes `ftp://user@host/x`). Only a value that starts
+/// with a scheme is an address here: a command or a pattern with a ":" and an "@" in it stays as it is. A pinned FTP folder keeps its
+/// whole address in the settings (issue 1800), and an exported file is one people share: it carried the password along.
+fn without_password(value: &str) -> String {
+    let address = value.find("://").is_some_and(|i| {
+        let scheme = &value[..i];
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+    });
+    if address { rf_core::history::redact_credentials(value) } else { value.to_string() }
+}
+
 /// Every string in `v`, at any depth, passed through `f`.
 fn map_strings(v: &mut toml::Value, f: &dyn Fn(&str) -> String) {
     match v {
@@ -76,7 +87,7 @@ pub fn export_text(settings: &toml::Table, dialogs_on: bool, profile: &str) -> R
         t.remove(*k);
     }
     let mut v = toml::Value::Table(t);
-    map_strings(&mut v, &|s| to_portable(s, profile));
+    map_strings(&mut v, &|s| without_password(&to_portable(s, profile)));
     let toml::Value::Table(mut t) = v else { unreachable!() };
     t.insert(DIALOGS_KEY.into(), toml::Value::Boolean(dialogs_on));
     toml::to_string_pretty(&t)
@@ -194,6 +205,20 @@ mod tests {
         let pinned: Vec<&str> = t["pinned"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
         assert_eq!(pinned, [r"C:\Users\Other\Downloads", r"C:\Users\Other", r"C:\Users\Myselfie\Desktop", r"D:\Work"]);
         assert!(!t.contains_key(DIALOGS_KEY), "not a setting of the file");
+    }
+
+    #[test]
+    fn an_exported_file_carries_no_ftp_password() {
+        let mut t = toml::Table::new();
+        t.insert("pinned".into(), toml::Value::Array(vec!["ftp://user:secret@host:2121/pub/x".into(), "ftp://anon@host/y".into(), r"D:\a:b@c".into()]));
+        t.insert("toolbar_commands".into(), toml::Value::Array(vec!["git log --format=%an:%ae@x".into()]));
+        let text = export_text(&t, false, r"C:\Users\Me").unwrap();
+        assert!(!text.contains("secret"), "{text}");
+        let (back, _) = import_text(&text, r"C:\Users\Me").unwrap();
+        let t: toml::Table = toml::from_str(&back).unwrap();
+        let pinned: Vec<&str> = t["pinned"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+        assert_eq!(pinned, ["ftp://user@host:2121/pub/x", "ftp://anon@host/y", r"D:\a:b@c"], "the folder stays pinned, only its password is left out");
+        assert_eq!(t["toolbar_commands"][0].as_str(), Some("git log --format=%an:%ae@x"), "what is no address stays as it is");
     }
 
     #[test]
