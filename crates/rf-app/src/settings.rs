@@ -2337,6 +2337,7 @@ impl Settings {
         // Taken before the migration, so a migrated value counts as this process's change and is written.
         *BASELINE.lock() = toml::Table::try_from(&s).ok();
         s.migrate();
+        s.bring_back_ftp_passwords();
         s.apply_side_effects();
         s
     }
@@ -2359,6 +2360,7 @@ impl Settings {
         };
         let file = toml::Table::try_from(&s).unwrap_or_default();
         s.migrate();
+        s.bring_back_ftp_passwords();
         Some((s, file))
     }
 
@@ -2373,6 +2375,18 @@ impl Settings {
     /// as it is (the same file may be read on a Windows 11 later).
     pub fn backdrop_in_use(&self) -> BackdropPref {
         if materials_available() || main_window_only(self.backdrop) { self.backdrop } else { BackdropPref::Solid }
+    }
+
+    /// The passwords of FTP addresses, which the file does not hold (`ftp_passwords`), back from Credential Manager. After the baseline
+    /// is taken (it is what the file holds) and after `migrate` (the round trip through a table drops the fields that are not in the file).
+    fn bring_back_ftp_passwords(&mut self) {
+        let Ok(mut t) = toml::Table::try_from(&*self) else { return };
+        if crate::ftp_passwords::bring_back_from_vault(&mut t) {
+            match t.try_into::<Settings>() {
+                Ok(s) => *self = s,
+                Err(e) => log::warn!("settings: the FTP passwords could not be put back: {e}"),
+            }
+        }
     }
 
     /// Brings settings written by older versions up to date.
@@ -2587,13 +2601,15 @@ impl Settings {
         static LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
         let _one = LOCK.lock();
         let Some(p) = path() else { return };
-        let mine = match toml::Table::try_from(self) {
+        let mut mine = match toml::Table::try_from(self) {
             Ok(t) => t,
             Err(e) => {
                 log::warn!("settings save: {e}");
                 return;
             }
         };
+        // no FTP password goes into the file: Credential Manager keeps it (`ftp_passwords`)
+        crate::ftp_passwords::keep_out_of_file(&mut mine);
         // (the baseline moves to what we hold once the save went through or needed no write; a save that did not happen keeps it, so the
         // next one carries the same changes again)
         crate::settings_merge::save_tracked(&BASELINE, &p, mine, || toml::Table::try_from(Settings::default()).unwrap_or_default());
@@ -2752,6 +2768,29 @@ mod tests {
         let text = toml::to_string_pretty(&s).unwrap();
         let back = super::Settings::parse_migrated(&text).unwrap();
         assert_eq!(back.pinned, Some(vec![url]), "{text}");
+    }
+
+    /// The FTP password of a pin is not in the file a save writes, and a load puts it back from Credential Manager (the real one of
+    /// whoever runs the test: an entry of its own, removed at the end).
+    #[test]
+    fn an_ftp_pin_keeps_its_password_out_of_the_file() {
+        let user = format!("rf-test-{}", std::process::id());
+        let url = std::path::PathBuf::from(format!("ftp://{user}:s3cret@host.invalid/pub"));
+        let mut s = super::Settings::default();
+        s.pinned = Some(vec![url.clone()]);
+        let mut mine = toml::Table::try_from(&s).unwrap();
+        crate::ftp_passwords::keep_out_of_file(&mut mine);
+        let text = toml::to_string_pretty(&mine).unwrap();
+        assert!(!text.contains("s3cret") && text.contains(&format!("ftp://{user}@host.invalid/pub")), "{text}");
+        let mut back = super::Settings::parse_migrated(&text).unwrap();
+        back.bring_back_ftp_passwords();
+        let target = |prefix: &str| format!("{prefix} ftp://{user}@host.invalid");
+        let dir = std::env::var("RUSTY_EXPLORER_CONFIG_DIR").ok().filter(|d| !d.is_empty());
+        rf_win::credentials::delete(&match dir {
+            Some(d) => target(&format!("rusty-explorer [{d}]")),
+            None => target("rusty-explorer"),
+        });
+        assert_eq!(back.pinned, Some(vec![url]));
     }
 
     #[test]

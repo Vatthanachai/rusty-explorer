@@ -22,6 +22,7 @@ mod fast_start;
 mod bench_view;
 mod brand;
 mod settings_transfer;
+mod ftp_passwords;
 mod donate;
 mod ferry;
 mod addons;
