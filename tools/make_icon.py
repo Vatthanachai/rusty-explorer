@@ -1,7 +1,7 @@
 """Builds crates/rf-app/assets/rusty-explorer.ico (and rusty-explorer.png) from the SVG logo.
 
 Every icon size is rendered from vector (no downscaling): rusty-explorer.svg for 32 px and up,
-rusty-explorer-small.svg (no glow / rim light, larger bolt) for 16–24 px, which is what the
+rusty-explorer-small.svg (flat tile, no glow / rim light, larger R) for 16–24 px, which is what the
 taskbar and Explorer show. Rendering uses headless Chrome or Edge (transparent background);
 packing uses Pillow. Usage: python tools/make_icon.py
 """

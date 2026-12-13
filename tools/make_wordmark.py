@@ -46,7 +46,7 @@ def main():
     scale = TEXT_SIZE / upem
     cap = tt["OS/2"].sCapHeight * scale
     xh = tt["OS/2"].sxHeight * scale
-    # the name sits so that its x-height is centred on the folder's body (the lower part of the logo square)
+    # the name stands on the same line as the logo's R (its foot is at 792 of 1024, so 0.77 of the square), a hair lower
     baseline = LOGO_SIZE * 0.80
     x = LOGO_SIZE + GAP
     parts = []

@@ -402,6 +402,17 @@ Rusty Explorer 1.2.0 is the first version under the new name, and it installs be
 - Uninstall rustyfiles from Windows Settings › Apps when you no longer need it. Its uninstaller removes only its own registrations.
 - Environment variables are now named `RUSTY_EXPLORER_*` (they were `RUSTYFILES_*`).
 
+#### The new icon
+
+From 1.2.2 the icon is a green R on a black tile, in place of the dark folder with the orange bolt; the splash, About,
+the speed test card and the progress bars are green to match. Windows keeps the icons it has shown in a cache, so after an update a
+pinned taskbar button, a Start menu tile or a desktop shortcut can go on showing the old folder. Unpin the button and pin it again,
+or run `ie4uinit.exe -show` (no administrator rights needed) and sign out and back in.
+
+The icon is drawn in `crates/rf-app/assets/rusty-explorer.svg`, with `rusty-explorer-small.svg` for 16 to 24 px (a flat tile and a
+larger R, so it stays readable in the taskbar). After changing either, `python tools/make_icon.py` makes the `.ico` and `.png` again
+and `python tools/make_wordmark.py` the logo with the name; on a Mac, `macos/build.sh` makes the app's icon from the same SVG.
+
 ### Build from source on Windows
 
 Build on Windows 11 x64 with [Rust](https://rustup.rs) 1.95 or newer, Visual Studio Build Tools with the
@@ -572,7 +583,7 @@ by Alexander Roshal.
 Built with [windows-rs](https://github.com/microsoft/windows-rs), [Velopack](https://velopack.io)
 (install and updates), [Lucide](https://lucide.dev) icons, [zip](https://github.com/zip-rs/zip2),
 [sevenz-rust2](https://github.com/hasenbanck/sevenz-rust), [tar](https://github.com/alexcrichton/tar-rs),
-[notify](https://github.com/notify-rs/notify) and many more crates. The pictures use
+[notify](https://github.com/notify-rs/notify) and many more crates. The icon's R and the pictures use
 [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) by Atelier Triay,
 [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) and
 [Doto](https://fonts.google.com/specimen/Doto).
