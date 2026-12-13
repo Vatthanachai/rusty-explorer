@@ -122,6 +122,8 @@ windows = { version = "0.62", features = [
     "Win32_Security",
     "Win32_Security_Authorization",
     "Win32_Security_WinTrust",
+    # the passwords of FTP folders, kept in Credential Manager instead of settings.toml (rf-win credentials.rs)
+    "Win32_Security_Credentials",
     # the dock's Start panel: the power buttons (lock, sleep, sign out, restart, shut down) and the user's display name
     "Win32_System_Power",
     "Win32_System_Shutdown",
