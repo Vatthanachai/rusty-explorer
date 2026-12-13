@@ -568,10 +568,12 @@ pub fn star_due(s: &crate::settings::Settings) -> bool {
     !s.star_asked && s.first_start_ms > 0 && s.starts >= 30 && now - s.first_start_ms >= 7 * 24 * 3600 * 1000
 }
 
-/// Where a coffee is bought (the README's button).
-pub const DONATE: &str = "https://www.buymeacoffee.com/ozerguzel";
-/// Whether this build asks for a coffee at all: the About page's row and the strip that comes now and then ([`donate_due`]). Off in
-/// this repository's builds: the page is the original author's, and the strip speaks in his name. Kept, to come back with one switch.
+/// Where a coffee is bought: this fork's own page, behind the About page's row.
+pub const DONATE: &str = "https://buymeacoffee.com/ai1love6";
+/// Whether the About page has the "Buy a coffee to support me" row. It opens [`DONATE`] only when clicked and asks nothing.
+pub const SHOW_DONATE_ROW: bool = true;
+/// Whether the strip that asks for a coffee now and then ([`donate_due`]) comes up. Off: its messages are written in the original
+/// author's name ("Hi, I'm Özer"), which this fork's page is not. Kept, to come back with one switch once they are rewritten.
 pub const SHOW_DONATE: bool = false;
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
