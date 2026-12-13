@@ -40,11 +40,25 @@ fn der(data: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-pub fn info(path: &Path) -> Option<CertInfo> {
-    let data = std::fs::read(path).ok()?;
-    if data.len() > 1 << 20 {
+/// No certificate file is bigger than this.
+const MAX_FILE: u64 = 1 << 20;
+
+/// A certificate file's contents; `None` for one larger than [`MAX_FILE`]. The size is checked before anything is read: the info pane
+/// asks as soon as a `.cer` is selected, and a file of gigabytes under that name was read whole into memory first.
+fn read_small(path: &Path) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() > MAX_FILE {
         return None;
     }
+    // (never more than the limit, even of a file that grows while it is read)
+    let mut data = Vec::new();
+    file.take(MAX_FILE + 1).read_to_end(&mut data).ok()?;
+    (data.len() as u64 <= MAX_FILE).then_some(data)
+}
+
+pub fn info(path: &Path) -> Option<CertInfo> {
+    let data = read_small(path)?;
     let der = der(&data)?;
     unsafe {
         let ctx = CertCreateCertificateContext(X509_ASN_ENCODING | PKCS_7_ASN_ENCODING, &der);
@@ -79,5 +93,19 @@ mod tests {
         assert_eq!(super::info(&f), None);
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(super::filetime_ms(0xd53e8000, 0x019db1de), 0);
+    }
+
+    #[test]
+    fn a_file_over_the_limit_is_not_read() {
+        let dir = std::env::temp_dir().join(format!("rf-cert-big-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("x.cer");
+        std::fs::write(&f, vec![b'A'; super::MAX_FILE as usize]).unwrap();
+        assert_eq!(super::read_small(&f).map(|d| d.len()), Some(super::MAX_FILE as usize), "up to the limit it is read");
+        // (a size taken from the file system, nothing written: a file of gigabytes under this name is turned away just the same)
+        std::fs::File::options().write(true).open(&f).unwrap().set_len(super::MAX_FILE + 1).unwrap();
+        assert_eq!(super::read_small(&f), None);
+        assert_eq!(super::info(&f), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
