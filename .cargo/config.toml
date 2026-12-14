@@ -4,8 +4,14 @@ git-fetch-with-cli = true
 
 # The C runtime goes into every program instead of being looked for on the PC (issue 448: on a Windows without the Visual C++
 # Redistributable, a fresh VM or an ARM64 PC, Rusty Explorer did not start: "vcruntime140.dll was not found", then 0xc000007b).
+#
+# Control Flow Guard on both (plan item 4, docs/hardening-plan.th.md): an indirect call may only go to a function the program
+# takes the address of, so an overwritten function pointer cannot jump into the middle of code. The standard library comes
+# prebuilt without it, so its own indirect calls are not checked; ours and the C runtime's are. On x64 the programs are also
+# marked CET-compatible (/CETCOMPAT): where the processor has a shadow stack, Windows checks every return against it. ARM64 has
+# no CET.
 [target.x86_64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard", "-C", "link-arg=/CETCOMPAT"]
 
 [target.aarch64-pc-windows-msvc]
-rustflags = ["-C", "target-feature=+crt-static"]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard"]

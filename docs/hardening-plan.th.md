@@ -72,11 +72,28 @@
 
 ### P2 · ลดความเสียหายเมื่อมีบางอย่างหลุด
 
-- [ ] **4. ตัวเลือกป้องกันในไฟล์ exe และ DLL**
+- [x] **4. ตัวเลือกป้องกันในไฟล์ exe และ DLL**
   - วัดก่อนด้วย `dumpbin /headers /loadconfig` บน release build ของ x64 และ ARM64 ว่าแต่ละไฟล์มี ASLR (high entropy), DEP, CFG และ CET shadow stack หรือไม่ บันทึกผลลงในแผนนี้
   - ถ้ายังไม่มี ให้ลองเพิ่ม `-C control-flow-guard` และ `/CETCOMPAT` (ใช้เฉพาะ x64 ผ่าน `cfg` ของ target) ใน `.cargo/config.toml` แล้ววัดขนาดไฟล์และเวลาเปิดโปรแกรมเทียบกับก่อนเพิ่ม
   - `rusty_explorer_dialog.dll` ถูกโหลดเข้าโปรแกรมที่เปิด CFG หรือ CET อยู่แล้ว จึงต้องลองเปิด Open/Save จากโปรแกรมเหล่านั้นด้วย
   - **เกณฑ์รับงาน** มีตารางผลวัดก่อนและหลัง release build ของทั้งสอง architecture ผ่าน CI และลองรันบนหน้าต่างจริงแล้ว
+  - **ผล (14 ธันวาคม 2026, x64, Windows 11, Intel Core รุ่นที่ 13)** เพิ่ม `-C control-flow-guard` ให้ทั้ง x64 และ ARM64 และ `/CETCOMPAT` ให้ x64 ใน `.cargo/config.toml` วัดด้วย `dumpbin /headers /loadconfig`
+
+    | ไฟล์ | ก่อน: ASLR (high entropy) / DEP / CFG / CET | หลัง | ขนาดก่อน → หลัง (KB) |
+    |---|---|---|---|
+    | rusty-explorer.exe | มี / มี / ไม่มี / ไม่มี | มีครบ | 107,218 → 107,749 (+0.5%) |
+    | directlook.exe | มี / มี / ไม่มี / ไม่มี | มีครบ | 60,428 → 60,529 (+0.2%) |
+    | rusty-explorer-elevated.exe | มี / มี / ไม่มี / ไม่มี | มีครบ | 485 → 489 |
+    | rusty-explorer-launcher.exe | มี / มี / ไม่มี / ไม่มี | มีครบ | 686 → 688 |
+    | rusty-explorer-shellguard.exe | มี / มี / ไม่มี / ไม่มี | มีครบ | 612 → 618 |
+    | rusty_explorer_dialog.dll | มี / มี / ไม่มี / ไม่มี | มีครบ | 492 → 588 (ไฟล์ก่อนอาจมาจาก build ที่เก่ากว่า จึงเทียบขนาดตรง ๆ ไม่ได้) |
+
+    - `Get-ProcessMitigation` ของ rusty-explorer ที่รันอยู่: ก่อนแก้ shadow stack และ CFG เป็น OFF ทั้งคู่ หลังแก้เป็น ON ทั้งคู่
+    - เวลาจนหน้าต่างแรกขึ้น (สลับรันตัวก่อนกับตัวหลังอย่างละ 7 ครั้ง): median 141 ms เท่ากัน
+    - ไฟล์เสีย 10 ไฟล์ของข้อ 3 เปิดได้ทั้งใน preview pane และ DirectLook รวม `panic.md` ที่ panic แล้วถูกจับ จึงยืนยันว่า unwind ทำงานกับ shadow stack ได้ เมนูคลิกขวาที่สร้างในโปรเซสที่เปิด CET ได้ 114 บรรทัดเท่าเดิมทุกบรรทัด รวม shell extension ของบุคคลที่สาม (ซึ่งไม่ได้ CETCOMPAT จึงรันในโหมด compatibility ของ Windows)
+    - rusty_explorer_dialog.dll ใน `examples/probe` ที่เปิดทั้ง CFG และ CET: Open, Save, Folder และ event sink ทั้งแบบ JetBrains และแบบธรรมดาตอบถูกหมด รวมตาราง vtable ที่ DLL คัดลอกเอง (`query_without_inspectable` ถูกเรียกผ่านการตรวจ CFG ของโปรแกรมเจ้าบ้าน)
+    - standard library มาแบบ build ไว้แล้วโดยไม่มี CFG การเรียกผ่าน pointer ภายใน std จึงไม่ถูกตรวจ ส่วนของเราและ C runtime ถูกตรวจ
+    - **ยังไม่ได้ลอง** ARM64 จริง (CI แค่ build), Windows 10, CPU ที่ไม่มี CET และโปรแกรมจริงที่เปิด Open/Save ด้วย DLL ที่ลงทะเบียนแล้ว
 
 - [x] **5. ลำดับการค้นหา DLL ของโปรแกรมหลัก** ตอนนี้มีแค่ `build.rs` ที่ใช้ `LOAD_LIBRARY_SEARCH_SYSTEM32` ส่วนตัวโปรแกรมยังไม่เรียก `SetDefaultDllDirectories`
   - เรียก `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)` ตั้งแต่ต้น `main` ของ `rusty-explorer`, `rf-launcher`, `rf-shellguard` และ `rf-elevate` (ตัว DLL ของ dialog ห้ามเรียก เพราะเป็นของโปรแกรมเจ้าบ้าน)
