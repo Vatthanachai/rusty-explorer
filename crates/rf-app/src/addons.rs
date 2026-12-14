@@ -6,11 +6,20 @@
 //! the URL of its zip (a GitHub release of the add-on's repository) and that zip's SHA-256. A zip whose SHA-256 is not the listed one
 //! is not installed. Nothing is downloaded until the user clicks Install or Update.
 //!
+//! The SHA-256s guard the zips only as well as the list itself is guarded: whoever could change `addons.json` (or what
+//! raw.githubusercontent.com serves for it) could change a URL and its hash together. So the list comes with `addons.json.sig`, the
+//! Ed25519 signature of its bytes by the release key (`assets/release-key.der`, the key the release workflow signs each `.sha256`
+//! with), and a list whose signature does not check out is not read. Every URL in it must be `https://` (plan item 8,
+//! docs/hardening-plan.th.md). Signing it, by whoever holds the private key:
+//! `openssl pkeyutl -sign -inkey <key> -rawin -in addons.json -out addons.json.sig`.
+//!
 //! WHERE THEY GO. `<local data>\addons\<id>\<version>\` (local data: `%LOCALAPPDATA%\rustyfiles`, or the portable copy's own
 //! `data` folder), with `<local data>\addons\<id>\installed.json` naming the version that is in use. An update unpacks the new
 //! version beside the old one and then switches `installed.json`, so a failed update leaves the old one working.
 //!
-//! `RUSTY_EXPLORER_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing.
+//! `RUSTY_EXPLORER_ADDONS_MANIFEST` names another list (a URL, or a file path) for testing; its signature is read from the same place
+//! with `.sig` added, and `RUSTY_EXPLORER_ADDONS_KEY` names a public key file (DER, as `openssl pkey -pubout -outform DER` writes it)
+//! to check it with in place of the release key.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -248,18 +257,43 @@ pub fn fetch_manifest() -> Result<Manifest, String> {
         return Err("add-ons are off in this build".to_string());
     }
     let from = std::env::var("RUSTY_EXPLORER_ADDONS_MANIFEST").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| MANIFEST_URL.to_string());
-    let bytes = if from.starts_with("http://") || from.starts_with("https://") {
-        let resp = agent().get(&from).call().map_err(|e| e.to_string())?;
-        if resp.status().as_u16() != 200 {
-            return Err(format!("HTTP {}", resp.status().as_u16()));
+    let read = |from: &str, max: u64| -> Result<Vec<u8>, String> {
+        if from.starts_with("http://") || from.starts_with("https://") {
+            let resp = agent().get(from).call().map_err(|e| e.to_string())?;
+            if resp.status().as_u16() != 200 {
+                return Err(format!("{from}: HTTP {}", resp.status().as_u16()));
+            }
+            let mut v = Vec::new();
+            resp.into_body().into_reader().take(max).read_to_end(&mut v).map_err(|e| e.to_string())?;
+            Ok(v)
+        } else {
+            std::fs::read(from).map_err(|e| format!("{from}: {e}"))
         }
-        let mut v = Vec::new();
-        resp.into_body().into_reader().take(1 << 20).read_to_end(&mut v).map_err(|e| e.to_string())?;
-        v
-    } else {
-        std::fs::read(&from).map_err(|e| format!("{from}: {e}"))?
     };
-    serde_json::from_slice(&bytes).map_err(|e| e.to_string())
+    let bytes = read(&from, 1 << 20)?;
+    let sig = read(&format!("{from}.sig"), 1024)?;
+    let key = match std::env::var_os("RUSTY_EXPLORER_ADDONS_KEY").filter(|k| !k.is_empty()) {
+        Some(k) => std::fs::read(&k).map_err(|e| format!("{}: {e}", Path::new(&k).display()))?,
+        None => crate::release_check::RELEASE_KEY.to_vec(),
+    };
+    parse_signed(&bytes, &sig, &key)
+}
+
+/// The list in `bytes`, when `sig` is its signature by `key` and every URL in it is `https://`. Pure.
+pub fn parse_signed(bytes: &[u8], sig: &[u8], key: &[u8]) -> Result<Manifest, String> {
+    if !crate::release_check::signed_by(key, bytes, sig) {
+        return Err("the add-on list is not signed with the release key: it was not read".into());
+    }
+    let m: Manifest = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+    // (a file path or a share in the list would be read as it is by `download`, and http:// can be changed on the way)
+    for a in &m.addons {
+        for f in a.files.values().chain(a.extension.as_ref()) {
+            if !f.url.starts_with("https://") {
+                return Err(format!("{}: {} is not an https:// address", a.id, f.url));
+            }
+        }
+    }
+    Ok(m)
 }
 
 /// Where a download is written: the file, the hash of what is in it and how much that is.
@@ -470,6 +504,59 @@ pub static CHANGES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A key pair made for the test: (the public key in release-key.der's form, the pair to sign with).
+    fn test_key() -> (Vec<u8>, ring::signature::Ed25519KeyPair) {
+        use ring::signature::KeyPair;
+        let pkcs8 = ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+        let pair = ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.as_ref()).unwrap();
+        let mut der = vec![0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
+        der.extend_from_slice(pair.public_key().as_ref());
+        (der, pair)
+    }
+
+    const LIST: &str = r#"{"addons":[{"id":"x","name":"X","version":"1.0.0","license":"MIT","source":"s","files":{"x64":{"url":"https://example.com/x.zip","sha256":"ab"}}}]}"#;
+
+    #[test]
+    fn a_signed_list_is_read() {
+        let (key, pair) = test_key();
+        let m = parse_signed(LIST.as_bytes(), pair.sign(LIST.as_bytes()).as_ref(), &key).unwrap();
+        assert_eq!(m.addons[0].id, "x");
+    }
+
+    #[test]
+    fn a_list_changed_by_one_byte_is_refused() {
+        let (key, pair) = test_key();
+        let sig = pair.sign(LIST.as_bytes());
+        for i in 0..LIST.len() {
+            let mut changed = LIST.as_bytes().to_vec();
+            changed[i] ^= 1;
+            assert!(parse_signed(&changed, sig.as_ref(), &key).is_err(), "byte {i} changed and still read");
+        }
+        // a changed signature, none, and another key
+        let mut bad = sig.as_ref().to_vec();
+        bad[0] ^= 1;
+        assert!(parse_signed(LIST.as_bytes(), &bad, &key).is_err());
+        assert!(parse_signed(LIST.as_bytes(), &[], &key).is_err());
+        let (other, _) = test_key();
+        assert!(parse_signed(LIST.as_bytes(), sig.as_ref(), &other).is_err());
+        assert!(parse_signed(LIST.as_bytes(), sig.as_ref(), crate::release_check::RELEASE_KEY).is_err());
+    }
+
+    #[test]
+    fn a_signed_list_with_an_address_that_is_not_https_is_refused() {
+        let (key, pair) = test_key();
+        for url in ["http://example.com/x.zip", "C:/x.zip", "//server/share/x.zip", "file:///C:/x.zip", "HTTPS://example.com/x.zip"] {
+            for list in [
+                LIST.replace("https://example.com/x.zip", url),
+                LIST.replace(r#"}}}]}"#, &format!(r#"}}}},"extension":{{"url":"{url}","sha256":"ab"}}}}]}}"#)),
+            ] {
+                let got = parse_signed(list.as_bytes(), pair.sign(list.as_bytes()).as_ref(), &key);
+                // refused for the address, not for anything else in the list
+                assert!(got.as_ref().is_err_and(|e| e.contains("https://")), "{list}: {:?}", got.map(|_| ()));
+            }
+        }
+    }
 
     #[test]
     fn versions_compare_as_numbers() {
