@@ -46,6 +46,14 @@
   - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
   - ใส่เพดานขนาด input และเวลา สำหรับรูปแบบที่ขยายตัวได้ เช่นรูปขนาดมหึมาที่ไฟล์เล็ก (decompression bomb), SVG ที่ซ้อนกันลึก หรือ markdown ที่ซ้อนกันลึก
   - **เกณฑ์รับงาน** ชุดไฟล์ทดสอบที่สร้างขึ้นเอง (ไม่ใช้ไฟล์จริงของผู้ใช้) เปิด preview ได้ครบโดยแอปไม่ปิด และหน้าต่างยังตอบสนอง
+  - **สิ่งที่ต้องรู้ก่อน** `catch_unwind` ช่วยได้แค่ panic ส่วน stack overflow และการจองหน่วยความจำไม่สำเร็จจะปิดโปรเซสเสมอ อีกเรื่องคือ panic ที่ถูกจับได้ก็ยังผ่าน panic hook ของแอป ซึ่ง hook ใน `rf-win/src/dock/system.rs` และ `taskbar_hide.rs` จะถอด appbar ของ Dock และคืน taskbar ทุกครั้ง การใช้ `catch_unwind` เพื่อลองว่าไฟล์จะพังหรือไม่จึงมีผลข้างเคียง (ดูข้อ 14)
+  - [x] **Markdown (14 ธันวาคม 2026)** toolkit อ่าน Markdown ด้วย `markdown::to_mdast` ใน background task ของหน้าต่างโดยไม่จับ panic เมื่อวัดกับ markdown 1.0.0 บน stack 2 MB พบว่า `"- ```\n1."` ทำให้ panic ส่วน `>` 30,000 ตัว หรือ `1. ` 10,000 ตัวติดกัน (ไฟล์ 30 KB) ทำให้ stack overflow และ list ที่ซ้อน 3,000 ชั้นใช้เวลาอ่านเกิน 20 วินาที preview pane ส่งไฟล์ README ที่แค่คลิกเลือกเข้าไปที่ view นี้ **แก้แล้ว** ด้วย `rf_convert::md_guard` ซึ่งตรวจความลึกของการซ้อน (ไม่เกิน 100) และอ่านหนึ่งรอบใน thread ของตัวเองก่อน ถ้าไม่ผ่านจะแสดงเป็น code block ใช้ทั้งใน preview pane, DirectLook (ย้ายการอ่านไป background แล้ว เพราะไฟล์ 2 MB ใช้เวลาตรวจราว 2 วินาที) และ document viewer ส่วน email escape ทุกเครื่องหมายอยู่แล้ว มี test ยืนยัน **ยังไม่ได้ลองบนหน้าต่างจริง**
+  - [ ] ตัว viewer ที่เหลือ ยังไม่ได้ตรวจ เรียงตามความเสี่ยง
+    - `archive.rs` แสดงรายการใน archive ด้วย `rf_archive::list_with` (zip, 7z ผ่าน `sevenz_rust2`, tar) ทำงานในโปรเซสเดียวกัน ควร fuzz กับไฟล์ 7z และ zip ที่ถูกดัดแปลง
+    - `video.rs` / `rd_video.rs` decoder ของ filmcraft ทำงานในโปรเซส ต่างจาก thumbnail ที่มี helper process แยก (`video_thumb_helper.rs`)
+    - `image.rs` ใช้ `image::load_from_memory_with_format` และ `MAX_SIDE` ต้องตรวจว่าตั้ง `Limits` ก่อนถอดรหัสหรือหลัง (decompression bomb)
+    - `font.rs` (`ttf_parser::Face`), `email.rs` (`mail_parser`), `csv.rs`, `pdf.rs`, `info.rs`
+    - ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`) ที่ย้ายมาจากข้อ 2 ตอนแปลงไฟล์ทำงานใน helper process แล้ว แต่ต้องดูว่า preview ใช้ตัวอ่านเดียวกันในโปรเซสหลักหรือไม่ (`rf_win::docs`)
 
 ### P2 · ลดความเสียหายเมื่อมีบางอย่างหลุด
 
@@ -102,6 +110,7 @@
   - `chrono` (RUSTSEC-2026-0543) ใช้ใน `rf-core`, `rf-win`, `rf-archive` และ `rf-app` ทางเลือกคือ `jiff` หรือ `time` แยกทำทีละ crate
   - `ttf-parser` (RUSTSEC-2026-0192) ใช้อ่านชื่อฟอนต์ใน `rf-app` และ `rf-convert` ทางเลือกคือ `skrifa`
   - ข้อนี้เพิ่ม dependency ใหม่ จึงต้องถามก่อน และเมื่อเปลี่ยนแล้วให้ลบรายการนั้นออกจาก `ignore`
+- [ ] **14. panic ที่ถูกจับได้ไม่ควรถอด Dock และคืน taskbar** พบระหว่างทำข้อ 3 panic hook ของ `rf-win/src/dock/system.rs` (`remove_registered_bar`) และ `taskbar_hide.rs` (`sweep_show_all`) ทำงานกับทุก panic รวมถึงตัวที่ `catch_unwind` จับได้ เช่นใน thumbnail store หรือตัวแปลงรูป หรือ thread ตรวจ Markdown ในข้อ 3 ผลคือไฟล์เสียไฟล์เดียวทำให้ Dock หลุดจาก appbar ได้ทั้งที่แอปยังทำงานอยู่ ควรทำแค่ตอนโปรเซสกำลังจะจบจริง เช่นตรวจว่าเป็น thread หลัก หรือย้ายไปไว้ใน handler ตอนปิดโปรแกรม ต้องวัดก่อนว่าเกิดจริงบนเครื่อง
 
 ## วิธีทำงาน
 
