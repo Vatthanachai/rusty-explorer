@@ -78,10 +78,15 @@
   - `rusty_explorer_dialog.dll` ถูกโหลดเข้าโปรแกรมที่เปิด CFG หรือ CET อยู่แล้ว จึงต้องลองเปิด Open/Save จากโปรแกรมเหล่านั้นด้วย
   - **เกณฑ์รับงาน** มีตารางผลวัดก่อนและหลัง release build ของทั้งสอง architecture ผ่าน CI และลองรันบนหน้าต่างจริงแล้ว
 
-- [ ] **5. ลำดับการค้นหา DLL ของโปรแกรมหลัก** ตอนนี้มีแค่ `build.rs` ที่ใช้ `LOAD_LIBRARY_SEARCH_SYSTEM32` ส่วนตัวโปรแกรมยังไม่เรียก `SetDefaultDllDirectories`
+- [x] **5. ลำดับการค้นหา DLL ของโปรแกรมหลัก** ตอนนี้มีแค่ `build.rs` ที่ใช้ `LOAD_LIBRARY_SEARCH_SYSTEM32` ส่วนตัวโปรแกรมยังไม่เรียก `SetDefaultDllDirectories`
   - เรียก `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)` ตั้งแต่ต้น `main` ของ `rusty-explorer`, `rf-launcher`, `rf-shellguard` และ `rf-elevate` (ตัว DLL ของ dialog ห้ามเรียก เพราะเป็นของโปรแกรมเจ้าบ้าน)
   - ไล่ดูทุกจุดที่ `LoadLibrary` ด้วยชื่ออย่างเดียว
   - **เกณฑ์รับงาน** วาง DLL ทดสอบชื่อเดียวกับ DLL ของระบบไว้ใน working directory แล้วต้องไม่ถูกโหลด และ shell extension ในเมนูคลิกขวายังทำงาน
+  - **ผล (14 ธันวาคม 2026)** เพิ่ม `rf_win::dll_search::limit` (`SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)`) เรียกเป็นอย่างแรกใน `main` ของ rusty-explorer และ directlook ส่วน rusty-explorer-elevated, -launcher และ -shellguard ซึ่งไม่ได้ link rf-win เรียก API ตัวเดียวกันตรง ๆ ส่วน rf-dialog ไม่ได้เรียก
+    - ลำดับเดิมของ Windows ค้นโฟลเดอร์ปัจจุบันและ PATH หลัง System32 จึงอันตรายกับ DLL ที่ Windows ไม่มี ไม่ใช่กับชื่อที่ซ้ำกับ DLL ของระบบ test (`rf-win/tests/dll_search.rs` ในโปรเซสของตัวเอง) จึงคัดลอก `version.dll` เป็นชื่อที่ Windows ไม่มีไว้ในโฟลเดอร์ปัจจุบัน **วัดได้ว่า** ก่อนเรียกโหลดได้ หลังเรียกโหลดไม่ได้ และ DLL ของระบบที่ไม่ใช่ KnownDLL (mpr, mfplat, powrprof, uxtheme) ยังโหลดด้วยชื่อได้
+    - จุดที่ `LoadLibraryW` ด้วยชื่ออย่างเดียวในโค้ดเป็น DLL ของ Windows ทั้งหมด ไม่มีจุดไหนพึ่งโฟลเดอร์ปัจจุบันหรือ PATH
+    - เมนูคลิกขวาของ PDF, CSV, โฟลเดอร์ และไฟล์ .py สร้างผ่าน `examples/menu_rows` ทั้งแบบมีและไม่มี limit ได้ 114 บรรทัดเท่ากันทุกบรรทัด รวม shell extension ของ 7-Zip, NanaZip, Git Extensions, Nitro และ Defender แต่ยังไม่ได้กดเลือกรายการของ extension จริง
+    - preview pane (PDF และวิดีโอ), DirectLook และ `shellguard --check` ทำงานปกติ ส่วนตัว elevated และ launcher ยังไม่ได้รันจริง เพราะตัวแรกต้องใช้สิทธิ์ผู้ดูแล และตัวหลังจะไปเริ่ม Update.exe
 
 - [ ] **6. ทบทวน unsafe ในโค้ดที่รันในโปรแกรมอื่นหรือรันด้วยสิทธิ์สูง** มี `unsafe` ใน `rf-dialog` ประมาณ 134 จุด, `rf-shellguard` 67 และ `rf-elevate` 34 (นับคร่าว ๆ ด้วย grep)
   - ใน `rf-dialog` ทุกฟังก์ชันที่ Windows หรือ COM เรียกเข้ามาต้องไม่ให้ panic หลุดออกไป เพราะ panic ที่ข้าม FFI จะปิดโปรแกรมของผู้ใช้
