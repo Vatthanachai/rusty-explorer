@@ -1,9 +1,12 @@
 //! PDF: Windows' own PDF engine (`rf_win::look::pdf`) on a worker thread. Pages are laid out at
 //! their real proportions right away and rendered as they scroll into view, at the window's
-//! width; only the pages near the view are kept in memory.
+//! width; only the pages near the view are kept in memory. The preview pane shows the same view
+//! (`pane_view`), as wide as the pane.
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -69,6 +72,43 @@ fn open_pdf(path: PathBuf, wait: Duration) -> Opened {
     Opened { result, req, out }
 }
 
+/// The page sizes, or why there is nothing to show.
+fn pages_or_error(result: Result<Vec<(f32, f32)>, String>) -> (Vec<(f32, f32)>, Option<String>) {
+    match result {
+        Ok(s) if !s.is_empty() => (s, None),
+        Ok(_) => (Vec::new(), Some(t!("Bu PDF'te sayfa yok.").to_string())),
+        Err(e) => (Vec::new(), Some(e)),
+    }
+}
+
+/// The preview pane's PDF: DirectLook's pages, opened off the UI thread, as wide as the pane, on the pane's own background.
+///
+/// WHY: the pane showed PDFs through the preview handler Windows has for the type, which is whatever PDF program was installed
+/// last (Nitro, Adobe, Edge). Each draws its own way, and Nitro's, the first time it opened on a 100 % screen beside a 150 % one,
+/// laid its page out at two thirds of the pane's box, the rest black. Our own pages look the same on every machine and screen.
+pub fn pane_view(path: PathBuf, cx: &mut App) -> Entity<PdfView> {
+    cx.new(|cx| {
+        // a file on a slow share takes its time here, not on the UI thread
+        let task = cx.background_spawn(async move { open_pdf(path, Duration::from_secs(30)) });
+        cx.spawn(async move |this, cx| {
+            let Opened { result, req, out } = task.await;
+            let _ = this.update(cx, |v: &mut PdfView, cx| {
+                let (sizes, error) = pages_or_error(result);
+                v.attach(sizes, error, req, out, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+        let mut v = PdfView::empty(PANE_PAD, gpui_kit::transparent_black());
+        // the pane at the bottom is wide and low: a page as wide as the box showed only its top
+        v.whole_pages = true;
+        v
+    })
+}
+
+/// The margin around the pages in the preview pane (DirectLook's is `PAD`): the pane is narrow.
+const PANE_PAD: f32 = 8.0;
+
 impl Viewer for PdfViewer {
     fn name(&self) -> &'static str {
         "pdf"
@@ -89,11 +129,7 @@ impl Viewer for PdfViewer {
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
         let name = super::file_name(&f.path);
         let Opened { result, req: req_tx, out: out_rx } = self.opened.take().unwrap_or_else(|| open_pdf(f.path.clone(), Duration::from_secs(5)));
-        let (sizes, error) = match result {
-            Ok(s) if !s.is_empty() => (s, None),
-            Ok(_) => (Vec::new(), Some(t!("Bu PDF'te sayfa yok.").to_string())),
-            Err(e) => (Vec::new(), Some(e)),
-        };
+        let (sizes, error) = pages_or_error(result);
         let pages = sizes.len();
         let first = sizes.first().copied().unwrap_or((794.0, 1123.0)); // A4
         self.view = Some(cx.new(|cx| PdfView::new(sizes, error, req_tx, out_rx, cx)));
@@ -174,6 +210,17 @@ fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, 
     }
 }
 
+/// How wide a `page` (its size in DIPs) is drawn in `room` (the width, and the height when the whole page must fit): as wide as the
+/// room, never larger than twice the page's own size.
+fn page_width(room: (f32, Option<f32>), page: (f32, f32)) -> f32 {
+    let (pw, ph) = page;
+    let w = room.0.max(100.0).min(pw * 2.0);
+    match room.1 {
+        Some(h) => w.min(h.max(40.0) * pw / ph.max(1.0)),
+        None => w,
+    }
+}
+
 pub struct PdfView {
     /// Page sizes in DIPs.
     sizes: Vec<(f32, f32)>,
@@ -181,8 +228,15 @@ pub struct PdfView {
     list: ListState,
     images: HashMap<u32, (u32, Arc<RenderImage>)>,
     pending: HashSet<(u32, u32)>,
-    req: mpsc::Sender<(u32, u32)>,
-    _task: Task<()>,
+    /// None while the file is still opening (the preview pane opens it off the UI thread).
+    req: Option<mpsc::Sender<(u32, u32)>>,
+    /// The size the view was laid out at (logical px), measured while painting; 0 until the first paint.
+    size: Rc<Cell<(f32, f32)>>,
+    /// Each page fits the view whole (the preview pane), not only its width (DirectLook, where the window takes the page's shape).
+    whole_pages: bool,
+    pad: f32,
+    bg: Hsla,
+    _task: Option<Task<()>>,
 }
 
 impl PdfView {
@@ -190,9 +244,40 @@ impl PdfView {
         sizes: Vec<(f32, f32)>,
         error: Option<String>,
         req: mpsc::Sender<(u32, u32)>,
-        mut out: futures::channel::mpsc::UnboundedReceiver<Out>,
+        out: futures::channel::mpsc::UnboundedReceiver<Out>,
         cx: &mut Context<Self>,
     ) -> Self {
+        let mut v = Self::empty(PAD, gpui_kit::rgb(0x2B2B2B).into());
+        v.attach(sizes, error, req, out, cx);
+        v
+    }
+
+    /// A view with nothing in it yet (`attach` gives it the file).
+    fn empty(pad: f32, bg: Hsla) -> Self {
+        Self {
+            sizes: Vec::new(),
+            error: None,
+            list: ListState::new(0, ListAlignment::Top, px(800.)),
+            images: HashMap::new(),
+            pending: HashSet::new(),
+            req: None,
+            size: Rc::new(Cell::new((0., 0.))),
+            whole_pages: false,
+            pad,
+            bg,
+            _task: None,
+        }
+    }
+
+    /// The opened file: its page sizes (or why it can't be shown) and the worker's channels.
+    fn attach(
+        &mut self,
+        sizes: Vec<(f32, f32)>,
+        error: Option<String>,
+        req: mpsc::Sender<(u32, u32)>,
+        mut out: futures::channel::mpsc::UnboundedReceiver<Out>,
+        cx: &mut Context<Self>,
+    ) {
         let list = ListState::new(sizes.len(), ListAlignment::Top, px(800.));
         let task = cx.spawn(async move |this, cx| {
             use futures::StreamExt;
@@ -220,7 +305,16 @@ impl PdfView {
                 }
             }
         });
-        Self { sizes, error, list, images: HashMap::new(), pending: HashSet::new(), req, _task: task }
+        self.sizes = sizes;
+        self.error = error;
+        self.list = list;
+        self.req = Some(req);
+        self._task = Some(task);
+    }
+
+    /// The file could not be shown (not a PDF, damaged, a password, no pages): the preview pane then asks Windows' handler.
+    pub fn failed(&self) -> bool {
+        self.error.is_some()
     }
 
     /// Real sizes of pages that were assumed to be the first page's size: only pages that differ
@@ -255,9 +349,13 @@ impl PdfView {
 
     fn render_page(&mut self, ix: usize, window: &mut Window, _cx: &mut Context<Self>) -> AnyElement {
         let Some(&(pw, ph)) = self.sizes.get(ix) else { return div().into_any_element() };
-        let avail = (f32::from(window.bounds().size.width) - 2.0 * PAD).max(100.0);
-        // shown at the window's width, never larger than 2x the page's own size
-        let w = avail.min(pw * 2.0);
+        // as wide as the view (the preview pane is narrower than its window), the window until the view has been painted
+        let (width, height) = match self.size.get() {
+            (w, h) if w > 0. => (w, h),
+            _ => (f32::from(window.bounds().size.width), 0.),
+        };
+        let room = (width - 2.0 * self.pad, (self.whole_pages && height > 0.).then(|| height - 2.0 * self.pad));
+        let w = page_width(room, (pw, ph));
         let h = w * ph / pw.max(1.0);
         let scale = window.scale_factor();
         let want = (((w * scale) / WIDTH_STEP).ceil() * WIDTH_STEP) as u32;
@@ -265,14 +363,16 @@ impl PdfView {
         let have = self.images.get(&page).map(|(width, img)| (*width, img.clone()));
         if have.as_ref().is_none_or(|(width, _)| *width != want) && !self.pending.contains(&(page, want)) {
             self.pending.insert((page, want));
-            let _ = self.req.send((page, want));
+            if let Some(req) = &self.req {
+                let _ = req.send((page, want));
+            }
         }
         div()
             .w_full()
             .flex()
             .justify_center()
-            .pt(px(if ix == 0 { PAD } else { 0. }))
-            .pb(px(if ix + 1 == self.sizes.len() { PAD } else { GAP }))
+            .pt(px(if ix == 0 { self.pad } else { 0. }))
+            .pb(px(if ix + 1 == self.sizes.len() { self.pad } else { GAP }))
             .child(
                 div()
                     .w(px(w))
@@ -298,10 +398,60 @@ impl Render for PdfView {
                 .child(div().max_w(px(420.)).text_center().child(e.clone()))
                 .into_any_element();
         }
+        if self.req.is_none() {
+            return div().size_full().flex().items_center().justify_center().bg(self.bg).text_sm().child(t!("Açılıyor…")).into_any_element();
+        }
+        let size = self.size.clone();
         div()
             .size_full()
-            .bg(gpui_kit::rgb(0x2B2B2B))
+            .relative()
+            .bg(self.bg)
+            // the view's own size, for the pages (a changed size lays them out again)
+            .child(
+                canvas(
+                    move |bounds, window, _| {
+                        let now = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+                        let was = size.get();
+                        if (was.0 - now.0).abs() > 0.5 || (was.1 - now.1).abs() > 0.5 {
+                            size.set(now);
+                            window.refresh();
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(list(self.list.clone(), cx.processor(|this, ix, window, cx| this.render_page(ix, window, cx))).size_full())
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_width;
+
+    const A4: (f32, f32) = (595.0, 842.0);
+
+    #[test]
+    fn a_page_is_as_wide_as_the_room() {
+        assert_eq!(page_width((179.0, None), A4), 179.0);
+        // a tall narrow pane: the width decides
+        assert_eq!(page_width((179.0, Some(404.0)), A4), 179.0);
+    }
+
+    #[test]
+    fn a_wide_low_room_shows_the_whole_page() {
+        // the pane at the bottom: 600 wide, 200 high; the page as wide as the room would show only its top
+        let w = page_width((600.0, Some(200.0)), A4);
+        assert!((w - 200.0 * 595.0 / 842.0).abs() < 0.01, "{w}");
+        // a landscape page in the same room
+        let w = page_width((600.0, Some(200.0)), (842.0, 595.0));
+        assert!((w - 200.0 * 842.0 / 595.0).abs() < 0.01, "{w}");
+    }
+
+    #[test]
+    fn a_small_page_is_not_blown_up_past_twice_its_size() {
+        assert_eq!(page_width((2000.0, None), (100.0, 100.0)), 200.0);
     }
 }

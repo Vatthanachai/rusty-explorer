@@ -557,6 +557,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Masaüstünü göster", "Show desktop"),
     ("Sekmelerde terminal düğmesi", "Terminal button on tabs"),
     ("Önizlemede dosya bilgileri", "File details in the preview"),
+    ("PDF için Windows önizleyicisi", "Windows' previewer for PDFs"),
+    ("PDF'leri kendi sayfalarımız yerine Windows'a kurulu PDF programının önizleyicisiyle (Adobe, Nitro, Edge) gösterir", "Shows PDFs with the previewer of the PDF program installed in Windows (Adobe, Nitro, Edge) instead of our own pages"),
     ("Bu konumu gizle", "Hide this place"),
     ("Sekmelerde ara", "Search tabs"),
     ("Tepsi iki satırda", "Tray in two rows"),
