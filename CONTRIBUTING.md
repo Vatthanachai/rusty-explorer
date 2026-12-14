@@ -45,6 +45,21 @@ Working with an AI coding tool? Point it at [AGENTS.md](AGENTS.md) first: the sa
 - **Tests:** add one for logic that can break (parsing, sorting, file operations). The suites must
   pass.
 
+### Changes that read data from outside
+
+Files the user opens or only selects (previews and thumbnails read them without asking), what comes
+over the network or a pipe, the settings file and the registry are all written by someone else, and
+some of them on purpose. A pull request that reads any of these:
+
+- **Has a test with broken input:** cut short, a wrong length or count, a byte changed, empty. For a
+  parser, a loop that changes a sample at random with a fixed seed and checks that nothing panics, the
+  way `fuzz_never_panics` in `crates/rf-win/src/tray_wire/mod.rs` does.
+- **Never `unwrap`s or `expect`s on that data**, and does not index or slice it unchecked: a bad
+  value is an error the code returns, not a panic.
+- **Bounds what it reads by size and count** before it allocates: a length field in the file is a
+  claim, not a fact.
+- **Does it off the interface thread**, so a slow or huge input does not hold the window still.
+
 ## Texts in the interface
 
 The interface is written in Turkish and shown in 49 languages. A new text goes through
