@@ -1,0 +1,12 @@
+# The actions of .github/workflows are pinned to commits: nothing else would tell us when one has a newer version, as with the
+# Node.js 20 deprecation (plan item 1 in docs/hardening-plan.th.md). Cargo is left out: Cargo.lock is kept by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
