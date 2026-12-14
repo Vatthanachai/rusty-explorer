@@ -289,18 +289,14 @@ impl Track {
             Storage::Plain => {}
             Storage::Ts(l) => return l.read(r, s, i, buf),
             Storage::AnnexB(a) => {
-                let mut raw = vec![0u8; *a.raw.get(i).ok_or(Error::Invalid("sample index"))? as usize];
-                r.seek(SeekFrom::Start(s.offset))?;
-                r.read_exact(&mut raw)?;
+                let mut raw = Vec::new();
+                read_at(r, s.offset, *a.raw.get(i).ok_or(Error::Invalid("sample index"))?, &mut raw)?;
                 buf.clear();
                 crate::nal::annexb_to_length_prefixed(&raw, a.hevc, buf);
                 return Ok(());
             }
         }
-        buf.clear();
-        buf.resize(s.size as usize, 0);
-        r.seek(SeekFrom::Start(s.offset))?;
-        r.read_exact(buf)?;
+        read_at(r, s.offset, s.size, buf)?;
         match self.codec {
             // MXF keeps H.264 and HEVC as Annex B: the decoders read length-prefixed units
             Codec::H264 { .. } | Codec::Hevc { .. } if crate::annexb::is_annexb(buf) => {
@@ -329,6 +325,23 @@ impl Track {
         }
         (n - 1) as f64 * self.timescale as f64 / (last - first) as f64
     }
+}
+
+/// The most of a sample's buffer set aside before its bytes are read: a sample's size comes from the file's own tables,
+/// and a changed 25 KB clip said 4 GB (`buf.resize` then wrote 4 GB of zeros, a second per frame, before the read failed).
+/// Past this the buffer grows only with the bytes that are really there.
+const RESERVE_MAX: usize = 64 << 20;
+
+/// Reads the `size` bytes at `offset` into `buf` (replacing its contents); a sample that runs past the end of the file is
+/// the same error `read_exact` gave.
+fn read_at<R: Read + Seek>(r: &mut R, offset: u64, size: u32, buf: &mut Vec<u8>) -> Result<()> {
+    buf.clear();
+    buf.reserve((size as usize).min(RESERVE_MAX));
+    r.seek(SeekFrom::Start(offset))?;
+    if r.by_ref().take(u64::from(size)).read_to_end(buf)? < size as usize {
+        return Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof).into());
+    }
+    Ok(())
 }
 
 /// Reads the structure of an ISO base media file.
