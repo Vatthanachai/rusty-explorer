@@ -789,6 +789,7 @@ pub const EN: &[(&str, &str)] = &[
     ("glif", "glyphs"),
     ("satır daha", "more rows"),
     ("sütun daha", "more columns"),
+    ("daha var; tamamını okumak için iletiyi bir e-posta programında açın", "more; open the message in a mail program to read all of it"),
     ("Metin yazı tipi", "Text font"),
     ("Metin boyutu", "Text size"),
     ("Önizlenecek dosyalar", "Files to preview"),
