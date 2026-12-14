@@ -905,6 +905,10 @@ pub struct Settings {
     /// The file's details under its preview (type, size, dates, location, the hash button). Asked for on the rustyfiles Discord: "Hope
     /// the Properties can have an option to hide".
     pub preview_details: bool,
+    /// PDFs in the preview pane through the preview handler Windows has for them (Adobe's, Nitro's, Edge's) instead of our own
+    /// pages. Off: our pages look the same on every machine (Nitro's handler, opened on a 100 % screen beside a 150 % one, drew its
+    /// page at two thirds of the pane's box).
+    pub preview_pdf_handler: bool,
     pub renderer: RendererPref,
     pub restore_session: bool,
     /// Last session's tab locations ("" = Home).
@@ -1862,6 +1866,7 @@ impl Default for Settings {
             theme_folder: String::new(),
             tab_terminal_button: true,
             preview_details: true,
+            preview_pdf_handler: false,
             type_to_filter: false,
             filter_arrow_navigation: false,
             type_to_search: false,
