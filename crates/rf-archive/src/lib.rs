@@ -2195,6 +2195,47 @@ mod tests {
         assert_eq!(sanitize("./").unwrap(), None);
     }
 
+    /// Member names come from whoever made the archive. A fuzz loop with a fixed seed (a failure repeats), names drawn from the
+    /// characters that matter to a path on Windows: whatever `sanitize` lets through stays inside the destination and is no device
+    /// (plan item 2, docs/hardening-plan.th.md).
+    #[test]
+    fn fuzz_member_names_never_leave_the_destination() {
+        const PIECES: &[&str] = &[
+            "/", "\\", ".", "..", " ", ":", "\0", "\t", "a", "b.txt", "CON", "nul", "Aux", "PRN", "COM", "lpt", "1", "9", "0", "¹", "³",
+            "⁴", "CONIN$", "conout$", "$", "Ş", "~", "?", "*", "C:", "\\\\?\\", "//", "./", "../",
+        ];
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        let dest = Path::new(r"C:\dest");
+        let (mut taken, mut renamed) = (0, 0);
+        for _ in 0..60_000 {
+            let name: String = (0..next(12)).map(|_| PIECES[next(PIECES.len())]).collect();
+            let Ok(Some(rel)) = sanitize(&name) else { continue };
+            taken += 1;
+            renamed += usize::from(rel.components().any(|c| c.as_os_str().to_string_lossy().ends_with('_')));
+            assert!(dest.join(&rel).starts_with(dest), "{name:?} -> {rel:?}");
+            for c in rel.components() {
+                let std::path::Component::Normal(c) = c else { panic!("{name:?} -> {rel:?}: {c:?}") };
+                let c = c.to_str().unwrap();
+                assert!(!c.contains([':', '\0', '/', '\\']), "{name:?} -> {c:?}");
+                assert!(!c.trim_end_matches(['.', ' ']).is_empty(), "{name:?} -> {c:?}");
+                assert_eq!(windows_safe(c), c, "{name:?}: {c:?} is still a device name");
+            }
+        }
+        // (the loop reached names that are kept, and device names among them)
+        assert!(taken > 5_000 && renamed > 100, "taken {taken}, renamed {renamed}");
+        // and the name decoding of zip members, on raw bytes
+        for _ in 0..20_000 {
+            let raw: Vec<u8> = (0..next(40)).map(|_| next(256) as u8).collect();
+            let _ = names::entry_name(&raw, std::borrow::Cow::Borrowed("?"));
+        }
+    }
+
     #[test]
     fn cancel_cleans_up() {
         let root = make_tree();
