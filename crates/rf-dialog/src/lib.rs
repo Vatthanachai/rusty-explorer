@@ -402,7 +402,33 @@ mod com {
     }
 
     impl IModalWindow_Impl for Dialog_Impl {
+        /// WHY THE GUARD (plan item 6, docs/hardening-plan.th.md): this runs inside the app that asked for a dialog, called by COM.
+        /// A panic cannot unwind out of a COM method (Rust 1.81+ ends the process there), so one anywhere in our part of `Show` (the
+        /// pick, the app's own event sinks called back, the shell items made of the answer) would close the user's app, with their
+        /// unsaved work. A panic here gives the app Windows' own dialog instead, its owner window enabled again.
         fn Show(&self, owner: HWND) -> Result<()> {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.show(owner))) {
+                Ok(r) => r,
+                Err(_) => {
+                    crate::log("show: a panic in rusty-explorer's part of the dialog, Windows' dialog instead");
+                    if !owner.is_invalid() {
+                        // SAFETY: a window handle the app gave; enabling a window that is gone or enabled does nothing
+                        let _ = unsafe { EnableWindow(owner, true) };
+                    }
+                    #[cfg(test)]
+                    return Err(windows::Win32::Foundation::E_UNEXPECTED.into());
+                    #[cfg(not(test))]
+                    // SAFETY: Windows' own dialog object, set up with every call the app made
+                    unsafe {
+                        self.real.Show(Some(owner))
+                    }
+                }
+            }
+        }
+    }
+
+    impl Dialog_Impl {
+        fn show(&self, owner: HWND) -> Result<()> {
             trace("Show");
             /// Clears `showing_owner` however Show returns.
             struct Shown<'a>(&'a RefCell<State>);
@@ -451,6 +477,10 @@ mod com {
             }
             // (from here until Show returns the app may ask for the dialog's window: WPF does in OnFileOk, see `IOleWindow_Impl`)
             self.st.borrow_mut().showing_owner = Some(owner.0 as isize);
+            #[cfg(test)]
+            if tests::PANIC_IN_SHOW.with(|p| p.get()) {
+                panic!("a panic in Show, as a test asks");
+            }
             #[cfg(test)]
             let answer = tests::CANNED.with(|c| c.borrow_mut().take());
             #[cfg(not(test))]
@@ -1071,6 +1101,8 @@ mod com {
         thread_local! {
             /// What "rustyfiles" answers the next Show with.
             pub static CANNED: RefCell<Option<crate::proto::Response>> = const { RefCell::new(None) };
+            /// Makes `Show` panic where the pick would be asked for (`a_panic_in_show_does_not_leave_the_dialog`).
+            pub static PANIC_IN_SHOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
 
         /// An app's event sink that does in OnFileOk what WPF's dialog code does: it asks for the dialog's window first, then reads
@@ -1162,6 +1194,33 @@ mod com {
             assert_eq!(*told.borrow(), vec![mine.as_raw(), mine.as_raw()], "the app is told about the dialog it holds");
             // and the dialog answers what Windows' does
             assert!(dialog.cast::<IFileDialog2>().is_ok() && dialog.cast::<windows::Win32::System::Ole::IObjectWithSite>().is_ok());
+        }
+
+        /// Plan item 6: a panic in our part of Show reaches the app as a failed Show (Windows' dialog, outside the tests), not as the
+        /// end of its process; and the dialog is still whole afterwards (its state is not left borrowed, its owner is let go).
+        #[test]
+        fn a_panic_in_show_does_not_leave_the_dialog() {
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            }
+            let dialog: IFileOpenDialog = Dialog::new(false).unwrap().into();
+            PANIC_IN_SHOW.with(|p| p.set(true));
+            let shown = unsafe { dialog.Show(None) };
+            PANIC_IN_SHOW.with(|p| p.set(false));
+            assert_eq!(shown.map_err(|e| e.code()), Err(windows::Win32::Foundation::E_UNEXPECTED));
+            unsafe {
+                dialog.SetTitle(w!("after the panic")).unwrap();
+                dialog.SetFileName(w!("still.txt")).unwrap();
+                // (while Show runs the "dialog window" is its owner; after it, Windows' unshown dialog answers, as it does for a
+                // dialog never shown)
+                let fresh: IFileOpenDialog = Dialog::new(false).unwrap().into();
+                let window = |d: &IFileOpenDialog| d.cast::<IOleWindow>().unwrap().GetWindow().map_err(|e| e.code());
+                assert_eq!(window(&dialog), window(&fresh), "Show's owner is still held");
+            }
+            // and Show works again
+            let temp = std::env::temp_dir().to_string_lossy().into_owned();
+            CANNED.with(|c| *c.borrow_mut() = Some(crate::proto::Response { ok: true, paths: vec![temp.clone()], filter_index: 1, windows: false }));
+            unsafe { dialog.Show(None).unwrap() };
         }
 
         #[test]
