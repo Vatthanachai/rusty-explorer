@@ -66,7 +66,7 @@ pub fn run() -> i32 {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => return 0,
         };
-        let pic = if allowed(&path) { std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| make(&mut converters, &path, size.clamp(16, 1024)))).unwrap_or(None) } else { None };
+        let pic = if allowed(&path) { rf_win::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| make(&mut converters, &path, size.clamp(16, 1024)))).unwrap_or(None) } else { None };
         if crate::video_thumb::write_reply(&mut out, pic.as_ref()).is_err() || out.flush().is_err() {
             return 1;
         }

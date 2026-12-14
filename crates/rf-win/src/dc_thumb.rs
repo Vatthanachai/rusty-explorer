@@ -47,7 +47,7 @@ pub fn thumbnail(path: &Path, size: u32) -> Option<Bgra> {
 pub fn from_bytes(bytes: &[u8], size: u32, threads: usize) -> Option<Bgra> {
     let size = size.max(16);
     // a damaged file may panic the decoder (a table cut short): that is an answer of "none" here, and the shell gets the file
-    let (w, h, rgb) = std::panic::catch_unwind(|| {
+    let (w, h, rgb) = crate::panic_net::catch_unwind(|| {
         // threads of a background worker are made background too: a folder of thousands of files must not slow the user down
         let lower = || unsafe {
             use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};

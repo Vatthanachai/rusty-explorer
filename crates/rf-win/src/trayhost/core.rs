@@ -24,7 +24,8 @@
 //! or name is kept, the model stays empty; the keys of the icons seen are counted so that "N icons" can be logged. The click engine
 //! and the rectangle answers are off.
 
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use crate::panic_net::catch_unwind;
+use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 

@@ -438,14 +438,18 @@ impl Drop for DockSystem {
     }
 }
 
-/// If the dock panics (the release build then aborts, and no destructor runs) the toolbar band is given back first, from the panic
-/// hook. Installed once; the hook that was there (the crash log) still runs after it.
+/// If the dock panics and the process ends (a panic out of a window procedure or a GPUI task aborts, and no destructor runs) the
+/// toolbar band is given back first, from the panic hook. Not for a panic caught by `panic_net::catch_unwind` (a damaged thumbnail,
+/// an icon's SVG): the dock goes on running and keeps its band. Installed once; the hook that was there (the crash log) still runs
+/// after it.
 fn install_panic_cleanup() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            remove_registered_bar();
+            if !crate::panic_net::held() {
+                remove_registered_bar();
+            }
             previous(info);
         }));
     });
@@ -1321,5 +1325,23 @@ mod tests {
         assert_eq!(SystemEvent::Fullscreen(true), SystemEvent::Fullscreen(true));
         assert_ne!(SystemEvent::Fullscreen(true), SystemEvent::Fullscreen(false));
         assert!(size_of::<SystemEvent>() <= 2);
+    }
+
+    /// A panic that the code around it catches and gets over (a damaged entry in the thumbnail cache, an icon's SVG) leaves the
+    /// dock's band registered: the dock goes on running, and a band given back to Explorer moves the windows over it (item 14 of
+    /// the hardening plan). FAKE is not a window: ABM_REMOVE for it changes nothing in Explorer.
+    #[test]
+    fn a_caught_panic_leaves_the_band_registered() {
+        use std::sync::atomic::Ordering;
+        const FAKE: isize = 0x7FFF_0001;
+        install_panic_cleanup();
+        BAR_WINDOW.store(FAKE, Ordering::SeqCst);
+        let caught = crate::panic_net::catch_unwind(|| panic!("a damaged entry"));
+        assert!(caught.is_err());
+        assert_eq!(BAR_WINDOW.swap(0, Ordering::SeqCst), FAKE, "the band was given back for a panic that was caught");
+        // a panic nobody catches still gives it back (here it only ends its thread; out of a window procedure it ends the process)
+        BAR_WINDOW.store(FAKE, Ordering::SeqCst);
+        assert!(std::thread::spawn(|| panic!("not caught")).join().is_err());
+        assert_eq!(BAR_WINDOW.swap(0, Ordering::SeqCst), 0, "the band was kept for a panic that nothing caught");
     }
 }
