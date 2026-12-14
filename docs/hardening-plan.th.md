@@ -30,7 +30,7 @@
   - ข้อนี้ต้องถามก่อน เพราะเป็นเครื่องมือใหม่ใน CI (AGENTS.md: ไม่เพิ่ม dependency โดยไม่ถาม)
   - **ผล (14 ธันวาคม 2026)** job `dependencies` ใน `ci.yml` รัน `cargo-deny` 0.22.3 ที่ตรวจ SHA-256 แล้ว และ `deny.toml` อนุญาตเฉพาะ crates.io กับ git 2 repo ที่ใช้อยู่จริง ผ่านบน CI แล้ว ส่วนการตรวจว่าล้มได้จริง ใช้วิธีเอา repo หนึ่งออกจากรายการที่อนุญาตแทนการใส่ advisory ปลอม ผลพบ crate ที่เลิกดูแลแล้ว 2 ตัว ดูข้อ 13 และเพิ่ม Dependabot สำหรับ action เข้า `develop` แล้ว
 
-- [ ] **2. Fuzz parser ที่รับข้อมูลจากภายนอก** ยังไม่มีโฟลเดอร์ `fuzz/` เลย ขณะที่ commit `7497c6a9` (ไฟล์ notebook ที่สร้างมาโดยเจตนาทำให้แอปปิด) แสดงว่า parser ของ preview ยังพังได้
+- [x] **2. Fuzz parser ที่รับข้อมูลจากภายนอก** ยังไม่มีโฟลเดอร์ `fuzz/` เลย ขณะที่ commit `7497c6a9` (ไฟล์ notebook ที่สร้างมาโดยเจตนาทำให้แอปปิด) แสดงว่า parser ของ preview ยังพังได้
   - เป้าหมายแรกที่เป็น Rust ล้วนและไม่ต้องใช้หน้าต่าง: `rf-nearby::proto` (ข้อความจากเครื่องอื่น), `rf-dialog::proto` (ข้อความใน pipe), `rf-elevate::wire` (`Request::parse`), `rf-archive::sanitize` / `names::entry_name`, ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`)
   - ใช้ `cargo-fuzz` บน nightly (รันได้เฉพาะในเครื่องหรือ workflow แยกที่สั่งเอง ไม่เข้า CI หลัก) ส่วน input ที่ทำให้พังจะเก็บเป็น regression test ธรรมดาใน crate นั้น
   - **เกณฑ์รับงาน** แต่ละ target รันได้อย่างน้อย 1 ชั่วโมงโดยไม่ panic ไม่ใช้หน่วยความจำเกินเพดาน และไม่ค้างเกิน 1 วินาทีต่อ input ถ้าเจอปัญหาให้แก้เป็น PR แยกและแนบ test
@@ -40,7 +40,7 @@
     - [x] `rf-nearby` path จากอีกเครื่อง (`safe_parts`, `local_name`) และ frame `Hello` **พบว่า** `COM¹`, `LPT³`, `NUL .txt`, `CONIN$` และ `CONOUT$` ถูกเขียนลง device แก้แล้วใน `fix/ferry-device-names`
     - [x] `rf-win::mft` boot sector, record, run list และทั้ง volume **พบว่า** offset ยาว 8 byte ทำให้ shift overflow แก้แล้วใน `fix/mft-run-offset`
     - [x] มีอยู่แล้วก่อนแผนนี้: `rf-elevate::wire` (`random_bytes_never_panic_or_allocate_wildly`), `rf-dialog::proto` (`garbage_on_the_pipe_is_an_error_not_a_panic`), `rf-win::tray_wire`
-    - [ ] ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`) ใหญ่กว่าตัวอื่น และใกล้กับข้อ 3 จึงทำพร้อมข้อ 3
+    - [x] ตัวอ่านเอกสาร ทำพร้อมข้อ 3 แล้ว preview ใช้ `rf_win::docs` ไม่ได้ใช้ `doc_read`, `table`, `pdf` ของ `rf-convert` (ตัวนั้นทำงานใน helper process ตอนแปลงไฟล์) ดูผลในข้อ 3
 
 - [ ] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด**
   - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
@@ -49,13 +49,23 @@
   - **สิ่งที่ต้องรู้ก่อน** `catch_unwind` ช่วยได้แค่ panic ส่วน stack overflow และการจองหน่วยความจำไม่สำเร็จจะปิดโปรเซสเสมอ อีกเรื่องคือ panic ที่ถูกจับได้ก็ยังผ่าน panic hook ของแอป ซึ่ง hook ใน `rf-win/src/dock/system.rs` และ `taskbar_hide.rs` จะถอด appbar ของ Dock และคืน taskbar ทุกครั้ง การใช้ `catch_unwind` เพื่อลองว่าไฟล์จะพังหรือไม่จึงมีผลข้างเคียง (ดูข้อ 14)
   - [x] **Markdown (14 ธันวาคม 2026)** toolkit อ่าน Markdown ด้วย `markdown::to_mdast` ใน background task ของหน้าต่างโดยไม่จับ panic เมื่อวัดกับ markdown 1.0.0 บน stack 2 MB พบว่า `"- ```\n1."` ทำให้ panic ส่วน `>` 30,000 ตัว หรือ `1. ` 10,000 ตัวติดกัน (ไฟล์ 30 KB) ทำให้ stack overflow และ list ที่ซ้อน 3,000 ชั้นใช้เวลาอ่านเกิน 20 วินาที preview pane ส่งไฟล์ README ที่แค่คลิกเลือกเข้าไปที่ view นี้ **แก้แล้ว** ด้วย `rf_convert::md_guard` ซึ่งตรวจความลึกของการซ้อน (ไม่เกิน 100) และอ่านหนึ่งรอบใน thread ของตัวเองก่อน ถ้าไม่ผ่านจะแสดงเป็น code block ใช้ทั้งใน preview pane, DirectLook (ย้ายการอ่านไป background แล้ว เพราะไฟล์ 2 MB ใช้เวลาตรวจราว 2 วินาที) และ document viewer ส่วน email escape ทุกเครื่องหมายอยู่แล้ว มี test ยืนยัน **ยังไม่ได้ลองบนหน้าต่างจริง**
   - ตัว viewer อื่น (ตรวจ 14 ธันวาคม 2026)
-    - [x] `archive.rs` fuzz ด้วย zip, 7z, tar, tar.gz และ tar.zst ที่ถูกแก้ byte (เน้นส่วน header ทั้งสองปลาย) หรือถูกตัด รูปแบบละ 1,000 ครั้ง แล้วแสดงรายการ ไม่พบ panic (`fuzz_a_changed_archive_lists_without_a_panic`) ยังไม่ได้ทำ rar และ iso
+    - [x] `archive.rs` fuzz ด้วย zip, 7z, tar, tar.gz และ tar.zst ที่ถูกแก้ byte (เน้นส่วน header ทั้งสองปลาย) หรือถูกตัด รูปแบบละ 1,000 ครั้ง แล้วแสดงรายการ ไม่พบ panic (`fuzz_a_changed_archive_lists_without_a_panic`) ต่อมาเพิ่ม RAR 4 และ RAR 5 จาก `tests/data` และ image ISO 9660 (Joliet, Rock Ridge) กับ UDF ที่สร้างด้วย writer ของ hadris อย่างละ 500 ครั้ง (ลองเองไฟล์ละ 5,000 ครั้ง) ไม่พบ panic (`fuzz_a_changed_rar_or_image_lists_without_a_panic`)
     - [x] `csv.rs` **พบว่า** จำนวนคอลัมน์ไม่มีเพดาน ไฟล์ comma ล้วนขนาด 16 MB ได้ 16.7 ล้านคอลัมน์ (parse ใช้ 250 ms) และแต่ละแถวที่เห็นจะวาด cell ทุกคอลัมน์ ทำให้หน้าต่างค้าง **แก้แล้ว** เก็บไม่เกิน 500 คอลัมน์ ที่เหลือแสดงเป็นจำนวน ยังไม่ได้ลองบนหน้าต่างจริง
-    - [ ] `csv.rs` ยังอ่านและ parse ไฟล์ได้ถึง 16 MB บน UI thread ใน `prepare` ควรย้ายไป background แบบ document viewer
+    - [x] `csv.rs` อ่านและ parse ไฟล์ได้ถึง 16 MB บน UI thread ใน `prepare` **ย้ายไป background แล้ว** แบบ document viewer แสดง "Açılıyor…" ระหว่างรอ ยังไม่ได้ลองบนหน้าต่างจริง
     - [x] `image.rs` ถอดรหัสผ่าน WIC พร้อม scaler (`MAX_SIDE` 8192) จึงไม่ถอดรูปใหญ่เต็มขนาด และ SVG มี `catch_unwind` อยู่แล้ว (อ่านโค้ด ไม่ได้ fuzz) ส่วนบั๊กใน codec ของ WIC เป็นของ Windows
-    - [ ] `video.rs` การถอดเฟรมของ rf-player ทำใน thread ของตัวเอง (`player-video`, `player-clock`) panic ตรงนั้นจึงจบแค่ thread แต่การเปิดไฟล์และอ่าน container ของ filmcraft ทำในโปรเซสหลัก ต้อง fuzz container (MP4, MKV, WebM) หรือย้ายการเปิดไฟล์ไปเป็น helper แบบ `video_thumb_helper.rs`
-    - [ ] `font.rs` (`ttf_parser`, ซึ่งออกแบบมาให้ไม่ panic), `email.rs` (`mail_parser`), `pdf.rs` (เครื่องมือ PDF ของ Windows ใน worker thread), `info.rs` ยังไม่ได้ fuzz
-    - [ ] ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`) ที่ย้ายมาจากข้อ 2 ตอนแปลงไฟล์ทำงานใน helper process แล้ว แต่ต้องดูว่า preview ใช้ตัวอ่านเดียวกันในโปรเซสหลักหรือไม่ (`rf_win::docs`)
+    - [x] `video.rs` การถอดเฟรมของ rf-player ทำใน thread ของตัวเอง (`player-video`, `player-clock`) แต่การเปิดไฟล์ (`open_media`) ทำใน background task ของ GPUI ซึ่ง panic จะปิดแอป
+      - FilmCraft: fuzz ไฟล์ MP4, MKV, MOV 2 ไฟล์ และ MP3 จาก test data ของ rf-player เปิด อ่านเฟรมแรก และอ่านเสียง ไฟล์ละ 300 ครั้งใน CI (ลองเองรวม 15,000 ครั้งใน debug) ไม่พบ panic
+      - rustdecoder (`rd_video::probe` ถูกเรียกเมื่อ FilmCraft เปิดไม่ได้ แม้ไม่ได้เปิดใช้ rustdecoder): fuzz index ของ MP4, MOV และ Matroska ไฟล์ละ 3,000 ครั้ง ไม่พบ panic แต่ **พบว่า** `read_sample` จองบัฟเฟอร์ตามขนาดที่ตาราง `stsz` บอกก่อนอ่าน ไฟล์ MOV 25 KB ที่แก้ขนาดเป็น 0xFFFFFFFF ทำให้จอง 4 GB ทุกครั้งที่อ่านเฟรมนั้น ถ้าหน่วยความจำไม่พอโปรเซสจะจบ **แก้แล้ว** จองไม่เกิน 64 MB แล้วขยายตาม byte ที่มีจริง
+      - test ของ rustdecoder ที่ใช้ ffmpeg (dnx, mxf, prores, gpu_mpeg2 รวม 8 ตัว) ล้มบนเครื่องนี้ทั้งก่อนและหลังแก้ เพราะ ffmpeg ไม่รับชื่อไฟล์ชั่วคราวที่มี `ThreadId(n)` ไม่เกี่ยวกับงานนี้
+    - [x] `font.rs` fuzz การอ่านชื่อด้วยฟอนต์ของ Windows (Arial, Segoe UI, Cambria แบบ collection) ไฟล์ละ 3,000 ครั้ง (ลองเอง 60,000) **พบว่า** ttf-parser 0.25 เดินตาราง table directory ด้วย index 16 bit ที่เกินตัวสุดท้าย ฟอนต์ที่บอกว่ามี 65,535 table panic ใน debug build (release วนกลับแล้วหยุด) **แก้แล้ว** ไม่อ่านฟอนต์แบบนั้น และย้ายการอ่านไฟล์ (สูงสุด 256 MB) ไป background ส่วน `add_fonts` (DirectWrite) ยังอยู่บน UI thread เพราะต้องใช้ `cx` และเป็นโค้ดของ Windows
+    - [x] `email.rs` `mail_parser` อ่าน email ขนาด 31 MB ใช้ 434 ms บน UI thread **ย้ายไป background แล้ว** ยังไม่ได้ fuzz `mail_parser` (crate ภายนอก)
+    - [x] `info.rs` (ทำงานใน background อยู่แล้ว)
+      - package แอป (`apppkg`): **พบว่า** string pool ใน manifest ของ APK ให้ทุก entry ชี้ string ยาวตัวเดียวกันได้ pool 320 KB สร้างสำเนา 2 GB ใน 7 วินาที **แก้แล้ว** ด้วยงบไม่เกิน 3 เท่าของขนาด pool และ fuzz manifest, vector icon, resource table, binary plist และ XML plist 5,000 ครั้ง (ลองเอง 30,000) **พบว่า** binary plist บวก offset จากไฟล์โดยไม่ตรวจ **แก้แล้ว**
+      - ELF: fuzz 20,000 ครั้ง **พบ** การบวก offset จากไฟล์ 4 จุดที่ overflow **แก้แล้ว**
+      - PE อ่านแค่ offset 32 bit (ไม่ overflow บน 64 bit) ส่วนข้อมูล version และ certificate ใช้ API ของ Windows
+    - [x] ตัวอ่านเอกสาร `rf_win::docs` (ตัวที่ preview ใช้): fuzz SQLite, crash dump, prefetch, RTF และ sheet ของ Excel อย่างละ 2,000 ครั้ง (ลองเอง 20,000) ไม่พบ panic แต่จากการอ่านโค้ด **พบว่า** การแปลงชื่อ cell ของ Excel เป็นเลขคอลัมน์ overflow ได้เมื่อชื่อยาว 14 ตัวอักษรขึ้นไป **แก้แล้ว**
+    - [ ] `pdf.rs` ใช้เครื่องมือ PDF ของ Windows ใน worker thread ไม่ใช่โค้ดของเรา ยังไม่ได้ทำอะไร
+    - ส่วนที่ทำไม่ได้ด้วย fuzz ใน test: DirectWrite (ฟอนต์), WIC (รูป) และ Windows.Data.Pdf ทำงานในโปรเซสหลัก ถ้าต้องกันบั๊กของ Windows เองต้องย้ายไป helper process ซึ่งเป็นงานใหญ่
 
 ### P2 · ลดความเสียหายเมื่อมีบางอย่างหลุด
 

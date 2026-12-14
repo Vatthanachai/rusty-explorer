@@ -13,10 +13,30 @@ const READ_MAX: u64 = 32 << 20;
 
 #[derive(Default)]
 pub struct EmailViewer {
-    mail: Option<Mail>,
+    view: Option<Entity<EmailView>>,
+}
+
+/// The message, read on a background thread: up to 32 MB read and parsed on the window's thread held the window still (a
+/// 31 MB text took 0.4 s to parse, more to read from a slow drive; plan item 3, docs/hardening-plan.th.md). "Opening…"
+/// shows until it is ready.
+struct EmailView {
+    /// None while the file is being read.
+    mail: Option<Result<Mail, String>>,
     /// The text of a message with Hebrew, Arabic or Persian in it, as a Markdown view (see [`plain_as_markdown`]).
     body: Option<Entity<TextViewState>>,
-    error: Option<String>,
+}
+
+/// Reads and parses the message, and its text as Markdown when it is to be drawn right to left. Blocking: off the UI thread.
+fn load(path: &std::path::Path) -> (Result<Mail, String>, Option<String>) {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    let mail = match std::fs::File::open(path).and_then(|file| file.take(READ_MAX).read_to_end(&mut buf)) {
+        Ok(_) => parse(&buf).ok_or_else(|| t!("E-posta okunamadı").to_string()),
+        Err(e) => Err(e.to_string()),
+    };
+    // (up to 2 MB, as the Markdown view reads)
+    let md = mail.as_ref().ok().filter(|m| m.body.len() <= 2 << 20 && crate::rtl::has_rtl(&m.body)).map(|m| plain_as_markdown(&m.body));
+    (mail, md)
 }
 
 /// Plain text as Markdown that reads as the same text: every ASCII punctuation mark escaped (so none starts a list, a heading
@@ -102,27 +122,41 @@ impl Viewer for EmailViewer {
         f.is_file() && f.ext == "eml"
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
-        use std::io::Read;
-        let mut buf = Vec::new();
-        match std::fs::File::open(&f.path).and_then(|file| file.take(READ_MAX).read_to_end(&mut buf)) {
-            Ok(_) => match parse(&buf) {
-                Some(m) => {
-                    // (up to 2 MB, as the Markdown view reads: converting and parsing a 32 MB text here would hold the window)
-                    if m.body.len() <= 2 << 20 && crate::rtl::has_rtl(&m.body) {
-                        self.body = Some(cx.new(|cx| TextViewState::markdown(&plain_as_markdown(&m.body), cx)));
-                    }
-                    self.mail = Some(m);
-                }
-                None => self.error = Some(t!("E-posta okunamadı").to_string()),
-            },
-            Err(e) => self.error = Some(e.to_string()),
-        }
+        let path = f.path.clone();
+        self.view = Some(cx.new(|cx| {
+            let task = cx.background_spawn(async move { load(&path) });
+            cx.spawn(async move |this, cx| {
+                let (mail, md) = task.await;
+                let _ = this.update(cx, |v: &mut EmailView, cx| {
+                    v.body = md.map(|md| cx.new(|cx| TextViewState::markdown(&md, cx)));
+                    v.mail = Some(mail);
+                    cx.notify();
+                });
+            })
+            .detach();
+            EmailView { mail: None, body: None }
+        }));
         Prepared::new((860.0, 760.0), super::file_name(&f.path))
     }
-    fn render(&mut self, window: &mut Window, _cx: &mut App) -> AnyElement {
+    fn render(&mut self, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        self.view.as_ref().map_or_else(|| div().into_any_element(), |v| v.clone().into_any_element())
+    }
+    fn on_key(&mut self, key: &str, mods: &Modifiers, _window: &mut Window, cx: &mut App) -> bool {
+        let body = self.view.as_ref().and_then(|v| v.read(cx).body.clone());
+        super::markdown::select_all_key(body.as_ref(), key, mods, cx)
+    }
+    fn cleanup(&mut self) {
+        self.view = None;
+    }
+}
+
+impl Render for EmailView {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::theme::Palette::for_window(window);
-        let Some(m) = &self.mail else {
-            return div().size_full().p_4().text_color(p.danger).child(self.error.clone().unwrap_or_default()).into_any_element();
+        let m = match &self.mail {
+            Some(Ok(m)) => m,
+            Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(t!("Açılıyor…")).into_any_element(),
         };
         // the subject, the addresses and the text can be selected and copied (an address to write to, a line to quote)
         let selectable = |id: &'static str, text: String| SelectableText::new(id, text);
@@ -190,14 +224,6 @@ impl Viewer for EmailViewer {
                     }),
             )
             .into_any_element()
-    }
-    fn on_key(&mut self, key: &str, mods: &Modifiers, _window: &mut Window, cx: &mut App) -> bool {
-        super::markdown::select_all_key(self.body.as_ref(), key, mods, cx)
-    }
-    fn cleanup(&mut self) {
-        self.mail = None;
-        self.body = None;
-        self.error = None;
     }
 }
 

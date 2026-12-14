@@ -549,9 +549,8 @@ mod tests {
         assert_eq!(rowid, Some(0));
     }
 
-    /// A database made by hand, one page of schema and one of rows: read back as a table.
-    #[test]
-    fn sqlite_tables_and_rows() {
+    /// A database made by hand, one page of schema and one of rows.
+    fn sqlite_db() -> Vec<u8> {
         // (a serial type over 127 takes two bytes)
         fn vi(n: u64) -> Vec<u8> {
             if n < 128 { vec![n as u8] } else { vec![(n >> 7) as u8 | 0x80, (n & 0x7f) as u8] }
@@ -591,6 +590,13 @@ mod tests {
         leaf(first, 100, &[(1, schema)]);
         // the id column is the row id: stored as NULL in the row
         leaf(second, 0, &[(7, record(&[(0, vec![]), text("Özer"), (1, vec![90])])), (9, record(&[(0, vec![]), text("a|b"), (2, vec![0xff, 0xfe])]))]);
+        db
+    }
+
+    /// The database made by hand read back as a table.
+    #[test]
+    fn sqlite_tables_and_rows() {
+        let db = sqlite_db();
         let p = std::env::temp_dir().join(format!("rf-sqlite-{}.db", std::process::id()));
         std::fs::write(&p, &db).unwrap();
         let md = sqlite(&p, &same).unwrap();
@@ -599,9 +605,8 @@ mod tests {
         assert!(md.contains("| id | ad | puan |\n| --- | --- | --- |\n| 7 | Özer | 90 |\n| 9 | a\\|b | -2 |\n"), "{md}");
     }
 
-    #[test]
-    fn crash_dump_summary() {
-        // header, a directory of three streams, system info, exception, module list + a name
+    /// A crash dump made by hand: header, a directory of three streams, system info, exception, module list + a name.
+    fn crash_dump() -> Vec<u8> {
         let mut d = vec![0u8; 0x400];
         d[..4].copy_from_slice(b"MDMP");
         d[8..12].copy_from_slice(&3u32.to_le_bytes());
@@ -629,6 +634,12 @@ mod tests {
         let name: Vec<u8> = r"C:\Program Files\x\oyun.exe".encode_utf16().flat_map(u16::to_le_bytes).collect();
         d[0x300..0x304].copy_from_slice(&(name.len() as u32).to_le_bytes());
         d[0x304..0x304 + name.len()].copy_from_slice(&name);
+        d
+    }
+
+    #[test]
+    fn crash_dump_summary() {
+        let d = crash_dump();
         let p = std::env::temp_dir().join(format!("rf-dump-{}.dmp", std::process::id()));
         std::fs::write(&p, &d).unwrap();
         let md = minidump(&p, &same).unwrap();
@@ -640,9 +651,8 @@ mod tests {
         assert!(md.contains("## Modüller · 1\n\n- oyun.exe\n"), "{md}");
     }
 
-    #[test]
-    fn prefetch_summary() {
-        // a version 30 file as Windows 10 / 11 write them (uncompressed here)
+    /// A version 30 prefetch file as Windows 10 / 11 write them (uncompressed here).
+    fn prefetch_file() -> Vec<u8> {
         let mut b = vec![0u8; 0x400];
         b[..4].copy_from_slice(&30u32.to_le_bytes());
         b[4..8].copy_from_slice(b"SCCA");
@@ -657,9 +667,73 @@ mod tests {
         let ft = (1_767_225_600_000i64 + 11_644_473_600_000) as u64 * 10_000;
         b[128..136].copy_from_slice(&ft.to_le_bytes());
         b[208..212].copy_from_slice(&42u32.to_le_bytes());
+        b
+    }
+
+    #[test]
+    fn prefetch_summary() {
+        let b = prefetch_file();
         let (name, count, times, files) = prefetch_parse(&b).unwrap();
         assert_eq!((name.as_str(), count, times, files.len()), ("NOTEPAD.EXE", 42, vec![1_767_225_600_000], 2));
         assert!(files[1].ends_with("NTDLL.DLL"));
         assert!(prefetch_parse(b"not a prefetch file").is_err());
+    }
+
+    /// Changed databases, crash dumps, prefetch files, RTF and Excel sheets read as something or an error, never panic: the
+    /// preview reads them in a GPUI background task, where a panic ends the program. Fixed seed: a failure repeats exactly.
+    #[test]
+    fn fuzz_changed_documents_never_panic() {
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        // a few bytes, a field set to all ones (a huge count, size or offset), or a cut
+        let mut mutate = |src: &[u8]| {
+            let mut b = src.to_vec();
+            match next() % 3 {
+                0 => {
+                    for _ in 0..1 + next() % 6 {
+                        let at = (next() % b.len() as u64) as usize;
+                        b[at] = next() as u8;
+                    }
+                }
+                1 => {
+                    let at = (next() % b.len() as u64) as usize;
+                    let end = (at + 1 + (next() % 8) as usize).min(b.len());
+                    b[at..end].fill(0xFF);
+                }
+                _ => b.truncate((next() % b.len() as u64) as usize),
+            }
+            b
+        };
+        let (db, dump, pf) = (sqlite_db(), crash_dump(), prefetch_file());
+        let rtf_doc = br"{\rtf1\ansi\ansicpg1254\deff0{\fonttbl{\f0 Arial;}}{\*\generator x;}\pard\b Kal\'fdn\b0  ve \u351? \par{\field{\*\fldinst HYPERLINK x}{\fldrslt y}}\trowd\cellx1000\intbl a\cell\row}".to_vec();
+        let sheet = br#"<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="BC1"><v>12</v></c><c r="C1" t="inlineStr"><is><t>x</t></is></c></row><row r="2"><c r="B2" t="b"><v>1</v></c></row></sheetData></worksheet>"#.to_vec();
+        let dir = std::env::temp_dir().join(format!("rf-docs-fuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (db_path, dump_path) = (dir.join("a.db"), dir.join("a.dmp"));
+        let mut panics = Vec::new();
+        for case in 0..2000 {
+            std::fs::write(&db_path, mutate(&db)).unwrap();
+            std::fs::write(&dump_path, mutate(&dump)).unwrap();
+            let (pf, rtf_doc, sheet) = (mutate(&pf), mutate(&rtf_doc), mutate(&sheet));
+            let r = std::panic::catch_unwind(|| {
+                let _ = sqlite(&db_path, &same);
+                let _ = minidump(&dump_path, &same);
+                let _ = prefetch_parse(&pf);
+                let _ = super::super::rtf(&rtf_doc);
+                if let Ok(xml) = std::str::from_utf8(&sheet) {
+                    let _ = super::super::xlsx_sheet(xml, &["a".to_string()]);
+                }
+            });
+            if r.is_err() {
+                panics.push(case);
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(panics.is_empty(), "{} panics, the first in cases {:?}", panics.len(), &panics[..panics.len().min(10)]);
     }
 }

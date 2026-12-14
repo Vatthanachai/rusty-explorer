@@ -608,7 +608,16 @@ fn string_pool(c: &[u8]) -> Option<Vec<String>> {
     let utf8 = flags & 0x100 != 0;
     let header = u16_at(2)? as usize;
     let mut out = Vec::with_capacity(count.min(1 << 16));
+    // Every entry gives its own offset, and all may point at one long string: a 320 KB pool of 65 536 entries naming one
+    // 32 767-letter string made 2 GB of copies in 7 s, and a package's manifest may be 8 MB (where the memory runs out the
+    // process ends; nothing catches that). A real pool turns into at most three bytes of text per byte of it (a byte that is
+    // not UTF-8 becomes a three-byte U+FFFD): past that the strings left are empty, so the indexes still match.
+    let mut budget = c.len().saturating_mul(3);
     for k in 0..count.min(1 << 16) {
+        if budget == 0 {
+            out.push(String::new());
+            continue;
+        }
         let off = u32_at(header + k * 4)? as usize;
         let mut p = strings_start + off;
         let s = if utf8 {
@@ -637,6 +646,7 @@ fn string_pool(c: &[u8]) -> Option<Vec<String>> {
             let units: Vec<u16> = (0..n).map(|k| u16_at(p + k * 2)).collect::<Option<_>>()?;
             String::from_utf16_lossy(&units)
         };
+        budget = budget.saturating_sub(s.len());
         out.push(s);
     }
     Some(out)
@@ -712,7 +722,10 @@ fn bplist(b: &[u8]) -> Option<Vec<(String, String)>> {
     if off_size == 0 || ref_size == 0 || count > 1 << 20 {
         return None;
     }
-    let offset = |obj: usize| -> Option<usize> { Some(be(b.get(table + obj * off_size..table + (obj + 1) * off_size)?) as usize) };
+    // `n` bytes at `at`: the offsets, counts and lengths below come from the file, and a sum past usize::MAX panicked in a
+    // debug build (the fuzz test below) and wrapped round in a release one
+    let get = |at: usize, n: usize| b.get(at..at.checked_add(n)?);
+    let offset = |obj: usize| -> Option<usize> { Some(be(get(table.checked_add(obj.checked_mul(off_size)?)?, off_size)?) as usize) };
     // an object's (type, length, where its data starts)
     let head = |o: usize| -> Option<(u8, usize, usize)> {
         let m = *b.get(o)?;
@@ -728,14 +741,14 @@ fn bplist(b: &[u8]) -> Option<Vec<(String, String)>> {
     let string = |obj: usize| -> Option<String> {
         let (ty, len, at) = head(offset(obj)?)?;
         match ty {
-            0x5 => Some(String::from_utf8_lossy(b.get(at..at + len)?).into_owned()),
+            0x5 => Some(String::from_utf8_lossy(get(at, len)?).into_owned()),
             0x6 => {
                 let units: Vec<u16> = (0..len).map(|k| Some(u16::from_be_bytes(b.get(at + k * 2..at + k * 2 + 2)?.try_into().ok()?))).collect::<Option<_>>()?;
                 Some(String::from_utf16_lossy(&units))
             }
             0x1 => {
                 let n = 1usize << len;
-                Some((be(b.get(at..at + n)?) as i64).to_string())
+                Some((be(get(at, n)?) as i64).to_string())
             }
             _ => None,
         }
@@ -744,10 +757,10 @@ fn bplist(b: &[u8]) -> Option<Vec<(String, String)>> {
     if ty != 0xd {
         return None;
     }
-    let r = |k: usize| -> Option<usize> { Some(be(b.get(at + k * ref_size..at + (k + 1) * ref_size)?) as usize) };
+    let r = |k: usize| -> Option<usize> { Some(be(get(at.checked_add(k.checked_mul(ref_size)?)?, ref_size)?) as usize) };
     let mut out = Vec::new();
     for k in 0..n.min(4096) {
-        let (Some(kr), Some(vr)) = (r(k), r(n + k)) else { break };
+        let (Some(kr), Some(vr)) = (r(k), n.checked_add(k).and_then(r)) else { break };
         if let (Some(key), Some(v)) = (string(kr), string(vr)) {
             out.push((key, v));
         }
@@ -880,18 +893,8 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
-    #[test]
-    fn reads_plists_binary_and_xml() {
-        let xml = br#"<?xml version="1.0"?><plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.ornek.uygulama</string>
-<key>CFBundleIcons</key><dict><key>Ic</key><string>yok</string></dict>
-<key>CFBundleShortVersionString</key><string>2.1</string>
-<key>MinimumOSVersion</key><string>15.0</string></dict></plist>"#;
-        let d = plist_strings(xml).unwrap();
-        assert!(d.contains(&("CFBundleIdentifier".into(), "com.ornek.uygulama".into())));
-        assert!(d.contains(&("MinimumOSVersion".into(), "15.0".into())));
-        assert!(!d.iter().any(|(k, _)| k == "Ic"));
-        // a binary plist: { "CFBundleName": "Örnek", "CFBundleVersion": "42" } built by hand
+    /// A binary plist, `{ "CFBundleName": "Örnek", "CFBundleVersion": "42" }`, built by hand.
+    fn bplist_doc() -> Vec<u8> {
         let mut b = b"bplist00".to_vec();
         let mut offs = Vec::new();
         offs.push(b.len());
@@ -919,6 +922,21 @@ mod tests {
         b.extend((offs.len() as u64).to_be_bytes());
         b.extend(0u64.to_be_bytes());
         b.extend((table as u64).to_be_bytes());
+        b
+    }
+
+    #[test]
+    fn reads_plists_binary_and_xml() {
+        let xml = br#"<?xml version="1.0"?><plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.ornek.uygulama</string>
+<key>CFBundleIcons</key><dict><key>Ic</key><string>yok</string></dict>
+<key>CFBundleShortVersionString</key><string>2.1</string>
+<key>MinimumOSVersion</key><string>15.0</string></dict></plist>"#;
+        let d = plist_strings(xml).unwrap();
+        assert!(d.contains(&("CFBundleIdentifier".into(), "com.ornek.uygulama".into())));
+        assert!(d.contains(&("MinimumOSVersion".into(), "15.0".into())));
+        assert!(!d.iter().any(|(k, _)| k == "Ic"));
+        let b = bplist_doc();
         let d = plist_strings(&b).unwrap();
         assert_eq!(d, [("CFBundleName".into(), "Örnek".into()), ("CFBundleVersion".into(), "42".into())]);
     }
@@ -940,6 +958,158 @@ mod tests {
             println!("{p}
   {r:?}");
         }
+    }
+
+    /// A string pool of `count` entries that all point at one string of `units` UTF-16 units.
+    fn pool_of_one_string(count: u32, units: u16) -> Vec<u8> {
+        let start = 28 + 4 * count as usize;
+        let mut c = Vec::new();
+        c.extend(0x0001u16.to_le_bytes());
+        c.extend(28u16.to_le_bytes());
+        c.extend(((start + 4 + 2 * units as usize) as u32).to_le_bytes());
+        c.extend(count.to_le_bytes());
+        c.extend([0u8; 4]);
+        c.extend(0u32.to_le_bytes()); // UTF-16
+        c.extend((start as u32).to_le_bytes());
+        c.extend([0u8; 4]);
+        c.extend(std::iter::repeat_n(0u8, 4 * count as usize));
+        c.extend(units.to_le_bytes());
+        c.extend(std::iter::repeat_n(b'a', 2 * units as usize).enumerate().map(|(i, b)| if i % 2 == 0 { b } else { 0 }));
+        c.extend([0, 0]);
+        c
+    }
+
+    /// 65 536 entries naming one long string: the copies stop at three bytes per byte of the pool (they were 2 GB from
+    /// 320 KB), and every entry is still there.
+    #[test]
+    fn a_pool_naming_one_string_many_times_stays_small() {
+        let c = pool_of_one_string(65536, 0x7fff);
+        let out = string_pool(&c).unwrap();
+        assert_eq!(out.len(), 65536);
+        assert_eq!(out[0].len(), 0x7fff);
+        let total: usize = out.iter().map(String::len).sum();
+        assert!(total <= 3 * c.len() + 0x7fff, "{total} bytes from a {}-byte pool", c.len());
+        // a pool of different strings is read whole
+        let doc = axml_doc(&[("manifest", &[("package", 0x03, 0)][..])], "com.ornek.uygulama");
+        let mut got = None;
+        axml(&doc, &mut |tag, a| {
+            if tag == "manifest" {
+                got = a.get("package").cloned();
+            }
+        })
+        .unwrap();
+        assert_eq!(got.as_deref(), Some("com.ornek.uygulama"));
+    }
+
+    /// The same fixed-seed generator as the other fuzz tests of the workspace: a failure repeats exactly.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            self.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.next() % n.max(1) as u64) as usize
+        }
+    }
+
+    /// One change: a few bytes flipped, a run set to 0xFF (a huge length or count), a cut, or a copied block.
+    fn mutate(rng: &mut Rng, src: &[u8]) -> Vec<u8> {
+        let mut b = src.to_vec();
+        match rng.below(4) {
+            0 => {
+                for _ in 0..1 + rng.below(8) {
+                    let i = rng.below(b.len());
+                    b[i] = rng.next() as u8;
+                }
+            }
+            1 => {
+                let i = rng.below(b.len());
+                let n = (1 + rng.below(8)).min(b.len() - i);
+                b[i..i + n].fill(0xFF);
+            }
+            2 => b.truncate(rng.below(b.len())),
+            _ => {
+                let from = rng.below(b.len());
+                let n = rng.below(64).min(b.len() - from);
+                let to = rng.below(b.len().saturating_sub(n).max(1));
+                let block = b[from..from + n].to_vec();
+                b[to..to + n].copy_from_slice(&block);
+            }
+        }
+        b
+    }
+
+    /// Changed package parts (an Android binary XML manifest and vector icon, binary and XML plists, a resource table)
+    /// must read as something or nothing, never panic: the Info card reads a package in a GPUI background task, where a
+    /// panic ends the program.
+    #[test]
+    fn fuzz_changed_package_parts_never_panic() {
+        let manifest = axml_doc(
+            &[
+                ("manifest", &[("package", 0x03, 0), ("versionCode", 0x10, 42)][..]),
+                ("application", &[("label", 0x01, 0x7f01_0000), ("icon", 0x01, 0x7f02_0000)][..]),
+            ],
+            "com.ornek.uygulama",
+        );
+        let vector = axml_doc(
+            &[
+                ("vector", &[("viewportWidth", 0x04, 24f32.to_bits()), ("viewportHeight", 0x04, 24f32.to_bits()), ("width", 0x05, 0x1801)][..]),
+                ("path", &[("pathData", 0x03, u32::MAX), ("fillColor", 0x1c, 0xff0000ff), ("strokeWidth", 0x04, 2f32.to_bits())][..]),
+            ],
+            "M0,0h24v24h-24zM4,4L20,20",
+        );
+        let bplist = bplist_doc();
+        let xml_plist = br#"<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.ornek</string><key>CFBundleShortVersionString</key><string>2.1</string></dict></plist>"#.to_vec();
+        // a resource table: the manifest's pool as its strings, then a package chunk with nothing in it
+        let mut arsc = Vec::new();
+        let pool = &manifest[8..8 + u32::from_le_bytes(manifest[12..16].try_into().unwrap()) as usize];
+        arsc.extend(0x0002u16.to_le_bytes());
+        arsc.extend(12u16.to_le_bytes());
+        arsc.extend(((12 + pool.len() + 12) as u32).to_le_bytes());
+        arsc.extend(1u32.to_le_bytes());
+        arsc.extend(pool);
+        arsc.extend(0x0200u16.to_le_bytes());
+        arsc.extend(12u16.to_le_bytes());
+        arsc.extend(12u32.to_le_bytes());
+        arsc.extend(0x7fu32.to_le_bytes());
+        let dir = std::env::temp_dir().join(format!("rf-apppkg-fuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let z = dir.join("a.zip");
+        zip_of(&z, &[("a", b"a")]);
+        let mut zip = zip::ZipArchive::new(std::io::BufReader::new(File::open(&z).unwrap())).unwrap();
+        // (the parts as built are read: the changes start from something that works)
+        assert!(vector::render(&mut zip, &arsc, &vector, 48).is_some());
+        assert!(plist_strings(&xml_plist).is_some_and(|d| d.len() == 2));
+        assert!(plist_strings(&bplist).is_some_and(|d| d.len() == 2));
+        assert!(string_pool(&arsc[12..]).is_some_and(|s| s.contains(&"com.ornek.uygulama".to_string())));
+        let mut rng = Rng(0x5DEE_CE66_D1CE_4E5B);
+        let mut panics = Vec::new();
+        let mut drawn = 0;
+        for case in 0..5000 {
+            let m = mutate(&mut rng, &manifest);
+            let v = mutate(&mut rng, &vector);
+            let x = mutate(&mut rng, &xml_plist);
+            let a = mutate(&mut rng, &arsc);
+            let bp = mutate(&mut rng, &bplist);
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _ = axml(&m, &mut |_, _| {});
+                let _ = arsc_values(&a, 0x7f01_0000);
+                drawn += usize::from(vector::render(&mut zip, &a, &v, 48).is_some());
+                let _ = plist_strings(&x);
+                let _ = plist_strings(&bp);
+            }));
+            if r.is_err() {
+                panics.push(case);
+            }
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(panics.is_empty(), "panics in cases {panics:?}");
+        // (some changed icons still draw: the drawing is reached, not only the reading)
+        assert!(drawn > 100, "{drawn} of 5000 drawn");
     }
 
     #[test]

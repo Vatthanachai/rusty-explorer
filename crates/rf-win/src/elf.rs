@@ -66,16 +66,18 @@ pub fn parse(b: &[u8]) -> Option<ElfInfo> {
         2 => false,
         _ => return None,
     };
+    // (every offset, size and address below is the file's own: a sum past the end of the numbers panicked in a debug build,
+    // the fuzz test below, and wrapped round in a release one)
     let u16_at = |o: usize| -> Option<u64> {
-        let s: [u8; 2] = b.get(o..o + 2)?.try_into().ok()?;
+        let s: [u8; 2] = b.get(o..o.checked_add(2)?)?.try_into().ok()?;
         Some(if le { u16::from_le_bytes(s) } else { u16::from_be_bytes(s) } as u64)
     };
     let u32_at = |o: usize| -> Option<u64> {
-        let s: [u8; 4] = b.get(o..o + 4)?.try_into().ok()?;
+        let s: [u8; 4] = b.get(o..o.checked_add(4)?)?.try_into().ok()?;
         Some(if le { u32::from_le_bytes(s) } else { u32::from_be_bytes(s) } as u64)
     };
     let u64_at = |o: usize| -> Option<u64> {
-        let s: [u8; 8] = b.get(o..o + 8)?.try_into().ok()?;
+        let s: [u8; 8] = b.get(o..o.checked_add(8)?)?.try_into().ok()?;
         Some(if le { u64::from_le_bytes(s) } else { u64::from_be_bytes(s) })
     };
     let word = |o: usize| if bits == 64 { u64_at(o) } else { u32_at(o) };
@@ -96,7 +98,7 @@ pub fn parse(b: &[u8]) -> Option<ElfInfo> {
     let mut loads: Vec<(u64, u64, u64)> = Vec::new(); // (vaddr, offset, filesz)
     let mut dynamic: Option<(u64, u64)> = None;
     for k in 0..phnum.min(512) {
-        let h = (phoff + k * phentsize) as usize;
+        let Some(h) = phoff.checked_add(k * phentsize).map(|h| h as usize).filter(|&h| h <= b.len()) else { break };
         // (a file cut short: what was read so far stands)
         let ph = || -> Option<(u64, u64, u64, u64)> {
             let p_type = u32_at(h)?;
@@ -128,7 +130,7 @@ pub fn parse(b: &[u8]) -> Option<ElfInfo> {
         let ent = if bits == 64 { 16 } else { 8 };
         let (mut strtab, mut needed, mut soname) = (None, Vec::new(), None);
         for k in 0..(size / ent).min(4096) {
-            let e = (off + k * ent) as usize;
+            let Some(e) = off.checked_add(k * ent).map(|e| e as usize).filter(|&e| e <= b.len()) else { break };
             let (Some(tag), Some(val)) = (word(e), word(e + ent as usize / 2)) else { break };
             match tag {
                 0 => break,
@@ -140,9 +142,9 @@ pub fn parse(b: &[u8]) -> Option<ElfInfo> {
         }
         if let Some(addr) = strtab {
             // the string table's address → where it is in the file
-            if let Some(base) = loads.iter().find(|(v, _, sz)| addr >= *v && addr < v + sz).map(|(v, o, _)| addr - v + o) {
+            if let Some(base) = loads.iter().find(|(v, _, sz)| addr >= *v && addr - v < *sz).and_then(|(v, o, _)| (addr - v).checked_add(*o)) {
                 let s = |i: u64| -> Option<String> {
-                    let st = b.get((base + i) as usize..)?;
+                    let st = b.get(base.checked_add(i)? as usize..)?;
                     Some(String::from_utf8_lossy(st.split(|&c| c == 0).next()?).into_owned())
                 };
                 out.needed = needed.into_iter().filter_map(s).filter(|n| !n.is_empty()).collect();
@@ -183,8 +185,7 @@ mod tests {
 
     /// A hand-made 64-bit little-endian PIE: interpreter, a load segment holding the string
     /// table, and a dynamic section naming two libraries and its own name.
-    #[test]
-    fn reads_a_program() {
+    fn program() -> Vec<u8> {
         let mut b = vec![0u8; 0x400];
         b[..4].copy_from_slice(b"\x7fELF");
         b[4] = 2;
@@ -216,6 +217,12 @@ mod tests {
             b[0x288 + k * 16..0x290 + k * 16].copy_from_slice(&v.to_le_bytes());
         }
         ph(&mut b, 2, 2, 0x280, 0x10280, 80);
+        b
+    }
+
+    #[test]
+    fn reads_a_program() {
+        let b = program();
         let i = parse(&b).unwrap();
         assert_eq!((i.bits, i.little_endian, i.machine.as_str(), i.kind, i.os), (64, true, "x86-64", Kind::Executable, Some("Linux")));
         assert_eq!(i.interpreter.as_deref(), Some("/lib64/ld-linux-x86-64.so.2"));
@@ -224,5 +231,37 @@ mod tests {
         // cut short: no panic, still the header
         assert_eq!(parse(&b[..80]).map(|i| i.machine), Some("x86-64".into()));
         assert!(parse(b"MZ\x90\0").is_none());
+    }
+
+    /// Changed programs read as something or nothing, never panic: the Info card reads one in a GPUI background task, where
+    /// a panic ends the program. The offsets, sizes and addresses are the file's own, so most changes make them huge.
+    #[test]
+    fn fuzz_a_changed_program_never_panics() {
+        let src = program();
+        let mut x = 0x2545_F491_4F6C_DD1Du64;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let mut panics = Vec::new();
+        for case in 0..20_000 {
+            let mut b = src.clone();
+            // a few bytes, or a whole field (8 bytes) set to all ones: a huge offset, size or address
+            for _ in 0..1 + next() % 4 {
+                let at = (next() % b.len() as u64) as usize;
+                if next() % 2 == 0 {
+                    let end = (at + 8).min(b.len());
+                    b[at..end].fill(0xFF);
+                } else {
+                    b[at] = next() as u8;
+                }
+            }
+            if std::panic::catch_unwind(|| parse(&b)).is_err() {
+                panics.push(case);
+            }
+        }
+        assert!(panics.is_empty(), "{} panics, the first in cases {:?}", panics.len(), &panics[..panics.len().min(10)]);
     }
 }
