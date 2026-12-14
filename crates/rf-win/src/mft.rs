@@ -945,4 +945,87 @@ pub(crate) mod tests {
         assert_eq!(t.entries.len(), 2);
         assert_eq!(names(&t), vec![(1, "a.txt")]);
     }
+
+    /// Every number here comes from the disk, and the elevated helper reads any fixed NTFS drive, a prepared USB disk included. A fuzz
+    /// loop with a fixed seed (a failure repeats) over the boot sector, the records, the run lists and whole volumes: nothing panics,
+    /// and a table never has more entries than the disk has records (plan item 2, docs/hardening-plan.th.md).
+    #[test]
+    fn fuzz_the_disk_never_panics_or_outgrows_itself() {
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            if n == 0 { x } else { x % n }
+        };
+        let valid = [
+            file("a.txt"),
+            make_record(FLAG_IN_USE, 1, &[(ATTR_FILE_NAME, file_name_attr(ROOT, "ext", 1))]),
+            make_record(FLAG_IN_USE | FLAG_DIRECTORY, 0, &[(ATTR_DATA, non_resident_data(1 << 20, 0, &[0x21, 0x40, 0x00, 0x01, 0x00]))]),
+        ];
+        // a valid record with a few bytes changed, or one cut short
+        let mutated = |next: &mut dyn FnMut(u64) -> u64| {
+            let mut r = valid[next(valid.len() as u64) as usize].clone();
+            for _ in 0..1 + next(12) {
+                let i = next(r.len() as u64) as usize;
+                r[i] = next(256) as u8;
+            }
+            if next(8) == 0 {
+                r.truncate(next(r.len() as u64) as usize);
+            }
+            r
+        };
+        for _ in 0..30_000 {
+            // the boot sector: the signature, then any layout
+            let mut b: Vec<u8> = (0..512).map(|_| next(256) as u8).collect();
+            b[3..11].copy_from_slice(b"NTFS    ");
+            if let Some(boot) = Boot::parse(&b) {
+                assert!(boot.bytes_per_cluster > 0 && boot.record_size >= 256 && boot.record_size <= 65536, "{boot:?}");
+            }
+            // a record, after its update sequence
+            let mut r = mutated(&mut next);
+            let n = next(1 << 20);
+            if fixup(&mut r, 512) {
+                let _ = parse_record(&r, n);
+                let _ = data_runs(&r);
+            }
+            // a run list: random bytes, with offsets of every size
+            let list: Vec<u8> = (0..next(40)).map(|_| next(256) as u8).collect();
+            let _ = runs(&list);
+        }
+        // whole volumes: the table's own size and pieces as the disk says, its records changed or not
+        for round in 0..400 {
+            let records: Vec<Vec<u8>> = (0..next(6)).map(|_| if next(2) == 0 { file("f.txt") } else { mutated(&mut next) }).map(|mut r| {
+                r.resize(1024, 0);
+                r
+            }).collect();
+            let claimed = if round % 50 == 0 { next(0) } else { next(64 << 10) };
+            let list: Vec<u8> = match next(3) {
+                0 => vec![0x11, (2 + 2 * records.len()) as u8, MFT_LCN, 0x00],
+                1 => (0..next(40)).map(|_| next(256) as u8).collect(),
+                _ => {
+                    let mut l = vec![0x11, (2 + 2 * records.len()) as u8, MFT_LCN];
+                    l.extend((0..next(12)).map(|_| next(256) as u8));
+                    l
+                }
+            };
+            let v = volume(claimed, &list, &records);
+            let bytes_read = std::sync::atomic::AtomicUsize::new(0);
+            let reader = |buf: &mut [u8], pos: u64| -> std::io::Result<usize> {
+                let from = usize::try_from(pos).unwrap_or(usize::MAX).min(v.len());
+                let n = buf.len().min(v.len() - from);
+                buf[..n].copy_from_slice(&v[from..from + n]);
+                bytes_read.fetch_add(n, std::sync::atomic::Ordering::Relaxed);
+                Ok(n)
+            };
+            if let Ok(t) = read_table(&reader, &std::sync::atomic::AtomicBool::new(false)) {
+                // no more entries than records read from the disk (the volume's records are 1024 bytes)
+                let read = bytes_read.load(std::sync::atomic::Ordering::Relaxed);
+                assert!(t.entries.len() <= read / 1024, "{} entries from {read} bytes", t.entries.len());
+                for l in &t.links {
+                    assert!((l.record as usize) < t.entries.len());
+                }
+            }
+        }
+    }
 }
