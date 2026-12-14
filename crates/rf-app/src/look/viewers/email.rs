@@ -4,12 +4,32 @@
 use gpui_kit::base::SelectableText;
 use gpui_kit::component::text::{TextView, TextViewState};
 use gpui_kit::component::{h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::look::viewer::{Prepared, Probe, Viewer};
 use crate::t;
 
 const READ_MAX: u64 = 32 << 20;
+/// The most of a message's text that is drawn (bytes). The toolkit lays all of a selectable text out at once: a 31 MB message held
+/// DirectLook at 1.2 GB (plan item 3, docs/hardening-plan.th.md). A mail that long is a log or a dump; the start is what tells.
+const SHOWN_MAX: usize = 256 << 10;
+
+/// The start of `body` that is drawn, cut at a line's end before [`SHOWN_MAX`], and how many bytes are left out.
+fn shown(body: &str) -> (SharedString, usize) {
+    if body.len() <= SHOWN_MAX {
+        return (SharedString::from(body.to_string()), 0);
+    }
+    let mut end = SHOWN_MAX;
+    while !body.is_char_boundary(end) {
+        end -= 1;
+    }
+    // (a line that long has no end to cut at: then within it)
+    if let Some(nl) = body[..end].rfind('\n').filter(|&n| n > SHOWN_MAX / 2) {
+        end = nl;
+    }
+    (SharedString::from(body[..end].to_string()), body.len() - end)
+}
 
 #[derive(Default)]
 pub struct EmailViewer {
@@ -22,6 +42,8 @@ pub struct EmailViewer {
 struct EmailView {
     /// None while the file is being read.
     mail: Option<Result<Mail, String>>,
+    /// The text drawn (see [`shown`]) and how much of the message is left out of it.
+    text: (SharedString, usize),
     /// The text of a message with Hebrew, Arabic or Persian in it, as a Markdown view (see [`plain_as_markdown`]).
     body: Option<Entity<TextViewState>>,
 }
@@ -129,12 +151,15 @@ impl Viewer for EmailViewer {
                 let (mail, md) = task.await;
                 let _ = this.update(cx, |v: &mut EmailView, cx| {
                     v.body = md.map(|md| cx.new(|cx| TextViewState::markdown(&md, cx)));
+                    if let Ok(m) = &mail {
+                        v.text = shown(&m.body);
+                    }
                     v.mail = Some(mail);
                     cx.notify();
                 });
             })
             .detach();
-            EmailView { mail: None, body: None }
+            EmailView { mail: None, text: Default::default(), body: None }
         }));
         Prepared::new((860.0, 760.0), super::file_name(&f.path))
     }
@@ -220,7 +245,15 @@ impl Render for EmailView {
                     .whitespace_normal()
                     .child(match &self.body {
                         Some(body) => TextView::new(body).selectable(true).markdown_extensions(super::rtl_markdown::extensions()).into_any_element(),
-                        None => selectable("dl-email-text", m.body.clone()).into_any_element(),
+                        None => SelectableText::new("dl-email-text", self.text.0.clone()).into_any_element(),
+                    })
+                    .when(self.body.is_none() && self.text.1 > 0, |d| {
+                        d.child(
+                            div()
+                                .pt_4()
+                                .text_color(p.text_tertiary)
+                                .child(format!("{} {}", rf_core::format::size(self.text.1 as u64), t!("daha var; tamamını okumak için iletiyi bir e-posta programında açın"))),
+                        )
                     }),
             )
             .into_any_element()
@@ -229,6 +262,33 @@ impl Render for EmailView {
 
 #[cfg(test)]
 mod tests {
+    use super::{SHOWN_MAX, shown};
+
+    #[test]
+    fn a_short_message_is_shown_whole() {
+        let (t, left) = shown("Hello\nworld");
+        assert_eq!((t.as_ref(), left), ("Hello\nworld", 0));
+    }
+
+    #[test]
+    fn a_long_message_is_cut_at_a_line_end() {
+        let line = "abcdefghij çğü ".repeat(4) + "\n";
+        let body = line.repeat(SHOWN_MAX / line.len() * 3);
+        let (t, left) = shown(&body);
+        assert!(t.len() <= SHOWN_MAX && t.len() > SHOWN_MAX / 2, "{}", t.len());
+        assert!(body[t.len()..].starts_with('\n'), "not cut at a line end");
+        assert_eq!(t.len() + left, body.len());
+    }
+
+    #[test]
+    fn one_endless_line_is_cut_between_characters() {
+        // two-byte characters all the way: SHOWN_MAX may fall inside one
+        let body = "ç".repeat(SHOWN_MAX);
+        let (t, left) = shown(&body);
+        assert!(t.len() <= SHOWN_MAX && t.len() >= SHOWN_MAX - 1);
+        assert_eq!(t.len() + left, body.len());
+    }
+
     /// A mail's body goes to the Markdown view unchecked (`rf_convert::md_guard`): every sign is escaped, so even the texts that
     /// close the app as Markdown nest nothing and read safely (plan item 3, docs/hardening-plan.th.md).
     #[test]
