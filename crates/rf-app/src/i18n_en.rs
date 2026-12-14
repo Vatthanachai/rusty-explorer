@@ -786,6 +786,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yazı tipi okunamadı", "Couldn't read the font"),
     ("glif", "glyphs"),
     ("satır daha", "more rows"),
+    ("sütun daha", "more columns"),
     ("Metin yazı tipi", "Text font"),
     ("Metin boyutu", "Text size"),
     ("Önizlenecek dosyalar", "Files to preview"),

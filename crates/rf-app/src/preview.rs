@@ -173,7 +173,7 @@ fn table_preview(id: &'static str, text: &str, ext: &str, p: &Palette) -> AnyEle
     const CELL_CHARS: usize = 24;
     let text = text.trim_start_matches('\u{feff}');
     let sep = if ext == "tsv" || ext == "tab" { '\t' } else { detect(text) };
-    let (rows, _) = parse(text, sep, ROWS);
+    let (rows, _, _) = parse(text, sep, ROWS, COLS);
     let cut = |s: &str| -> String {
         let s = s.trim();
         if s.chars().count() > CELL_CHARS { format!("{}…", s.chars().take(CELL_CHARS - 1).collect::<String>()) } else { s.to_string() }

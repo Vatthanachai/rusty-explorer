@@ -48,12 +48,14 @@
   - **เกณฑ์รับงาน** ชุดไฟล์ทดสอบที่สร้างขึ้นเอง (ไม่ใช้ไฟล์จริงของผู้ใช้) เปิด preview ได้ครบโดยแอปไม่ปิด และหน้าต่างยังตอบสนอง
   - **สิ่งที่ต้องรู้ก่อน** `catch_unwind` ช่วยได้แค่ panic ส่วน stack overflow และการจองหน่วยความจำไม่สำเร็จจะปิดโปรเซสเสมอ อีกเรื่องคือ panic ที่ถูกจับได้ก็ยังผ่าน panic hook ของแอป ซึ่ง hook ใน `rf-win/src/dock/system.rs` และ `taskbar_hide.rs` จะถอด appbar ของ Dock และคืน taskbar ทุกครั้ง การใช้ `catch_unwind` เพื่อลองว่าไฟล์จะพังหรือไม่จึงมีผลข้างเคียง (ดูข้อ 14)
   - [x] **Markdown (14 ธันวาคม 2026)** toolkit อ่าน Markdown ด้วย `markdown::to_mdast` ใน background task ของหน้าต่างโดยไม่จับ panic เมื่อวัดกับ markdown 1.0.0 บน stack 2 MB พบว่า `"- ```\n1."` ทำให้ panic ส่วน `>` 30,000 ตัว หรือ `1. ` 10,000 ตัวติดกัน (ไฟล์ 30 KB) ทำให้ stack overflow และ list ที่ซ้อน 3,000 ชั้นใช้เวลาอ่านเกิน 20 วินาที preview pane ส่งไฟล์ README ที่แค่คลิกเลือกเข้าไปที่ view นี้ **แก้แล้ว** ด้วย `rf_convert::md_guard` ซึ่งตรวจความลึกของการซ้อน (ไม่เกิน 100) และอ่านหนึ่งรอบใน thread ของตัวเองก่อน ถ้าไม่ผ่านจะแสดงเป็น code block ใช้ทั้งใน preview pane, DirectLook (ย้ายการอ่านไป background แล้ว เพราะไฟล์ 2 MB ใช้เวลาตรวจราว 2 วินาที) และ document viewer ส่วน email escape ทุกเครื่องหมายอยู่แล้ว มี test ยืนยัน **ยังไม่ได้ลองบนหน้าต่างจริง**
-  - [ ] ตัว viewer ที่เหลือ ยังไม่ได้ตรวจ เรียงตามความเสี่ยง
-    - `archive.rs` แสดงรายการใน archive ด้วย `rf_archive::list_with` (zip, 7z ผ่าน `sevenz_rust2`, tar) ทำงานในโปรเซสเดียวกัน ควร fuzz กับไฟล์ 7z และ zip ที่ถูกดัดแปลง
-    - `video.rs` / `rd_video.rs` decoder ของ filmcraft ทำงานในโปรเซส ต่างจาก thumbnail ที่มี helper process แยก (`video_thumb_helper.rs`)
-    - `image.rs` ใช้ `image::load_from_memory_with_format` และ `MAX_SIDE` ต้องตรวจว่าตั้ง `Limits` ก่อนถอดรหัสหรือหลัง (decompression bomb)
-    - `font.rs` (`ttf_parser::Face`), `email.rs` (`mail_parser`), `csv.rs`, `pdf.rs`, `info.rs`
-    - ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`) ที่ย้ายมาจากข้อ 2 ตอนแปลงไฟล์ทำงานใน helper process แล้ว แต่ต้องดูว่า preview ใช้ตัวอ่านเดียวกันในโปรเซสหลักหรือไม่ (`rf_win::docs`)
+  - ตัว viewer อื่น (ตรวจ 14 ธันวาคม 2026)
+    - [x] `archive.rs` fuzz ด้วย zip, 7z, tar, tar.gz และ tar.zst ที่ถูกแก้ byte (เน้นส่วน header ทั้งสองปลาย) หรือถูกตัด รูปแบบละ 1,000 ครั้ง แล้วแสดงรายการ ไม่พบ panic (`fuzz_a_changed_archive_lists_without_a_panic`) ยังไม่ได้ทำ rar และ iso
+    - [x] `csv.rs` **พบว่า** จำนวนคอลัมน์ไม่มีเพดาน ไฟล์ comma ล้วนขนาด 16 MB ได้ 16.7 ล้านคอลัมน์ (parse ใช้ 250 ms) และแต่ละแถวที่เห็นจะวาด cell ทุกคอลัมน์ ทำให้หน้าต่างค้าง **แก้แล้ว** เก็บไม่เกิน 500 คอลัมน์ ที่เหลือแสดงเป็นจำนวน ยังไม่ได้ลองบนหน้าต่างจริง
+    - [ ] `csv.rs` ยังอ่านและ parse ไฟล์ได้ถึง 16 MB บน UI thread ใน `prepare` ควรย้ายไป background แบบ document viewer
+    - [x] `image.rs` ถอดรหัสผ่าน WIC พร้อม scaler (`MAX_SIDE` 8192) จึงไม่ถอดรูปใหญ่เต็มขนาด และ SVG มี `catch_unwind` อยู่แล้ว (อ่านโค้ด ไม่ได้ fuzz) ส่วนบั๊กใน codec ของ WIC เป็นของ Windows
+    - [ ] `video.rs` การถอดเฟรมของ rf-player ทำใน thread ของตัวเอง (`player-video`, `player-clock`) panic ตรงนั้นจึงจบแค่ thread แต่การเปิดไฟล์และอ่าน container ของ filmcraft ทำในโปรเซสหลัก ต้อง fuzz container (MP4, MKV, WebM) หรือย้ายการเปิดไฟล์ไปเป็น helper แบบ `video_thumb_helper.rs`
+    - [ ] `font.rs` (`ttf_parser`, ซึ่งออกแบบมาให้ไม่ panic), `email.rs` (`mail_parser`), `pdf.rs` (เครื่องมือ PDF ของ Windows ใน worker thread), `info.rs` ยังไม่ได้ fuzz
+    - [ ] ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`) ที่ย้ายมาจากข้อ 2 ตอนแปลงไฟล์ทำงานใน helper process แล้ว แต่ต้องดูว่า preview ใช้ตัวอ่านเดียวกันในโปรเซสหลักหรือไม่ (`rf_win::docs`)
 
 ### P2 · ลดความเสียหายเมื่อมีบางอย่างหลุด
 
