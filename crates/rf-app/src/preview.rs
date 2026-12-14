@@ -953,10 +953,11 @@ impl Preview {
                     // inside an archive: the extracted copy (small members only)
                     let real = if p2.exists() { Some(p2) } else { crate::archive_view::real_copy(&p2) };
                     // (Markdown without HTML blocks: they close the app, see `html_blocks_as_text`; GitHub's alerts as titled quotes,
-                    // as DirectLook shows them, Discord 2026-12-09)
+                    // as DirectLook shows them, Discord 2026-12-09; and as plain text when the toolkit's reading of it would close the
+                    // app, see `rf_convert::md_guard`: a file only selected in the list is shown here)
                     real.and_then(|r| read_text_head(&r)).map(|t| {
                         use crate::look::viewers::markdown::{github_alerts, html_blocks_as_text};
-                        if md { html_blocks_as_text(&github_alerts(&t)) } else { t }
+                        if md { rf_convert::md_guard::for_view(html_blocks_as_text(&github_alerts(&t))) } else { t }
                     })
                 });
                 self._task = Some(cx.spawn(async move |this, cx| {

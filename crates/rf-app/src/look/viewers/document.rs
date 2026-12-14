@@ -59,16 +59,21 @@ impl Viewer for DocumentViewer {
         let (path, kind) = (f.path.clone(), kind(f));
         self.view = Some(cx.new(|cx| {
             if let Some(kind) = kind {
-                let task = cx.background_spawn(async move { rf_win::docs::read(&path, kind, &|s| crate::i18n::t(s).to_string()).map_err(|e| format!("{e:#}")) });
+                let task = cx.background_spawn(async move {
+                    let doc = rf_win::docs::read(&path, kind, &|s| crate::i18n::t(s).to_string()).map_err(|e| format!("{e:#}"));
+                    let md = match &doc {
+                        Ok(Doc::Markdown(md)) => Some(md.clone()),
+                        // (as Markdown: the toolkit's HTML parser closes the app on many pages, see `html_page_as_text`, issue 802)
+                        Ok(Doc::Html(html)) => Some(super::markdown::html_page_as_text(html)),
+                        Err(_) => None,
+                    };
+                    // (checked here, off the window's thread: Markdown the toolkit's reading would close the app on is shown as
+                    // plain text, see `rf_convert::md_guard`)
+                    (doc, md.map(rf_convert::md_guard::for_view))
+                });
                 cx.spawn(async move |this, cx| {
-                    let doc = task.await;
+                    let (doc, md) = task.await;
                     let _ = this.update(cx, |v: &mut DocView, cx| {
-                        let md = match &doc {
-                            Ok(Doc::Markdown(md)) => Some(md.clone()),
-                            // (as Markdown: the toolkit's HTML parser closes the app on many pages, see `html_page_as_text`, issue 802)
-                            Ok(Doc::Html(html)) => Some(super::markdown::html_page_as_text(html)),
-                            Err(_) => None,
-                        };
                         v.text = md.map(|md| cx.new(|cx| TextViewState::markdown(&md, cx)));
                         v.doc = Some(doc);
                         cx.notify();
