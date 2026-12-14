@@ -17,8 +17,14 @@ const READ_MAX: u64 = 16 << 20;
 
 #[derive(Default)]
 pub struct CsvViewer {
-    table: Option<std::rc::Rc<Table>>,
-    error: Option<String>,
+    view: Option<Entity<CsvView>>,
+}
+
+/// The table, read on a background thread: up to 16 MB read and parsed on the window's thread held the window still
+/// (plan item 3, docs/hardening-plan.th.md). "Opening…" shows until it is ready.
+struct CsvView {
+    /// None while the file is being read.
+    table: Option<Result<std::rc::Rc<Table>, String>>,
 }
 
 struct Table {
@@ -145,17 +151,37 @@ impl Viewer for CsvViewer {
     fn can_handle(&self, f: &Probe) -> bool {
         f.is_file() && EXTENSIONS.contains(&f.ext.as_str())
     }
-    fn prepare(&mut self, f: &Probe, _cx: &mut App) -> Prepared {
-        match load(&f.path) {
-            Ok(t) => self.table = Some(std::rc::Rc::new(t)),
-            Err(e) => self.error = Some(e.to_string()),
-        }
+    fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
+        let path = f.path.clone();
+        self.view = Some(cx.new(|cx| {
+            let task = cx.background_spawn(async move { load(&path).map_err(|e| e.to_string()) });
+            cx.spawn(async move |this, cx| {
+                let table = task.await;
+                let _ = this.update(cx, |v: &mut CsvView, cx| {
+                    v.table = Some(table.map(std::rc::Rc::new));
+                    cx.notify();
+                });
+            })
+            .detach();
+            CsvView { table: None }
+        }));
         Prepared::new((1000.0, 700.0), super::file_name(&f.path))
     }
-    fn render(&mut self, window: &mut Window, _cx: &mut App) -> AnyElement {
+    fn render(&mut self, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        self.view.as_ref().map_or_else(|| div().into_any_element(), |v| v.clone().into_any_element())
+    }
+    fn cleanup(&mut self) {
+        self.view = None;
+    }
+}
+
+impl Render for CsvView {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::theme::Palette::for_window(window);
-        let Some(t) = &self.table else {
-            return div().size_full().p_4().text_color(p.danger).child(self.error.clone().unwrap_or_default()).into_any_element();
+        let t = match &self.table {
+            Some(Ok(t)) => t,
+            Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Açılıyor…")).into_any_element(),
         };
         let char_w = 8.6;
         let col_w: std::rc::Rc<Vec<f32>> = std::rc::Rc::new(t.widths.iter().map(|&w| w as f32 * char_w + 24.0).collect());
@@ -228,10 +254,6 @@ impl Viewer for CsvViewer {
             .font_family("Cascadia Mono")
             .child(div().flex().flex_col().w(px(total)).h_full().children(header).child(list))
             .into_any_element()
-    }
-    fn cleanup(&mut self) {
-        self.table = None;
-        self.error = None;
     }
 }
 
