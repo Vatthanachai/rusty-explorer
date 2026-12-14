@@ -1,0 +1,88 @@
+# แผน hardening Rusty Explorer
+
+ข้อเสนอ ณ วันที่ 14 ธันวาคม 2026 ขอบเขตตาม [SECURITY.md](../SECURITY.md) ได้แก่ไฟล์และโฟลเดอร์ที่มาจากที่อื่น (archive, Git repo, ไฟล์ที่ preview) การนำเข้า settings, dialog Open/Save ที่ทำงานอยู่ในโปรแกรมอื่น, Ferry ในเครือข่าย, ตัวช่วยสิทธิ์ผู้ดูแล, การอัปเดต และ add-on แต่ละงานแยกเป็น PR ของตัวเองบน `develop` ก่อนเริ่มแต่ละงานให้อ่านโค้ดใน `develop` ล่าสุดอีกครั้ง เพราะจุดที่ระบุด้านล่างอาจถูกแก้ไปแล้ว
+
+## สิ่งที่มีอยู่แล้ว (ไม่ต้องทำซ้ำ)
+
+สำรวจจากโค้ดวันที่ 14 ธันวาคม 2026 งานในแผนนี้จึงเน้นการพิสูจน์ด้วย test และการปิดช่องที่ยังเหลือ ไม่ได้รื้อของที่ทำไว้
+
+- **Archive** ปฏิเสธชื่อที่ออกนอกปลายทาง (zip-slip) และ alternate data stream ส่วน symlink กับ reparse point ใน archive จะไม่ถูกสร้างตาม และการ preview มีเพดานขนาด (`max_bytes`) [lib.rs](../crates/rf-archive/src/lib.rs) (`sanitize`, `REPARSE_POINT`)
+- **Git** รันด้วย `core.fsmonitor=false`, `protocol.allow=never` และปิด submodule พร้อม test ที่ใช้ repo ซึ่งตั้ง fsmonitor เป็นคำสั่งจริง [git.rs](../crates/rf-win/src/git.rs) (commit `7443968a`)
+- **Ferry** ใช้ QUIC กับ TLS 1.3 และใบรับรองทั้งสองฝั่ง จับคู่ด้วยรหัส 6 หลัก ส่วนชื่อไฟล์ที่รับเข้ามาผ่าน `safe_parts` [proto.rs](../crates/rf-nearby/src/proto.rs) · [โปรโตคอล](nearby-protocol.md)
+- **ตัวช่วยสิทธิ์ผู้ดูแล** ติดตั้งสำเนาใน Program Files รับเฉพาะคำขอที่มีชื่อและตรวจด้วย `Request::parse` ใช้ pipe แบบ `FIRST_PIPE_INSTANCE` และ `REJECT_REMOTE_CLIENTS` ส่วนแอปตรวจว่าปลายทางเป็นสำเนาใน Program Files [rf-elevate](../crates/rf-elevate/src/lib.rs)
+- **ตรวจหาอัปเดต** release ลงลายเซ็น Ed25519 ที่ไฟล์ `.sha256` แอปตรวจลายเซ็นก่อน และล็อกไฟล์ไว้ระหว่าง hash กับการรัน [release_check.rs](../crates/rf-app/src/release_check.rs) ส่วน build ของ fork ปิด updater ของ Velopack ไว้ (`no-app-updates`)
+- **Add-on** ตรวจ SHA-256 ของไฟล์ที่ดาวน์โหลดเทียบกับ manifest [addons.rs](../crates/rf-app/src/addons.rs)
+- **Dialog DLL** มี test ว่าข้อมูลเสียที่มาทาง pipe เป็น error และไม่ทำให้ panic [proto.rs](../crates/rf-dialog/src/proto.rs)
+- **Settings** ที่นำเข้าจะไม่พาโปรแกรมที่ต้องรันเข้ามาเงียบ ๆ (`changed_programs`) และ export ไม่พารหัสผ่าน FTP ออกไป [settings_transfer.rs](../crates/rf-app/src/settings_transfer.rs)
+- **CI** pin action ด้วย commit ทุกตัว (อัปเดตเป็น Node 24 แล้วใน `da892d1f`) checkout ไม่ทิ้ง token ไว้ และ token ของ workflow อ่านได้อย่างเดียว
+
+## งาน
+
+ลำดับตามผลต่อผู้ใช้เทียบกับแรงที่ใช้ ข้อ P1 ควรทำก่อน
+
+### P1 · ด่านที่ยังไม่มีเลย
+
+- [ ] **1. ตรวจ dependency ใน CI** ยังไม่มี `cargo audit` หรือ `cargo deny` และไม่มี Dependabot
+  - เพิ่ม job ใน `ci.yml` ที่รัน `cargo deny check advisories bans sources` (หรือ `cargo audit`) โดย pin เวอร์ชันของเครื่องมือ
+  - เพิ่ม `deny.toml` ที่ยอมรับเฉพาะ registry ของ crates.io และ git ที่ใช้อยู่จริง (`vendor/` และ git dependency) ส่วน advisory ที่ยังแก้ไม่ได้ให้ระบุเหตุผลทีละรายการ
+  - เพิ่ม `.github/dependabot.yml` สำหรับ `github-actions` เท่านั้น เพื่อให้ commit SHA ที่ pin ไว้ได้รับการอัปเดต ส่วน Cargo ยังไม่เปิดเพราะ `Cargo.lock` ต้องคุมเอง
+  - **เกณฑ์รับงาน** job ผ่านบน `develop` ปัจจุบัน และใส่ advisory ปลอมใน branch ทดลองแล้ว job ต้อง fail
+  - ข้อนี้ต้องถามก่อน เพราะเป็นเครื่องมือใหม่ใน CI (AGENTS.md: ไม่เพิ่ม dependency โดยไม่ถาม)
+
+- [ ] **2. Fuzz parser ที่รับข้อมูลจากภายนอก** ยังไม่มีโฟลเดอร์ `fuzz/` เลย ขณะที่ commit `7497c6a9` (ไฟล์ notebook ที่สร้างมาโดยเจตนาทำให้แอปปิด) แสดงว่า parser ของ preview ยังพังได้
+  - เป้าหมายแรกที่เป็น Rust ล้วนและไม่ต้องใช้หน้าต่าง: `rf-nearby::proto` (ข้อความจากเครื่องอื่น), `rf-dialog::proto` (ข้อความใน pipe), `rf-elevate::wire` (`Request::parse`), `rf-archive::sanitize` / `names::entry_name`, ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`)
+  - ใช้ `cargo-fuzz` บน nightly (รันได้เฉพาะในเครื่องหรือ workflow แยกที่สั่งเอง ไม่เข้า CI หลัก) ส่วน input ที่ทำให้พังจะเก็บเป็น regression test ธรรมดาใน crate นั้น
+  - **เกณฑ์รับงาน** แต่ละ target รันได้อย่างน้อย 1 ชั่วโมงโดยไม่ panic ไม่ใช้หน่วยความจำเกินเพดาน และไม่ค้างเกิน 1 วินาทีต่อ input ถ้าเจอปัญหาให้แก้เป็น PR แยกและแนบ test
+
+- [ ] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด**
+  - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
+  - ใส่เพดานขนาด input และเวลา สำหรับรูปแบบที่ขยายตัวได้ เช่นรูปขนาดมหึมาที่ไฟล์เล็ก (decompression bomb), SVG ที่ซ้อนกันลึก หรือ markdown ที่ซ้อนกันลึก
+  - **เกณฑ์รับงาน** ชุดไฟล์ทดสอบที่สร้างขึ้นเอง (ไม่ใช้ไฟล์จริงของผู้ใช้) เปิด preview ได้ครบโดยแอปไม่ปิด และหน้าต่างยังตอบสนอง
+
+### P2 · ลดความเสียหายเมื่อมีบางอย่างหลุด
+
+- [ ] **4. ตัวเลือกป้องกันในไฟล์ exe และ DLL**
+  - วัดก่อนด้วย `dumpbin /headers /loadconfig` บน release build ของ x64 และ ARM64 ว่าแต่ละไฟล์มี ASLR (high entropy), DEP, CFG และ CET shadow stack หรือไม่ บันทึกผลลงในแผนนี้
+  - ถ้ายังไม่มี ให้ลองเพิ่ม `-C control-flow-guard` และ `/CETCOMPAT` (ใช้เฉพาะ x64 ผ่าน `cfg` ของ target) ใน `.cargo/config.toml` แล้ววัดขนาดไฟล์และเวลาเปิดโปรแกรมเทียบกับก่อนเพิ่ม
+  - `rusty_explorer_dialog.dll` ถูกโหลดเข้าโปรแกรมที่เปิด CFG หรือ CET อยู่แล้ว จึงต้องลองเปิด Open/Save จากโปรแกรมเหล่านั้นด้วย
+  - **เกณฑ์รับงาน** มีตารางผลวัดก่อนและหลัง release build ของทั้งสอง architecture ผ่าน CI และลองรันบนหน้าต่างจริงแล้ว
+
+- [ ] **5. ลำดับการค้นหา DLL ของโปรแกรมหลัก** ตอนนี้มีแค่ `build.rs` ที่ใช้ `LOAD_LIBRARY_SEARCH_SYSTEM32` ส่วนตัวโปรแกรมยังไม่เรียก `SetDefaultDllDirectories`
+  - เรียก `SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)` ตั้งแต่ต้น `main` ของ `rusty-explorer`, `rf-launcher`, `rf-shellguard` และ `rf-elevate` (ตัว DLL ของ dialog ห้ามเรียก เพราะเป็นของโปรแกรมเจ้าบ้าน)
+  - ไล่ดูทุกจุดที่ `LoadLibrary` ด้วยชื่ออย่างเดียว
+  - **เกณฑ์รับงาน** วาง DLL ทดสอบชื่อเดียวกับ DLL ของระบบไว้ใน working directory แล้วต้องไม่ถูกโหลด และ shell extension ในเมนูคลิกขวายังทำงาน
+
+- [ ] **6. ทบทวน unsafe ในโค้ดที่รันในโปรแกรมอื่นหรือรันด้วยสิทธิ์สูง** มี `unsafe` ใน `rf-dialog` ประมาณ 134 จุด, `rf-shellguard` 67 และ `rf-elevate` 34 (นับคร่าว ๆ ด้วย grep)
+  - ใน `rf-dialog` ทุกฟังก์ชันที่ Windows หรือ COM เรียกเข้ามาต้องไม่ให้ panic หลุดออกไป เพราะ panic ที่ข้าม FFI จะปิดโปรแกรมของผู้ใช้
+  - ทุก `unsafe` block ต้องมีคอมเมนต์บอกว่าทำไมปลอดภัย (`// SAFETY:`)
+  - **เกณฑ์รับงาน** รายการจุดที่ตรวจแล้วพร้อมผล ส่วนจุดที่ต้องแก้ให้แยกเป็น PR
+
+- [ ] **7. Threat model ของตัวช่วยสิทธิ์ผู้ดูแลเมื่อถูกเรียกจากโปรแกรมอื่นของผู้ใช้** ฝั่งแอปตรวจว่าปลายทางเป็นตัวช่วยจริง แต่ฝั่งตัวช่วยไม่ได้ตรวจว่าผู้เรียกคือใคร เมื่อเปิดสวิตช์แล้ว โปรแกรมใดก็ได้ของผู้ใช้คนเดียวกันจึงส่งคำขอได้
+  - ไล่ดูคำขอทุกชนิดใน `Request::parse` ว่าถ้าโปรแกรมที่ไม่น่าไว้ใจในบัญชีผู้ใช้ส่งมา จะได้อะไรที่ปกติต้องใช้สิทธิ์ผู้ดูแล เช่น `mft <letter>` จะเปิดเผยชื่อไฟล์ของผู้ใช้อื่นหรือไม่
+  - ถ้ามีคำขอที่ให้มากเกินไป ทางเลือกคือจำกัดผลลัพธ์ หรือตรวจ image path ของ client ผ่าน `GetNamedPipeClientProcessId` (ช่วยได้บางส่วน เพราะโปรแกรมของผู้ใช้ inject เข้าแอปได้อยู่แล้ว ต้องเขียนข้อจำกัดนี้ไว้)
+  - **เกณฑ์รับงาน** มีตารางคำขอ × สิ่งที่ผู้เรียกได้ × ความเห็น เพิ่มไว้ในเอกสารของ `rf-elevate` และ test ของ `Request::parse` สำหรับ input ที่ไม่ถูกต้อง
+
+### P3 · ห่วงโซ่การส่งมอบ
+
+- [ ] **8. ลงลายเซ็น manifest ของ add-on** `addons.json` ดึงจาก `raw.githubusercontent.com` ของ `main` โดยไม่มีลายเซ็น ใครที่แก้ไฟล์นี้ได้ก็เปลี่ยนทั้ง URL และ SHA-256 ได้ และ URL ของไฟล์ยังรับ `http://`
+  - ลงลายเซ็น Ed25519 ให้ manifest ด้วยกุญแจเดียวกับ release หรือกุญแจแยก แล้วตรวจแบบเดียวกับ `release_check.rs` และปฏิเสธ `http://`
+  - **เกณฑ์รับงาน** test ที่แก้ manifest 1 byte แล้วต้องถูกปฏิเสธ add-on ที่ติดตั้งอยู่แล้วยังทำงาน
+
+- [ ] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
+  - เพิ่ม `actions/attest-build-provenance` (pin SHA) ให้ Setup.exe ใน `fork-release.yml` และเขียนวิธีตรวจด้วย `gh attestation verify` ไว้ใน SECURITY.md
+  - **เกณฑ์รับงาน** release ทดลองบน tag ทดสอบมี attestation และตรวจผ่าน
+
+- [ ] **10. Authenticode** installer และ exe ยังไม่ได้ลงลายเซ็น จึงเจอ SmartScreen และ Windows ใช้ชื่อผู้เผยแพร่ตัดสินไม่ได้
+  - เป็นการตัดสินใจเรื่องค่าใช้จ่ายของเจ้าของโปรเจกต์ (Azure Trusted Signing, ใบรับรอง OV หรือ SignPath สำหรับโอเพนซอร์ส) จึงยังไม่ใช่งานเขียนโค้ด ให้ตัดสินใจก่อนแล้วค่อยเพิ่มขั้นตอนใน `fork-release.yml`
+
+### งานต่อเนื่อง
+
+- [ ] **11. รายการตรวจสำหรับ PR ที่แตะ attack surface** เพิ่มหัวข้อสั้น ๆ ใน CONTRIBUTING.md ว่า PR ที่รับข้อมูลจากภายนอก (ไฟล์, เครือข่าย, pipe, settings) ต้องมี test ของ input ที่เสีย และห้าม `unwrap` กับข้อมูลนั้น
+- [ ] **12. ทบทวนแผนนี้ทุกรอบ release** อัปเดตสถานะของแต่ละข้อ และเพิ่มข้อใหม่จากรายงานทาง security advisory
+
+## วิธีทำงาน
+
+- หนึ่งข้อต่อหนึ่ง branch (`fix/...` หรือ `feature/...`) และหนึ่ง PR ห้ามรวมการจัดรูปแบบโค้ด
+- ลองบนหน้าต่างจริงด้วยโปรไฟล์แยก `RUSTY_EXPLORER_CONFIG_DIR=<โฟลเดอร์ว่าง>` และ `RUSTY_EXPLORER_MULTI_INSTANCE=1` ห้ามปิด `explorer.exe` และห้ามทดสอบด้วยสิทธิ์ผู้ดูแล ยกเว้นข้อ 7 ซึ่งต้องเปิดสวิตช์ผู้ดูแลในเครื่องทดสอบหรือ VM เท่านั้น
+- ช่องโหว่จริงที่เจอระหว่างทำแผนนี้ ให้เปิด private security advisory ของ repo ก่อน ไม่เปิด issue สาธารณะ และแก้ใน branch ที่ยังไม่ push จนกว่าจะพร้อมออก release
+- ใน PR ให้บอกว่ายังไม่ได้ลองอะไร เช่น Windows 10 หรือ ARM64 จริง
