@@ -88,10 +88,27 @@
     - เมนูคลิกขวาของ PDF, CSV, โฟลเดอร์ และไฟล์ .py สร้างผ่าน `examples/menu_rows` ทั้งแบบมีและไม่มี limit ได้ 114 บรรทัดเท่ากันทุกบรรทัด รวม shell extension ของ 7-Zip, NanaZip, Git Extensions, Nitro และ Defender แต่ยังไม่ได้กดเลือกรายการของ extension จริง
     - preview pane (PDF และวิดีโอ), DirectLook และ `shellguard --check` ทำงานปกติ ส่วนตัว elevated และ launcher ยังไม่ได้รันจริง เพราะตัวแรกต้องใช้สิทธิ์ผู้ดูแล และตัวหลังจะไปเริ่ม Update.exe
 
-- [ ] **6. ทบทวน unsafe ในโค้ดที่รันในโปรแกรมอื่นหรือรันด้วยสิทธิ์สูง** มี `unsafe` ใน `rf-dialog` ประมาณ 134 จุด, `rf-shellguard` 67 และ `rf-elevate` 34 (นับคร่าว ๆ ด้วย grep)
+- [x] **6. ทบทวน unsafe ในโค้ดที่รันในโปรแกรมอื่นหรือรันด้วยสิทธิ์สูง** มี `unsafe` ใน `rf-dialog` ประมาณ 134 จุด, `rf-shellguard` 67 และ `rf-elevate` 34 (นับคร่าว ๆ ด้วย grep)
   - ใน `rf-dialog` ทุกฟังก์ชันที่ Windows หรือ COM เรียกเข้ามาต้องไม่ให้ panic หลุดออกไป เพราะ panic ที่ข้าม FFI จะปิดโปรแกรมของผู้ใช้
   - ทุก `unsafe` block ต้องมีคอมเมนต์บอกว่าทำไมปลอดภัย (`// SAFETY:`)
   - **เกณฑ์รับงาน** รายการจุดที่ตรวจแล้วพร้อมผล ส่วนจุดที่ต้องแก้ให้แยกเป็น PR
+  - **ผลตรวจ (14 ธันวาคม 2026, อ่านโค้ดทั้งสาม crate ยังไม่ได้ fuzz หรือรันกับโปรแกรมจริง)** นับใหม่ได้บรรทัดที่มี `unsafe` และคอมเมนต์ `SAFETY` ดังนี้ rf-dialog 134 กับ 2, rf-elevate 35 กับ 2, rf-shellguard 68 กับ 63
+
+    | จุด | ผล | ทำอะไรต่อ |
+    |---|---|---|
+    | rf-dialog: method COM ทั้งหมด (~70 ตัวใน `Dialog`, `Relay`, `Factory`) และ `DllGetClassObject` | ไม่มี `catch_unwind` เลย panic ใดก็ตามจะข้าม FFI แล้ว Rust (1.81+) ปิดโปรแกรมเจ้าบ้านทันที | **ควรแก้ (PR แยก)** ครอบ `Show`, `CreateInstance` และ `DllGetClassObject` ด้วย `catch_unwind` แล้วคืน `E_FAIL` หรือ dialog ของ Windows ส่วน method ที่เหลือเป็นแค่การส่งต่อให้ dialog จริง |
+    | rf-dialog: `RefCell<State>` (`borrow` 22 จุด, `borrow_mut` 21 จุด) | ทุกจุดคืน borrow ก่อนเรียก Shell, sink ของแอป หรือ `ipc::pick` ที่ pump message (แก้ไปแล้วใน issue 1126) ส่วน `x = shell_call()` ใน `SetDefaultFolder`/`SetFolder` ปลอดภัยเพราะ Rust ประเมินด้านขวาก่อน | ไม่ต้องแก้ แต่ถ้ามีจุดใหม่ที่ถือ borrow ข้ามการเรียกออกไป จะ panic ในโปรแกรมเจ้าบ้าน |
+    | rf-dialog: `resp.paths[0]` ใน `Show` | ตรวจ `is_empty()` ก่อนแล้ว | ไม่ต้องแก้ |
+    | rf-dialog: `slice::from_raw_parts(specs, n)` และ `wstr` | เชื่อ pointer กับจำนวนที่แอปส่งมา ตามสัญญาเดียวกับ dialog ของ Windows | ไม่ต้องแก้ |
+    | rf-dialog: ตาราง vtable ที่คัดลอกใน `make` และ `query_without_inspectable` | อ่าน slot ตามจำนวนที่ได้จาก `size_of` ของ vtable ของ windows-rs และตาราง copy ถูก leak ไว้ตลอดอายุโปรเซส จึงไม่ชี้ไปหน่วยความจำที่คืนแล้ว | ไม่ต้องแก้ แต่ต้องตรวจซ้ำเมื่อ CFG ถูกเปิด (ข้อ 4) เพราะเป็นการเรียกผ่าน pointer ที่เราเขียนเอง |
+    | rf-dialog: `ipc.rs` | ขนาดคำตอบถูกจำกัด 16 MB, `buf[..n]` ใช้ค่าที่ Windows คืนซึ่งไม่เกินขนาด buffer, I/O ที่ค้างถูกยกเลิกและรอจบก่อนคืน buffer (`abandon`), ตรวจว่าปลายท่อเป็น rusty-explorer | ไม่ต้องแก้ |
+    | rf-dialog: `proto.rs` (`glob`, `matches`, `folder_label_from`) | index ทุกจุดตรวจขอบเขตก่อน | ไม่ต้องแก้ |
+    | rf-elevate: `serve` เธรดจับเวลาว่าง `started.elapsed() - last` | `last` ถูกเขียนจากอีกเธรดหลังเธรดนี้อ่านเวลาได้ ค่าจึงลบเกินศูนย์ได้ release build ไม่ตรวจ overflow ผลลัพธ์จึงวนเป็นค่ามหาศาล ตัวช่วยจะปิดตัวเองกลางคำขอ `version` ส่วน debug build จะ panic ในเธรดนั้นแล้วไม่ปิดตัวเมื่อว่างอีก หน้าต่างเวลาสั้นมาก แต่เกิดได้จริง | **แก้ (PR แยก)** ใช้ `saturating_sub` |
+    | rf-elevate: `user_sid` อ่าน `TOKEN_USER` จาก `Vec<u8>` | `Vec<u8>` ขอ alignment 1 แต่ `TOKEN_USER` ต้องการ 8 การสร้าง reference ที่ไม่ตรง alignment เป็น UB ตามกฎของ Rust แม้ heap ของ Windows จะคืน 16 byte ในทางปฏิบัติ | **แก้ (PR แยก)** ใช้ buffer ที่เป็น `u64` |
+    | rf-elevate: `read_line`, `PipeIo`, `server_image`, `program_files`, `is_fixed_ntfs` | อ่านไม่เกินขนาด buffer และไม่เกิน 4 KB ต่อบรรทัด ส่วน `mft` ถูกครอบด้วย `catch_unwind` แล้ว | ไม่ต้องแก้ |
+    | rf-elevate: client ที่ต่อท่อแล้วไม่ส่งอะไร | `ReadFile` แบบ synchronous จะค้าง ตัวช่วยตอบคำขออื่นไม่ได้ แต่เธรดจับเวลาว่างยังปิดโปรเซสภายใน 1 นาที (ยกเว้นตอนอ่าน `mft`) ผู้เรียกต้องเป็นโปรแกรมของผู้ใช้คนเดียวกันอยู่แล้ว (ข้อ 7) | ไม่ต้องแก้ |
+    | rf-shellguard: callback ทั้ง 5 ตัว (`hook_proc`, `hung_cb`, `on_ctrl`, `collect_cb`, `monitor_cb`) | มีคอมเมนต์ `SAFETY` ครบ ไม่มีจุดที่ panic ได้ `GetClassNameW` คืนไม่เกินขนาด buffer | ไม่ต้องแก้ |
+    | คอมเมนต์ `SAFETY` | rf-shellguard มีเกือบครบ ส่วน rf-dialog และ rf-elevate แทบไม่มี | **PR แยก** เพิ่มคอมเมนต์อย่างเดียว ไม่เปลี่ยนโค้ด ทีละ crate |
 
 - [x] **7. Threat model ของตัวช่วยสิทธิ์ผู้ดูแลเมื่อถูกเรียกจากโปรแกรมอื่นของผู้ใช้** ฝั่งแอปตรวจว่าปลายทางเป็นตัวช่วยจริง แต่ฝั่งตัวช่วยไม่ได้ตรวจว่าผู้เรียกคือใคร เมื่อเปิดสวิตช์แล้ว โปรแกรมใดก็ได้ของผู้ใช้คนเดียวกันจึงส่งคำขอได้
   - ไล่ดูคำขอทุกชนิดใน `Request::parse` ว่าถ้าโปรแกรมที่ไม่น่าไว้ใจในบัญชีผู้ใช้ส่งมา จะได้อะไรที่ปกติต้องใช้สิทธิ์ผู้ดูแล เช่น `mft <letter>` จะเปิดเผยชื่อไฟล์ของผู้ใช้อื่นหรือไม่
