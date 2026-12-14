@@ -2252,6 +2252,73 @@ mod tests {
         let _ = fs::remove_dir_all(&out);
     }
 
+    /// The same for RAR (4 and 5, from tests/data) and ISO 9660 / UDF images (made by hadris' writers): the preview lists an
+    /// archive in a GPUI background task, where a panic ends the program. The changes go mostly where the headers are: a
+    /// RAR's first and last bytes, an image's volume descriptors and directories (from sector 16 on).
+    #[test]
+    fn fuzz_a_changed_rar_or_image_lists_without_a_panic() {
+        let out = tmp("fuzz-rar-iso");
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        let mut inputs: Vec<(&str, Vec<u8>, usize)> = Vec::new();
+        for f in ["rar4-enc.rar", "generated/enc-files.rar", "volumes/vol-solid.rar"] {
+            inputs.push(("rar", fs::read(data.join(f)).unwrap(), 0));
+        }
+        make_iso(&out.join("j.iso"), true, true);
+        inputs.push(("iso", fs::read(out.join("j.iso")).unwrap(), 16 * 2048));
+        {
+            use hadris_fs::{Content, Node, Tree};
+            let mut tree = Tree::new();
+            tree.insert("a/b.txt", Node::file(Content::bytes("udf"))).unwrap();
+            let o = hadris_udf::UdfOptions::default().with_id(hadris_udf::UdfId::Volume, "UDF");
+            let file = fs::File::options().read(true).write(true).create(true).truncate(true).open(out.join("u.iso")).unwrap();
+            hadris_udf::sync::write(hadris_storage::host::FileDevice::new(file).unwrap(), &tree, &o).unwrap();
+        }
+        inputs.push(("iso", fs::read(out.join("u.iso")).unwrap(), 16 * 2048));
+        let mut x: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n.max(1) as u64) as usize
+        };
+        for (k, (ext, valid, headers)) in inputs.iter().enumerate() {
+            let made = out.join(format!("made{k}.{ext}"));
+            fs::write(&made, valid).unwrap();
+            assert!(list_with(&made, &Options::default()).is_ok_and(|l| !l.is_empty()), "input {k} lists before it is changed");
+            let changed = out.join(format!("changed{k}.{ext}"));
+            for round in 0..500 {
+                let mut b = valid.clone();
+                for _ in 0..1 + next(8) {
+                    let i = match next(3) {
+                        0 => headers + next(b.len().saturating_sub(*headers).min(if *headers > 0 { 16 * 2048 } else { 512 })),
+                        1 => b.len() - 1 - next(b.len().min(256)),
+                        _ => next(b.len()),
+                    };
+                    // a byte, or a field of all ones (a huge size or count)
+                    if next(4) == 0 {
+                        let end = (i + 4).min(b.len());
+                        b[i..end].fill(0xFF);
+                    } else {
+                        b[i] = next(256) as u8;
+                    }
+                }
+                if round % 10 == 0 {
+                    b.truncate(next(b.len()));
+                }
+                fs::write(&changed, &b).unwrap();
+                let listed = std::panic::catch_unwind(|| {
+                    let _ = list_with(&changed, &Options::default());
+                });
+                if listed.is_err() {
+                    let keep = out.join(format!("panic-{k}-{round}.{ext}"));
+                    fs::copy(&changed, &keep).unwrap();
+                    panic!("input {k}, round {round}: listing panicked; the archive is kept at {}", keep.display());
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+
     #[test]
     fn fuzz_member_names_never_leave_the_destination() {
         const PIECES: &[&str] = &[
