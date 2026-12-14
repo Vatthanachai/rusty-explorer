@@ -284,7 +284,7 @@ unsafe extern "system" fn hook_proc(code: i32, wp: windows::Win32::Foundation::W
         // (and so still borrowed): that event is our own, and is passed on untouched. A callback that panics must not unwind into the
         // system: the key passes and the hook stays.
         let swallow = CALLBACK.with(|c| match c.try_borrow_mut() {
-            Ok(mut slot) => slot.as_mut().is_some_and(|f| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&raw))).unwrap_or(false)),
+            Ok(mut slot) => slot.as_mut().is_some_and(|f| crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| f(&raw))).unwrap_or(false)),
             Err(_) => false,
         });
         if swallow {

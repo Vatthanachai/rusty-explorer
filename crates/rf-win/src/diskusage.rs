@@ -489,7 +489,7 @@ impl DiskScan {
         let scan = DiskScan { cancel: Arc::default(), progress: Arc::default(), result: Arc::default() };
         let (cancel, progress, result) = (scan.cancel.clone(), scan.progress.clone(), scan.result.clone());
         let _ = std::thread::Builder::new().name("rf-diskusage".into()).spawn(move || {
-            let quick = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| fast(&root, &cancel, &progress))).unwrap_or_else(|_| {
+            let quick = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| fast(&root, &cancel, &progress))).unwrap_or_else(|_| {
                 log::warn!("disk usage: the file table path panicked, walking instead");
                 None
             });

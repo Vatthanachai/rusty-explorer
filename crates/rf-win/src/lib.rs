@@ -86,6 +86,7 @@ pub mod taskbar_progress;
 pub mod usn;
 pub mod ethernet;
 pub mod network;
+pub mod panic_net;
 pub mod pe;
 pub mod security;
 pub mod signature;

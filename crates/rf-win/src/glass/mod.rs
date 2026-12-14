@@ -551,7 +551,7 @@ fn send(mut cmd: Cmd) -> bool {
     let (tx, rx) = crossbeam_channel::unbounded();
     let spawned = std::thread::Builder::new().name("rf-glass".into()).spawn(move || {
         // a panic of the engine becomes a failure of its windows (see the module docs)
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| engine::run(rx)));
+        let r = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| engine::run(rx)));
         if r.is_err() {
             log::error!("glass: the engine thread panicked");
             *engine() = None;
