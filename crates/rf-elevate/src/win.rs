@@ -372,6 +372,13 @@ fn serve_mft(pipe: HANDLE, letter: char) {
     }
 }
 
+/// How long the helper has been idle at `now`, when its last request was at `last` (both in ms since it started). `last` is written by
+/// the serving thread and may be later than the `now` this thread read just before it: that is no time at all, not a subtraction
+/// past zero, which a release build wraps to a huge idle time and the helper exited in the middle of a request (plan item 6).
+fn idle_ms(now: u64, last: u64) -> u64 {
+    now.saturating_sub(last)
+}
+
 /// `serve`: what the task runs. Listens on the user's pipe, answers one request per connection, exits after a minute without one.
 /// The pipe is made as the first and only instance of its name: if another program holds the name already, the helper does not
 /// serve (and the app, which checks the other end, does not believe that program either).
@@ -403,7 +410,7 @@ pub fn serve() -> u32 {
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_secs(5));
-                let idle = started.elapsed().as_millis() as u64 - last.load(Ordering::Relaxed);
+                let idle = idle_ms(started.elapsed().as_millis() as u64, last.load(Ordering::Relaxed));
                 if idle > crate::IDLE_EXIT_MS && !busy.load(Ordering::Relaxed) {
                     std::process::exit(exit::OK as i32);
                 }
@@ -626,6 +633,13 @@ pub fn run_elevated(helper: &Path, args: &str) -> PromptResult {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_request_stamped_after_the_clock_was_read_is_not_idleness() {
+        assert_eq!(super::idle_ms(5_000, 5_001), 0);
+        assert!(super::idle_ms(5_000, 5_001) <= crate::IDLE_EXIT_MS);
+        assert_eq!(super::idle_ms(65_000, 5_000), 60_000);
+    }
+
     /// A `ProgramW6432` / `ProgramFiles` of the user's own must not move where the helper is copied (see `program_files`).
     #[test]
     fn program_files_is_not_taken_from_the_environment() {
