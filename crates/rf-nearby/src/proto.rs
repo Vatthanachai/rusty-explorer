@@ -143,9 +143,13 @@ pub fn local_name(part: &str) -> String {
         if s.is_empty() {
             s.push('_');
         }
-        let base = s.split('.').next().unwrap_or_default().to_ascii_uppercase();
-        let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT")) && base.as_bytes()[3].is_ascii_digit());
+        // The same names Windows takes for a device as rf-archive's `windows_safe`: also with spaces before the extension
+        // (`NUL .txt`), the console's `CONIN$` / `CONOUT$`, and COM / LPT with a superscript digit, which Windows reads as the
+        // digit (`COM¹` is COM1). A file a peer named so was written to the device instead (plan item 2, docs/hardening-plan.th.md).
+        let base = s.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
+        let port = base.strip_prefix("COM").or_else(|| base.strip_prefix("LPT"));
+        let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+            || port.is_some_and(|n| (n.len() == 1 && n.as_bytes()[0].is_ascii_digit()) || matches!(n, "¹" | "²" | "³"));
         if reserved { format!("_{s}") } else { s }
     } else {
         part.to_string()
@@ -175,6 +179,14 @@ mod tests {
         assert_eq!(local_name("COM1.log"), "_COM1.log");
         assert_eq!(local_name("COMPUTER.txt"), "COMPUTER.txt");
         assert_eq!(local_name("..."), "_");
+        // what Windows also takes for a device
+        assert_eq!(local_name("COM¹"), "_COM¹");
+        assert_eq!(local_name("lpt³.txt"), "_lpt³.txt");
+        assert_eq!(local_name("NUL .txt"), "_NUL .txt");
+        assert_eq!(local_name("conin$"), "_conin$");
+        assert_eq!(local_name("CONOUT$.log"), "_CONOUT$.log");
+        assert_eq!(local_name("COM⁴"), "COM⁴", "only ¹ ² ³ stand for digits");
+        assert_eq!(local_name("COM12"), "COM12");
     }
 
     #[test]
