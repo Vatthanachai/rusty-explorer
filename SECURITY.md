@@ -19,10 +19,12 @@ Each release's installers and portable zips can be checked two ways, both with t
   [GitHub CLI](https://cli.github.com):
 
   ```
-  gh attestation verify rusty-explorer-v1.2.4-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer
+  gh attestation verify rusty-explorer-v1.2.4-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
+    --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml
   ```
 
-  It must end with "Verification succeeded" and name `.github/workflows/fork-release.yml`.
+  Keep `--signer-workflow`: without it, a file built by any workflow of the repository would pass, not
+  only by the release workflow. A changed file has no attestation and fails.
 - **Signed with the project's key:** the `.sha256` beside each file is signed with Ed25519 (`.sha256.sig`;
   the public key is `crates/rf-app/assets/release-key.der`), which is what the app's own update check
   verifies:

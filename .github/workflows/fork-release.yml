@@ -95,7 +95,8 @@ jobs:
           }
       # GitHub's signed record that THIS workflow, at this commit, built these files (plan item 9, docs/hardening-plan.th.md). The
       # .sha256.sig proves only that the release key signed them; this proves where they were built. Checked with
-      # `gh attestation verify <file> --repo Vatthanachai/rusty-explorer` (SECURITY.md).
+      # `gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow <this file>` (SECURITY.md: without
+      # --signer-workflow, a file attested by any workflow of the repository passes).
       - name: Attest the installers
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -175,5 +176,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
-            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64), or unzip the Portable.zip anywhere. These installers are unsigned and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer and zip has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer' \
+            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64), or unzip the Portable.zip anywhere. These installers are unsigned and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer and zip has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
             --generate-notes "${release_options[@]}"

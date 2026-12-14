@@ -123,7 +123,9 @@
   - เพิ่ม `actions/attest-build-provenance` (pin SHA) ให้ Setup.exe ใน `fork-release.yml` และเขียนวิธีตรวจด้วย `gh attestation verify` ไว้ใน SECURITY.md
   - **เกณฑ์รับงาน** release ทดลองบน tag ทดสอบมี attestation และตรวจผ่าน
   - **ทำแล้ว (14 ธันวาคม 2026)** job `build` ของ `fork-release.yml` มีขั้น `actions/attest-build-provenance` (pin ที่ v4.2.2, `4d101475`) ให้ Setup.exe และ Portable.zip ของทั้งสอง architecture โดยให้สิทธิ์ `id-token: write` และ `attestations: write` เฉพาะ job นี้ ส่วน SECURITY.md มีหัวข้อ "Checking a download" (ทั้ง `gh attestation verify` และการตรวจลายเซ็นด้วย openssl) และ release note บอกวิธีตรวจ
-    - **ยังไม่ได้ตรวจกับ release จริง** workflow นี้รันเฉพาะ tag ที่ตรงกับเวอร์ชันของ rf-app จึงสร้าง tag ทดสอบไม่ได้โดยไม่ออก release จริง ข้อนี้จึงยังไม่ติ๊กจนกว่า release ถัดไปจะมี attestation และ `gh attestation verify` ผ่าน
+    - **ลองด้วย workflow ชั่วคราว** branch ทดสอบที่มี workflow เล็ก ๆ ใช้ action ตัวเดียวกัน (pin เดียวกัน) และสิทธิ์เดียวกัน กับไฟล์ชื่อแบบ Setup.exe สร้าง attestation ได้ (บันทึกใน Rekor) แล้ว `gh attestation verify` ผ่านทั้งใน job และบนเครื่องนี้ โดยระบุ workflow, branch, commit และ runner ของ GitHub ส่วนไฟล์ที่ถูกแก้ 1 byte ไม่มี attestation จึงไม่ผ่าน ลบ branch ทดสอบแล้ว (record ของ attestation ยังอยู่ใน repo แต่ไม่ผ่านเมื่อระบุ workflow ของ release)
+    - **พบระหว่างลอง** ถ้าไม่ใส่ `--signer-workflow` ไฟล์ที่ workflow ใดก็ได้ใน repo สร้าง attestation ไว้ก็ผ่าน (ไฟล์ทดสอบผ่าน) เมื่อระบุ `fork-release.yml` ไฟล์ทดสอบไม่ผ่าน คำสั่งใน SECURITY.md, release note และคอมเมนต์ใน workflow จึงใส่ `--signer-workflow` ด้วย
+    - **ยังไม่ได้ตรวจกับ release จริง** `fork-release.yml` รันเฉพาะ tag ที่ตรงกับเวอร์ชันของ rf-app จึงยังไม่ติ๊ก จนกว่า Setup.exe ของ release ถัดไปจะตรวจผ่านด้วยคำสั่งใน SECURITY.md
 
 - [ ] **10. Authenticode** installer และ exe ยังไม่ได้ลงลายเซ็น จึงเจอ SmartScreen และ Windows ใช้ชื่อผู้เผยแพร่ตัดสินไม่ได้
   - เป็นการตัดสินใจเรื่องค่าใช้จ่ายของเจ้าของโปรเจกต์ (Azure Trusted Signing, ใบรับรอง OV หรือ SignPath สำหรับโอเพนซอร์ส) จึงยังไม่ใช่งานเขียนโค้ด ให้ตัดสินใจก่อนแล้วค่อยเพิ่มขั้นตอนใน `fork-release.yml`
