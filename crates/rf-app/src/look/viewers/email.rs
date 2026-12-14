@@ -203,6 +203,17 @@ impl Viewer for EmailViewer {
 
 #[cfg(test)]
 mod tests {
+    /// A mail's body goes to the Markdown view unchecked (`rf_convert::md_guard`): every sign is escaped, so even the texts that
+    /// close the app as Markdown nest nothing and read safely (plan item 3, docs/hardening-plan.th.md).
+    #[test]
+    fn an_escaped_body_is_always_readable_markdown() {
+        for bad in ["- ```\n1.".to_string(), ">".repeat(30_000), "1. ".repeat(10_000)] {
+            let md = super::plain_as_markdown(&bad);
+            assert_eq!(rf_convert::md_guard::nesting(&md), 0);
+            assert!(rf_convert::md_guard::readable(&md), "{:?}", &bad[..10]);
+        }
+    }
+
     #[test]
     fn plain_text_reads_the_same_as_markdown() {
         let got = super::plain_as_markdown("שלום רות,\n\n# not a heading\n- a *b* [c](d)\n  indented\n   \nתודה,\nדני\n");
