@@ -14,8 +14,14 @@ const SIZES: &[f32] = &[12.0, 18.0, 24.0, 36.0, 48.0, 72.0];
 
 #[derive(Default)]
 pub struct FontViewer {
-    info: Option<FontInfo>,
-    error: Option<String>,
+    view: Option<Entity<FontView>>,
+}
+
+/// The font, read on a background thread: up to 256 MB read and parsed on the window's thread held the window still (plan
+/// item 3, docs/hardening-plan.th.md). It is handed to the text system on the window's thread, which that needs.
+struct FontView {
+    /// None while the file is being read.
+    info: Option<Result<FontInfo, String>>,
 }
 
 struct FontInfo {
@@ -67,25 +73,40 @@ impl Viewer for FontViewer {
         f.is_file() && EXTENSIONS.contains(&f.ext.as_str())
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
-        match super::read_whole(&f.path) {
-            Ok(data) => match read_info(&data) {
-                Some(info) => {
-                    if let Err(e) = cx.text_system().add_fonts(vec![Cow::Owned(data)]) {
-                        self.error = Some(e.to_string());
-                    } else {
-                        self.info = Some(info);
-                    }
-                }
-                None => self.error = Some(crate::t!("Yazı tipi okunamadı").to_string()),
-            },
-            Err(e) => self.error = Some(e),
-        }
+        let path = f.path.clone();
+        self.view = Some(cx.new(|cx| {
+            let task = cx.background_spawn(async move {
+                let data = super::read_whole(&path)?;
+                let info = read_info(&data).ok_or_else(|| crate::t!("Yazı tipi okunamadı").to_string())?;
+                Ok::<_, String>((data, info))
+            });
+            cx.spawn(async move |this, cx| {
+                let read = task.await;
+                let _ = this.update(cx, |v: &mut FontView, cx| {
+                    v.info = Some(read.and_then(|(data, info)| cx.text_system().add_fonts(vec![Cow::Owned(data)]).map(|_| info).map_err(|e| e.to_string())));
+                    cx.notify();
+                });
+            })
+            .detach();
+            FontView { info: None }
+        }));
         Prepared::new((900.0, 760.0), super::file_name(&f.path))
     }
-    fn render(&mut self, window: &mut Window, _cx: &mut App) -> AnyElement {
+    fn render(&mut self, _window: &mut Window, _cx: &mut App) -> AnyElement {
+        self.view.as_ref().map_or_else(|| div().into_any_element(), |v| v.clone().into_any_element())
+    }
+    fn cleanup(&mut self) {
+        self.view = None;
+    }
+}
+
+impl Render for FontView {
+    fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         let p = crate::theme::Palette::for_window(window);
-        let Some(info) = &self.info else {
-            return div().size_full().p_4().text_color(p.danger).child(self.error.clone().unwrap_or_default()).into_any_element();
+        let info = match &self.info {
+            Some(Ok(info)) => info,
+            Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Açılıyor…")).into_any_element(),
         };
         let mut col = v_flex()
             .gap_3()
@@ -127,10 +148,6 @@ impl Viewer for FontViewer {
             .p_8()
             .child(col)
             .into_any_element()
-    }
-    fn cleanup(&mut self) {
-        self.info = None;
-        self.error = None;
     }
 }
 
