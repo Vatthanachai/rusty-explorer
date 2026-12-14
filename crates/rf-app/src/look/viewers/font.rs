@@ -26,6 +26,13 @@ struct FontInfo {
 
 /// Family and style names (English where the font has several), and the glyph count.
 fn read_info(data: &[u8]) -> Option<FontInfo> {
+    // ttf-parser 0.25 walks the table directory with a 16-bit index that it steps past the last entry (`LazyArrayIter16`,
+    // "TODO: check"): a font that says it has 65 535 tables, and is long enough to hold them (a 1 MB font is), panicked in a
+    // debug build (the fuzz test below). No real font has more than a few dozen tables.
+    let font = if data.starts_with(b"ttcf") { u32::from_be_bytes(data.get(12..16)?.try_into().ok()?) as usize } else { 0 };
+    if data.get(font + 4..font + 6)? == [0xFF, 0xFF] {
+        return None;
+    }
     let face = ttf_parser::Face::parse(data, 0).ok()?;
     let name = |ids: &[u16]| {
         for id in ids {
@@ -136,5 +143,56 @@ mod tests {
         let info = super::read_info(&data).expect("Segoe UI parses");
         assert_eq!(&*info.family, "Segoe UI");
         assert!(info.glyphs > 1000);
+    }
+
+    /// Changed fonts read as something or nothing, never panic: the window's thread reads the name before the font goes to
+    /// the text system, and a panic there ends the program. Windows' own fonts are the start (skipped where there are none);
+    /// the changes go mostly into the table directory and the 'name' table the viewer reads. Fixed seed: a failure repeats.
+    #[test]
+    fn fuzz_a_changed_font_reads_without_a_panic() {
+        let fonts = std::env::var_os("WINDIR").map(|w| std::path::PathBuf::from(w).join("Fonts")).unwrap_or_default();
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n.max(1) as u64) as usize
+        };
+        for name in ["arial.ttf", "segoeui.ttf", "cambria.ttc"] {
+            let Ok(src) = std::fs::read(fonts.join(name)) else {
+                eprintln!("skipped: no {name}");
+                continue;
+            };
+            assert!(super::read_info(&src).is_some(), "{name} reads before it is changed");
+            // where the 'name' table is, from the table directory (a collection's first font)
+            let font = if src.starts_with(b"ttcf") { u32::from_be_bytes(src[12..16].try_into().unwrap()) as usize } else { 0 };
+            let tables = u16::from_be_bytes(src[font + 4..font + 6].try_into().unwrap()) as usize;
+            let name_at = (0..tables)
+                .map(|k| font + 12 + k * 16)
+                .find(|&r| &src[r..r + 4] == b"name")
+                .map_or(0, |r| u32::from_be_bytes(src[r + 8..r + 12].try_into().unwrap()) as usize);
+            let mut panics = Vec::new();
+            for case in 0..3000 {
+                let mut b = src.clone();
+                for _ in 0..1 + next(6) {
+                    let i = match next(3) {
+                        0 => font + next(12 + tables * 16),
+                        1 => name_at + next(512),
+                        _ => next(b.len()),
+                    }
+                    .min(b.len() - 1);
+                    if next(4) == 0 {
+                        let end = (i + 4).min(b.len());
+                        b[i..end].fill(0xFF);
+                    } else {
+                        b[i] = next(256) as u8;
+                    }
+                }
+                if std::panic::catch_unwind(|| super::read_info(&b)).is_err() {
+                    panics.push(case);
+                }
+            }
+            assert!(panics.is_empty(), "{name}: {} panics, the first in cases {:?}", panics.len(), &panics[..panics.len().min(10)]);
+        }
     }
 }
