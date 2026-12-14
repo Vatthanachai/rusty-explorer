@@ -16,6 +16,10 @@ use std::os::windows::process::CommandExt;
 use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
+    // DLLs asked for by name come from the program's folder and System32, not the current folder or PATH (hardening plan, item 5;
+    // the same call as rf_win::dll_search::limit, which this tiny program does not link)
+    // SAFETY: a process-wide setting with no pointers; it can only make later loads by name look in fewer folders.
+    let _ = unsafe { windows::Win32::System::LibraryLoader::SetDefaultDllDirectories(windows::Win32::System::LibraryLoader::LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) };
     let Ok(me) = std::env::current_exe() else { return ExitCode::FAILURE };
     let update = me.with_file_name("Update.exe");
     if !update.exists() {
