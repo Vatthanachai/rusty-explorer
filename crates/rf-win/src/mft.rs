@@ -267,7 +267,8 @@ pub fn runs(list: &[u8]) -> Option<Vec<(Option<u64>, u64)>> {
                 .iter()
                 .rev()
                 .fold(0i64, |v, b| (v << 8) | *b as i64);
-            if off_bytes.last().is_some_and(|b| b & 0x80 != 0) {
+            // (eight bytes already are the whole i64 with its sign; shifting by 64 would overflow: a disk's run list may say 8)
+            if off_size < 8 && off_bytes.last().is_some_and(|b| b & 0x80 != 0) {
                 delta -= 1i64 << (8 * off_size);
             }
             lcn = lcn.checked_add(delta)?;
@@ -819,6 +820,9 @@ pub(crate) mod tests {
             Some(vec![(Some(0x20), 0x10), (Some(0x10), 0x08), (None, 4)])
         );
         assert_eq!(runs(&[0x11, 0x10]), None, "cut short");
+        // an offset of eight bytes: positive, and negative (before the start of the volume)
+        assert_eq!(runs(&[0x81, 0x01, 0x20, 0, 0, 0, 0, 0, 0, 0, 0x00]), Some(vec![(Some(0x20), 1)]));
+        assert_eq!(runs(&[0x81, 0x01, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00]), None);
         let rec = make_record(
             FLAG_IN_USE,
             0,
