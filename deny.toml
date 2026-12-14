@@ -1,0 +1,32 @@
+# What `cargo deny check advisories sources` holds every change to (the `dependencies` job of .github/workflows/ci.yml).
+#
+# WHY: nothing told us when a crate in Cargo.lock got a security advisory, or when a dependency started coming from a place other
+# than crates.io and the two git repositories below (plan item 1 in docs/hardening-plan.th.md).
+
+[graph]
+# the program is built for Windows only (the macOS app is outside this workspace): advisories of crates other systems pull in
+# do not concern it
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+
+[advisories]
+# A vulnerability always fails. An unmaintained crate fails only when the workspace depends on it itself: one deep in another
+# crate's tree is that crate's to replace.
+unmaintained = "workspace"
+# a yanked version is worth a look, not a stop
+yanked = "warn"
+ignore = [
+    # Each entry: why it cannot be replaced now, since when, and the plan's task that replaces it. Unmaintained, not vulnerable:
+    # a vulnerability found in one later is a new advisory, and that one fails.
+    { id = "RUSTSEC-2026-0543", reason = "chrono: dates in rf-core, rf-win, rf-archive and rf-app; replacing it (jiff or time) is its own change. 2026-12-14, plan item 13" },
+    { id = "RUSTSEC-2026-0192", reason = "ttf-parser: font names in rf-app and rf-convert; replacing it (skrifa) is its own change. 2026-12-14, plan item 13" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = [
+    # the video decoding crates, pinned to a commit in Cargo.toml
+    "https://github.com/storytold/filmcraft",
+    # our fork of the interface's Windows layer ([patch.crates-io] in Cargo.toml)
+    "https://github.com/Vatthanachai/gpui-pre-windows",
+]
