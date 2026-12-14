@@ -111,9 +111,13 @@
 
 ### P3 · ห่วงโซ่การส่งมอบ
 
-- [ ] **8. ลงลายเซ็น manifest ของ add-on** `addons.json` ดึงจาก `raw.githubusercontent.com` ของ `main` โดยไม่มีลายเซ็น ใครที่แก้ไฟล์นี้ได้ก็เปลี่ยนทั้ง URL และ SHA-256 ได้ และ URL ของไฟล์ยังรับ `http://`
+- [x] **8. ลงลายเซ็น manifest ของ add-on** `addons.json` ดึงจาก `raw.githubusercontent.com` ของ `main` โดยไม่มีลายเซ็น ใครที่แก้ไฟล์นี้ได้ก็เปลี่ยนทั้ง URL และ SHA-256 ได้ และ URL ของไฟล์ยังรับ `http://`
   - ลงลายเซ็น Ed25519 ให้ manifest ด้วยกุญแจเดียวกับ release หรือกุญแจแยก แล้วตรวจแบบเดียวกับ `release_check.rs` และปฏิเสธ `http://`
   - **เกณฑ์รับงาน** test ที่แก้ manifest 1 byte แล้วต้องถูกปฏิเสธ add-on ที่ติดตั้งอยู่แล้วยังทำงาน
+  - **ผล (14 ธันวาคม 2026)** `fetch_manifest` อ่าน `addons.json.sig` คู่กับรายการ แล้วตรวจด้วย `parse_signed` โดยใช้กุญแจ release (`assets/release-key.der`) จึงไม่ต้องดูแลกุญแจใหม่ รายการที่ลายเซ็นไม่ผ่านจะไม่ถูกอ่าน และทุก URL ในรายการต้องขึ้นต้นด้วย `https://` (ปฏิเสธ `http://`, path ในเครื่อง, share และ `file://` ด้วย เพราะ `download` อ่าน path ตรง ๆ)
+    - test: แก้รายการทีละ byte ครบทุกตำแหน่งแล้วถูกปฏิเสธทั้งหมด รวมถึงลายเซ็นที่ถูกแก้ ไม่มีลายเซ็น และกุญแจอื่น ส่วนรายการที่ลงลายเซ็นถูกต้องแต่มี URL ที่ไม่ใช่ https ก็ถูกปฏิเสธ
+    - add-on ที่ติดตั้งแล้วไม่ได้อ่านรายการ (`installed`, `program` อ่านแค่ `installed.json`) จึงไม่กระทบ
+    - **ยังค้าง** add-on ปิดอยู่ในรุ่นนี้ (`ENABLED = false`) และ `addons.json` ยังว่าง ถ้าจะเปิดใช้ ผู้ถือกุญแจส่วนตัวต้องลงลายเซ็นรายการทุกครั้งที่แก้ (`openssl pkeyutl -sign -inkey <key> -rawin -in addons.json -out addons.json.sig`) ทางทดสอบใช้ `RUSTY_EXPLORER_ADDONS_KEY` ชี้กุญแจสาธารณะของตัวเองได้ ยังไม่ได้ลองดึงรายการจริงผ่านเครือข่าย เพราะ add-on ปิดอยู่
 
 - [ ] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
   - เพิ่ม `actions/attest-build-provenance` (pin SHA) ให้ Setup.exe ใน `fork-release.yml` และเขียนวิธีตรวจด้วย `gh attestation verify` ไว้ใน SECURITY.md

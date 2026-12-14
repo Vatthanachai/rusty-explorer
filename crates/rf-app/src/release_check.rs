@@ -213,13 +213,13 @@ pub fn parse_checksum(text: &str, file_name: &str) -> Option<String> {
 
 /// The public half of the key the release workflow signs each `.sha256` with: Ed25519, as `openssl pkey -pubout -outform DER` writes
 /// it (a 12-byte header, then the 32-byte key). The private half is only in the workflow's secrets (`RELEASE_SIGNING_KEY`).
-const RELEASE_KEY: &[u8] = include_bytes!("../assets/release-key.der");
+pub(crate) const RELEASE_KEY: &[u8] = include_bytes!("../assets/release-key.der");
 
 /// The DER header of an Ed25519 public key (SubjectPublicKeyInfo, OID 1.3.101.112).
 const ED25519_DER_HEADER: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
 
 /// Whether `sig` is the Ed25519 signature of `text` by `key` (in the DER form of [`RELEASE_KEY`]). Pure.
-fn signed_by(key: &[u8], text: &[u8], sig: &[u8]) -> bool {
+pub(crate) fn signed_by(key: &[u8], text: &[u8], sig: &[u8]) -> bool {
     let Some(raw) = key.strip_prefix(&ED25519_DER_HEADER[..]).filter(|k| k.len() == 32) else { return false };
     ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, raw).verify(text, sig).is_ok()
 }
