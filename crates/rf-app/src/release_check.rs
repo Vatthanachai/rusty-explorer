@@ -17,9 +17,10 @@
 //! Why signed: the `.sha256` sits in the same release, so whoever could replace the installer there (a stolen token, a broken
 //! workflow) could replace it too. The signing key is in no release and in no file of the repository, only in the release
 //! workflow's secrets, so a changed release cannot carry a valid signature. The signed text names the installer, and the installer's
-//! name the release's tag: an older signed installer put up under a newer tag is refused too. What it still does NOT prove: that the
-//! workflow itself built what it signed (the installers are not Authenticode-signed either). Nothing is installed without the user
-//! pressing the button.
+//! name the release's tag: an older signed installer put up under a newer tag is refused too. What it does NOT prove: that the
+//! workflow itself built what it signed (the installers are not Authenticode-signed either). The workflow records that in a build
+//! provenance attestation of each installer, which a person checks with `gh attestation verify` (SECURITY.md); this does not check
+//! it. Nothing is installed without the user pressing the button.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
