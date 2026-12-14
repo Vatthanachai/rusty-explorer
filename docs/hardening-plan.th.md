@@ -22,17 +22,25 @@
 
 ### P1 · ด่านที่ยังไม่มีเลย
 
-- [ ] **1. ตรวจ dependency ใน CI** ยังไม่มี `cargo audit` หรือ `cargo deny` และไม่มี Dependabot
+- [x] **1. ตรวจ dependency ใน CI** ยังไม่มี `cargo audit` หรือ `cargo deny` และไม่มี Dependabot
   - เพิ่ม job ใน `ci.yml` ที่รัน `cargo deny check advisories bans sources` (หรือ `cargo audit`) โดย pin เวอร์ชันของเครื่องมือ
   - เพิ่ม `deny.toml` ที่ยอมรับเฉพาะ registry ของ crates.io และ git ที่ใช้อยู่จริง (`vendor/` และ git dependency) ส่วน advisory ที่ยังแก้ไม่ได้ให้ระบุเหตุผลทีละรายการ
   - เพิ่ม `.github/dependabot.yml` สำหรับ `github-actions` เท่านั้น เพื่อให้ commit SHA ที่ pin ไว้ได้รับการอัปเดต ส่วน Cargo ยังไม่เปิดเพราะ `Cargo.lock` ต้องคุมเอง
   - **เกณฑ์รับงาน** job ผ่านบน `develop` ปัจจุบัน และใส่ advisory ปลอมใน branch ทดลองแล้ว job ต้อง fail
   - ข้อนี้ต้องถามก่อน เพราะเป็นเครื่องมือใหม่ใน CI (AGENTS.md: ไม่เพิ่ม dependency โดยไม่ถาม)
+  - **ผล (14 ธันวาคม 2026)** job `dependencies` ใน `ci.yml` รัน `cargo-deny` 0.22.3 ที่ตรวจ SHA-256 แล้ว และ `deny.toml` อนุญาตเฉพาะ crates.io กับ git 2 repo ที่ใช้อยู่จริง ผ่านบน CI แล้ว ส่วนการตรวจว่าล้มได้จริง ใช้วิธีเอา repo หนึ่งออกจากรายการที่อนุญาตแทนการใส่ advisory ปลอม ผลพบ crate ที่เลิกดูแลแล้ว 2 ตัว ดูข้อ 13 และเพิ่ม Dependabot สำหรับ action เข้า `develop` แล้ว
 
 - [ ] **2. Fuzz parser ที่รับข้อมูลจากภายนอก** ยังไม่มีโฟลเดอร์ `fuzz/` เลย ขณะที่ commit `7497c6a9` (ไฟล์ notebook ที่สร้างมาโดยเจตนาทำให้แอปปิด) แสดงว่า parser ของ preview ยังพังได้
   - เป้าหมายแรกที่เป็น Rust ล้วนและไม่ต้องใช้หน้าต่าง: `rf-nearby::proto` (ข้อความจากเครื่องอื่น), `rf-dialog::proto` (ข้อความใน pipe), `rf-elevate::wire` (`Request::parse`), `rf-archive::sanitize` / `names::entry_name`, ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`)
   - ใช้ `cargo-fuzz` บน nightly (รันได้เฉพาะในเครื่องหรือ workflow แยกที่สั่งเอง ไม่เข้า CI หลัก) ส่วน input ที่ทำให้พังจะเก็บเป็น regression test ธรรมดาใน crate นั้น
   - **เกณฑ์รับงาน** แต่ละ target รันได้อย่างน้อย 1 ชั่วโมงโดยไม่ panic ไม่ใช้หน่วยความจำเกินเพดาน และไม่ค้างเกิน 1 วินาทีต่อ input ถ้าเจอปัญหาให้แก้เป็น PR แยกและแนบ test
+  - **เปลี่ยนวิธี (14 ธันวาคม 2026)** ใช้ fuzz loop แบบ seed คงที่ใน test ปกติ ตามแบบ `fuzz_never_panics` ของ `rf-win::tray_wire` แทน `cargo-fuzz` เพราะไม่ต้องใช้ nightly ไม่เพิ่ม dependency และรันใน CI ทุก push ส่วนที่ได้น้อยกว่าคือไม่มี coverage guidance ถ้าต้องการรันนานเป็นชั่วโมงค่อยเพิ่ม `cargo-fuzz` ทีหลังโดยใช้ property เดียวกัน
+  - **ผล** แต่ละ loop ตรวจ property ไม่ใช่แค่ไม่ panic
+    - [x] `rf-archive` ชื่อใน archive (`sanitize`, `entry_name`) ต้องอยู่ในปลายทางและไม่เป็นชื่อ device ไม่พบปัญหา
+    - [x] `rf-nearby` path จากอีกเครื่อง (`safe_parts`, `local_name`) และ frame `Hello` **พบว่า** `COM¹`, `LPT³`, `NUL .txt`, `CONIN$` และ `CONOUT$` ถูกเขียนลง device แก้แล้วใน `fix/ferry-device-names`
+    - [x] `rf-win::mft` boot sector, record, run list และทั้ง volume **พบว่า** offset ยาว 8 byte ทำให้ shift overflow แก้แล้วใน `fix/mft-run-offset`
+    - [x] มีอยู่แล้วก่อนแผนนี้: `rf-elevate::wire` (`random_bytes_never_panic_or_allocate_wildly`), `rf-dialog::proto` (`garbage_on_the_pipe_is_an_error_not_a_panic`), `rf-win::tray_wire`
+    - [ ] ตัวอ่านเอกสารของ `rf-convert` (`doc_read`, `table`, `pdf`) ใหญ่กว่าตัวอื่น และใกล้กับข้อ 3 จึงทำพร้อมข้อ 3
 
 - [ ] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด**
   - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
@@ -57,7 +65,7 @@
   - ทุก `unsafe` block ต้องมีคอมเมนต์บอกว่าทำไมปลอดภัย (`// SAFETY:`)
   - **เกณฑ์รับงาน** รายการจุดที่ตรวจแล้วพร้อมผล ส่วนจุดที่ต้องแก้ให้แยกเป็น PR
 
-- [ ] **7. Threat model ของตัวช่วยสิทธิ์ผู้ดูแลเมื่อถูกเรียกจากโปรแกรมอื่นของผู้ใช้** ฝั่งแอปตรวจว่าปลายทางเป็นตัวช่วยจริง แต่ฝั่งตัวช่วยไม่ได้ตรวจว่าผู้เรียกคือใคร เมื่อเปิดสวิตช์แล้ว โปรแกรมใดก็ได้ของผู้ใช้คนเดียวกันจึงส่งคำขอได้
+- [x] **7. Threat model ของตัวช่วยสิทธิ์ผู้ดูแลเมื่อถูกเรียกจากโปรแกรมอื่นของผู้ใช้** ฝั่งแอปตรวจว่าปลายทางเป็นตัวช่วยจริง แต่ฝั่งตัวช่วยไม่ได้ตรวจว่าผู้เรียกคือใคร เมื่อเปิดสวิตช์แล้ว โปรแกรมใดก็ได้ของผู้ใช้คนเดียวกันจึงส่งคำขอได้
   - ไล่ดูคำขอทุกชนิดใน `Request::parse` ว่าถ้าโปรแกรมที่ไม่น่าไว้ใจในบัญชีผู้ใช้ส่งมา จะได้อะไรที่ปกติต้องใช้สิทธิ์ผู้ดูแล เช่น `mft <letter>` จะเปิดเผยชื่อไฟล์ของผู้ใช้อื่นหรือไม่
   - ถ้ามีคำขอที่ให้มากเกินไป ทางเลือกคือจำกัดผลลัพธ์ หรือตรวจ image path ของ client ผ่าน `GetNamedPipeClientProcessId` (ช่วยได้บางส่วน เพราะโปรแกรมของผู้ใช้ inject เข้าแอปได้อยู่แล้ว ต้องเขียนข้อจำกัดนี้ไว้)
   - **เกณฑ์รับงาน** มีตารางคำขอ × สิ่งที่ผู้เรียกได้ × ความเห็น เพิ่มไว้ในเอกสารของ `rf-elevate` และ test ของ `Request::parse` สำหรับ input ที่ไม่ถูกต้อง
@@ -69,7 +77,7 @@
     | `mft <ไดรฟ์>` | ชื่อ ขนาด และโฟลเดอร์ของทุกไฟล์บนไดรฟ์ NTFS ภายในเครื่อง รวมโฟลเดอร์ที่ผู้ใช้เปิดเองไม่ได้ เช่น โปรไฟล์ของผู้ใช้อื่น | เป็นความตั้งใจของ Disk usage ได้แค่ชื่อและขนาด อ่านเนื้อไฟล์ไม่ได้ ผู้เรียกต้องเป็นโปรแกรมของผู้ใช้คนเดียวกันในระดับ medium และ UAC ไม่ใช่ security boundary ตามที่ Microsoft กำหนด จึงยอมรับความเสี่ยงนี้ ถ้าจะตรวจ client ด้วย `GetNamedPipeClientProcessId` ก็ช่วยได้น้อย เพราะโปรแกรมของผู้ใช้ inject เข้า rusty-explorer.exe ได้อยู่แล้ว |
     | ตัว pipe | label `ME` ทำให้โปรเซส low integrity และ AppContainer เขียนไม่ได้ `REJECT_REMOTE_CLIENTS` กันผู้เรียกจากเครื่องอื่น และบรรทัดคำขอจำกัดที่ 4096 byte | ปลอดภัย |
     | การจับ pipe ค้างไว้ | ตัวช่วยรับได้ทีละ client และอ่านแบบไม่มี timeout ถ้ามีใครเชื่อมต่อแล้วไม่ส่งอะไร ตัวช่วยจะค้าง | กู้คืนเองเพราะตัวช่วยปิดตัวเมื่อว่าง 60 วินาที (`IDLE_EXIT_MS`) แล้วแอปเรียก task ขึ้นมาใหม่ ผลจึงเป็นแค่ฟีเจอร์ช้าลง โดยผู้ใช้คนเดียวกันเป็นคนทำ |
-    | NTFS ที่ถูกดัดแปลง | `mft` อ่านทุกไดรฟ์ที่เป็น `DRIVE_FIXED` และ NTFS ซึ่งรวม HDD หรือ SSD แบบ USB บางรุ่นด้วย ตัว parse (`crates/rf-win/src/mft.rs`) ไม่มี `unsafe` และตรวจขอบเขตทุกจุด แต่ขนาดหน่วยความจำที่จองมาจากค่าบนดิสก์ตรง ๆ คือ `total = mft.size / record_size` แล้วจอง `vec![Entry; total]` และใน `Table::add` ค่า `base` ของ extension record สั่ง `resize` ได้ถึง `u32::MAX` | **ต้องแก้** ดิสก์ที่ดัดแปลงทำให้ตัวช่วยจองหน่วยความจำมหาศาลแล้วปิดตัว (abort) ได้ เป็น DoS ไม่ใช่การรันโค้ด เพราะ Rust ส่วนนี้ไม่มี `unsafe` ทางแก้คือจำกัด `total` ด้วยขนาดจริงของ volume (`IOCTL_DISK_GET_LENGTH_INFO` หาจาก `rf-elevate` แล้วส่งเข้า `read_volume`) และให้ `add` ไม่รับเลข record ที่เกิน `total` ทำเป็น PR แยก พร้อม test ของการคำนวณ `total` และ fuzz target ในข้อ 2 |
+    | NTFS ที่ถูกดัดแปลง | `mft` อ่านทุกไดรฟ์ที่เป็น `DRIVE_FIXED` และ NTFS ซึ่งรวม HDD หรือ SSD แบบ USB บางรุ่นด้วย ตัว parse (`crates/rf-win/src/mft.rs`) ไม่มี `unsafe` และตรวจขอบเขตทุกจุด แต่ขนาดหน่วยความจำที่จองมาจากค่าบนดิสก์ตรง ๆ คือ `total = mft.size / record_size` แล้วจอง `vec![Entry; total]` และใน `Table::add` ค่า `base` ของ extension record สั่ง `resize` ได้ถึง `u32::MAX` | **ต้องแก้** ดิสก์ที่ดัดแปลงทำให้ตัวช่วยจองหน่วยความจำมหาศาลแล้วปิดตัว (abort) ได้ เป็น DoS ไม่ใช่การรันโค้ด เพราะ Rust ส่วนนี้ไม่มี `unsafe` **แก้แล้ว** (`fix/mft-allocation`) ด้วยวิธีที่ไม่ต้องใช้ขนาดของ volume คือตารางจะมี entry เฉพาะ record ที่อ่านจากดิสก์ได้จริง ถ้า extension record ชี้ไปหา base ที่ไม่ได้อ่านจะถูกข้าม และ piece แบบ sparse ในตาราง MFT ถือเป็นจุดจบ หน่วยความจำจึงเพิ่มตามจำนวน byte ที่อ่านจริง ส่วนนี้ยังไม่ได้ลองกับไดรฟ์จริง |
 
     test ของ `Request::parse` ที่มีอยู่ครอบคลุม input ที่ไม่ถูกต้องครบแล้ว (`a_request_is_taken_only_when_known_exactly`, `the_file_table_request_takes_one_capital_drive_letter_and_nothing_else`) จึงไม่ต้องเพิ่ม
 
