@@ -196,4 +196,62 @@ mod tests {
         assert!(json.contains("\"kind\":\"send\""), "{json}");
         assert_eq!(serde_json::from_str::<Hello>(&json).unwrap(), h);
     }
+
+    /// Paths and messages come from the other device. A fuzz loop with a fixed seed (a failure repeats): a path `safe_parts` keeps,
+    /// made into names with `local_name`, stays inside the destination, and on Windows is no device and needs no further fixing
+    /// (plan item 2, docs/hardening-plan.th.md). Random frames never panic the JSON reading.
+    #[test]
+    fn fuzz_paths_from_a_peer_stay_in_the_destination() {
+        const PIECES: &[&str] = &[
+            "/", "\\", ".", "..", " ", ":", "\0", "\t", "\u{7f}", "a", "b.txt", "CON", "nul", "Aux", "PRN", "COM", "lpt", "1", "0", "¹",
+            "³", "⁴", "CONIN$", "conout$", "$", "Ş", "<", ">", "|", "?", "*", "\"", "C:", "//", "./", "../",
+        ];
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        let dest = std::path::Path::new(if cfg!(windows) { r"C:\dest" } else { "/dest" });
+        let mut taken = 0;
+        for _ in 0..60_000 {
+            let path: String = (0..1 + next(10)).map(|_| PIECES[next(PIECES.len())]).collect();
+            let Some(parts) = safe_parts(&path) else { continue };
+            taken += 1;
+            let mut to = dest.to_path_buf();
+            for p in &parts {
+                let name = local_name(p);
+                assert_eq!(local_name(&name), name, "{path:?}: {name:?} would be fixed again");
+                if cfg!(windows) {
+                    assert!(!name.contains(['<', '>', ':', '"', '|', '?', '*', '\\']), "{path:?} -> {name:?}");
+                    assert!(!name.ends_with(['.', ' ']), "{path:?} -> {name:?}");
+                    // the device names Windows' own documentation lists ("Naming Files, Paths, and Namespaces"), written out here
+                    // apart from `local_name`
+                    let base = name.split('.').next().unwrap().trim_end_matches(' ').to_uppercase();
+                    let devices = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].map(String::from).into_iter().chain(
+                        ["COM", "LPT"].iter().flat_map(|p| ["1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"].map(|d| format!("{p}{d}"))),
+                    );
+                    assert!(!devices.into_iter().any(|d| d == base), "{path:?} -> {name:?} is a device");
+                }
+                to.push(name);
+            }
+            assert!(to.starts_with(dest), "{path:?} -> {to:?}");
+            for c in to.strip_prefix(dest).unwrap().components() {
+                assert!(matches!(c, std::path::Component::Normal(_)), "{path:?} -> {to:?}: {c:?}");
+            }
+        }
+        assert!(taken > 5_000, "taken {taken}");
+        // frames: random JSON-ish bytes for every message kind
+        let valid = serde_json::to_vec(&Hello { proto: 1, id: "x".into(), name: "n".into(), os: "windows".into(), purpose: Purpose::Send { items: vec![Item { path: "a".into(), size: 3, ..Default::default() }] } }).unwrap();
+        for _ in 0..20_000 {
+            let mut b = valid.clone();
+            for _ in 0..1 + next(6) {
+                let i = next(b.len());
+                b[i] = next(256) as u8;
+            }
+            b.truncate(1 + next(b.len()));
+            let _ = serde_json::from_slice::<Hello>(&b);
+        }
+    }
 }
