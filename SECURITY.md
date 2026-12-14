@@ -10,6 +10,31 @@ latest version is one click or one restart away; WinGet and Scoop follow within 
 | Latest release | Yes |
 | Anything older | No: update first |
 
+## Checking a download
+
+Each release's installers and portable zips can be checked two ways, both with tools of your own:
+
+- **Built by this repository's release workflow:** GitHub keeps a signed build provenance attestation
+  of each file, naming the workflow and the commit it was built from. With the
+  [GitHub CLI](https://cli.github.com):
+
+  ```
+  gh attestation verify rusty-explorer-v1.2.4-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer
+  ```
+
+  It must end with "Verification succeeded" and name `.github/workflows/fork-release.yml`.
+- **Signed with the project's key:** the `.sha256` beside each file is signed with Ed25519 (`.sha256.sig`;
+  the public key is `crates/rf-app/assets/release-key.der`), which is what the app's own update check
+  verifies:
+
+  ```
+  openssl pkeyutl -verify -pubin -keyform DER -inkey release-key.der -rawin -in <file>.sha256 -sigfile <file>.sha256.sig
+  ```
+
+  and then that the file's SHA-256 is the one in the `.sha256`.
+
+Releases made before the attestation was added (1.2.3 and older) have only the signature.
+
 ## Reporting a vulnerability
 
 Please report security problems **privately**, not in a public issue:

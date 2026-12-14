@@ -122,6 +122,8 @@
 - [ ] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
   - เพิ่ม `actions/attest-build-provenance` (pin SHA) ให้ Setup.exe ใน `fork-release.yml` และเขียนวิธีตรวจด้วย `gh attestation verify` ไว้ใน SECURITY.md
   - **เกณฑ์รับงาน** release ทดลองบน tag ทดสอบมี attestation และตรวจผ่าน
+  - **ทำแล้ว (14 ธันวาคม 2026)** job `build` ของ `fork-release.yml` มีขั้น `actions/attest-build-provenance` (pin ที่ v4.2.2, `4d101475`) ให้ Setup.exe และ Portable.zip ของทั้งสอง architecture โดยให้สิทธิ์ `id-token: write` และ `attestations: write` เฉพาะ job นี้ ส่วน SECURITY.md มีหัวข้อ "Checking a download" (ทั้ง `gh attestation verify` และการตรวจลายเซ็นด้วย openssl) และ release note บอกวิธีตรวจ
+    - **ยังไม่ได้ตรวจกับ release จริง** workflow นี้รันเฉพาะ tag ที่ตรงกับเวอร์ชันของ rf-app จึงสร้าง tag ทดสอบไม่ได้โดยไม่ออก release จริง ข้อนี้จึงยังไม่ติ๊กจนกว่า release ถัดไปจะมี attestation และ `gh attestation verify` ผ่าน
 
 - [ ] **10. Authenticode** installer และ exe ยังไม่ได้ลงลายเซ็น จึงเจอ SmartScreen และ Windows ใช้ชื่อผู้เผยแพร่ตัดสินไม่ได้
   - เป็นการตัดสินใจเรื่องค่าใช้จ่ายของเจ้าของโปรเจกต์ (Azure Trusted Signing, ใบรับรอง OV หรือ SignPath สำหรับโอเพนซอร์ส) จึงยังไม่ใช่งานเขียนโค้ด ให้ตัดสินใจก่อนแล้วค่อยเพิ่มขั้นตอนใน `fork-release.yml`
