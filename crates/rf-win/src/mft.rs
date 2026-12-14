@@ -430,23 +430,43 @@ impl Table {
 /// Reads the whole MFT of a volume (`C:`, a drive letter with its colon) into a [`Table`]. Needs administrator rights (the volume is
 /// opened for reading); `cancel` stops it. The records are read in large sequential pieces, the way the disk is fastest.
 pub fn read_volume(volume: &str, cancel: &std::sync::atomic::AtomicBool) -> std::io::Result<Table> {
-    use std::io::{Error, ErrorKind};
     use std::os::windows::fs::{FileExt, OpenOptionsExt};
     let file = std::fs::OpenOptions::new()
         .read(true)
         .share_mode(7)
         .open(format!(r"\\.\{volume}"))?;
+    read_table(&|buf: &mut [u8], pos: u64| file.seek_read(buf, pos), cancel)
+}
+
+/// Before the most entries are made room for at once: what a volume's own numbers ask for beyond it is made room for as its records
+/// are read (8 million entries, more than a C: drive of 5.4 million records has).
+const ROOM_AT_ONCE: usize = 8 << 20;
+
+/// [`read_volume`] on any reader of the volume's bytes (`read(buf, offset)`, as `FileExt::seek_read`), so that a volume made by
+/// hand can be read in a test.
+///
+/// WHY THE TABLE GROWS ONLY WITH WHAT IS READ: the elevated helper reads any fixed NTFS drive, which includes a USB disk someone
+/// else prepared, and every number here comes from that disk. The table's size in its first record and the base record an
+/// extension record names were trusted for the memory to make room for: a disk that claimed a table of 2^50 bytes, or one
+/// extension record naming base 4 billion, made the helper ask for gigabytes it does not have and end (plan item 7 in
+/// docs/hardening-plan.th.md). Now an entry exists only for a record that was read from the disk, so the memory follows the bytes
+/// actually on it, as for a real volume of that size.
+pub(crate) fn read_table(
+    read: &(dyn Fn(&mut [u8], u64) -> std::io::Result<usize> + Sync),
+    cancel: &std::sync::atomic::AtomicBool,
+) -> std::io::Result<Table> {
+    use std::io::{Error, ErrorKind};
     // reads on a volume go by whole sectors into memory aligned to them
     let mut boot = Aligned::new(4096);
-    file.seek_read(boot.slice(4096), 0)?;
+    read(boot.slice(4096), 0)?;
     let b = Boot::parse(boot.slice(4096))
         .ok_or_else(|| Error::new(ErrorKind::InvalidData, "not an NTFS volume"))?;
     let rs = b.record_size as usize;
     let first_len = rs.div_ceil(b.bytes_per_sector as usize) * b.bytes_per_sector as usize;
     let mut first = Aligned::new(first_len.max(4096));
-    file.seek_read(
+    read(
         first.slice(first_len),
-        b.mft_lcn * b.bytes_per_cluster as u64,
+        b.mft_lcn.saturating_mul(b.bytes_per_cluster as u64),
     )?;
     let rec0 = &mut first.slice(first_len)[..rs];
     if !fixup(rec0, b.bytes_per_sector as usize) {
@@ -469,46 +489,48 @@ pub fn read_volume(volume: &str, cancel: &std::sync::atomic::AtomicBool) -> std:
     })?;
     let cluster = b.bytes_per_cluster as u64;
     // records beyond the table's size are not records yet
-    let total = (mft.size / rs as u64) as usize;
-    let mut t = Table { entries: vec![Entry::default(); total], links: Vec::with_capacity(total + total / 8), pool: String::with_capacity(total * 12) };
+    let total = usize::try_from(mft.size / rs as u64).unwrap_or(usize::MAX);
+    let room = total.min(ROOM_AT_ONCE);
+    let mut t = Table { entries: Vec::with_capacity(room), links: Vec::with_capacity(room + room / 8), pool: String::with_capacity(room * 12) };
     // The disk reads the next piece while the one before is parsed, and a piece is parsed on every core: one thread doing both took
     // 9 s for a C: drive of 5.4 million records, the disk alone can read the table in about two.
     const CHUNK: usize = 16 << 20;
     let sector = b.bytes_per_sector as usize;
     let (tx, rx) = std::sync::mpsc::sync_channel::<std::io::Result<(usize, Aligned, usize)>>(3);
-    let read_all = move || -> std::io::Result<()> {
+    // returns how many records the pieces read held
+    let read_all = move || -> std::io::Result<usize> {
         let mut number = 0usize;
         for (start, count) in pieces {
-            let mut left = count * cluster;
-            let mut at = start.map(|s| s * cluster);
+            let mut left = count.saturating_mul(cluster);
+            // The MFT is never sparse on a volume Windows made. A sparse piece would move the following records' numbers as far
+            // as the disk says without a byte read behind them: the table ends there instead.
+            let Some(mut pos) = start.map(|s| s.saturating_mul(cluster)) else {
+                return Ok(number);
+            };
             while left > 0 && number < total {
                 if cancel.load(std::sync::atomic::Ordering::Relaxed) {
                     return Err(Error::new(ErrorKind::Interrupted, "cancelled"));
                 }
-                let len = (left as usize).min(CHUNK);
-                let Some(pos) = at else {
-                    // a sparse piece holds no records
-                    number += len / rs;
-                    left -= len as u64;
-                    continue;
-                };
+                let len = usize::try_from(left).unwrap_or(usize::MAX).min(CHUNK);
                 let mut buf = Aligned::new(len);
-                let got = file.seek_read(buf.slice(len), pos)?;
+                let got = read(buf.slice(len), pos)?;
                 if got == 0 {
-                    return Ok(());
+                    return Ok(number);
                 }
                 let first = number;
                 number += got / rs;
                 if tx.send(Ok((first, buf, got))).is_err() {
-                    return Ok(());
+                    return Ok(number);
                 }
-                left -= got as u64;
-                at = Some(pos + got as u64);
+                left = left.saturating_sub(got as u64);
+                pos = pos.saturating_add(got as u64);
             }
         }
-        Ok(())
+        Ok(number)
     };
-    std::thread::scope(|sc| -> std::io::Result<()> {
+    // extension records whose base record has not been read yet: added at the end if it was, left out if it never was
+    let mut later = Vec::new();
+    let read_records = std::thread::scope(|sc| -> std::io::Result<usize> {
         let reader = sc.spawn(read_all);
         for piece in rx {
             let (first, mut buf, got) = piece?;
@@ -523,11 +545,23 @@ pub fn read_volume(volume: &str, cancel: &std::sync::atomic::AtomicBool) -> std:
                 })
                 .collect();
             for r in records {
-                t.add(r);
+                match r.base {
+                    Some(base) if base >= t.entries.len() as u64 => later.push(r),
+                    _ => t.add(r),
+                }
             }
         }
         reader.join().unwrap_or_else(|e| std::panic::resume_unwind(e))
     })?;
+    // the table holds every record read, used or not, as before
+    if t.entries.len() < read_records {
+        t.entries.resize(read_records, Entry::default());
+    }
+    for r in later {
+        if r.base.is_some_and(|base| base < t.entries.len() as u64) {
+            t.add(r);
+        }
+    }
     Ok(t)
 }
 
@@ -830,5 +864,81 @@ pub(crate) mod tests {
         let mut rec = rec;
         assert!(fixup(&mut rec, 512));
         assert_eq!(data_runs(&rec), Some(vec![(Some(0x100), 0x40)]));
+    }
+
+    /// The cluster the hand-made volumes' table starts at (sectors and clusters of 512 bytes, records of 1024).
+    const MFT_LCN: u8 = 8;
+
+    /// A volume made by hand: a boot sector, then at [`MFT_LCN`] the table's own record (its size and pieces as given) followed by
+    /// `records`.
+    fn volume(claimed_size: u64, run_list: &[u8], records: &[Vec<u8>]) -> Vec<u8> {
+        let at = MFT_LCN as usize * 512;
+        let mut v = vec![0u8; at + (1 + records.len()) * 1024];
+        v[3..11].copy_from_slice(b"NTFS    ");
+        v[0x0B..0x0D].copy_from_slice(&512u16.to_le_bytes());
+        v[0x0D] = 1;
+        v[0x30..0x38].copy_from_slice(&(MFT_LCN as u64).to_le_bytes());
+        v[0x40] = (-10i8) as u8; // records of 2^10 bytes
+        let own = make_record(FLAG_IN_USE, 0, &[(ATTR_DATA, non_resident_data(claimed_size, 0, run_list))]);
+        for (i, r) in std::iter::once(&own).chain(records).enumerate() {
+            v[at + i * 1024..at + (i + 1) * 1024].copy_from_slice(r);
+        }
+        v
+    }
+
+    fn read(v: &[u8]) -> Table {
+        let reader = |buf: &mut [u8], pos: u64| -> std::io::Result<usize> {
+            let from = (pos as usize).min(v.len());
+            let n = buf.len().min(v.len() - from);
+            buf[..n].copy_from_slice(&v[from..from + n]);
+            Ok(n)
+        };
+        read_table(&reader, &std::sync::atomic::AtomicBool::new(false)).expect("the volume is read")
+    }
+
+    fn file(name: &str) -> Vec<u8> {
+        make_record(FLAG_IN_USE, 0, &[(ATTR_STANDARD_INFORMATION, std_info(1, 2, 0x20)), (ATTR_FILE_NAME, file_name_attr(ROOT, name, 1))])
+    }
+
+    fn names(t: &Table) -> Vec<(u32, &str)> {
+        let mut n: Vec<_> = t.links.iter().map(|l| (l.record, t.name(l))).collect();
+        n.sort();
+        n
+    }
+
+    /// Four records (the table's own and three files), eight clusters at [`MFT_LCN`].
+    const FOUR_RECORDS: [u8; 4] = [0x11, 8, MFT_LCN, 0x00];
+
+    #[test]
+    fn a_volume_is_read_into_one_entry_per_record() {
+        let t = read(&volume(4 * 1024, &FOUR_RECORDS, &[file("a.txt"), file("b.txt"), file("c.txt")]));
+        assert_eq!(t.entries.len(), 4);
+        assert_eq!(names(&t), vec![(1, "a.txt"), (2, "b.txt"), (3, "c.txt")]);
+    }
+
+    #[test]
+    fn a_table_size_the_disk_does_not_hold_makes_no_room_for_it() {
+        // the table's record claims 2^50 bytes (2^40 records): only the records on the disk become entries
+        let t = read(&volume(1 << 50, &FOUR_RECORDS, &[file("a.txt"), file("b.txt"), file("c.txt")]));
+        assert_eq!(t.entries.len(), 4);
+        assert!(t.entries.capacity() <= ROOM_AT_ONCE);
+    }
+
+    #[test]
+    fn an_extension_record_counts_for_its_base_only_when_that_was_read() {
+        let ext = |base: u64, name: &str| make_record(FLAG_IN_USE, base, &[(ATTR_FILE_NAME, file_name_attr(ROOT, name, 1))]);
+        // record 1 names base 3, read after it: its name is the file's second name; record 2 names a base the disk never had
+        let t = read(&volume(4 * 1024, &FOUR_RECORDS, &[ext(3, "second.txt"), ext(0xFFFF_FFF0, "nowhere.txt"), file("c.txt")]));
+        assert_eq!(t.entries.len(), 4);
+        assert_eq!(names(&t), vec![(3, "c.txt"), (3, "second.txt")]);
+    }
+
+    #[test]
+    fn a_sparse_piece_ends_the_table() {
+        // two records' clusters, then a sparse piece of 2^32 clusters, then the rest: the records after the sparse piece would get
+        // numbers past 2^31 without a byte read behind them
+        let t = read(&volume(1 << 40, &[0x11, 4, MFT_LCN, 0x05, 0, 0, 0, 0, 1, 0x11, 4, 4, 0x00], &[file("a.txt"), file("b.txt"), file("c.txt")]));
+        assert_eq!(t.entries.len(), 2);
+        assert_eq!(names(&t), vec![(1, "a.txt")]);
     }
 }
