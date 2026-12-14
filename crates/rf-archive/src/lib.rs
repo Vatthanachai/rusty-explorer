@@ -2198,6 +2198,60 @@ mod tests {
     /// Member names come from whoever made the archive. A fuzz loop with a fixed seed (a failure repeats), names drawn from the
     /// characters that matter to a path on Windows: whatever `sanitize` lets through stays inside the destination and is no device
     /// (plan item 2, docs/hardening-plan.th.md).
+    /// DirectLook and the preview pane list any archive that is selected (`list_with`, on a background task of the window, where a
+    /// panic is not caught). A fuzz loop with a fixed seed (a failure repeats): an archive of every format this crate writes, with a
+    /// few bytes changed (most in the headers at both ends) or cut short, is listed without a panic (plan item 3,
+    /// docs/hardening-plan.th.md).
+    #[test]
+    fn fuzz_a_changed_archive_lists_without_a_panic() {
+        let src = tmp("fuzz-src").join("proje");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::create_dir_all(src.join("empty")).unwrap();
+        fs::write(src.join("a.txt"), b"merhaba dunya").unwrap();
+        fs::write(src.join("sub/b.txt"), "çğüşiö ".repeat(40)).unwrap();
+        let out = tmp("fuzz-out");
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n.max(1) as u64) as usize
+        };
+        for format in [Format::Zip, Format::SevenZ, Format::Tar, Format::TarGz, Format::TarZst] {
+            let made = out.join(format!("made.{}", format.extension()));
+            compress(&[src.clone()], &made, format, 5, &mut |_| {}, &|| false).unwrap();
+            let valid = fs::read(&made).unwrap();
+            assert!(!list_with(&made, &Options::default()).unwrap().is_empty(), "{format:?} lists before it is changed");
+            let changed = out.join(format!("changed.{}", format.extension()));
+            for round in 0..1_000 {
+                let mut b = valid.clone();
+                for _ in 0..1 + next(8) {
+                    // the headers: the first 512 bytes, the last 256 (zip's and 7z's directories), or anywhere
+                    let i = match next(3) {
+                        0 => next(b.len().min(512)),
+                        1 => b.len() - 1 - next(b.len().min(256)),
+                        _ => next(b.len()),
+                    };
+                    b[i] = next(256) as u8;
+                }
+                if round % 10 == 0 {
+                    b.truncate(next(b.len()));
+                }
+                fs::write(&changed, &b).unwrap();
+                let listed = std::panic::catch_unwind(|| {
+                    let _ = list_with(&changed, &Options::default());
+                });
+                if listed.is_err() {
+                    let keep = out.join(format!("panic-{round}.{}", format.extension()));
+                    fs::copy(&changed, &keep).unwrap();
+                    panic!("{format:?}, round {round}: listing panicked; the archive is kept at {}", keep.display());
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+        let _ = fs::remove_dir_all(&out);
+    }
+
     #[test]
     fn fuzz_member_names_never_leave_the_destination() {
         const PIECES: &[&str] = &[
