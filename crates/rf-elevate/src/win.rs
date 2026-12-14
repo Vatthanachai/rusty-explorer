@@ -43,11 +43,12 @@ pub fn user_sid() -> Option<String> {
         OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
         let mut len = 0u32;
         let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
-        let mut buf = vec![0u8; len as usize];
+        // (u64s, not bytes: TOKEN_USER holds pointers, and a reference to it must be aligned for them; plan item 6)
+        let mut buf = vec![0u64; (len as usize).div_ceil(8)];
         let ok = GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as *mut _), len, &mut len);
         let _ = CloseHandle(token);
         ok.ok()?;
-        // SAFETY: the buffer holds the TOKEN_USER Windows just wrote.
+        // SAFETY: the buffer holds the TOKEN_USER Windows just wrote, and a u64 buffer is aligned for its pointers.
         let user = &*(buf.as_ptr() as *const TOKEN_USER);
         let mut s = PWSTR::null();
         ConvertSidToStringSidW(user.User.Sid, &mut s).ok()?;
@@ -626,6 +627,12 @@ pub fn run_elevated(helper: &Path, args: &str) -> PromptResult {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_user_of_this_process_is_read() {
+        let sid = super::user_sid().expect("the token's user");
+        assert!(sid.starts_with("S-1-") && crate::valid_sid(&sid), "{sid}");
+    }
+
     /// A `ProgramW6432` / `ProgramFiles` of the user's own must not move where the helper is copied (see `program_files`).
     #[test]
     fn program_files_is_not_taken_from_the_environment() {
