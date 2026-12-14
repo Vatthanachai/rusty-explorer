@@ -3131,6 +3131,13 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     )));
     v.push((ag(AppearanceGroup::Preview), card(
         p,
+        L::File,
+        t!("PDF için Windows önizleyicisi"),
+        Some(t!("PDF'leri kendi sayfalarımız yerine Windows'a kurulu PDF programının önizleyicisiyle (Adobe, Nitro, Edge) gösterir")),
+        sw("preview-pdf-handler", p, s.preview_pdf_handler, |s, v| s.preview_pdf_handler = v),
+    )));
+    v.push((ag(AppearanceGroup::Preview), card(
+        p,
         L::FolderSearch,
         t!("Klasör boyutu yalnızca istenince"),
         Some(t!("Önizleme seçilen klasörün boyutunu kendiliğinden hesaplamaz; altındaki Boyutu hesapla düğmesine basılınca hesaplar")),

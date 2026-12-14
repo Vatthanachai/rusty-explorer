@@ -44,7 +44,7 @@ The English and Thai pages document this fork. The other translations describe t
 </p>
 
 > [!IMPORTANT]
-> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
+> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. The `.sha256` is also signed with the project's key, and from 1.2.4 on each Setup.exe and Portable.zip has a build provenance attestation that names the release workflow which built it: [SECURITY.md](SECURITY.md#checking-a-download) shows how to check both. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
 
 Rusty Explorer is a fork of gelenmedya/rustyfiles, renamed, that documents a local Windows 11 x64
 build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to

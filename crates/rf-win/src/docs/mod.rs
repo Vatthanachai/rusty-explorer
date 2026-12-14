@@ -301,9 +301,10 @@ fn docx(path: &Path) -> Result<String> {
 
 // ---------------------------------------------------------------- xlsx
 
-/// "BC12" -> column 54 (0-based).
+/// "BC12" -> column 54 (0-based). (Saturating: a reference of 14 letters or more is past usize, and the sum panicked in a debug
+/// build; such a column is past the ones shown anyway.)
 fn column_of(cell_ref: &str) -> usize {
-    cell_ref.bytes().take_while(u8::is_ascii_alphabetic).fold(0usize, |n, b| n * 26 + (b.to_ascii_uppercase() - b'A') as usize + 1).saturating_sub(1)
+    cell_ref.bytes().take_while(u8::is_ascii_alphabetic).fold(0usize, |n, b| n.saturating_mul(26).saturating_add((b.to_ascii_uppercase() - b'A') as usize + 1)).saturating_sub(1)
 }
 
 const SHEET_ROWS: usize = 500;
@@ -697,6 +698,13 @@ mod tests {
         assert!(md.contains("Bu **önemli bir** *not*: 2\\*3\n\n"), "{md}");
         assert!(md.contains("- madde\n\n"), "{md}");
         assert!(md.contains("| Ad | Tutar |\n| --- | --- |\n| a\\|b | 5 |\n"), "{md}");
+    }
+
+    /// A cell reference of many letters is a column past the sheet's, not a panic (the sum overflowed in a debug build).
+    #[test]
+    fn a_long_cell_reference_is_a_far_column() {
+        assert_eq!(column_of("BC12"), 54);
+        assert_eq!(column_of(&format!("{}1", "Z".repeat(40))), usize::MAX - 1);
     }
 
     #[test]

@@ -63,6 +63,8 @@ mod com {
 
     /// comdlg32.dll's own `DllGetClassObject` (our HKCU registration would otherwise point CoCreateInstance back at us).
     fn comdlg32_class_object() -> Result<DllGetClassObjectFn> {
+        // SAFETY: comdlg32.dll is a Windows DLL loaded by name (a KnownDLL: it cannot come from the app's folder) and never
+        // unloaded; its DllGetClassObject has exactly the signature of DllGetClassObjectFn, as COM documents.
         unsafe {
             let lib = LoadLibraryW(w!("comdlg32.dll"))?;
             let f = GetProcAddress(lib, windows::core::s!("DllGetClassObject")).ok_or_else(|| windows::core::Error::from(E_FAIL))?;
@@ -72,6 +74,8 @@ mod com {
 
     /// Windows' own dialog class, from comdlg32.dll directly.
     fn real_dialog(clsid: &GUID) -> Result<IFileDialog> {
+        // SAFETY: Windows' own class factory, called with GUIDs that live until it returns; the factory pointer it gives is owned
+        // by `IClassFactory::from_raw` from then on.
         unsafe {
             let f = comdlg32_class_object()?;
             let mut factory: *mut c_void = std::ptr::null_mut();
@@ -82,11 +86,14 @@ mod com {
     }
 
     fn wstr(p: &PCWSTR) -> String {
+        // SAFETY: a string the app gave, which COM promises is NUL-terminated and alive for the call this runs in.
         if p.is_null() { String::new() } else { unsafe { p.to_string().unwrap_or_default() } }
     }
 
     fn co_string(s: &str) -> Result<PWSTR> {
         let w: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: CoTaskMemAlloc gave `w.len() * 2` bytes (checked for null), exactly what is copied; the caller frees the string,
+        // as COM's rules say.
         unsafe {
             let p = CoTaskMemAlloc(w.len() * 2) as *mut u16;
             if p.is_null() {
@@ -98,6 +105,7 @@ mod com {
     }
 
     fn item_path(item: &IShellItem) -> Option<String> {
+        // SAFETY: the name GetDisplayName gives is ours to free, freed once after it is copied.
         unsafe {
             let p = item.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
             let s = p.to_string().ok();
@@ -112,6 +120,8 @@ mod com {
     /// back to its own "Print to file" prompt with the bare ID list made below).
     fn item_for(path: &str) -> Result<IShellItem> {
         let wide: Vec<u16> = path.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: the wide string lives until the end of this block, past every call that reads it; the bind options are a struct
+        // of the size it says; the ID list made last is freed once after the item is made of it.
         unsafe {
             if let Ok(i) = SHCreateItemFromParsingName::<_, _, IShellItem>(PCWSTR(wide.as_ptr()), None) {
                 return Ok(i);
@@ -149,8 +159,10 @@ mod com {
         let mut pidls: Vec<*mut ITEMIDLIST> = Vec::new();
         for p in paths {
             // (the item's own ID list; a bare one only where the item cannot be made)
+            // SAFETY: `i` is an item just made; the ID list it gives is ours to free (freed below).
             let pidl = item_for(p).ok().and_then(|i| unsafe { SHGetIDListFromObject(&i) }.ok()).unwrap_or_else(|| {
                 let wide: Vec<u16> = p.encode_utf16().chain(std::iter::once(0)).collect();
+                // SAFETY: `wide` lives until the call returns; the ID list it gives is freed below.
                 unsafe { SHSimpleIDListFromPath(PCWSTR(wide.as_ptr())) }
             });
             if !pidl.is_null() {
@@ -158,8 +170,10 @@ mod com {
             }
         }
         let consts: Vec<*const ITEMIDLIST> = pidls.iter().map(|p| *p as *const _).collect();
+        // SAFETY: `consts` points at the ID lists kept in `pidls`, all alive until they are freed after this call.
         let r = unsafe { SHCreateShellItemArrayFromIDLists(&consts) };
         for p in pidls {
+            // SAFETY: each ID list was allocated by the shell for us and is freed once.
             unsafe { CoTaskMemFree(Some(p as *const c_void)) };
         }
         r
@@ -254,6 +268,9 @@ mod com {
 
     /// QueryInterface of the copied tables: no to IInspectable, the original's answer otherwise.
     unsafe extern "system" fn query_without_inspectable(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
+        // SAFETY: COM calls this through a table copied by `make`: `this` is one of our objects, its first field points one slot
+        // past the original table's address stored just before it (see `make`), so slot -1 is that original table and its first
+        // entry the original QueryInterface. `iid` and `out` are checked for null before they are touched.
         unsafe {
             if !iid.is_null() && *iid == windows::core::IInspectable::IID {
                 if !out.is_null() {
@@ -276,11 +293,16 @@ mod com {
         let mut copies = COPIES.lock().unwrap_or_else(|e| e.into_inner());
         for (iid, len) in TABLES {
             let mut slot = std::ptr::null_mut();
+            // SAFETY: a QueryInterface of our own object; on success `slot` holds a counted reference, handed to `from_raw` below
+            // so that it is released.
             if unsafe { unk.query(&iid, &mut slot) }.is_err() || slot.is_null() {
                 continue;
             }
             // the reference the query added goes back at once: `unk` keeps the object alive
+            // SAFETY: `slot` is the reference the query above added (released when this temporary goes); its first field is the
+            // object's pointer to its table.
             let field = unsafe { IUnknown::from_raw(slot) }.as_raw() as *mut usize;
+            // SAFETY: `field` points at the object's table pointer, read while `unk` keeps the object alive.
             let table = unsafe { *field };
             if copies.iter().any(|&(_, copy)| copy == table) {
                 continue; // two interfaces of one table (IFileDialog's chain)
@@ -291,12 +313,18 @@ mod com {
                     let mut t = Vec::with_capacity(len + 1);
                     t.push(table);
                     t.push(query_without_inspectable as *const () as usize);
+                    // SAFETY: `table` is a windows-rs table of `len` entries (TABLES gives each length), so entries 1..len are
+                    // inside it.
                     t.extend((1..len).map(|i| unsafe { *(table as *const usize).add(i) }));
+                    // SAFETY: `t` has at least two entries (the original table and the QueryInterface), so one past its start is
+                    // inside it; the box is leaked on purpose: the copy is used for the life of the process.
                     let copy = unsafe { Box::leak(t.into_boxed_slice()).as_ptr().add(1) } as usize;
                     copies.push((table, copy));
                     copy
                 }
             };
+            // SAFETY: `field` is the table pointer of our own object, alive (held by `unk`), written on this thread before the
+            // object is handed to anyone.
             unsafe { *field = copy };
         }
         Ok(unk)
@@ -307,6 +335,7 @@ mod com {
             let real = real_dialog(if save { &FileSaveDialog } else { &FileOpenDialog })?;
             // Windows' defaults (a Save dialog asks before overwriting): an app that never calls
             // SetOptions relies on them
+            // SAFETY: a call on Windows' dialog just made.
             let options = unsafe { real.GetOptions() }.unwrap_or_default();
             Ok(Dialog { save, real, st: RefCell::new(State { type_index: 1, options, ..Default::default() }) })
         }
@@ -334,6 +363,7 @@ mod com {
                 .clone()
                 .or_else(|| st.default_folder.clone())
                 .or(file_dir)
+                // SAFETY: a call on Windows' dialog.
                 .or_else(|| unsafe { self.real.GetFolder() }.ok().and_then(|item| item_path(&item)));
             Request {
                 mode,
@@ -385,6 +415,8 @@ mod com {
                 }
                 for s in &sinks {
                     // (what the app answers does not matter; what it calls the button while it is asked does)
+                    // SAFETY: the app's own event sink, which it gave Advise, called with this dialog (`me`, alive for the whole
+                    // call) as Windows' dialog calls it.
                     let _ = unsafe { (Interface::vtable(s).OnSelectionChange)(Interface::as_raw(s), Interface::as_raw(&me)) };
                 }
                 self.st.borrow().ok_label.clone()
@@ -402,7 +434,33 @@ mod com {
     }
 
     impl IModalWindow_Impl for Dialog_Impl {
+        /// WHY THE GUARD (plan item 6, docs/hardening-plan.th.md): this runs inside the app that asked for a dialog, called by COM.
+        /// A panic cannot unwind out of a COM method (Rust 1.81+ ends the process there), so one anywhere in our part of `Show` (the
+        /// pick, the app's own event sinks called back, the shell items made of the answer) would close the user's app, with their
+        /// unsaved work. A panic here gives the app Windows' own dialog instead, its owner window enabled again.
         fn Show(&self, owner: HWND) -> Result<()> {
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.show(owner))) {
+                Ok(r) => r,
+                Err(_) => {
+                    crate::log("show: a panic in rusty-explorer's part of the dialog, Windows' dialog instead");
+                    if !owner.is_invalid() {
+                        // SAFETY: a window handle the app gave; enabling a window that is gone or enabled does nothing
+                        let _ = unsafe { EnableWindow(owner, true) };
+                    }
+                    #[cfg(test)]
+                    return Err(windows::Win32::Foundation::E_UNEXPECTED.into());
+                    #[cfg(not(test))]
+                    // SAFETY: Windows' own dialog object, set up with every call the app made
+                    unsafe {
+                        self.real.Show(Some(owner))
+                    }
+                }
+            }
+        }
+    }
+
+    impl Dialog_Impl {
+        fn show(&self, owner: HWND) -> Result<()> {
             trace("Show");
             /// Clears `showing_owner` however Show returns.
             struct Shown<'a>(&'a RefCell<State>);
@@ -415,6 +473,8 @@ mod com {
             let off = std::env::var_os("RUSTY_EXPLORER_DIALOG_OFF").is_some();
             if off || self.st.borrow().customized {
                 crate::log(&format!("show: Windows' dialog (customized={})", self.st.borrow().customized));
+                // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave
+                // this same method, under the same contract.
                 return unsafe { self.real.Show(Some(owner)) };
             }
             let folder_label = self.folder_label();
@@ -427,11 +487,14 @@ mod com {
             {
                 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
                 let mut pid = 0u32;
+                // SAFETY: plain queries of a window handle the app gave; a handle that is not a window gives 0.
                 unsafe { GetWindowThreadProcessId(owner, Some(&mut pid)) };
                 let front = unsafe { GetForegroundWindow() } == owner;
                 crate::log(&format!("show: {:?}, owner {:?} of process {pid}, owner in front: {front}", req.mode, owner.0));
             }
             if has_owner {
+                // SAFETY: enabling or disabling the window the app named as the owner (a handle that is gone does nothing), as
+                // Windows' dialog does while it is open.
                 unsafe {
                     let _ = EnableWindow(owner, false);
                 }
@@ -445,6 +508,8 @@ mod com {
                     && let Ok(me) = self.to_interface::<IFileOpenDialog>().cast::<IFileDialog>()
                 {
                     for s in &sinks {
+                        // SAFETY: the app's own event sink, which it gave Advise, called with this dialog (`me`, alive for the
+                        // whole call) as Windows' dialog calls it.
                         let _ = unsafe { (Interface::vtable(s).OnFolderChange)(Interface::as_raw(s), Interface::as_raw(&me)) };
                     }
                 }
@@ -452,10 +517,15 @@ mod com {
             // (from here until Show returns the app may ask for the dialog's window: WPF does in OnFileOk, see `IOleWindow_Impl`)
             self.st.borrow_mut().showing_owner = Some(owner.0 as isize);
             #[cfg(test)]
+            if tests::PANIC_IN_SHOW.with(|p| p.get()) {
+                panic!("a panic in Show, as a test asks");
+            }
+            #[cfg(test)]
             let answer = tests::CANNED.with(|c| c.borrow_mut().take());
             #[cfg(not(test))]
             let answer = crate::ipc::pick(&req, owner);
             if has_owner {
+                // SAFETY: the same owner window, enabled again and brought back to the front.
                 unsafe {
                     let _ = EnableWindow(owner, true);
                     let _ = SetForegroundWindow(owner);
@@ -464,11 +534,15 @@ mod com {
             let Some(resp) = answer else {
                 // rustyfiles couldn't help: Windows' dialog, set up as the app asked
                 crate::log(&format!("show: no answer from rusty-explorer ({:?}), Windows' dialog", req.mode));
+                // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave
+                // this same method, under the same contract.
                 return unsafe { self.real.Show(Some(owner)) };
             };
             if resp.windows {
                 // "Use Windows' dialog for this app": this time already (later ones are not wrapped at all, see the factory)
                 crate::log("show: the user chose Windows' dialog for this app");
+                // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave
+                // this same method, under the same contract.
                 return unsafe { self.real.Show(Some(owner)) };
             }
             if !resp.ok || resp.paths.is_empty() {
@@ -501,10 +575,14 @@ mod com {
                 && let Ok(item) = item_for(&dir)
             {
                 for s in &sinks {
+                    // SAFETY: the app's own event sink, which it gave Advise, called with this dialog and the folder item made here
+                    // (`me`, alive for the whole call) as Windows' dialog calls it.
                     let _ = unsafe { (Interface::vtable(s).OnFolderChanging)(Interface::as_raw(s), Interface::as_raw(&me), Interface::as_raw(&item)) };
                 }
             }
             for s in sinks {
+                // SAFETY: the app's own event sink, which it gave Advise, called with this dialog (`me`, alive for the whole call)
+                // as Windows' dialog calls it.
                 let ok = || unsafe { (Interface::vtable(&s).OnFileOk)(Interface::as_raw(&s), Interface::as_raw(&me)) };
                 let mut hr = ok();
                 if hr == S_FALSE {
@@ -539,10 +617,14 @@ mod com {
             if let Some(h) = self.st.borrow().showing_owner {
                 return Ok(HWND(h as *mut c_void));
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<windows::Win32::System::Ole::IOleWindow>()?.GetWindow() }
         }
         fn ContextSensitiveHelp(&self, enter: WBOOL) -> Result<()> {
             trace("ContextSensitiveHelp");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<windows::Win32::System::Ole::IOleWindow>()?.ContextSensitiveHelp(enter.as_bool()) }
         }
     }
@@ -551,10 +633,14 @@ mod com {
     impl IFileDialog2_Impl for Dialog_Impl {
         fn SetCancelButtonLabel(&self, label: &PCWSTR) -> Result<()> {
             trace("SetCancelButtonLabel");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileDialog2>()?.SetCancelButtonLabel(*label) }
         }
         fn SetNavigationRoot(&self, psi: Ref<IShellItem>) -> Result<()> {
             trace("SetNavigationRoot");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileDialog2>()?.SetNavigationRoot(psi.ok()?) }
         }
     }
@@ -562,10 +648,14 @@ mod com {
     impl windows::Win32::System::Ole::IObjectWithSite_Impl for Dialog_Impl {
         fn SetSite(&self, site: Ref<IUnknown>) -> Result<()> {
             trace("SetSite");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<windows::Win32::System::Ole::IObjectWithSite>()?.SetSite(site.as_ref()) }
         }
         fn GetSite(&self, iid: *const GUID, out: *mut *mut c_void) -> Result<()> {
             trace("GetSite");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract. Both casts live until the end of the statement.
             unsafe { (Interface::vtable(&self.real.cast::<windows::Win32::System::Ole::IObjectWithSite>()?).GetSite)(Interface::as_raw(&self.real.cast::<windows::Win32::System::Ole::IObjectWithSite>()?), iid, out).ok() }
         }
     }
@@ -576,13 +666,19 @@ mod com {
             if specs.is_null() {
                 return Err(E_POINTER.into());
             }
+            // SAFETY: COM's contract for SetFileTypes: `specs` (checked for null) points at `n` filter specs that live for this
+            // call.
             let specs = unsafe { std::slice::from_raw_parts(specs, n as usize) };
             self.st.borrow_mut().filters = specs.iter().map(|s| Filter { name: wstr(&s.pszName), spec: wstr(&s.pszSpec) }).collect();
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetFileTypes(specs) }
         }
         fn SetFileTypeIndex(&self, i: u32) -> Result<()> {
             trace("SetFileTypeIndex");
             self.st.borrow_mut().type_index = i;
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetFileTypeIndex(i) }
         }
         fn GetFileTypeIndex(&self) -> Result<u32> {
@@ -590,6 +686,8 @@ mod com {
             if self.st.borrow().result.is_some() {
                 return Ok(self.st.borrow().type_index);
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.GetFileTypeIndex() }
         }
         fn Advise(&self, sink: Ref<IFileDialogEvents>) -> Result<u32> {
@@ -599,6 +697,8 @@ mod com {
             let me = self.to_interface::<IFileOpenDialog>().cast::<IFileDialog>()?;
             let me_custom = self.to_interface::<IFileDialogCustomize>();
             let relay: IFileDialogEvents = Relay { app: s.clone(), me: me.as_raw(), me_custom: me_custom.as_raw() }.into();
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             let cookie = unsafe { self.real.Advise(&relay)? };
             self.st.borrow_mut().sinks.push((cookie, s.clone()));
             Ok(cookie)
@@ -606,27 +706,37 @@ mod com {
         fn Unadvise(&self, cookie: u32) -> Result<()> {
             trace("Unadvise");
             self.st.borrow_mut().sinks.retain(|(c, _)| *c != cookie);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.Unadvise(cookie) }
         }
         fn SetOptions(&self, fos: FILEOPENDIALOGOPTIONS) -> Result<()> {
             trace("SetOptions");
             self.st.borrow_mut().options = fos;
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetOptions(fos) }
         }
         fn GetOptions(&self) -> Result<FILEOPENDIALOGOPTIONS> {
             trace("GetOptions");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.GetOptions() }
         }
         fn SetDefaultFolder(&self, psi: Ref<IShellItem>) -> Result<()> {
             trace("SetDefaultFolder");
             let i = psi.ok()?;
             self.st.borrow_mut().default_folder = item_path(i);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetDefaultFolder(i) }
         }
         fn SetFolder(&self, psi: Ref<IShellItem>) -> Result<()> {
             trace("SetFolder");
             let i = psi.ok()?;
             self.st.borrow_mut().folder = item_path(i);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetFolder(i) }
         }
         fn GetFolder(&self) -> Result<IShellItem> {
@@ -637,6 +747,8 @@ mod com {
                     return item_for(&dir.to_string_lossy());
                 }
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.GetFolder() }
         }
         fn GetCurrentSelection(&self) -> Result<IShellItem> {
@@ -649,11 +761,15 @@ mod com {
             if let Some(first) = self.first_picked() {
                 return item_for(&first);
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.GetCurrentSelection() }
         }
         fn SetFileName(&self, name: &PCWSTR) -> Result<()> {
             trace("SetFileName");
             self.st.borrow_mut().file_name = wstr(name);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetFileName(*name) }
         }
         fn GetFileName(&self) -> Result<PWSTR> {
@@ -665,20 +781,28 @@ mod com {
                 crate::log("GetFileName");
                 return co_string(&self.st.borrow().file_name);
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.GetFileName() }
         }
         fn SetTitle(&self, title: &PCWSTR) -> Result<()> {
             trace("SetTitle");
             self.st.borrow_mut().title = wstr(title);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetTitle(*title) }
         }
         fn SetOkButtonLabel(&self, text: &PCWSTR) -> Result<()> {
             trace("SetOkButtonLabel");
             self.st.borrow_mut().ok_label = wstr(text);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetOkButtonLabel(*text) }
         }
         fn SetFileNameLabel(&self, label: &PCWSTR) -> Result<()> {
             trace("SetFileNameLabel");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetFileNameLabel(*label) }
         }
         fn GetResult(&self) -> Result<IShellItem> {
@@ -686,23 +810,32 @@ mod com {
             if let Some(first) = self.first_picked() {
                 let r = item_for(&first);
                 // whether the app gets a file system item (what print drivers check)
+                // SAFETY: a call on the item just made.
                 let fs = r.as_ref().ok().and_then(|i| unsafe { i.GetAttributes(windows::Win32::System::SystemServices::SFGAO_FILESYSTEM) }.ok()).is_some_and(|a| a.0 & windows::Win32::System::SystemServices::SFGAO_FILESYSTEM.0 != 0);
                 crate::log(&format!("GetResult -> {}, file system item: {fs}", if r.is_ok() { "ok" } else { "FAILED" }));
                 return r;
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.GetResult() }
         }
         fn AddPlace(&self, psi: Ref<IShellItem>, fdap: FDAP) -> Result<()> {
             trace("AddPlace");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.AddPlace(psi.ok()?, fdap) }
         }
         fn SetDefaultExtension(&self, ext: &PCWSTR) -> Result<()> {
             trace("SetDefaultExtension");
             self.st.borrow_mut().default_ext = wstr(ext);
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetDefaultExtension(*ext) }
         }
         fn Close(&self, hr: HRESULT) -> Result<()> {
             trace("Close");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.Close(hr) }
         }
         fn SetClientGuid(&self, guid: *const GUID) -> Result<()> {
@@ -710,14 +843,20 @@ mod com {
             if guid.is_null() {
                 return Err(E_POINTER.into());
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract. `guid` is checked for null above.
             unsafe { self.real.SetClientGuid(&*guid) }
         }
         fn ClearClientData(&self) -> Result<()> {
             trace("ClearClientData");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.ClearClientData() }
         }
         fn SetFilter(&self, filter: Ref<IShellItemFilter>) -> Result<()> {
             trace("SetFilter");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.SetFilter(filter.ok()?) }
         }
     }
@@ -730,6 +869,8 @@ mod com {
                 crate::log(&format!("GetResults -> {}", if a.is_ok() { "ok" } else { "FAILED" }));
                 return a;
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileOpenDialog>()?.GetResults() }
         }
         fn GetSelectedItems(&self) -> Result<IShellItemArray> {
@@ -737,6 +878,8 @@ mod com {
             if let Some(r) = self.picked() {
                 return items_for(&r);
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileOpenDialog>()?.GetSelectedItems() }
         }
     }
@@ -751,16 +894,22 @@ mod com {
                 st.folder = path.parent().map(|d| d.to_string_lossy().into_owned());
                 st.file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileSaveDialog>()?.SetSaveAsItem(i) }
         }
         fn SetProperties(&self, store: Ref<IPropertyStore>) -> Result<()> {
             trace("SetProperties");
             let s = store.ok()?;
             self.st.borrow_mut().properties = Some(s.clone());
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileSaveDialog>()?.SetProperties(s) }
         }
         fn SetCollectedProperties(&self, list: Ref<IPropertyDescriptionList>, append_default: WBOOL) -> Result<()> {
             trace("SetCollectedProperties");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileSaveDialog>()?.SetCollectedProperties(list.ok()?, append_default.as_bool()) }
         }
         fn GetProperties(&self) -> Result<IPropertyStore> {
@@ -774,13 +923,20 @@ mod com {
                     return Ok(s);
                 }
                 let mut p: *mut c_void = std::ptr::null_mut();
+                // SAFETY: the property store is created with the IID it is asked for, and `p` receives a counted reference to it
+                // (owned by `from_raw` below).
                 unsafe { windows::Win32::UI::Shell::PropertiesSystem::PSCreateMemoryPropertyStore(&IPropertyStore::IID, &mut p)? };
+                // SAFETY: `p` is the reference PSCreateMemoryPropertyStore just gave.
                 return Ok(unsafe { IPropertyStore::from_raw(p) });
             }
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileSaveDialog>()?.GetProperties() }
         }
         fn ApplyProperties(&self, psi: Ref<IShellItem>, store: Ref<IPropertyStore>, hwnd: HWND, sink: Ref<IFileOperationProgressSink>) -> Result<()> {
             trace("ApplyProperties");
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             unsafe { self.real.cast::<IFileSaveDialog>()?.ApplyProperties(psi.ok()?, store.ok()?, hwnd, sink.as_ref()) }
         }
     }
@@ -807,29 +963,43 @@ mod com {
 
     impl IFileDialogEvents_Impl for Relay_Impl {
         fn OnFileOk(&self, _: Ref<IFileDialog>) -> Result<()> {
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnFileOk)(Interface::as_raw(&self.app), self.me) })
         }
         fn OnFolderChanging(&self, _: Ref<IFileDialog>, folder: Ref<IShellItem>) -> Result<()> {
             let f = folder.as_ref().map_or(std::ptr::null_mut(), Interface::as_raw);
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnFolderChanging)(Interface::as_raw(&self.app), self.me, f) })
         }
         fn OnFolderChange(&self, _: Ref<IFileDialog>) -> Result<()> {
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnFolderChange)(Interface::as_raw(&self.app), self.me) })
         }
         fn OnSelectionChange(&self, _: Ref<IFileDialog>) -> Result<()> {
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnSelectionChange)(Interface::as_raw(&self.app), self.me) })
         }
         fn OnShareViolation(&self, _: Ref<IFileDialog>, item: Ref<IShellItem>) -> Result<FDE_SHAREVIOLATION_RESPONSE> {
             let i = item.as_ref().map_or(std::ptr::null_mut(), Interface::as_raw);
             let mut r = FDE_SHAREVIOLATION_RESPONSE::default();
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnShareViolation)(Interface::as_raw(&self.app), self.me, i, &mut r) }).map(|_| r)
         }
         fn OnTypeChange(&self, _: Ref<IFileDialog>) -> Result<()> {
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnTypeChange)(Interface::as_raw(&self.app), self.me) })
         }
         fn OnOverwrite(&self, _: Ref<IFileDialog>, item: Ref<IShellItem>) -> Result<FDE_OVERWRITE_RESPONSE> {
             let i = item.as_ref().map_or(std::ptr::null_mut(), Interface::as_raw);
             let mut r = FDE_OVERWRITE_RESPONSE::default();
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's dialog (`me`, alive:
+            // see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&self.app).OnOverwrite)(Interface::as_raw(&self.app), self.me, i, &mut r) }).map(|_| r)
         }
     }
@@ -837,18 +1007,26 @@ mod com {
     impl IFileDialogControlEvents_Impl for Relay_Impl {
         fn OnItemSelected(&self, _: Ref<IFileDialogCustomize>, id: u32, item: u32) -> Result<()> {
             let c: IFileDialogControlEvents = self.app.cast().map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_NOTIMPL))?;
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's customize interface
+            // (`me_custom`, alive: see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&c).OnItemSelected)(Interface::as_raw(&c), self.me_custom, id, item) })
         }
         fn OnButtonClicked(&self, _: Ref<IFileDialogCustomize>, id: u32) -> Result<()> {
             let c: IFileDialogControlEvents = self.app.cast().map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_NOTIMPL))?;
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's customize interface
+            // (`me_custom`, alive: see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&c).OnButtonClicked)(Interface::as_raw(&c), self.me_custom, id) })
         }
         fn OnCheckButtonToggled(&self, _: Ref<IFileDialogCustomize>, id: u32, checked: WBOOL) -> Result<()> {
             let c: IFileDialogControlEvents = self.app.cast().map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_NOTIMPL))?;
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's customize interface
+            // (`me_custom`, alive: see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&c).OnCheckButtonToggled)(Interface::as_raw(&c), self.me_custom, id, checked) })
         }
         fn OnControlActivating(&self, _: Ref<IFileDialogCustomize>, id: u32) -> Result<()> {
             let c: IFileDialogControlEvents = self.app.cast().map_err(|_| windows::core::Error::from(windows::Win32::Foundation::E_NOTIMPL))?;
+            // SAFETY: the app's sink, called with the arguments Windows' dialog gave this relay and the app's customize interface
+            // (`me_custom`, alive: see `Relay`) in place of Windows' own.
             pass(unsafe { (Interface::vtable(&c).OnControlActivating)(Interface::as_raw(&c), self.me_custom, id) })
         }
     }
@@ -860,6 +1038,8 @@ mod com {
                 $self.st.borrow_mut().customized = true;
             }
             let c: IFileDialogCustomize = $self.real.cast()?;
+            // SAFETY: passed on to Windows' dialog (`real`, ours for the life of this object) with the arguments the app gave this
+            // same method, under the same contract.
             #[allow(unused_unsafe)]
             unsafe {
                 $call(c)
@@ -1071,6 +1251,8 @@ mod com {
         thread_local! {
             /// What "rustyfiles" answers the next Show with.
             pub static CANNED: RefCell<Option<crate::proto::Response>> = const { RefCell::new(None) };
+            /// Makes `Show` panic where the pick would be asked for (`a_panic_in_show_does_not_leave_the_dialog`).
+            pub static PANIC_IN_SHOW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
 
         /// An app's event sink that does in OnFileOk what WPF's dialog code does: it asks for the dialog's window first, then reads
@@ -1162,6 +1344,33 @@ mod com {
             assert_eq!(*told.borrow(), vec![mine.as_raw(), mine.as_raw()], "the app is told about the dialog it holds");
             // and the dialog answers what Windows' does
             assert!(dialog.cast::<IFileDialog2>().is_ok() && dialog.cast::<windows::Win32::System::Ole::IObjectWithSite>().is_ok());
+        }
+
+        /// Plan item 6: a panic in our part of Show reaches the app as a failed Show (Windows' dialog, outside the tests), not as the
+        /// end of its process; and the dialog is still whole afterwards (its state is not left borrowed, its owner is let go).
+        #[test]
+        fn a_panic_in_show_does_not_leave_the_dialog() {
+            unsafe {
+                let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            }
+            let dialog: IFileOpenDialog = Dialog::new(false).unwrap().into();
+            PANIC_IN_SHOW.with(|p| p.set(true));
+            let shown = unsafe { dialog.Show(None) };
+            PANIC_IN_SHOW.with(|p| p.set(false));
+            assert_eq!(shown.map_err(|e| e.code()), Err(windows::Win32::Foundation::E_UNEXPECTED));
+            unsafe {
+                dialog.SetTitle(w!("after the panic")).unwrap();
+                dialog.SetFileName(w!("still.txt")).unwrap();
+                // (while Show runs the "dialog window" is its owner; after it, Windows' unshown dialog answers, as it does for a
+                // dialog never shown)
+                let fresh: IFileOpenDialog = Dialog::new(false).unwrap().into();
+                let window = |d: &IFileOpenDialog| d.cast::<IOleWindow>().unwrap().GetWindow().map_err(|e| e.code());
+                assert_eq!(window(&dialog), window(&fresh), "Show's owner is still held");
+            }
+            // and Show works again
+            let temp = std::env::temp_dir().to_string_lossy().into_owned();
+            CANNED.with(|c| *c.borrow_mut() = Some(crate::proto::Response { ok: true, paths: vec![temp.clone()], filter_index: 1, windows: false }));
+            unsafe { dialog.Show(None).unwrap() };
         }
 
         #[test]
@@ -1314,6 +1523,7 @@ mod com {
 
     /// The first of [`HOOKED_BY`] loaded in this process.
     fn hooked_by() -> Option<String> {
+        // SAFETY: the module names are static wide strings; GetModuleHandleW only looks the module up, without a count.
         HOOKED_BY.iter().find(|m| unsafe { GetModuleHandleW(**m) }.is_ok()).map(|m| wstr(m))
     }
 
@@ -1327,6 +1537,7 @@ mod com {
             if object.is_null() || iid.is_null() {
                 return Err(E_POINTER.into());
             }
+            // SAFETY: `object` is checked for null above; COM's contract makes it a writable pointer.
             unsafe { *object = std::ptr::null_mut() };
             if outer.is_some() {
                 return Err(CLASS_E_NOAGGREGATION.into());
@@ -1346,9 +1557,12 @@ mod com {
             {
                 crate::log(&format!("create: {app}, Windows' dialog"));
                 let real = real_dialog(if self.save { &FileSaveDialog } else { &FileOpenDialog })?;
+                // SAFETY: `iid` and `object` are checked for null above; the query writes a counted reference for the caller, as
+                // COM's contract says.
                 return unsafe { real.query(iid, object).ok() };
             }
             let unk = make(self.save)?;
+            // SAFETY: as above.
             unsafe { unk.query(iid, object).ok() }
         }
         fn LockServer(&self, _lock: WBOOL) -> Result<()> {
@@ -1365,7 +1579,9 @@ mod com {
         if clsid.is_null() || iid.is_null() || out.is_null() {
             return E_POINTER;
         }
+        // SAFETY: COM calls this with valid pointers (the function's contract), and each is checked for null above.
         unsafe { *out = std::ptr::null_mut() };
+        // SAFETY: as above.
         let save = match unsafe { *clsid } {
             c if c == FileOpenDialog => false,
             c if c == FileSaveDialog => true,
@@ -1373,6 +1589,7 @@ mod com {
         };
         if is_shell(&exe_name()) {
             return match comdlg32_class_object() {
+                // SAFETY: comdlg32's own DllGetClassObject, given the caller's arguments unchanged.
                 Ok(f) => unsafe { f(clsid, iid, out) },
                 Err(e) => e.code(),
             };
@@ -1380,11 +1597,13 @@ mod com {
         if let Some(m) = hooked_by() {
             crate::log(&format!("create: {m} is loaded, Windows' dialog class"));
             return match comdlg32_class_object() {
+                // SAFETY: as above.
                 Ok(f) => unsafe { f(clsid, iid, out) },
                 Err(e) => e.code(),
             };
         }
         let f: IClassFactory = Factory { save }.into();
+        // SAFETY: `iid` and `out` are the caller's, checked above; the query writes a counted reference for it.
         unsafe { f.query(iid, out) }
     }
 

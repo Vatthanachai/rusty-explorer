@@ -25,6 +25,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// The folder this DLL was loaded from (rusty-explorer.exe sits next to it).
 fn own_dir() -> Option<PathBuf> {
+    // SAFETY: the address of a function of this DLL names this DLL, whose handle is taken without a count (it stays loaded:
+    // DllCanUnloadNow says no); Windows writes at most `buf.len()` characters and returns how many, so `buf[..n]` is inside it.
     unsafe {
         let mut m = HMODULE::default();
         GetModuleHandleExW(
@@ -45,6 +47,7 @@ fn own_dir() -> Option<PathBuf> {
 struct Handle(HANDLE);
 impl Drop for Handle {
     fn drop(&mut self) {
+        // SAFETY: the handle this guard was made with, closed once, here.
         unsafe {
             let _ = CloseHandle(self.0);
         }
@@ -60,12 +63,15 @@ fn pump_until(event: HANDLE, timeout: Option<Duration>) -> bool {
             return false;
         }
         let ms = left.map_or(u32::MAX, |l| l.as_millis().min(u32::MAX as u128 - 1) as u32);
+        // SAFETY: `event` is a handle the caller keeps open for the wait; the slice holding it lives until the call returns.
         let r = unsafe { MsgWaitForMultipleObjectsEx(Some(&[event]), ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE) };
         if r == WAIT_OBJECT_0 {
             return true;
         }
         if r.0 == WAIT_OBJECT_0.0 + 1 {
             let mut msg = MSG::default();
+            // SAFETY: `msg` is ours, filled by PeekMessageW before it is used; the messages are this thread's, dispatched as the
+            // app's own loop would.
             unsafe {
                 while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                     if msg.message == WM_QUIT {
@@ -106,6 +112,8 @@ fn io(pipe: HANDLE, event: HANDLE, buf: &mut [u8], write: bool) -> bool {
     while done < buf.len() {
         let mut ov = OVERLAPPED { hEvent: event, ..Default::default() };
         let mut n = 0u32;
+        // SAFETY: overlapped I/O on our own pipe: `ov` and `buf` outlive the operation, as it either finishes here, is waited for
+        // below, or is cancelled and waited for in `abandon` before they go.
         let r = unsafe {
             if write {
                 WriteFile(pipe, Some(&buf[done..]), Some(&mut n), Some(&mut ov))
@@ -121,6 +129,7 @@ fn io(pipe: HANDLE, event: HANDLE, buf: &mut [u8], write: bool) -> bool {
                     abandon(pipe, &ov);
                     return false;
                 }
+                // SAFETY: the operation `ov` started has finished (its event is set), so this only reads the count.
                 if unsafe { GetOverlappedResult(pipe, &ov, &mut n, false) }.is_err() {
                     return false;
                 }
@@ -153,10 +162,13 @@ fn unguessable() -> String {
 fn client_image(pipe: HANDLE) -> Option<PathBuf> {
     use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
     let mut pid = 0u32;
+    // SAFETY: plain query of our own pipe; `pid` is ours.
     unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.ok()?;
+    // SAFETY: the handle is owned by `Handle`, which closes it.
     let h = Handle(unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?);
     let mut buf = vec![0u16; 1024];
     let mut len = buf.len() as u32;
+    // SAFETY: Windows writes at most `len` characters into `buf` (its length) and sets `len` to what it wrote.
     unsafe { QueryFullProcessImageNameW(h.0, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len) }.ok()?;
     Some(PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
 }
@@ -169,6 +181,7 @@ fn same_file(a: &std::path::Path, b: &std::path::Path) -> bool {
 /// own dialog instead).
 pub fn pick(req: &Request, owner: HWND) -> Option<Response> {
     static N: AtomicU32 = AtomicU32::new(0);
+    // SAFETY: no arguments, no pointers.
     let name = format!(r"\\.\pipe\rusty-explorer-pick-{}-{}-{}", unsafe { GetCurrentProcessId() }, N.fetch_add(1, Ordering::Relaxed), unguessable());
     // next to the DLL (a dev build), or where the sidecar file says (the registered copy)
     let dir = own_dir()?;
@@ -179,6 +192,9 @@ pub fn pick(req: &Request, owner: HWND) -> Option<Response> {
         crate::log(&format!("pick: no rusty-explorer.exe found from {}", dir.display()));
         return None;
     };
+    // SAFETY: (the whole block) the pipe and the event are owned by `Handle`s that close them when this function returns, after any
+    // overlapped operation on them has finished or been taken back with `abandon`; `ov` lives on this stack until then; the strings
+    // passed live until each call returns.
     unsafe {
         let pipe = Handle(
             // (the first and only instance of the name, and not from another PC)

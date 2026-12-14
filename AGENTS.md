@@ -52,7 +52,9 @@ cargo run -p rf-app --bin rusty-explorer -- C:\some\folder
   `RUSTY_EXPLORER_CONFIG_DIR=<empty folder>` and `RUSTY_EXPLORER_MULTI_INSTANCE=1`.
 - Do not end `explorer.exe`, change the shell in the registry, or do anything that asks for
   administrator rights as part of a test.
-- Add a test for logic that can break (parsing, sorting, file operations). Tests that measure speed
+- Add a test for logic that can break (parsing, sorting, file operations). Code that reads data from
+  outside (files, network, pipes, settings, the registry) follows "Changes that read data from
+  outside" in CONTRIBUTING.md: a test with broken input, no `unwrap` on that data, sizes bounded. Tests that measure speed
   depend on the machine: if one fails, run it alone before believing it, and never loosen its limit.
 - **A test fails?** Run it on a clean `main` first. If it fails there too it is not yours: say so in
   the pull request, and do not "fix", skip or delete it on the way.

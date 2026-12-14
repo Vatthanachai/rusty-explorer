@@ -38,16 +38,19 @@ use crate::{EXE_NAME, INSTALL_DIR_NAME, Request, exit, wire};
 
 /// The string SID of the user this process runs as.
 pub fn user_sid() -> Option<String> {
+    // SAFETY: the token handle is this process's own and is closed before the block ends; Windows writes no more than the length it
+    // was given, and the string it allocates for the SID is freed with LocalFree once copied.
     unsafe {
         let mut token = HANDLE::default();
         OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
         let mut len = 0u32;
         let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
-        let mut buf = vec![0u8; len as usize];
+        // (u64s, not bytes: TOKEN_USER holds pointers, and a reference to it must be aligned for them; plan item 6)
+        let mut buf = vec![0u64; (len as usize).div_ceil(8)];
         let ok = GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr() as *mut _), len, &mut len);
         let _ = CloseHandle(token);
         ok.ok()?;
-        // SAFETY: the buffer holds the TOKEN_USER Windows just wrote.
+        // SAFETY: the buffer holds the TOKEN_USER Windows just wrote, and a u64 buffer is aligned for its pointers.
         let user = &*(buf.as_ptr() as *const TOKEN_USER);
         let mut s = PWSTR::null();
         ConvertSidToStringSidW(user.User.Sid, &mut s).ok()?;
@@ -59,6 +62,8 @@ pub fn user_sid() -> Option<String> {
 
 /// Whether this process has administrator rights (an elevated token).
 pub fn is_elevated() -> bool {
+    // SAFETY: the token is this process's own and is closed in the block; TokenElevation is written into a TOKEN_ELEVATION of the
+    // size given.
     unsafe {
         let mut token = HANDLE::default();
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
@@ -83,6 +88,8 @@ fn program_files() -> PathBuf {
     use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
     let mut buf = [0u16; 512];
     let mut len = (buf.len() * 2) as u32;
+    // SAFETY: Windows writes at most `len` bytes (the buffer's size) into `buf` and sets `len` to what it wrote; it is read below
+    // no further than the buffer.
     let read = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -105,6 +112,7 @@ pub fn installed_exe() -> PathBuf {
 }
 
 fn task_service() -> windows::core::Result<ITaskService> {
+    // SAFETY: COM calls on the object made here; the empty VARIANTs mean this machine and the calling user.
     unsafe {
         // (an apartment set up already by the caller is fine: the task service works in either)
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -115,6 +123,7 @@ fn task_service() -> windows::core::Result<ITaskService> {
 }
 
 fn root_folder() -> windows::core::Result<ITaskFolder> {
+    // SAFETY: a COM call on the service just made; the BSTR lives until it returns.
     unsafe { task_service()?.GetFolder(&BSTR::from("\\")) }
 }
 
@@ -122,6 +131,7 @@ fn root_folder() -> windows::core::Result<ITaskFolder> {
 pub fn register_task(sid: &str, exe: &Path) -> windows::core::Result<()> {
     let xml = crate::task_xml(sid, &exe.to_string_lossy());
     let sddl = crate::task_sddl(sid);
+    // SAFETY: COM calls with strings that live until they return.
     unsafe {
         root_folder()?.RegisterTask(
             &BSTR::from(crate::task_name(sid)),
@@ -138,6 +148,7 @@ pub fn register_task(sid: &str, exe: &Path) -> windows::core::Result<()> {
 
 /// Removes the user's task; one that is not there counts as removed.
 pub fn delete_task(sid: &str) -> windows::core::Result<()> {
+    // SAFETY: a COM call; the BSTR lives until it returns.
     match unsafe { root_folder()?.DeleteTask(&BSTR::from(crate::task_name(sid)), 0) } {
         Err(e) if e.code() == ERROR_FILE_NOT_FOUND.to_hresult() => Ok(()),
         r => r,
@@ -146,11 +157,13 @@ pub fn delete_task(sid: &str) -> windows::core::Result<()> {
 
 /// Whether the user's task is there (the user may read it: see `task_sddl`).
 pub fn task_exists(sid: &str) -> bool {
+    // SAFETY: as in `delete_task`.
     root_folder().and_then(|f| unsafe { f.GetTask(&BSTR::from(crate::task_name(sid))) }).is_ok()
 }
 
 /// Starts the user's task (no prompt: the task already has the rights).
 pub fn run_task(sid: &str) -> windows::core::Result<()> {
+    // SAFETY: COM calls on the task folder and the task it gives; the empty VARIANT is no argument.
     unsafe {
         let t = root_folder()?.GetTask(&BSTR::from(crate::task_name(sid)))?;
         t.Run(&VARIANT::default())?;
@@ -211,6 +224,8 @@ pub fn uninstall(sid: &str) -> u32 {
 /// Whether another user's helper task is still registered.
 fn other_tasks_left() -> bool {
     let Ok(folder) = root_folder() else { return true };
+    // SAFETY: (the four COM calls below) calls on the collection the folder gives; get_Item counts from 1 as the Task Scheduler
+    // does, and an index past the end is an error, not a read past it.
     let Ok(tasks) = (unsafe { folder.GetTasks(0) }) else { return true };
     let n = unsafe { tasks.Count() }.unwrap_or(0);
     (1..=n).any(|i| {
@@ -221,6 +236,7 @@ fn other_tasks_left() -> bool {
 }
 
 fn delete_at_reboot(p: &Path) {
+    // SAFETY: the path lives until the call returns; a delete at the next start only records it.
     let _ = unsafe { MoveFileExW(&HSTRING::from(p.as_os_str()), None, MOVEFILE_DELAY_UNTIL_REBOOT) };
 }
 
@@ -237,6 +253,7 @@ struct Sd(PSECURITY_DESCRIPTOR);
 impl Sd {
     fn new(sddl: &str) -> Option<Sd> {
         let mut sd = PSECURITY_DESCRIPTOR::default();
+        // SAFETY: Windows allocates the descriptor and `Sd` frees it with LocalFree, as the function asks.
         unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(&HSTRING::from(sddl), SDDL_REVISION_1, &mut sd, None) }.ok()?;
         Some(Sd(sd))
     }
@@ -244,6 +261,7 @@ impl Sd {
 
 impl Drop for Sd {
     fn drop(&mut self) {
+        // SAFETY: the descriptor that ConvertStringSecurityDescriptorToSecurityDescriptorW allocated, freed once, here.
         let _ = unsafe { LocalFree(Some(HLOCAL(self.0.0))) };
     }
 }
@@ -253,6 +271,7 @@ fn read_line(h: HANDLE) -> Option<String> {
     let mut b = [0u8; 512];
     while out.len() < 4096 {
         let mut n = 0u32;
+        // SAFETY: a synchronous read of at most `b.len()` bytes into `b`, on a pipe handle that is open for the whole call.
         unsafe { ReadFile(h, Some(&mut b), Some(&mut n), None) }.ok()?;
         if n == 0 {
             break;
@@ -270,6 +289,7 @@ fn write_line(h: HANDLE, s: &str) -> bool {
     let mut data = s.as_bytes().to_vec();
     data.push(b'\n');
     let mut n = 0u32;
+    // SAFETY: a synchronous write of `data`, which lives until the call returns.
     unsafe { WriteFile(h, Some(&data), Some(&mut n), None) }.is_ok() && n as usize == data.len()
 }
 
@@ -287,6 +307,7 @@ impl std::io::Read for PipeIo {
             return Err(std::io::Error::other("stopped"));
         }
         let mut n = 0u32;
+        // SAFETY: a synchronous read into `buf` on the pipe this reader was made with, which stays open while the reader lives.
         match unsafe { ReadFile(self.h, Some(buf), Some(&mut n), None) } {
             Ok(()) => Ok(n as usize),
             // the other end closed: the end of the stream
@@ -299,6 +320,7 @@ impl std::io::Read for PipeIo {
 impl std::io::Write for PipeIo {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
         let mut n = 0u32;
+        // SAFETY: a synchronous write of `buf` on the same pipe.
         unsafe { WriteFile(self.h, Some(buf), Some(&mut n), None) }.map_err(std::io::Error::from)?;
         Ok(n as usize)
     }
@@ -320,10 +342,12 @@ fn is_fixed_ntfs(letter: char) -> bool {
     }
     let root = HSTRING::from(format!("{letter}:\\"));
     // DRIVE_FIXED
+    // SAFETY: the root path lives until the call returns.
     if unsafe { GetDriveTypeW(&root) } != 3 {
         return false;
     }
     let mut fs = [0u16; 32];
+    // SAFETY: Windows writes the file system's name into `fs`, no more than its length.
     unsafe { GetVolumeInformationW(&root, None, None, None, None, Some(&mut fs)) }.is_ok()
         && String::from_utf16_lossy(&fs[..fs.iter().position(|&c| c == 0).unwrap_or(0)]) == "NTFS"
 }
@@ -347,6 +371,8 @@ fn serve_mft(pipe: HANDLE, letter: char) {
             while !done.load(Ordering::Relaxed) {
                 std::thread::sleep(Duration::from_millis(200));
                 // a pipe whose client has gone fails a peek with a broken pipe
+                // SAFETY: the pipe stays open until this thread has been joined (`serve_mft` joins it before it returns); the peek
+                // reads nothing.
                 let gone = unsafe { PeekNamedPipe(HANDLE(addr as *mut _), None, 0, None, None, None) }.is_err();
                 if gone || started.elapsed() > MFT_TIME_LIMIT {
                     cancel.store(true, Ordering::Relaxed);
@@ -372,6 +398,13 @@ fn serve_mft(pipe: HANDLE, letter: char) {
     }
 }
 
+/// How long the helper has been idle at `now`, when its last request was at `last` (both in ms since it started). `last` is written by
+/// the serving thread and may be later than the `now` this thread read just before it: that is no time at all, not a subtraction
+/// past zero, which a release build wraps to a huge idle time and the helper exited in the middle of a request (plan item 6).
+fn idle_ms(now: u64, last: u64) -> u64 {
+    now.saturating_sub(last)
+}
+
 /// `serve`: what the task runs. Listens on the user's pipe, answers one request per connection, exits after a minute without one.
 /// The pipe is made as the first and only instance of its name: if another program holds the name already, the helper does not
 /// serve (and the app, which checks the other end, does not believe that program either).
@@ -379,6 +412,7 @@ pub fn serve() -> u32 {
     let Some(sid) = user_sid() else { return exit::FAILED };
     let Some(sd) = Sd::new(&crate::pipe_sddl(&sid)) else { return exit::FAILED };
     let sa = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: sd.0.0, bInheritHandle: false.into() };
+    // SAFETY: the name and `sa` (with the descriptor it points to, kept by `sd`) live until the call returns.
     let pipe = unsafe {
         CreateNamedPipeW(
             &HSTRING::from(crate::pipe_name(&sid)),
@@ -403,7 +437,7 @@ pub fn serve() -> u32 {
         std::thread::spawn(move || {
             loop {
                 std::thread::sleep(Duration::from_secs(5));
-                let idle = started.elapsed().as_millis() as u64 - last.load(Ordering::Relaxed);
+                let idle = idle_ms(started.elapsed().as_millis() as u64, last.load(Ordering::Relaxed));
                 if idle > crate::IDLE_EXIT_MS && !busy.load(Ordering::Relaxed) {
                     std::process::exit(exit::OK as i32);
                 }
@@ -413,6 +447,7 @@ pub fn serve() -> u32 {
     let elevated = is_elevated();
     loop {
         // (a client that connected between the create and this call is already there: ERROR_PIPE_CONNECTED)
+        // SAFETY: the pipe made above, open for the life of the process.
         if let Err(e) = unsafe { ConnectNamedPipe(pipe, None) }
             && e.code() != windows::Win32::Foundation::ERROR_PIPE_CONNECTED.to_hresult()
         {
@@ -433,6 +468,7 @@ pub fn serve() -> u32 {
                 write_line(pipe, "refused");
             }
         }
+        // SAFETY: the same pipe.
         let _ = unsafe { DisconnectNamedPipe(pipe) };
         last.store(started.elapsed().as_millis() as u64, Ordering::Relaxed);
     }
@@ -453,6 +489,8 @@ pub enum CallError {
 
 /// The image path of the process at the other end of a pipe.
 fn server_image(pipe: HANDLE) -> Option<PathBuf> {
+    // SAFETY: the process handle is opened and closed here; Windows writes at most `len` characters into `buf` and sets `len` to
+    // what it wrote.
     unsafe {
         let mut pid = 0u32;
         GetNamedPipeServerProcessId(pipe, &mut pid).ok()?;
@@ -471,6 +509,7 @@ struct Conn(HANDLE);
 
 impl Drop for Conn {
     fn drop(&mut self) {
+        // SAFETY: the handle CreateFileW gave, closed once, here.
         let _ = unsafe { CloseHandle(self.0) };
     }
 }
@@ -482,6 +521,7 @@ fn connect() -> Result<Conn, CallError> {
     let deadline = Instant::now() + Duration::from_secs(8);
     let mut started = false;
     let pipe = loop {
+        // SAFETY: the name lives until the call returns; the handle it gives is owned by `Conn`, which closes it.
         let h = unsafe {
             CreateFileW(
                 &name,
@@ -497,6 +537,7 @@ fn connect() -> Result<Conn, CallError> {
         match h {
             Ok(h) => break Conn(h),
             Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => {
+                // SAFETY: the name lives until the call returns.
                 let _ = unsafe { WaitNamedPipeW(&name, 2000) };
             }
             Err(_) => {
@@ -566,6 +607,7 @@ pub fn call_mft(
                 if cancel.load(Ordering::Relaxed) || Instant::now() > deadline {
                     timed_out.store(!cancel.load(Ordering::Relaxed), Ordering::Relaxed);
                     stop.store(true, Ordering::Relaxed);
+                    // SAFETY: the pipe stays open until the scope ends, after this thread has been joined (std::thread::scope).
                     let _ = unsafe { CancelIoEx(HANDLE(addr as *mut _), None) };
                 }
                 std::thread::sleep(Duration::from_millis(50));
@@ -609,6 +651,7 @@ pub fn run_elevated(helper: &Path, args: &str) -> PromptResult {
         nShow: SW_HIDE.0,
         ..Default::default()
     };
+    // SAFETY: `info` and the strings it points to (`file`, `params`, the verb) live until the call returns.
     if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
         return if e.code() == ERROR_CANCELLED.to_hresult() { PromptResult::Declined } else { PromptResult::NotStarted };
     }
@@ -616,6 +659,7 @@ pub fn run_elevated(helper: &Path, args: &str) -> PromptResult {
         return PromptResult::NotStarted;
     }
     let mut code = exit::FAILED;
+    // SAFETY: the process handle ShellExecuteExW gave (SEE_MASK_NOCLOSEPROCESS), waited on and closed once, here.
     unsafe {
         WaitForSingleObject(info.hProcess, INFINITE);
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
@@ -626,13 +670,27 @@ pub fn run_elevated(helper: &Path, args: &str) -> PromptResult {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_request_stamped_after_the_clock_was_read_is_not_idleness() {
+        assert_eq!(super::idle_ms(5_000, 5_001), 0);
+        assert!(super::idle_ms(5_000, 5_001) <= crate::IDLE_EXIT_MS);
+        assert_eq!(super::idle_ms(65_000, 5_000), 60_000);
+    }
+
+    #[test]
+    fn the_user_of_this_process_is_read() {
+        let sid = super::user_sid().expect("the token's user");
+        assert!(sid.starts_with("S-1-") && crate::valid_sid(&sid), "{sid}");
+    }
+
     /// A `ProgramW6432` / `ProgramFiles` of the user's own must not move where the helper is copied (see `program_files`).
     #[test]
     fn program_files_is_not_taken_from_the_environment() {
         let real = super::program_files();
         assert!(real.is_absolute(), "{}", real.display());
         let planted = std::env::temp_dir().join("rf-elevate-planted");
-        // (no other test of this crate reads these variables)
+        // SAFETY: set_var is a danger only while another thread reads the environment; no other test of this crate reads
+        // these variables
         unsafe {
             std::env::set_var("ProgramW6432", &planted);
             std::env::set_var("ProgramFiles", &planted);

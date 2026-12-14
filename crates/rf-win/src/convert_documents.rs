@@ -62,7 +62,7 @@ pub fn pictures_to_pdf(
         let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         let lossless = kept_lossless(&rf_convert::ext_of(source));
         // (a decoder that panics ends this picture; see `convert::pictures` for why that is all that can be done in the process)
-        let added = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let added = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let (w, h, rgba) = decode_rgba(source)?;
             // a see-through photograph is flattened by the JPEG path itself; a huge lossless one would make a huge file
             let lossless = lossless && (w as u64 * h as u64) <= 24_000_000;
@@ -97,7 +97,7 @@ pub fn pictures_to_pdfs(sources: &[PathBuf], options: &PictureOptions, cancel: &
         if cancel.load(Ordering::Relaxed) {
             break;
         }
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| pictures_to_pdf(std::slice::from_ref(source), options, cancel, &|_, _, _| {})))
+        let result = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| pictures_to_pdf(std::slice::from_ref(source), options, cancel, &|_, _, _| {})))
             .unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read as a picture")))
             .and_then(|made| made.map(|m| m.path).ok_or_else(|| anyhow::anyhow!("cancelled")));
         let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();

@@ -2195,6 +2195,168 @@ mod tests {
         assert_eq!(sanitize("./").unwrap(), None);
     }
 
+    /// Member names come from whoever made the archive. A fuzz loop with a fixed seed (a failure repeats), names drawn from the
+    /// characters that matter to a path on Windows: whatever `sanitize` lets through stays inside the destination and is no device
+    /// (plan item 2, docs/hardening-plan.th.md).
+    /// DirectLook and the preview pane list any archive that is selected (`list_with`, on a background task of the window, where a
+    /// panic is not caught). A fuzz loop with a fixed seed (a failure repeats): an archive of every format this crate writes, with a
+    /// few bytes changed (most in the headers at both ends) or cut short, is listed without a panic (plan item 3,
+    /// docs/hardening-plan.th.md).
+    #[test]
+    fn fuzz_a_changed_archive_lists_without_a_panic() {
+        let src = tmp("fuzz-src").join("proje");
+        fs::create_dir_all(src.join("sub")).unwrap();
+        fs::create_dir_all(src.join("empty")).unwrap();
+        fs::write(src.join("a.txt"), b"merhaba dunya").unwrap();
+        fs::write(src.join("sub/b.txt"), "çğüşiö ".repeat(40)).unwrap();
+        let out = tmp("fuzz-out");
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n.max(1) as u64) as usize
+        };
+        for format in [Format::Zip, Format::SevenZ, Format::Tar, Format::TarGz, Format::TarZst] {
+            let made = out.join(format!("made.{}", format.extension()));
+            compress(&[src.clone()], &made, format, 5, &mut |_| {}, &|| false).unwrap();
+            let valid = fs::read(&made).unwrap();
+            assert!(!list_with(&made, &Options::default()).unwrap().is_empty(), "{format:?} lists before it is changed");
+            let changed = out.join(format!("changed.{}", format.extension()));
+            for round in 0..1_000 {
+                let mut b = valid.clone();
+                for _ in 0..1 + next(8) {
+                    // the headers: the first 512 bytes, the last 256 (zip's and 7z's directories), or anywhere
+                    let i = match next(3) {
+                        0 => next(b.len().min(512)),
+                        1 => b.len() - 1 - next(b.len().min(256)),
+                        _ => next(b.len()),
+                    };
+                    b[i] = next(256) as u8;
+                }
+                if round % 10 == 0 {
+                    b.truncate(next(b.len()));
+                }
+                fs::write(&changed, &b).unwrap();
+                let listed = std::panic::catch_unwind(|| {
+                    let _ = list_with(&changed, &Options::default());
+                });
+                if listed.is_err() {
+                    let keep = out.join(format!("panic-{round}.{}", format.extension()));
+                    fs::copy(&changed, &keep).unwrap();
+                    panic!("{format:?}, round {round}: listing panicked; the archive is kept at {}", keep.display());
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(src.parent().unwrap());
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    /// The same for RAR (4 and 5, from tests/data) and ISO 9660 / UDF images (made by hadris' writers): the preview lists an
+    /// archive in a GPUI background task, where a panic ends the program. The changes go mostly where the headers are: a
+    /// RAR's first and last bytes, an image's volume descriptors and directories (from sector 16 on).
+    #[test]
+    fn fuzz_a_changed_rar_or_image_lists_without_a_panic() {
+        let out = tmp("fuzz-rar-iso");
+        let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
+        let mut inputs: Vec<(&str, Vec<u8>, usize)> = Vec::new();
+        for f in ["rar4-enc.rar", "generated/enc-files.rar", "volumes/vol-solid.rar"] {
+            inputs.push(("rar", fs::read(data.join(f)).unwrap(), 0));
+        }
+        make_iso(&out.join("j.iso"), true, true);
+        inputs.push(("iso", fs::read(out.join("j.iso")).unwrap(), 16 * 2048));
+        {
+            use hadris_fs::{Content, Node, Tree};
+            let mut tree = Tree::new();
+            tree.insert("a/b.txt", Node::file(Content::bytes("udf"))).unwrap();
+            let o = hadris_udf::UdfOptions::default().with_id(hadris_udf::UdfId::Volume, "UDF");
+            let file = fs::File::options().read(true).write(true).create(true).truncate(true).open(out.join("u.iso")).unwrap();
+            hadris_udf::sync::write(hadris_storage::host::FileDevice::new(file).unwrap(), &tree, &o).unwrap();
+        }
+        inputs.push(("iso", fs::read(out.join("u.iso")).unwrap(), 16 * 2048));
+        let mut x: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n.max(1) as u64) as usize
+        };
+        for (k, (ext, valid, headers)) in inputs.iter().enumerate() {
+            let made = out.join(format!("made{k}.{ext}"));
+            fs::write(&made, valid).unwrap();
+            assert!(list_with(&made, &Options::default()).is_ok_and(|l| !l.is_empty()), "input {k} lists before it is changed");
+            let changed = out.join(format!("changed{k}.{ext}"));
+            for round in 0..500 {
+                let mut b = valid.clone();
+                for _ in 0..1 + next(8) {
+                    let i = match next(3) {
+                        0 => headers + next(b.len().saturating_sub(*headers).min(if *headers > 0 { 16 * 2048 } else { 512 })),
+                        1 => b.len() - 1 - next(b.len().min(256)),
+                        _ => next(b.len()),
+                    };
+                    // a byte, or a field of all ones (a huge size or count)
+                    if next(4) == 0 {
+                        let end = (i + 4).min(b.len());
+                        b[i..end].fill(0xFF);
+                    } else {
+                        b[i] = next(256) as u8;
+                    }
+                }
+                if round % 10 == 0 {
+                    b.truncate(next(b.len()));
+                }
+                fs::write(&changed, &b).unwrap();
+                let listed = std::panic::catch_unwind(|| {
+                    let _ = list_with(&changed, &Options::default());
+                });
+                if listed.is_err() {
+                    let keep = out.join(format!("panic-{k}-{round}.{ext}"));
+                    fs::copy(&changed, &keep).unwrap();
+                    panic!("input {k}, round {round}: listing panicked; the archive is kept at {}", keep.display());
+                }
+            }
+        }
+        let _ = fs::remove_dir_all(&out);
+    }
+
+    #[test]
+    fn fuzz_member_names_never_leave_the_destination() {
+        const PIECES: &[&str] = &[
+            "/", "\\", ".", "..", " ", ":", "\0", "\t", "a", "b.txt", "CON", "nul", "Aux", "PRN", "COM", "lpt", "1", "9", "0", "¹", "³",
+            "⁴", "CONIN$", "conout$", "$", "Ş", "~", "?", "*", "C:", "\\\\?\\", "//", "./", "../",
+        ];
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        let dest = Path::new(r"C:\dest");
+        let (mut taken, mut renamed) = (0, 0);
+        for _ in 0..60_000 {
+            let name: String = (0..next(12)).map(|_| PIECES[next(PIECES.len())]).collect();
+            let Ok(Some(rel)) = sanitize(&name) else { continue };
+            taken += 1;
+            renamed += usize::from(rel.components().any(|c| c.as_os_str().to_string_lossy().ends_with('_')));
+            assert!(dest.join(&rel).starts_with(dest), "{name:?} -> {rel:?}");
+            for c in rel.components() {
+                let std::path::Component::Normal(c) = c else { panic!("{name:?} -> {rel:?}: {c:?}") };
+                let c = c.to_str().unwrap();
+                assert!(!c.contains([':', '\0', '/', '\\']), "{name:?} -> {c:?}");
+                assert!(!c.trim_end_matches(['.', ' ']).is_empty(), "{name:?} -> {c:?}");
+                assert_eq!(windows_safe(c), c, "{name:?}: {c:?} is still a device name");
+            }
+        }
+        // (the loop reached names that are kept, and device names among them)
+        assert!(taken > 5_000 && renamed > 100, "taken {taken}, renamed {renamed}");
+        // and the name decoding of zip members, on raw bytes
+        for _ in 0..20_000 {
+            let raw: Vec<u8> = (0..next(40)).map(|_| next(256) as u8).collect();
+            let _ = names::entry_name(&raw, std::borrow::Cow::Borrowed("?"));
+        }
+    }
+
     #[test]
     fn cancel_cleans_up() {
         let root = make_tree();

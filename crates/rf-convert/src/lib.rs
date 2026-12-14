@@ -16,6 +16,7 @@
 
 pub mod audio;
 pub mod doc;
+pub mod md_guard;
 mod doc_read;
 mod doc_write;
 pub mod pdf;

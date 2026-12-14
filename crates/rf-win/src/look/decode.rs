@@ -179,7 +179,7 @@ pub fn svg_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
         return None;
     }
     let bytes = std::fs::read(path).ok()?;
-    let decoded = std::panic::catch_unwind(|| svg(&bytes, size.max(16))).ok()?.ok()?;
+    let decoded = crate::panic_net::catch_unwind(|| svg(&bytes, size.max(16))).ok()?.ok()?;
     decoded.frames.into_iter().next().map(|(frame, _)| frame)
 }
 

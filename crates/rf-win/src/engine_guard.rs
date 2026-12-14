@@ -235,7 +235,7 @@ pub fn supervise_with<T: Send + 'static>(op: Op, life: Arc<Life>, limit: Duratio
     let (tx, rx) = std::sync::mpsc::channel::<anyhow::Result<T>>();
     let spawned = std::thread::Builder::new().name("rf-shell-engine".into()).spawn(move || {
         // (a panic inside the job must reach the caller as an error and not as a closed channel that looks like a stall)
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| Err(anyhow::anyhow!("the shell file engine's job panicked")));
+        let r = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(job)).unwrap_or_else(|_| Err(anyhow::anyhow!("the shell file engine's job panicked")));
         let _ = tx.send(r);
     });
     if let Err(e) = spawned {

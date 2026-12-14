@@ -366,13 +366,14 @@ impl HideWorld for RealWorld {
 static HIDING: AtomicBool = AtomicBool::new(false);
 
 /// A panic anywhere in the host (any thread) shows Explorer's taskbar again before the program unwinds, if hiding is on. The
-/// show is queued and returns at once. Safe to call more than once.
+/// show is queued and returns at once. Not for a panic caught by `panic_net::catch_unwind`: the host goes on hiding the taskbar
+/// (`guarded` shows it itself when the panic was in the hiding). Safe to call more than once.
 pub fn install_panic_restore() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            if HIDING.load(Ordering::SeqCst) {
+            if HIDING.load(Ordering::SeqCst) && !crate::panic_net::held() {
                 let _ = tbwin::sweep_show_all();
             }
             previous(info);
@@ -448,7 +449,7 @@ impl Ctx {
         if self.dead {
             return;
         }
-        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.ctl, &mut self.world)));
+        let r = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| f(&mut self.ctl, &mut self.world)));
         if r.is_err() {
             log::error!("taskbar hiding: an internal error; the Windows taskbar is shown again and hiding stops");
             let _ = tbwin::sweep_show_all();

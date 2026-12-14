@@ -143,9 +143,13 @@ pub fn local_name(part: &str) -> String {
         if s.is_empty() {
             s.push('_');
         }
-        let base = s.split('.').next().unwrap_or_default().to_ascii_uppercase();
-        let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL")
-            || (base.len() == 4 && (base.starts_with("COM") || base.starts_with("LPT")) && base.as_bytes()[3].is_ascii_digit());
+        // The same names Windows takes for a device as rf-archive's `windows_safe`: also with spaces before the extension
+        // (`NUL .txt`), the console's `CONIN$` / `CONOUT$`, and COM / LPT with a superscript digit, which Windows reads as the
+        // digit (`COM¹` is COM1). A file a peer named so was written to the device instead (plan item 2, docs/hardening-plan.th.md).
+        let base = s.split('.').next().unwrap_or_default().trim_end_matches(' ').to_ascii_uppercase();
+        let port = base.strip_prefix("COM").or_else(|| base.strip_prefix("LPT"));
+        let reserved = matches!(base.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+            || port.is_some_and(|n| (n.len() == 1 && n.as_bytes()[0].is_ascii_digit()) || matches!(n, "¹" | "²" | "³"));
         if reserved { format!("_{s}") } else { s }
     } else {
         part.to_string()
@@ -175,6 +179,14 @@ mod tests {
         assert_eq!(local_name("COM1.log"), "_COM1.log");
         assert_eq!(local_name("COMPUTER.txt"), "COMPUTER.txt");
         assert_eq!(local_name("..."), "_");
+        // what Windows also takes for a device
+        assert_eq!(local_name("COM¹"), "_COM¹");
+        assert_eq!(local_name("lpt³.txt"), "_lpt³.txt");
+        assert_eq!(local_name("NUL .txt"), "_NUL .txt");
+        assert_eq!(local_name("conin$"), "_conin$");
+        assert_eq!(local_name("CONOUT$.log"), "_CONOUT$.log");
+        assert_eq!(local_name("COM⁴"), "COM⁴", "only ¹ ² ³ stand for digits");
+        assert_eq!(local_name("COM12"), "COM12");
     }
 
     #[test]
@@ -183,5 +195,63 @@ mod tests {
         let json = serde_json::to_string(&h).unwrap();
         assert!(json.contains("\"kind\":\"send\""), "{json}");
         assert_eq!(serde_json::from_str::<Hello>(&json).unwrap(), h);
+    }
+
+    /// Paths and messages come from the other device. A fuzz loop with a fixed seed (a failure repeats): a path `safe_parts` keeps,
+    /// made into names with `local_name`, stays inside the destination, and on Windows is no device and needs no further fixing
+    /// (plan item 2, docs/hardening-plan.th.md). Random frames never panic the JSON reading.
+    #[test]
+    fn fuzz_paths_from_a_peer_stay_in_the_destination() {
+        const PIECES: &[&str] = &[
+            "/", "\\", ".", "..", " ", ":", "\0", "\t", "\u{7f}", "a", "b.txt", "CON", "nul", "Aux", "PRN", "COM", "lpt", "1", "0", "¹",
+            "³", "⁴", "CONIN$", "conout$", "$", "Ş", "<", ">", "|", "?", "*", "\"", "C:", "//", "./", "../",
+        ];
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        let dest = std::path::Path::new(if cfg!(windows) { r"C:\dest" } else { "/dest" });
+        let mut taken = 0;
+        for _ in 0..60_000 {
+            let path: String = (0..1 + next(10)).map(|_| PIECES[next(PIECES.len())]).collect();
+            let Some(parts) = safe_parts(&path) else { continue };
+            taken += 1;
+            let mut to = dest.to_path_buf();
+            for p in &parts {
+                let name = local_name(p);
+                assert_eq!(local_name(&name), name, "{path:?}: {name:?} would be fixed again");
+                if cfg!(windows) {
+                    assert!(!name.contains(['<', '>', ':', '"', '|', '?', '*', '\\']), "{path:?} -> {name:?}");
+                    assert!(!name.ends_with(['.', ' ']), "{path:?} -> {name:?}");
+                    // the device names Windows' own documentation lists ("Naming Files, Paths, and Namespaces"), written out here
+                    // apart from `local_name`
+                    let base = name.split('.').next().unwrap().trim_end_matches(' ').to_uppercase();
+                    let devices = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"].map(String::from).into_iter().chain(
+                        ["COM", "LPT"].iter().flat_map(|p| ["1", "2", "3", "4", "5", "6", "7", "8", "9", "¹", "²", "³"].map(|d| format!("{p}{d}"))),
+                    );
+                    assert!(!devices.into_iter().any(|d| d == base), "{path:?} -> {name:?} is a device");
+                }
+                to.push(name);
+            }
+            assert!(to.starts_with(dest), "{path:?} -> {to:?}");
+            for c in to.strip_prefix(dest).unwrap().components() {
+                assert!(matches!(c, std::path::Component::Normal(_)), "{path:?} -> {to:?}: {c:?}");
+            }
+        }
+        assert!(taken > 5_000, "taken {taken}");
+        // frames: random JSON-ish bytes for every message kind
+        let valid = serde_json::to_vec(&Hello { proto: 1, id: "x".into(), name: "n".into(), os: "windows".into(), purpose: Purpose::Send { items: vec![Item { path: "a".into(), size: 3, ..Default::default() }] } }).unwrap();
+        for _ in 0..20_000 {
+            let mut b = valid.clone();
+            for _ in 0..1 + next(6) {
+                let i = next(b.len());
+                b[i] = next(256) as u8;
+            }
+            b.truncate(1 + next(b.len()));
+            let _ = serde_json::from_slice::<Hello>(&b);
+        }
     }
 }

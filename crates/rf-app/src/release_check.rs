@@ -17,9 +17,10 @@
 //! Why signed: the `.sha256` sits in the same release, so whoever could replace the installer there (a stolen token, a broken
 //! workflow) could replace it too. The signing key is in no release and in no file of the repository, only in the release
 //! workflow's secrets, so a changed release cannot carry a valid signature. The signed text names the installer, and the installer's
-//! name the release's tag: an older signed installer put up under a newer tag is refused too. What it still does NOT prove: that the
-//! workflow itself built what it signed (the installers are not Authenticode-signed either). Nothing is installed without the user
-//! pressing the button.
+//! name the release's tag: an older signed installer put up under a newer tag is refused too. What it does NOT prove: that the
+//! workflow itself built what it signed (the installers are not Authenticode-signed either). The workflow records that in a build
+//! provenance attestation of each installer, which a person checks with `gh attestation verify` (SECURITY.md); this does not check
+//! it. Nothing is installed without the user pressing the button.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -213,13 +214,13 @@ pub fn parse_checksum(text: &str, file_name: &str) -> Option<String> {
 
 /// The public half of the key the release workflow signs each `.sha256` with: Ed25519, as `openssl pkey -pubout -outform DER` writes
 /// it (a 12-byte header, then the 32-byte key). The private half is only in the workflow's secrets (`RELEASE_SIGNING_KEY`).
-const RELEASE_KEY: &[u8] = include_bytes!("../assets/release-key.der");
+pub(crate) const RELEASE_KEY: &[u8] = include_bytes!("../assets/release-key.der");
 
 /// The DER header of an Ed25519 public key (SubjectPublicKeyInfo, OID 1.3.101.112).
 const ED25519_DER_HEADER: [u8; 12] = [0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00];
 
 /// Whether `sig` is the Ed25519 signature of `text` by `key` (in the DER form of [`RELEASE_KEY`]). Pure.
-fn signed_by(key: &[u8], text: &[u8], sig: &[u8]) -> bool {
+pub(crate) fn signed_by(key: &[u8], text: &[u8], sig: &[u8]) -> bool {
     let Some(raw) = key.strip_prefix(&ED25519_DER_HEADER[..]).filter(|k| k.len() == 32) else { return false };
     ring::signature::UnparsedPublicKey::new(&ring::signature::ED25519, raw).verify(text, sig).is_ok()
 }

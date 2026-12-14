@@ -382,7 +382,7 @@ pub fn usage() -> Option<(u64, u64)> {
         *g = Some(std::time::Instant::now());
         let s2 = s.clone();
         std::thread::spawn(move || {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s2.measure()));
+            let _ = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| s2.measure()));
         });
     }
     Some(s.known())
@@ -398,7 +398,7 @@ pub fn clear_async(dir: Option<PathBuf>) {
     std::thread::Builder::new()
         .name("rf-thumb-disk-clear".into())
         .spawn(move || {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.clear()));
+            let _ = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| s.clear()));
         })
         .ok();
 }
@@ -420,12 +420,12 @@ pub fn key_for(path: &Path, px: u32, fit: u32, kind: u8) -> Option<(Arc<Store>, 
 
 /// `get` that cannot take its caller down.
 pub fn get_safe(store: &Store, key: &Key) -> Option<Bgra> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| store.get(key))).ok().flatten()
+    crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| store.get(key))).ok().flatten()
 }
 
 /// `put` that cannot take its caller down.
 pub fn put_safe(store: &Store, key: &Key, b: &Bgra) {
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| store.put(key, b)));
+    let _ = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| store.put(key, b)));
 }
 
 #[cfg(test)]

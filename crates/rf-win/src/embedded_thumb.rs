@@ -82,7 +82,7 @@ pub fn thumbnail(path: &Path, size: u32) -> Option<Bgra> {
     file.read_exact(&mut jpeg).ok()?;
     let orientation = found.orientation;
     // (a broken preview must not take the worker down: a decoder's panic is an answer of "none" here)
-    std::panic::catch_unwind(move || {
+    crate::panic_net::catch_unwind(move || {
         let mut img = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).ok()?;
         if let Some(o) = image::metadata::Orientation::from_exif(orientation) {
             img.apply_orientation(o);

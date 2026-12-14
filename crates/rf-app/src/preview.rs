@@ -59,6 +59,8 @@ pub struct Preview {
     _task: Option<Task<()>>,
     /// Extension → a Windows preview handler exists (looked up off the UI thread).
     handlers: std::collections::HashMap<String, bool>,
+    /// The PDF shown with our own pages (`own_pdf`): the file on disk and its view.
+    pdf: Option<(PathBuf, Entity<crate::look::viewers::pdf::PdfView>)>,
     /// The pane's scrolling, for its scrollbar (issue 401: a long list of details went under the pane's edge with nothing to show
     /// that there was more).
     scroll: ScrollHandle,
@@ -173,7 +175,7 @@ fn table_preview(id: &'static str, text: &str, ext: &str, p: &Palette) -> AnyEle
     const CELL_CHARS: usize = 24;
     let text = text.trim_start_matches('\u{feff}');
     let sep = if ext == "tsv" || ext == "tab" { '\t' } else { detect(text) };
-    let (rows, _) = parse(text, sep, ROWS);
+    let (rows, _, _) = parse(text, sep, ROWS, COLS);
     let cut = |s: &str| -> String {
         let s = s.trim();
         if s.chars().count() > CELL_CHARS { format!("{}…", s.chars().take(CELL_CHARS - 1).collect::<String>()) } else { s.to_string() }
@@ -214,6 +216,7 @@ impl Preview {
             images,
             _task: None,
             handlers: Default::default(),
+            pdf: None,
             scroll: ScrollHandle::new(),
             host: None,
             occluded: false,
@@ -269,7 +272,8 @@ impl Preview {
         let cat = icons::category(&e);
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         let real = self.real_of(&path);
-        let handler = !self.occluded && real.is_some() && self.wants_handler(&path, &e, cx);
+        let pdf = self.own_pdf(real.as_ref(), &e, cx);
+        let handler = pdf.is_none() && !self.occluded && real.is_some() && self.wants_handler(&path, &e, cx);
         let text = self.text.as_ref().filter(|(tp, _)| *tp == path).map(|(_, t)| t.clone());
         // audio / video: our player, as in the pane
         let playable = !handler && self.playable(&path, &e);
@@ -291,6 +295,9 @@ impl Preview {
                     .size_full(),
                 )
                 .into_any_element()
+        } else if let Some(pdf) = pdf {
+            self.hide_host();
+            div().size_full().overflow_hidden().child(pdf).into_any_element()
         } else if handler {
             let me = cx.entity().downgrade();
             let hp = real.unwrap_or_else(|| path.clone());
@@ -727,6 +734,32 @@ impl Preview {
 
     /// Whether `path` should go to a Windows preview handler (Office, PDF, video, fonts…):
     /// everything we don't preview ourselves, when a handler is registered.
+    /// Our own pages for a PDF (`look::viewers::pdf::pane_view`), not Windows' preview handler: None when Settings asks for the
+    /// handler, or when the file can't be shown that way (damaged, a password), and the handler or the thumbnail shows it as before.
+    ///
+    /// WHY (the user, 2026-12-14, with a picture): the pane's PDF filled two thirds of its box, the rest black. The handler was
+    /// Nitro's, which Windows hands out for .pdf once Nitro is installed; opened on a 100 % screen beside a 150 % one, it laid its
+    /// page out that small. Each PDF program's handler draws its own way; ours look the same everywhere.
+    fn own_pdf(&mut self, real: Option<&PathBuf>, e: &Entry, cx: &mut Context<Self>) -> Option<Entity<crate::look::viewers::pdf::PdfView>> {
+        if e.is_dir() || e.is_cloud_placeholder() || &*e.ext != "pdf" || cx.global::<crate::settings::Settings>().preview_pdf_handler {
+            return None;
+        }
+        let real = real?;
+        if self.pdf.as_ref().is_none_or(|(p, _)| p != real) {
+            let view = crate::look::viewers::pdf::pane_view(real.clone(), cx);
+            // a file that turns out unreadable: the pane draws again, with the handler
+            cx.observe(&view, |_, v, cx| {
+                if v.read(cx).failed() {
+                    cx.notify();
+                }
+            })
+            .detach();
+            self.pdf = Some((real.clone(), view));
+        }
+        let (_, view) = self.pdf.as_ref()?;
+        (!view.read(cx).failed()).then(|| view.clone())
+    }
+
     fn wants_handler(&mut self, path: &Path, e: &Entry, cx: &mut Context<Self>) -> bool {
         if e.is_dir() || e.is_cloud_placeholder() || matches!(icons::category(e), Category::Image) || is_text_like(e) {
             return false;
@@ -843,6 +876,8 @@ impl Preview {
             return;
         }
         self.target = target;
+        // (the previous PDF's worker ends with its view)
+        self.pdf = None;
         self.changed_at = std::time::Instant::now();
         if let Some((_, e)) = &self.target {
             self.trace.selected(&e.ext, e.size);
@@ -953,10 +988,11 @@ impl Preview {
                     // inside an archive: the extracted copy (small members only)
                     let real = if p2.exists() { Some(p2) } else { crate::archive_view::real_copy(&p2) };
                     // (Markdown without HTML blocks: they close the app, see `html_blocks_as_text`; GitHub's alerts as titled quotes,
-                    // as DirectLook shows them, Discord 2026-12-09)
+                    // as DirectLook shows them, Discord 2026-12-09; and as plain text when the toolkit's reading of it would close the
+                    // app, see `rf_convert::md_guard`: a file only selected in the list is shown here)
                     real.and_then(|r| read_text_head(&r)).map(|t| {
                         use crate::look::viewers::markdown::{github_alerts, html_blocks_as_text};
-                        if md { html_blocks_as_text(&github_alerts(&t)) } else { t }
+                        if md { rf_convert::md_guard::for_view(html_blocks_as_text(&github_alerts(&t))) } else { t }
                     })
                 });
                 self._task = Some(cx.spawn(async move |this, cx| {
@@ -1140,7 +1176,8 @@ impl Render for Preview {
         let cat = icons::category(&e);
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
         let real = self.real_of(&path);
-        let handler = !self.occluded && real.is_some() && self.wants_handler(&path, &e, cx);
+        let pdf = self.own_pdf(real.as_ref(), &e, cx);
+        let handler = pdf.is_none() && !self.occluded && real.is_some() && self.wants_handler(&path, &e, cx);
         let playable = !handler && self.playable(&path, &e);
         let video = matches!(cat, Category::Video);
         let video_on = playable && video && !self.occluded && self.player.as_ref().is_some_and(|pl| pl.path == path && pl.started);
@@ -1169,6 +1206,17 @@ impl Render for Preview {
                     )
                     .size_full(),
                 )
+                .into_any_element()
+        } else if let Some(pdf) = pdf {
+            // our own pages, in the handler's box
+            self.hide_host();
+            div()
+                .w_full()
+                .map(|d| if fill { d.flex_1().min_h(px(232.)) } else { d.h(px(420.)) })
+                .overflow_hidden()
+                .rounded(theme::RADIUS)
+                .bg(p.hover)
+                .child(pdf)
                 .into_any_element()
         } else if handler {
             // a Windows preview handler draws here (in its own window, kept over this box)
