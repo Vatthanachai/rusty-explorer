@@ -2,22 +2,23 @@
 
 ข้อเสนอ ณ วันที่ 14 ธันวาคม 2026 ขอบเขตตาม [SECURITY.md](../SECURITY.md) ได้แก่ไฟล์และโฟลเดอร์ที่มาจากที่อื่น (archive, Git repo, ไฟล์ที่ preview) การนำเข้า settings, dialog Open/Save ที่ทำงานอยู่ในโปรแกรมอื่น, Ferry ในเครือข่าย, ตัวช่วยสิทธิ์ผู้ดูแล, การอัปเดต และ add-on แต่ละงานแยกเป็น PR ของตัวเองบน `develop` ก่อนเริ่มแต่ละงานให้อ่านโค้ดใน `develop` ล่าสุดอีกครั้ง เพราะจุดที่ระบุด้านล่างอาจถูกแก้ไปแล้ว
 
-## สถานะและงานคงเหลือ (อัปเดต 14 ธันวาคม 2026)
+## สถานะและงานคงเหลือ (อัปเดต 16 ธันวาคม 2026 หลังออก 1.2.4)
 
-เสร็จแล้ว 9 จาก 14 ข้อ (1, 2, 4, 5, 6, 7, 8, 11 และ 14) ส่วนข้อ 3 และ 9 เสร็จเกือบหมด รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
+เสร็จแล้ว 10 จาก 16 ข้อ (1, 2, 4, 5, 6, 7, 8, 9, 11 และ 14) ส่วนข้อ 3 เสร็จเกือบหมด รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog ข้อ 15 และ 16 เพิ่มจากการทบทวนรอบ 1.2.4 (ข้อ 12) รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
 
 | ข้อ | งานที่เหลือ | ใครทำ / เมื่อไร |
 |---|---|---|
 | 3 | PDF (Windows.Data.Pdf), ฟอนต์ (DirectWrite) และรูป (WIC) ยังอ่านในโปรเซสของแอป ถ้าตัวอ่านของ Windows พัง แอปปิดตาม ทางแก้คือย้ายไป helper process | งานใหญ่ ยังไม่ได้เริ่ม |
-| 9 | ตรวจ Setup.exe ของ release จริงด้วย `gh attestation verify ... --signer-workflow .../fork-release.yml` | ทำได้เมื่อออก release ถัดไป (1.2.4) แล้วค่อยติ๊ก |
 | 10 | Authenticode ของ installer และ exe | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 14 ธันวาคม 2026: โปรเจกต์ยังไม่มีรายได้) |
-| 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ครั้งแรกตอนออก 1.2.4 |
+| 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ทบทวนรอบ 1.2.4 แล้ว รอบถัดไปตอนออก release ถัดไป |
 | 13 | เปลี่ยน `chrono` และ `ttf-parser` ที่เลิกดูแลแล้ว | **ต้องถามก่อน** เพราะเพิ่ม dependency ใหม่ |
+| 15 | คัดแยก alert ของ CodeQL 34 รายการใน `rf-win` | ยังไม่ได้เริ่ม |
+| 16 | release ไม่เคยถูกส่งไปสแกนที่ VirusTotal เพราะ `fork-release.yml` ไม่ได้เรียก `virustotal.yml` | ยังไม่ได้เริ่ม |
 
 สิ่งที่ต้องทำเองก่อนเปิดใช้ส่วนที่เกี่ยวข้อง:
 
 - **add-on** (ปิดอยู่ใน build นี้) ผู้ถือกุญแจส่วนตัวของ release ต้องลงลายเซ็น `addons.json` เป็น `addons.json.sig` ทุกครั้งที่แก้ (ข้อ 8)
-- **release ถัดไป** ตรวจ attestation ตามคำสั่งใน SECURITY.md (ข้อ 9)
+- **ทุก release** ตรวจไฟล์ที่ปล่อยด้วย checksum, ลายเซ็นของ `.sha256` และ attestation ตามคำสั่งใน SECURITY.md (ข้อ 9 และ 12)
 
 ## สิ่งที่มีอยู่แล้ว (ไม่ต้องทำซ้ำ)
 
@@ -172,13 +173,14 @@
     - add-on ที่ติดตั้งแล้วไม่ได้อ่านรายการ (`installed`, `program` อ่านแค่ `installed.json`) จึงไม่กระทบ
     - **ยังค้าง** add-on ปิดอยู่ในรุ่นนี้ (`ENABLED = false`) และ `addons.json` ยังว่าง ถ้าจะเปิดใช้ ผู้ถือกุญแจส่วนตัวต้องลงลายเซ็นรายการทุกครั้งที่แก้ (`openssl pkeyutl -sign -inkey <key> -rawin -in addons.json -out addons.json.sig`) ทางทดสอบใช้ `RUSTY_EXPLORER_ADDONS_KEY` ชี้กุญแจสาธารณะของตัวเองได้ ยังไม่ได้ลองดึงรายการจริงผ่านเครือข่าย เพราะ add-on ปิดอยู่
 
-- [ ] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
+- [x] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
   - เพิ่ม `actions/attest-build-provenance` (pin SHA) ให้ Setup.exe ใน `fork-release.yml` และเขียนวิธีตรวจด้วย `gh attestation verify` ไว้ใน SECURITY.md
   - **เกณฑ์รับงาน** release ทดลองบน tag ทดสอบมี attestation และตรวจผ่าน
   - **ทำแล้ว (14 ธันวาคม 2026)** job `build` ของ `fork-release.yml` มีขั้น `actions/attest-build-provenance` (pin ที่ v4.2.2, `4d101475`) ให้ Setup.exe และ Portable.zip ของทั้งสอง architecture โดยให้สิทธิ์ `id-token: write` และ `attestations: write` เฉพาะ job นี้ ส่วน SECURITY.md มีหัวข้อ "Checking a download" (ทั้ง `gh attestation verify` และการตรวจลายเซ็นด้วย openssl) และ release note บอกวิธีตรวจ
     - **ลองด้วย workflow ชั่วคราว** branch ทดสอบที่มี workflow เล็ก ๆ ใช้ action ตัวเดียวกัน (pin เดียวกัน) และสิทธิ์เดียวกัน กับไฟล์ชื่อแบบ Setup.exe สร้าง attestation ได้ (บันทึกใน Rekor) แล้ว `gh attestation verify` ผ่านทั้งใน job และบนเครื่องนี้ โดยระบุ workflow, branch, commit และ runner ของ GitHub ส่วนไฟล์ที่ถูกแก้ 1 byte ไม่มี attestation จึงไม่ผ่าน ลบ branch ทดสอบแล้ว (record ของ attestation ยังอยู่ใน repo แต่ไม่ผ่านเมื่อระบุ workflow ของ release)
     - **พบระหว่างลอง** ถ้าไม่ใส่ `--signer-workflow` ไฟล์ที่ workflow ใดก็ได้ใน repo สร้าง attestation ไว้ก็ผ่าน (ไฟล์ทดสอบผ่าน) เมื่อระบุ `fork-release.yml` ไฟล์ทดสอบไม่ผ่าน คำสั่งใน SECURITY.md, release note และคอมเมนต์ใน workflow จึงใส่ `--signer-workflow` ด้วย
     - **ยังไม่ได้ตรวจกับ release จริง** `fork-release.yml` รันเฉพาะ tag ที่ตรงกับเวอร์ชันของ rf-app จึงยังไม่ติ๊ก จนกว่า Setup.exe ของ release ถัดไปจะตรวจผ่านด้วยคำสั่งใน SECURITY.md
+  - **ตรวจกับ release จริงแล้ว (16 ธันวาคม 2026)** ดาวน์โหลดไฟล์ทั้ง 12 ไฟล์ของ v1.2.4 จาก GitHub แล้ว Setup.exe และ Portable.zip ทั้ง x64 และ ARM64 ผ่าน `gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml` ครบทั้ง 4 ไฟล์ และตรงกับ `.sha256` ของตัวเอง ส่วน `.sha256` ทุกไฟล์ผ่านการตรวจลายเซ็นด้วย `crates/rf-app/assets/release-key.der` ส่วน `.sha256` ที่ถูกแก้ 1 ตัวอักษรไม่ผ่าน exe ใน Portable.zip ของ x64 เป็นเวอร์ชัน 1.2.4 ทุกตัว ยกเว้น `Update.exe` ซึ่งเป็นของ Velopack (1.2.161) ยังไม่ได้ติดตั้ง Setup.exe จริง
 
 - [ ] **10. Authenticode** installer และ exe ยังไม่ได้ลงลายเซ็น จึงเจอ SmartScreen และ Windows ใช้ชื่อผู้เผยแพร่ตัดสินไม่ได้
   - เป็นการตัดสินใจเรื่องค่าใช้จ่ายของเจ้าของโปรเจกต์ (Azure Trusted Signing, ใบรับรอง OV หรือ SignPath สำหรับโอเพนซอร์ส) จึงยังไม่ใช่งานเขียนโค้ด ให้ตัดสินใจก่อนแล้วค่อยเพิ่มขั้นตอนใน `fork-release.yml`
@@ -189,6 +191,7 @@
 - [x] **11. รายการตรวจสำหรับ PR ที่แตะ attack surface** เพิ่มหัวข้อสั้น ๆ ใน CONTRIBUTING.md ว่า PR ที่รับข้อมูลจากภายนอก (ไฟล์, เครือข่าย, pipe, settings) ต้องมี test ของ input ที่เสีย และห้าม `unwrap` กับข้อมูลนั้น
   - **ผล (14 ธันวาคม 2026)** เพิ่มหัวข้อ "Changes that read data from outside" ใน CONTRIBUTING.md (test ของ input ที่เสียพร้อมตัวอย่าง fuzz loop, ห้าม `unwrap`/`expect` และ index ที่ไม่ตรวจ, จำกัดขนาดก่อนจองหน่วยความจำ, ทำนอก UI thread) และบรรทัดชี้ไปหัวข้อนั้นใน AGENTS.md
 - [ ] **12. ทบทวนแผนนี้ทุกรอบ release** อัปเดตสถานะของแต่ละข้อ และเพิ่มข้อใหม่จากรายงานทาง security advisory
+  - **รอบ 1.2.4 (16 ธันวาคม 2026)** ไม่มี security advisory ของ repo และ `cargo deny check advisories` ผ่าน (รายการใน `ignore` ยังเป็นแค่ 2 crate ของข้อ 13) ไฟล์ของ release ตรวจผ่านครบ (ข้อ 9) ข้อ 3, 10 และ 13 สถานะเดิม พบงานใหม่ 2 ข้อคือข้อ 15 (CodeQL) และข้อ 16 (VirusTotal) ส่วน Dependabot alerts ปิดอยู่ใน repo จึงไม่มีข้อมูลจากทางนั้น
 - [ ] **13. เปลี่ยน crate ที่เลิกดูแลแล้ว** พบจากข้อ 1 (`cargo deny` วันที่ 14 ธันวาคม 2026) ตอนนี้ใส่ไว้ใน `ignore` ของ `deny.toml` พร้อมเหตุผล ทั้งสองตัวไม่มีช่องโหว่ที่รู้จัก ถ้าภายหลังมีช่องโหว่ advisory ใหม่จะทำให้ CI ไม่ผ่านเอง
   - `chrono` (RUSTSEC-2026-0543) ใช้ใน `rf-core`, `rf-win`, `rf-archive` และ `rf-app` ทางเลือกคือ `jiff` หรือ `time` แยกทำทีละ crate
   - `ttf-parser` (RUSTSEC-2026-0192) ใช้อ่านชื่อฟอนต์ใน `rf-app` และ `rf-convert` ทางเลือกคือ `skrifa`
@@ -196,6 +199,17 @@
 - [x] **14. panic ที่ถูกจับได้ไม่ควรถอด Dock และคืน taskbar** พบระหว่างทำข้อ 3 panic hook ของ `rf-win/src/dock/system.rs` (`remove_registered_bar`) และ `taskbar_hide.rs` (`sweep_show_all`) ทำงานกับทุก panic รวมถึงตัวที่ `catch_unwind` จับได้ เช่นใน thumbnail store หรือตัวแปลงรูป หรือ thread ตรวจ Markdown ในข้อ 3 ผลคือไฟล์เสียไฟล์เดียวทำให้ Dock หลุดจาก appbar ได้ทั้งที่แอปยังทำงานอยู่ ควรทำแค่ตอนโปรเซสกำลังจะจบจริง เช่นตรวจว่าเป็น thread หลัก หรือย้ายไปไว้ใน handler ตอนปิดโปรแกรม ต้องวัดก่อนว่าเกิดจริงบนเครื่อง
 
   - **ผล (14 ธันวาคม 2026)** Dock ทำงานในโปรเซสของตัวเอง (`rustyfiles --dock`) และ hook ทั้งสองตัวติดตั้งเมื่อ Dock หรือการซ่อน taskbar เริ่มเท่านั้น panic จาก preview ของไฟล์ในหน้าต่างหลักจึงไม่ถึง hook นี้ ที่ถึงได้คือ panic ที่ถูกจับในโปรเซสของ Dock เอง เช่น thumbnail cache, SVG ของไอคอน, glass และตัวซ่อน taskbar test ที่ลงทะเบียน band ปลอมแล้วจับ panic ด้วย `catch_unwind` **ยืนยันว่า** band ถูกคืนให้ Explorer ทั้งที่ Dock ยังทำงานอยู่ **แก้แล้ว** ด้วย `rf_win::panic_net::catch_unwind` ซึ่งทำเครื่องหมาย thread ไว้ระหว่างที่รัน และ hook ทั้งสองข้ามการเก็บกวาดเมื่อ panic ถูกจับไว้ จุดที่ใช้ `catch_unwind` ใน rf-win และ `video_thumb_helper` เปลี่ยนมาใช้ตัวนี้ทั้งหมด panic ที่ไม่มีใครจับยังคืน band และ taskbar เหมือนเดิม (มี test) ยังไม่ได้ลองกับ Dock จริงบนหน้าจอ เพราะจะไปจอง band บนเดสก์ท็อปของผู้ใช้ และ panic ใน thread ที่ถูกรอด้วย `join` (เช่นตัวตรวจ Markdown) ยังไม่นับว่าถูกจับ แต่ตัวนั้นทำงานในหน้าต่างหลัก ไม่ใช่ใน Dock
+- [ ] **15. คัดแยก alert ของ CodeQL** พบจากข้อ 12 รอบ 1.2.4 CodeQL default setup เริ่มสแกน `main` วันที่ 15 ธันวาคม 2026 และเปิด alert ไว้ 34 รายการ ทั้งหมดอยู่ใน `rf-win`
+  - `rust/cleartext-logging` 15 รายการ (`tray_wire/dump.rs` 11, `weather_location.rs` 2, `dock/startuser.rs` 1, `examples/weather_location_probe.rs` 1)
+  - `rust/access-invalid-pointer` 11 รายการ (`sysstatus/wifi.rs` 5, `signature.rs` 2, `security.rs` 2, `credentials.rs` 1, `bench.rs` 1)
+  - `rust/hard-coded-cryptographic-value` 8 รายการ ทั้งหมดอยู่ใน `sysstatus/wifi.rs`
+  - **ดูแล้วบางส่วน (16 ธันวาคม 2026)** ตัวอย่างที่เปิดดูดูเหมือน false positive ทั้งหมด: รหัสผ่าน Wi-Fi ใน `wifi.rs` เป็นค่าใน test ของ `profile_xml`, ที่ `dump.rs` และ `weather_location.rs` เป็น `assert!` ใน test และที่ `wifi.rs:227` เป็น `slice::from_raw_parts` บนหน่วยความจำที่ `WlanEnumInterfaces` คืนมา โดยมีคอมเมนต์ `SAFETY` อยู่แล้ว ยังไม่ได้ดูทุกรายการ โดยเฉพาะ `dock/startuser.rs`, `credentials.rs` และ `signature.rs`
+  - **เกณฑ์รับงาน** แต่ละรายการถูกแก้ หรือถูก dismiss บน GitHub พร้อมเหตุผล (false positive / used in tests) ไม่ปิดทั้งหมดในครั้งเดียวโดยไม่ได้ดู
+- [ ] **16. สแกน release ที่ VirusTotal** พบจากข้อ 12 รอบ 1.2.4 `virustotal.yml` ไม่เคยรันเลย เพราะตัวที่เคยเรียกคือ `release.yml` เดิม ซึ่งถูกลบไปแล้ว ส่วน `fork-release.yml` ไม่ได้เรียก ตอนนี้ secret `VT_API_KEY` มีแล้ว (ตั้งเมื่อ 11 ธันวาคม 2026)
+  - ให้ `fork-release.yml` เรียก `./.github/workflows/virustotal.yml` พร้อม `tag` หลัง publish
+  - ลิงก์ Deployments หาไฟล์ที่ลงท้าย `win-Setup.exe` แต่ชื่อไฟล์จริงเป็น `…-win-x64-Setup.exe` จึงไปได้ไฟล์แรกแทน
+  - เมื่อสแกนจริงแล้ว ให้ใส่ประโยคเรื่องผลสแกนกลับเข้า README
+  - **เกณฑ์รับงาน** สั่งรันเองกับ `v1.2.4` แล้ว release note มีลิงก์ผลสแกนของทั้ง 4 ไฟล์
 ## วิธีทำงาน
 
 - หนึ่งข้อต่อหนึ่ง branch (`fix/...` หรือ `feature/...`) และหนึ่ง PR ห้ามรวมการจัดรูปแบบโค้ด
