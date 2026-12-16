@@ -11,6 +11,22 @@ use crate::look::viewer::{Prepared, Probe, Viewer};
 
 const EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
 const SIZES: &[f32] = &[12.0, 18.0, 24.0, 36.0, 48.0, 72.0];
+/// The size of the alphabet line.
+const ALPHABET_SIZE: f32 = 28.0;
+const ALPHABET: &str = "AaBbCcÇçDdEeFfGgĞğHhIıİiJjKkLlMmNnOoÖöPpRrSsŞşTtUuÜüVvYyZz 0123456789";
+const PANGRAM: &str = "Pijamalı hasta yağız şoföre çabucak güvendi. The quick brown fox jumps over the lazy dog.";
+/// What the viewer draws in the font, for the look helper's check (`look_proc::font_check`).
+pub(crate) const SAMPLES: &[&str] = &[ALPHABET, PANGRAM];
+
+/// Whether the viewer takes a file of this (lowercase) extension.
+pub(crate) fn handles_ext(ext: &str) -> bool {
+    EXTENSIONS.contains(&ext)
+}
+
+/// The sizes the helper checks the font at: the viewer's, on a screen at 100% and at 200%.
+pub(crate) fn probe_sizes() -> Vec<f32> {
+    SIZES.iter().chain([&ALPHABET_SIZE]).flat_map(|s| [*s, s * 2.0]).collect()
+}
 
 #[derive(Default)]
 pub struct FontViewer {
@@ -70,7 +86,7 @@ impl Viewer for FontViewer {
         -4
     }
     fn can_handle(&self, f: &Probe) -> bool {
-        f.is_file() && EXTENSIONS.contains(&f.ext.as_str())
+        f.is_file() && handles_ext(&f.ext)
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
         let path = f.path.clone();
@@ -78,6 +94,15 @@ impl Viewer for FontViewer {
             let task = cx.background_spawn(async move {
                 let data = super::read_whole(&path)?;
                 let info = read_info(&data).ok_or_else(|| crate::t!("Yazı tipi okunamadı").to_string())?;
+                // DirectWrite (Windows' font reader, not our code) loads and draws the font in the look helper first: a font that
+                // makes it crash or hang ends the helper, not DirectLook (hardening plan, item 3)
+                match crate::look_proc::font_check(&path, &data) {
+                    crate::look_proc::FontCheck::Passed | crate::look_proc::FontCheck::NoHelper => {}
+                    crate::look_proc::FontCheck::Unreadable => return Err(crate::t!("Yazı tipi okunamadı").to_string()),
+                    crate::look_proc::FontCheck::Refused => {
+                        return Err(crate::t!("Windows'un yazı tipi okuyucusu bu dosyada durdu; dosya bozuk olabilir.").to_string());
+                    }
+                }
                 Ok::<_, String>((data, info))
             });
             cx.spawn(async move |this, cx| {
@@ -119,8 +144,8 @@ impl Render for FontView {
             .child(
                 div()
                     .font_family(info.family.clone())
-                    .text_size(px(28.))
-                    .child("AaBbCcÇçDdEeFfGgĞğHhIıİiJjKkLlMmNnOoÖöPpRrSsŞşTtUuÜüVvYyZz 0123456789"),
+                    .text_size(px(ALPHABET_SIZE))
+                    .child(ALPHABET),
             );
         for size in SIZES {
             col = col.child(
@@ -135,7 +160,7 @@ impl Render for FontView {
                             .text_size(px(*size))
                             .whitespace_nowrap()
                             .overflow_hidden()
-                            .child("Pijamalı hasta yağız şoföre çabucak güvendi. The quick brown fox jumps over the lazy dog."),
+                            .child(PANGRAM),
                     ),
             );
         }

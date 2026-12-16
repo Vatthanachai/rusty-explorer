@@ -118,7 +118,18 @@
     - `RUSTY_EXPLORER_LOOK_HELPER_TEST=crash`: helper ตาย DirectLook ไม่ปิดและตอบสนอง log บอกว่าไฟล์ทำให้ reader หยุด viewer ค้างที่ thumbnail ขนาด 256 ของ shell ที่ได้มาก่อน ปิด DirectLook แล้วไม่มี helper ค้าง
   - **ช่องที่ยังเปิดอยู่** ตัวดูรูปขอ thumbnail ของ shell (`thumbs::get_image`, 256 px) ก่อนถอดรูปจริงเพื่อให้มีภาพทันที shell อ่านด้วย WIC ในโปรเซส DirectLook ไฟล์ที่ทำให้ codec ตายจึงยังทำให้ DirectLook ตายได้ทางนี้ thumbnail ของรายการไฟล์ในแอปก็เป็นทางเดียวกัน ควรตัดสินใจใน T7 ว่าจะย้ายการขอ thumbnail ของ shell ด้วยหรือไม่
   - **ยังไม่ได้ลอง** HEIC และ RAW จริง (ต้องมี codec จาก Store), hang test ใน DirectLook (60 วินาที), รูปที่ image crate อ่านไม่ได้เพราะไฟล์เสีย (ไปถึง WIC แล้วได้ "nothing"), release build, ARM64
-- [ ] **T5. ฟอนต์** helper ตรวจด้วย DirectWrite ก่อน `add_fonts`
+- [x] **T5. ฟอนต์** helper ตรวจด้วย DirectWrite ก่อน `add_fonts`
+  - **ทำแล้ว (16 ธันวาคม 2026)** viewer ฟอนต์ของ DirectLook ถาม helper ผ่าน op ใหม่ `FontProbe` ก่อน `add_fonts` helper อ่านไฟล์และตรวจด้วย `rf_win::font_probe::probe` ซึ่งทำตามทางของ GPUI (`direct_write.rs` ของ fork): font file ในหน่วยความจำ → font set → collection, จัดวางข้อความตัวอย่างด้วย text layout (ตาราง GSUB/GPOS) และวาดทุกตัวอักษรของข้อความตัวอย่างด้วย `CreateGlyphRunAnalysis` + `CreateAlphaTexture` ทุกขนาดที่ viewer ใช้ ที่ 100% และ 200% ข้อความตัวอย่างกับขนาดเป็นค่าคงที่ที่ viewer และ helper ใช้ร่วมกัน (`SAMPLES`, `probe_sizes`)
+    - helper ตอบจำนวน face กับ hash ของไฟล์ (`content_hash`) แอปเทียบกับ hash ของข้อมูลที่ตัวเองอ่าน กันไฟล์ถูกเปลี่ยนระหว่างที่ helper ตรวจกับตอนที่แอปโหลด
+    - ผล: ผ่านหรือไม่มี helper → `add_fonts` เหมือนเดิม, DirectWrite ไม่รับเป็นฟอนต์หรือไฟล์เปลี่ยน → "Yazı tipi okunamadı" (ข้อความเดิม), ไฟล์ทำให้ helper ตายหรือค้าง → ข้อความใหม่ "Windows' font reader stopped on this file; it may be damaged." (ภาษาตุรกีใน `t!` ผมเขียนเอง ควรให้ผู้ดูแลตรวจ) ใช้ pool เดียวกับการดูรูป (รอได้ 60 วินาที)
+    - เพิ่ม feature `Win32_Graphics_DirectWrite` ให้ crate `windows` ที่มีอยู่ ไม่ใช่ dependency ใหม่ `Cargo.lock` ไม่เปลี่ยน
+    - **ข้อจำกัด** เป็นการตรวจ ไม่ใช่การรับประกัน: GPUI อาจวาดต่างจากที่ตรวจ เช่นขนาดที่ไม่ใช่ 100% หรือ 200% (จอ 150% วาดที่ขนาด x1.5), ตัวอักษรสี (emoji), การวาดแบบ grayscale ซึ่งใช้ outline และ hinting ชุดเดียวกับ ClearType ที่ตรวจ
+  - **วัด (เวลาตรวจต่อฟอนต์ ไม่รวมเปิด helper)** รุ่นแรกที่ตรวจทุก face รวมตัวหนาและตัวเอียงที่ DirectWrite จำลอง, จัดวางทุกขนาด และวาดทั้ง grayscale และ ClearType ใช้ 360–910 ms (debug) จึงลดเหลือ face จริงเท่านั้น, จัดวางครั้งเดียวต่อข้อความ และวาดแบบ ClearType อย่างเดียว ผล release build: arial 71 ms, segoeui 58 ms, seguiemj (emoji 12 MB) 58 ms, msyh.ttc (19 MB, 2 face) 110 ms เวลาเกือบทั้งหมดอยู่ใน DirectWrite (วาดขนาดเดียว 6–13 ms), hash ใช้ 0.2–4.8 ms ฟอนต์แรกบวกเวลาเปิด helper อีกราว 25–70 ms ระหว่างนั้น viewer แสดง "Açılıyor…" ตามเดิม ถ้าเจ้าของโปรเจกต์เห็นว่าช้าไป ทางลดคือส่งตัวคูณ DPI ของหน้าต่างไปให้ helper ตรวจเฉพาะขนาดที่จะวาดจริง
+  - **ลองบนหน้าต่างจริง (Windows 11 26300, debug build, โปรไฟล์แยก)**
+    - Leelawadee (สำเนา): DirectLook เปิด `directlook.exe --look-helper` แล้วแสดงฟอนต์ครบทุกขนาด
+    - `RUSTY_EXPLORER_LOOK_HELPER_TEST=crash`: helper ตาย DirectLook ไม่ปิดและตอบสนอง แสดงข้อความ "Windows' font reader stopped on this file; it may be damaged." ปิดแล้วไม่มี helper ค้าง
+    - test: rf-win `font_probe` (Arial ได้ 1 face, ไม่ใช่ฟอนต์/ว่าง/หัวแล้วตัด เป็น error), helper ตอบ hash ที่ตรงกับข้อมูล, ไฟล์ .otf ปลอมได้ "nothing", ไฟล์ .txt ถูกปฏิเสธ
+  - **ยังไม่ได้ลอง** ฟอนต์ที่เสียจริงหรือฟอนต์ที่ทำให้ DirectWrite พังจริง (ไม่มีตัวอย่างในมือ), hang test (60 วินาที), ฟอนต์ variable, จอ 150% ที่ขนาดจริงไม่ตรงกับที่ตรวจ, release build ของแอป, ARM64
 - [ ] **T6. ตัวแปลง** `convert_pdf_pages` และการแปลงรูป (`rf_win::convert`) ย้ายไปทำใน helper ตามแบบ `--document-helper` (ตัดสินใจหลัง T4 ว่าใช้ helper ตัวเดียวกันหรือแยก)
 - [ ] **T7. ปิดงาน** ลองชุดไฟล์ทดสอบบนหน้าต่างจริงทั้งหมดอีกรอบ วัดหน่วยความจำของ helper อัปเดตข้อ 3 ในแผน hardening
 

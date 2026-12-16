@@ -87,6 +87,7 @@ fn allowed(req: &Request) -> bool {
         Op::Picture => rf_win::pane_picture::handles(path),
         // (WIC tells the kind by the file's content, and any file the viewer could not read otherwise is offered to it)
         Op::WicFrame => true,
+        Op::FontProbe => crate::look::viewers::font::handles_ext(&ext),
         Op::PdfSizes | Op::PdfRender => false,
     };
     kind && path.is_absolute()
@@ -142,6 +143,16 @@ fn answer(req: &Request, doc: &mut Option<Pdf>) -> Reply {
             picture(pdf.render(req.a, page_width(req.b)).ok())
         }
         Op::Picture => picture(rf_win::pane_picture::decode(&req.path, req.a.clamp(16, crate::look_proc::MAX_PICTURE_SIDE)).ok()),
+        Op::FontProbe => match crate::look::viewers::read_whole(&req.path) {
+            Ok(data) => match rf_win::font_probe::probe(&data, crate::look::viewers::font::SAMPLES, &crate::look::viewers::font::probe_sizes()) {
+                Ok(faces) => {
+                    let h = crate::look_proc::content_hash(&data);
+                    Reply::Numbers(vec![faces, h as u32, (h >> 32) as u32])
+                }
+                Err(_) => Reply::Nothing,
+            },
+            Err(_) => Reply::Nothing,
+        },
         Op::WicFrame => match rf_win::look::decode::wic_here(&req.path, req.a.clamp(1, rf_win::look::decode::WIC_READER_MAX_SIDE)) {
             Ok(d) => sized(d.width, d.height, d.frames.into_iter().next().map(|(p, _)| p)),
             Err(_) => Reply::Nothing,
@@ -376,6 +387,33 @@ mod tests {
         assert!(allowed(&ask(&text, 100)), "any file is offered to WIC");
         assert_eq!(answer(&ask(&text, 100), &mut doc), Reply::Nothing);
         assert!(!allowed(&ask(&dir.join("missing.heic"), 100)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A font is loaded and drawn and answered with its hash (the viewer's check that it loads the same bytes); a file that is no
+    /// font gives nothing; only the font viewer's kinds are taken.
+    #[test]
+    fn a_font_is_checked_and_answered_with_its_hash() {
+        let dir = std::env::temp_dir().join(format!("rf-look-helper-font-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ask = |p: &Path| Request { op: Op::FontProbe, path: p.to_path_buf(), a: 0, b: 0 };
+        let mut doc = None;
+        let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+        if let Ok(data) = std::fs::read(Path::new(&windir).join(r"Fonts\arial.ttf")) {
+            let font = dir.join("Arial copy.TTF");
+            std::fs::write(&font, &data).unwrap();
+            assert!(allowed(&ask(&font)));
+            let v = numbers(answer(&ask(&font), &mut doc));
+            assert!(v[0] >= 1, "faces");
+            assert_eq!(u64::from(v[1]) | (u64::from(v[2]) << 32), crate::look_proc::content_hash(&data));
+        }
+        let fake = dir.join("fake.otf");
+        std::fs::write(&fake, b"OTTO and then nothing a font has").unwrap();
+        assert!(allowed(&ask(&fake)));
+        assert_eq!(answer(&ask(&fake), &mut doc), Reply::Nothing);
+        let text = dir.join("notes.txt");
+        std::fs::write(&text, b"hello").unwrap();
+        assert!(!allowed(&ask(&text)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
