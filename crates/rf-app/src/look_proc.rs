@@ -74,6 +74,9 @@ pub enum Op {
     PdfSizes = 3,
     /// Page `a` of the open document drawn `b` pixels wide: a picture, or nothing.
     PdfRender = 4,
+    /// The picture file `path` (a JPEG, PNG and the other kinds `rf_win::pane_picture` reads with WIC) for the preview pane, upright,
+    /// its long side `a` pixels at most: a picture, or nothing when WIC cannot read it.
+    Picture = 5,
 }
 
 /// How many page sizes one `PdfSizes` asks for at most.
@@ -86,13 +89,14 @@ impl Op {
             2 => Some(Op::PdfOpen),
             3 => Some(Op::PdfSizes),
             4 => Some(Op::PdfRender),
+            5 => Some(Op::Picture),
             _ => None,
         }
     }
 
     /// Whether the op is about a file named in the request (the others are about the document the helper has open).
     pub fn names_a_file(self) -> bool {
-        matches!(self, Op::PdfThumbnail | Op::PdfOpen)
+        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture)
     }
 }
 
@@ -364,16 +368,27 @@ impl Pool {
 
     /// The helper's picture for `req` (an op that names a file), or `None` when there is none (see the notes at the top).
     fn ask(&self, req: &Request) -> Option<Bgra> {
-        let path = req.path.as_path();
-        if self.off() || self.bad_files.lock().unwrap_or_else(|e| e.into_inner()).contains(path) {
-            return None;
+        match self.ask_for(req) {
+            Asked::Answer(Reply::Picture(p)) => Some(p),
+            _ => None,
         }
-        let taken = self.take()?;
+    }
+
+    /// What became of `req`: the helper's answer, a file that took a helper down (now or earlier in this run), or no helper to ask.
+    fn ask_for(&self, req: &Request) -> Asked {
+        let path = req.path.as_path();
+        if self.bad_files.lock().unwrap_or_else(|e| e.into_inner()).contains(path) {
+            return Asked::FileAtFault;
+        }
+        if self.off() {
+            return Asked::NoHelper;
+        }
+        let Some(taken) = self.take() else { return Asked::NoHelper };
         // again now that it is this request's turn: the ones that waited behind the failure that switched the helper off must not
         // start a helper each (found on a real window: a folder of files that crash the reader started five helpers, not three)
         if self.off() {
             self.give_back(taken);
-            return None;
+            return Asked::NoHelper;
         }
         let mut conn = match taken {
             Some(c) if c.last_used.elapsed() < self.recycle_after => Some(c),
@@ -389,47 +404,45 @@ impl Pool {
                 Err(e) => {
                     self.fail(path, &format!("could not be started ({e})"), false);
                     self.give_back(None);
-                    return None;
+                    return Asked::NoHelper;
                 }
             }
         }
-        let mut c = conn?;
+        let Some(mut c) = conn else { return Asked::NoHelper };
         if let Err(e) = write_request(&mut c.tx, req) {
             c.end();
             self.fail(path, &format!("could not be written to ({e})"), false);
             self.give_back(None);
-            return None;
+            return Asked::NoHelper;
         }
-        match c.rx.recv_timeout(self.limit) {
+        let why = match c.rx.recv_timeout(self.limit) {
             Ok(Ok(answer)) => {
                 self.failures.store(0, Ordering::Relaxed);
                 c.last_used = Instant::now();
                 self.give_back(Some(c));
-                match answer {
-                    Reply::Picture(p) => Some(p),
-                    _ => None,
-                }
+                return Asked::Answer(answer);
             }
-            Ok(Err(e)) => {
-                c.end();
-                self.fail(path, &format!("died or answered wrongly ({e})"), true);
-                self.give_back(None);
-                None
-            }
-            Err(RecvTimeoutError::Timeout) => {
-                c.end();
-                self.fail(path, &format!("took over {:?}", self.limit), true);
-                self.give_back(None);
-                None
-            }
-            Err(RecvTimeoutError::Disconnected) => {
-                c.end();
-                self.fail(path, "ended without an answer", true);
-                self.give_back(None);
-                None
-            }
-        }
+            Ok(Err(e)) => format!("died or answered wrongly ({e})"),
+            Err(RecvTimeoutError::Timeout) => format!("took over {:?}", self.limit),
+            Err(RecvTimeoutError::Disconnected) => "ended without an answer".to_string(),
+        };
+        c.end();
+        self.fail(path, &why, true);
+        self.give_back(None);
+        Asked::FileAtFault
     }
+}
+
+/// What became of a request to the pool.
+#[derive(Debug, PartialEq)]
+enum Asked {
+    /// The helper's answer ("nothing" included: the reader could not read the file, an ordinary outcome).
+    Answer(Reply),
+    /// The file made a helper die or hang, now or before in this run: not to be read in this process either.
+    FileAtFault,
+    /// No helper to ask (it could not be started, its turn did not come within the limit, or it was given up on after failing too
+    /// often): the caller does what it did before there were helpers.
+    NoHelper,
 }
 
 impl Drop for Pool {
@@ -488,10 +501,36 @@ fn pool() -> &'static Pool {
     P.get_or_init(|| Pool::new(Box::new(spawn_helper), PERMITS, LIMIT, RECYCLE_AFTER))
 }
 
+/// The preview pane's pictures have helpers of their own, so that a picture never waits behind an Illustrator file's thumbnail; as
+/// many as the thumbnail pool's urgent lane has threads (the pane's picture and Quick Look's are made at the same time, and one file
+/// that hangs must not hold up the other).
+const PICTURE_PERMITS: usize = 2;
+
+fn picture_pool() -> &'static Pool {
+    static P: OnceLock<Pool> = OnceLock::new();
+    P.get_or_init(|| Pool::new(Box::new(spawn_helper), PICTURE_PERMITS, LIMIT, RECYCLE_AFTER))
+}
+
 /// Hands the makers to rf-win (once).
 pub fn register() {
     rf_win::thumbs::set_pdf_page_thumbnail(pdf_thumbnail);
+    rf_win::thumbs::set_pane_picture(pane_picture);
 }
+
+/// The preview pane's picture of the picture file at `path` (rf-win has checked its kind), its long side `size` at most, read with WIC
+/// by a helper. Called from the thumbnail pool's urgent lane, never from the interface thread.
+pub fn pane_picture(path: &Path, size: u32) -> rf_win::thumbs::PanePicture {
+    use rf_win::thumbs::PanePicture;
+    match picture_pool().ask_for(&Request { op: Op::Picture, path: path.to_path_buf(), a: size.clamp(16, MAX_PICTURE_SIDE), b: 0 }) {
+        Asked::Answer(Reply::Picture(p)) => PanePicture::Made(p),
+        Asked::Answer(_) => PanePicture::Unreadable,
+        Asked::FileAtFault => PanePicture::Refused,
+        Asked::NoHelper => PanePicture::NotThere,
+    }
+}
+
+/// The longest side of a pane picture asked of the helper (the protocol carries 8192 x 8192).
+pub const MAX_PICTURE_SIDE: u32 = 8192;
 
 /// The first page of the PDF at `path` (rf-win has checked that it is one), its long side `size`, drawn by the helper; `None` when
 /// the shell is to make the thumbnail. Called from the thumbnail workers, never from the interface thread: it waits for the helper's
@@ -570,6 +609,7 @@ mod tests {
             Request { op: Op::PdfOpen, path: PathBuf::from("C:\\Docs\\a.pdf"), a: 0, b: 0 },
             page_op(Op::PdfSizes, 1, 64),
             page_op(Op::PdfRender, 7, 1200),
+            Request { op: Op::Picture, path: PathBuf::from("D:\\Foto\\IMG_0001.JPG"), a: 1000, b: 0 },
         ];
         for q in &reqs {
             write_request(&mut buf, q).unwrap();
@@ -904,6 +944,30 @@ mod tests {
             assert!(ask(&r, &i.to_string()).is_none());
         }
         assert!(r.pool.off());
+    }
+
+    /// The pane tells three outcomes apart: an answer (read or not), a file that took a helper down (its icon, and never read in the
+    /// file manager itself), and no helper at all (read in the file manager, as before there were helpers).
+    #[test]
+    fn a_failed_file_is_told_from_a_missing_helper() {
+        let r = rig(500, 60_000);
+        let pic = |name: &str| Request { op: Op::Picture, path: PathBuf::from(format!("C:\\p\\{name}.jpg")), a: 800, b: 0 };
+        assert!(matches!(r.pool.ask_for(&pic("ok")), Asked::Answer(Reply::Picture(_))));
+        set(&r, Does::Nothing);
+        assert_eq!(r.pool.ask_for(&pic("unreadable")), Asked::Answer(Reply::Nothing));
+        set(&r, Does::Die);
+        assert_eq!(r.pool.ask_for(&pic("crashes")), Asked::FileAtFault);
+        set(&r, Does::Picture);
+        assert_eq!(r.pool.ask_for(&pic("crashes")), Asked::FileAtFault, "and stays so for the run, without a helper being asked");
+        assert_eq!(r.spawned.load(Ordering::Relaxed), 1, "no new helper was started for the refused file");
+        set(&r, Does::Hang);
+        assert_eq!(r.pool.ask_for(&pic("hangs")), Asked::FileAtFault);
+        *r.cannot_start.lock().unwrap() = true;
+        assert_eq!(r.pool.ask_for(&pic("other")), Asked::NoHelper, "a helper that cannot be started is no fault of the file");
+        assert!(r.pool.off(), "three failures in a row");
+        *r.cannot_start.lock().unwrap() = false;
+        assert_eq!(r.pool.ask_for(&pic("later")), Asked::NoHelper, "off for the run");
+        assert_eq!(r.pool.ask_for(&pic("crashes")), Asked::FileAtFault, "a file at fault stays refused when the helper is off too");
     }
 
     #[test]
