@@ -144,7 +144,8 @@ pub fn convert_pictures_to_pdf(cx: &mut App, sources: Vec<PathBuf>, options: Pic
         let mut report = Report::new();
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
         if one_file {
-            match rf_win::convert_documents::pictures_to_pdf(&sources, &options, &t.cancel, &progress) {
+            // (decoded in a helper process, as every picture the converter reads: see convert_picture_helper)
+            match crate::convert_picture_helper::pictures_to_pdf(&sources, &options, &t.cancel, &progress) {
                 Ok(Some(made)) => {
                     for (path, why) in &made.skipped {
                         log::warn!("convert to PDF: {}: {why}", path.display());
@@ -159,7 +160,7 @@ pub fn convert_pictures_to_pdf(cx: &mut App, sources: Vec<PathBuf>, options: Pic
                 Err(e) => report.failed.push((named(&sources), format!("{e:#}"))),
             }
         } else {
-            let outcomes = rf_win::convert_documents::pictures_to_pdfs(&sources, &options, &t.cancel, &progress);
+            let outcomes = crate::convert_picture_helper::pictures_to_pdfs(&sources, &options, &t.cancel, &progress);
             report.complete = outcomes.len() == sources.len();
             for o in outcomes {
                 if let Err(e) = o.result {
@@ -179,7 +180,8 @@ pub fn convert_pdf_pages(cx: &mut App, sources: Vec<PathBuf>, format: PictureFor
     job(cx, title, dirs, move |t| {
         let mut report = Report::new();
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
-        let outcomes = rf_win::convert_documents::pdf_pages(&sources, format, &options, dpi, &t.cancel, &progress);
+        // each PDF opened and drawn in a helper process: Windows' PDF engine, which a broken file can crash, ends that process only
+        let outcomes = crate::convert_picture_helper::pdf_pages(&sources, format, &options, dpi, &t.cancel, &progress);
         report.complete = outcomes.len() == sources.len() && !t.cancel.load(Ordering::Relaxed);
         for o in outcomes {
             if let Err(e) = o.result {

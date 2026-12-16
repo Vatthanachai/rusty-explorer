@@ -80,6 +80,17 @@ fn workers() -> usize {
 /// `cancel` stops the files not yet begun (one in work is finished: a half-written file is never left). The outcomes come in the
 /// order of `sources`; a file that was not begun is not among them.
 pub fn pictures(sources: &[PathBuf], format: PictureFormat, options: &PictureOptions, cancel: &AtomicBool, progress: &(dyn Fn(u32, u32, &str) + Sync)) -> Vec<Outcome> {
+    pictures_with(sources, cancel, progress, &|source| picture(source, format, options))
+}
+
+/// [`pictures`] with each file's work done by `one` (the app's runs it in a helper process: Windows' codecs, which can crash on a
+/// broken file, then end that process and not the file manager). The same few at a time, the same `cancel` and `progress`.
+pub fn pictures_with(
+    sources: &[PathBuf],
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(u32, u32, &str) + Sync),
+    one: &(dyn Fn(&Path) -> anyhow::Result<PathBuf> + Sync),
+) -> Vec<Outcome> {
     let total = sources.len() as u32;
     let done = AtomicU32::new(0);
     let run = || {
@@ -91,7 +102,7 @@ pub fn pictures(sources: &[PathBuf], format: PictureFormat, options: &PictureOpt
                 }
                 // (a decoder that panics on a broken file ends this file, not the batch: the release build unwinds; only a panic in a
                 // GPUI task cannot, so this runs outside one)
-                let result = crate::panic_net::catch_unwind(|| picture(source, format, options)).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read as a picture")));
+                let result = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| one(source))).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read as a picture")));
                 let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 progress(done.fetch_add(1, Ordering::Relaxed) + 1, total, &name);
                 Some(Outcome { source: source.clone(), result })
