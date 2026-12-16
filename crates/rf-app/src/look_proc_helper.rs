@@ -10,6 +10,9 @@
 //! stdin and stdout are the anonymous pipes of the process that started it. It still looks at what it is asked: an absolute path of a
 //! file (not a device or a pipe) of the kind the op reads, and a size within limits.
 //!
+//! STATE. One open PDF at most (`PdfOpen`, for the viewer that started this helper as its own: see `look_proc::Session`); the ops on
+//! pages are about that document, and a new `PdfOpen` closes the one before.
+//!
 //! LIFETIME. It ends when stdin closes or holds a request it cannot read (the reading thread ends the process even while a reader
 //! hangs), and after `IDLE_EXIT` with no request.
 
@@ -20,7 +23,8 @@ use std::time::Duration;
 
 use rf_win::thumbs::Bgra;
 
-use crate::look_proc::{Op, Request};
+use crate::look_proc::{MAX_PAGE_SIZES, Op, PdfFailure, Reply, Request};
+use rf_win::look::pdf::{Pdf, PdfError};
 
 pub const ARG: &str = "--look-helper";
 
@@ -54,25 +58,33 @@ pub fn run() -> i32 {
         return 1;
     }
     let mut out = std::io::stdout().lock();
+    let mut doc: Option<Pdf> = None;
     loop {
         let req = match rx.recv_timeout(IDLE_EXIT) {
             Ok(r) => r,
             Err(RecvTimeoutError::Timeout) | Err(RecvTimeoutError::Disconnected) => return 0,
         };
         test_failure();
-        let pic = if allowed(&req) { rf_win::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| answer(&req))).unwrap_or(None) } else { None };
-        if crate::look_proc::write_reply(&mut out, pic.as_ref()).is_err() || out.flush().is_err() {
+        let reply = if allowed(&req) { rf_win::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| answer(&req, &mut doc))).unwrap_or(Reply::Nothing) } else { Reply::Nothing };
+        if crate::look_proc::write_reply(&mut out, &reply).is_err() || out.flush().is_err() {
             return 1;
         }
     }
 }
 
-/// What the helper agrees to open: a file (not a device name or a pipe) given by a full path, of the kind the op reads.
+/// What the helper agrees to open: a file (not a device name or a pipe) given by a full path, of the kind the op reads. An op on
+/// the open document names no file.
 fn allowed(req: &Request) -> bool {
+    if !req.op.names_a_file() {
+        return true;
+    }
     let path = &req.path;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     let kind = match req.op {
         Op::PdfThumbnail => ext == "ai" || ext == "pdf",
+        // (the viewer takes a file by its first bytes too, so a PDF of any name)
+        Op::PdfOpen => ext == "pdf" || starts_as_pdf(path),
+        Op::PdfSizes | Op::PdfRender => false,
     };
     kind && path.is_absolute()
         && !path.to_string_lossy().starts_with(r"\\.\")
@@ -80,22 +92,61 @@ fn allowed(req: &Request) -> bool {
         && std::fs::metadata(path).is_ok_and(|m| m.is_file())
 }
 
-/// Runs the op's reader on the file.
-fn answer(req: &Request) -> Option<Bgra> {
+/// Whether the file's first bytes are a PDF's.
+fn starts_as_pdf(path: &Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 5];
+    std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() && &head == b"%PDF-"
+}
+
+/// Runs the op's reader; `doc` is the PDF this helper has open.
+fn answer(req: &Request, doc: &mut Option<Pdf>) -> Reply {
     match req.op {
-        Op::PdfThumbnail => pdf_thumbnail(&req.path, req.size.clamp(16, 1024)),
+        Op::PdfThumbnail => picture(rf_win::thumbs::pdf_first_page(&req.path, req.a.clamp(16, 1024))),
+        Op::PdfOpen => {
+            // (the one before is closed first: one document at a time)
+            *doc = None;
+            match Pdf::open(&req.path, None) {
+                Ok(pdf) => {
+                    let count = pdf.page_count();
+                    let (w, h) = if count > 0 { pdf.page_size(0).unwrap_or((0.0, 0.0)) } else { (0.0, 0.0) };
+                    *doc = Some(pdf);
+                    Reply::Numbers(vec![count, w.to_bits(), h.to_bits()])
+                }
+                Err(e) => Reply::Failed(match e.downcast_ref::<PdfError>() {
+                    Some(PdfError::Password) => PdfFailure::Password as u8,
+                    _ => PdfFailure::Unreadable as u8,
+                }),
+            }
+        }
+        Op::PdfSizes => {
+            let Some(pdf) = doc.as_ref() else { return Reply::Nothing };
+            let count = pdf.page_count();
+            let to = req.a.saturating_add(req.b.min(MAX_PAGE_SIZES)).min(count);
+            let mut v = Vec::new();
+            for i in req.a.min(to)..to {
+                let (w, h) = pdf.page_size(i).unwrap_or((0.0, 0.0));
+                v.push(w.to_bits());
+                v.push(h.to_bits());
+            }
+            Reply::Numbers(v)
+        }
+        Op::PdfRender => {
+            let Some(pdf) = doc.as_ref() else { return Reply::Nothing };
+            if req.a >= pdf.page_count() {
+                return Reply::Nothing;
+            }
+            picture(pdf.render(req.a, req.b.clamp(16, rf_win::look::pdf::MAX_WIDTH)).ok())
+        }
     }
 }
 
-fn pdf_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
-    let pic = rf_win::thumbs::pdf_first_page(path, size)?;
-    // (what the protocol cannot carry is no picture, not a broken answer)
-    let ok = pic.width > 0
-        && pic.height > 0
-        && pic.width <= crate::look_proc::MAX_SIDE
-        && pic.height <= crate::look_proc::MAX_SIDE
-        && pic.data.len() == pic.width as usize * pic.height as usize * 4;
-    ok.then_some(pic)
+/// A picture as an answer; what the protocol cannot carry is no picture, not a broken answer.
+fn picture(pic: Option<Bgra>) -> Reply {
+    match pic {
+        Some(p) if crate::look_proc::picture_fits(p.width, p.height) && p.data.len() as u64 == p.width as u64 * p.height as u64 * 4 => Reply::Picture(p),
+        _ => Reply::Nothing,
+    }
 }
 
 /// For trying the file manager's side on a real window (docs/look-helper-progress.th.md, T1): in a debug build only,
@@ -126,7 +177,107 @@ mod tests {
     use std::path::PathBuf;
 
     fn req(path: PathBuf) -> Request {
-        Request { op: Op::PdfThumbnail, path, size: 256 }
+        Request { op: Op::PdfThumbnail, path, a: 256, b: 0 }
+    }
+
+    fn op(op: Op, a: u32, b: u32) -> Request {
+        Request { op, path: PathBuf::new(), a, b }
+    }
+
+    /// A PDF of `pages` pages, each 200 x 100 pt but the second, which is 100 x 200, with a blue box on each.
+    fn pdf(path: &Path, pages: usize) {
+        let content = b"0 0 1 rg 20 20 60 60 re f";
+        let mut objs: Vec<String> = vec![String::new(), String::new()];
+        let mut kids = Vec::new();
+        for p in 0..pages {
+            objs.push(format!("<< /Length {} >>\nstream\n{}\nendstream", content.len(), std::str::from_utf8(content).unwrap()));
+            let c = objs.len();
+            let mb = if p == 1 { "0 0 100 200" } else { "0 0 200 100" };
+            objs.push(format!("<< /Type /Page /Parent 2 0 R /MediaBox [{mb}] /Contents {c} 0 R >>"));
+            kids.push(format!("{} 0 R", objs.len()));
+        }
+        objs[0] = "<< /Type /Catalog /Pages 2 0 R >>".to_string();
+        objs[1] = format!("<< /Type /Pages /Kids [{}] /Count {pages} >>", kids.join(" "));
+        let mut out = b"%PDF-1.4\n".to_vec();
+        let mut offsets = Vec::new();
+        for (i, o) in objs.iter().enumerate() {
+            offsets.push(out.len());
+            out.extend_from_slice(format!("{} 0 obj\n{}\nendobj\n", i + 1, o).as_bytes());
+        }
+        let xref = out.len();
+        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        for o in offsets {
+            out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
+        }
+        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        std::fs::write(path, out).unwrap();
+    }
+
+    fn numbers(r: Reply) -> Vec<u32> {
+        match r {
+            Reply::Numbers(v) => v,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    fn f(bits: u32) -> f32 {
+        f32::from_bits(bits)
+    }
+
+    /// The viewer's ops: open, the pages' sizes, a page drawn; and what is asked out of range or before a document is open.
+    #[test]
+    fn a_pdf_is_opened_measured_and_drawn() {
+        let dir = std::env::temp_dir().join(format!("rf-look-helper-pdf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("three pages.pdf");
+        pdf(&p, 3);
+        let mut doc = None;
+        assert_eq!(answer(&op(Op::PdfRender, 0, 200), &mut doc), Reply::Nothing, "no document open yet");
+        assert_eq!(answer(&op(Op::PdfSizes, 0, 3), &mut doc), Reply::Nothing);
+        let open = Request { op: Op::PdfOpen, path: p.clone(), a: 0, b: 0 };
+        assert!(allowed(&open));
+        let v = numbers(answer(&open, &mut doc));
+        assert_eq!(v[0], 3);
+        // 200 x 100 pt = 266.7 x 133.3 DIP
+        assert!((f(v[1]) - 266.7).abs() < 1.0 && (f(v[2]) - 133.3).abs() < 1.0, "{} x {}", f(v[1]), f(v[2]));
+        let v = numbers(answer(&op(Op::PdfSizes, 1, 64), &mut doc));
+        assert_eq!(v.len(), 4, "pages 2 and 3 only");
+        assert!((f(v[0]) - 133.3).abs() < 1.0 && (f(v[1]) - 266.7).abs() < 1.0, "the tall second page");
+        assert_eq!(numbers(answer(&op(Op::PdfSizes, 3, 10), &mut doc)), Vec::<u32>::new(), "past the end");
+        assert_eq!(numbers(answer(&op(Op::PdfSizes, u32::MAX, u32::MAX), &mut doc)), Vec::<u32>::new());
+        match answer(&op(Op::PdfRender, 2, 300), &mut doc) {
+            Reply::Picture(img) => {
+                assert_eq!((img.width, img.height), (300, 150));
+                assert_eq!(&img.data[((75 * 300 + 60) * 4) as usize..][..3], &[255, 0, 0], "the blue box (BGRA)");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert_eq!(answer(&op(Op::PdfRender, 3, 300), &mut doc), Reply::Nothing, "no such page");
+        assert!(matches!(answer(&op(Op::PdfRender, 0, u32::MAX), &mut doc), Reply::Picture(img) if img.width == rf_win::look::pdf::MAX_WIDTH));
+        // a file that is no PDF: failed, and the document before is closed
+        let bad = dir.join("bad.pdf");
+        std::fs::write(&bad, b"%PDF-1.4 bozuk").unwrap();
+        assert_eq!(answer(&Request { op: Op::PdfOpen, path: bad, a: 0, b: 0 }, &mut doc), Reply::Failed(PdfFailure::Unreadable as u8));
+        assert!(doc.is_none());
+        assert_eq!(answer(&op(Op::PdfRender, 0, 200), &mut doc), Reply::Nothing);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The viewer opens a PDF by its first bytes too, whatever its name; other files are refused.
+    #[test]
+    fn a_pdf_of_any_name_is_opened_and_nothing_else() {
+        let dir = std::env::temp_dir().join(format!("rf-look-helper-open-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let named = dir.join("scan.dat");
+        pdf(&named, 1);
+        let text = dir.join("notes.txt");
+        std::fs::write(&text, b"hello").unwrap();
+        let open = |p: &Path| Request { op: Op::PdfOpen, path: p.to_path_buf(), a: 0, b: 0 };
+        assert!(allowed(&open(&named)));
+        assert!(!allowed(&open(&text)));
+        assert!(!allowed(&open(Path::new("a.pdf"))), "not a full path");
+        assert!(allowed(&op(Op::PdfRender, 0, 100)), "an op on the open document names no file");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// The helper opens full paths of real files of the op's kind only.
@@ -153,11 +304,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("broken.ai");
         std::fs::write(&p, b"%PDF-1.4 this is not a drawing").unwrap();
-        assert!(answer(&req(p)).is_none());
+        let mut doc = None;
+        assert_eq!(answer(&req(p), &mut doc), Reply::Nothing);
         let cut = dir.join("cut.ai");
         std::fs::write(&cut, b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n").unwrap();
-        assert!(answer(&req(cut)).is_none());
-        assert!(answer(&req(dir.join("missing.ai"))).is_none());
+        assert_eq!(answer(&req(cut), &mut doc), Reply::Nothing);
+        assert_eq!(answer(&req(dir.join("missing.ai")), &mut doc), Reply::Nothing);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

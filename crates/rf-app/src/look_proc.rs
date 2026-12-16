@@ -7,14 +7,19 @@
 //! (the thumbnail of an Illustrator file in a folder that is browsed), so the file manager must not be what dies.
 //!
 //! PROTOCOL (the child's stdin and stdout, which no other process can reach; little endian, one request at a time per helper):
-//!   request: `RFL1`, op u8, size u32, n u32 (UTF-16 units of the path), n x u16
-//!   answer:  `RFM1`, status u8 (0 a picture, 1 nothing), and for 0: width u32, height u32, width x height x 4 bytes of BGRA
+//!   request: `RFL1`, op u8, a u32, b u32, n u32 (UTF-16 units of the path; 0 for the ops on the open document), n x u16
+//!   answer:  `RFM1`, status u8, then by status: 0 a picture (width u32, height u32, width x height x 4 bytes of BGRA), 1 nothing,
+//!            2 numbers (n u32, n x u32), 3 failed (why u8)
 //! Anything that does not fit (bad magic, an unknown op, a length over the limits, a cut) is an error on the reading side, never a
 //! panic. The ops are [`Op`]; the tasks that move the other readers add theirs.
 //!
-//! LIFETIME AND LIMITS. A helper is started when the first file needs one and kept. One at a time (the readers are one per kind of
-//! file, and a thumbnail is a short job). A helper idle for `RECYCLE_AFTER` is closed from here, one idle for its own `IDLE_EXIT` ends
-//! by itself, and one whose stdin closes (this process gone) ends at once.
+//! TWO WAYS OF USING A HELPER. Thumbnails share one helper (`Pool`, below): a short job a file. A document that is being looked at has
+//! a helper of its own (`Session`): the PDF viewer opens its file there once and asks for pages as they scroll into view; the helper
+//! keeps the open document between requests and ends when the viewer closes.
+//!
+//! LIFETIME AND LIMITS. The shared helper is started when the first file needs one and kept. One at a time (the readers are one per
+//! kind of file, and a thumbnail is a short job). A helper idle for `RECYCLE_AFTER` is closed from here, one idle for its own
+//! `IDLE_EXIT` ends by itself, and one whose stdin closes (this process gone) ends at once.
 //!
 //! FALLBACK. A helper that cannot be started, dies, answers garbage or takes over `LIMIT` (it is killed then) costs that file its
 //! picture (the shell's is shown) and the next request starts a new helper. After `GIVE_UP_AFTER` failures in a row the helper is not
@@ -45,34 +50,104 @@ const BAD_FILES: usize = 256;
 
 /// The longest path the protocol carries (UTF-16 units; the system's own limit is 32767).
 pub const MAX_PATH_UNITS: usize = 32_768;
-/// The largest side of a picture the protocol carries: DirectLook's largest (`MAX_SIDE` of its picture viewer), so that the tasks
-/// that move the picture readers need no other protocol. A thumbnail asks for a few hundred pixels.
-pub const MAX_SIDE: u32 = 8192;
+/// The largest side of a picture the protocol carries. A PDF page is drawn up to 4096 wide (`rf_win::look::pdf::MAX_WIDTH`), and a
+/// tall page (a receipt, a long web page printed) is several times taller than wide.
+pub const MAX_SIDE: u32 = 65_536;
+/// The most pixels of a picture the protocol carries (256 MB of BGRA): DirectLook's largest picture (8192 on its long side), so that
+/// the tasks that move the picture readers need no other protocol. A thumbnail asks for a few hundred pixels a side.
+pub const MAX_PIXELS: u64 = 8192 * 8192;
+/// The most numbers in one answer (the sizes of 64 pages are 128).
+pub const MAX_NUMBERS: usize = 1024;
 const REQUEST_MAGIC: &[u8; 4] = b"RFL1";
 const REPLY_MAGIC: &[u8; 4] = b"RFM1";
 
-/// What the helper is asked to do with the file.
+/// What the helper is asked to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
-    /// The first page of a PDF (an Illustrator file without a saved preview), its long side `size`.
+    /// The first page of the PDF `path` (an Illustrator file without a saved preview), its long side `a` pixels.
     PdfThumbnail = 1,
+    /// Opens the PDF `path` as this helper's document: numbers [page count, first page's width, its height] (the sizes as `f32` bits,
+    /// in DIPs), or failed with a [`PdfFailure`].
+    PdfOpen = 2,
+    /// The sizes of `b` pages (at most `MAX_PAGE_SIZES`) from page `a` of the open document: numbers [width, height, ...] as `f32`
+    /// bits; 0 x 0 for a page whose size could not be read.
+    PdfSizes = 3,
+    /// Page `a` of the open document drawn `b` pixels wide: a picture, or nothing.
+    PdfRender = 4,
 }
+
+/// How many page sizes one `PdfSizes` asks for at most.
+pub const MAX_PAGE_SIZES: u32 = 64;
 
 impl Op {
     fn from_u8(b: u8) -> Option<Op> {
         match b {
             1 => Some(Op::PdfThumbnail),
+            2 => Some(Op::PdfOpen),
+            3 => Some(Op::PdfSizes),
+            4 => Some(Op::PdfRender),
             _ => None,
         }
     }
+
+    /// Whether the op is about a file named in the request (the others are about the document the helper has open).
+    pub fn names_a_file(self) -> bool {
+        matches!(self, Op::PdfThumbnail | Op::PdfOpen)
+    }
+}
+
+/// Why `PdfOpen` failed (the `failed` answer's byte).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PdfFailure {
+    Password = 1,
+    Unreadable = 2,
 }
 
 /// One request as the helper reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Request {
     pub op: Op,
+    /// Empty for an op that names no file.
     pub path: PathBuf,
-    pub size: u32,
+    pub a: u32,
+    pub b: u32,
+}
+
+/// One answer.
+pub enum Reply {
+    Picture(Bgra),
+    Nothing,
+    Numbers(Vec<u32>),
+    Failed(u8),
+}
+
+// (by hand: `Bgra` is rf-win's and has neither; a picture is told by its size, its pixels compared only for equality)
+impl std::fmt::Debug for Reply {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Reply::Picture(p) => write!(f, "Picture({}x{})", p.width, p.height),
+            Reply::Nothing => f.write_str("Nothing"),
+            Reply::Numbers(v) => write!(f, "Numbers({v:?})"),
+            Reply::Failed(why) => write!(f, "Failed({why})"),
+        }
+    }
+}
+
+impl PartialEq for Reply {
+    fn eq(&self, other: &Reply) -> bool {
+        match (self, other) {
+            (Reply::Picture(a), Reply::Picture(b)) => (a.width, a.height) == (b.width, b.height) && a.data == b.data,
+            (Reply::Nothing, Reply::Nothing) => true,
+            (Reply::Numbers(a), Reply::Numbers(b)) => a == b,
+            (Reply::Failed(a), Reply::Failed(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+/// Whether the protocol carries a picture of this size.
+pub fn picture_fits(width: u32, height: u32) -> bool {
+    width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && width as u64 * height as u64 <= MAX_PIXELS
 }
 
 fn bad(msg: &str) -> io::Error {
@@ -85,16 +160,17 @@ fn read_u32(r: &mut impl Read) -> io::Result<u32> {
     Ok(u32::from_le_bytes(b))
 }
 
-pub fn write_request(w: &mut impl Write, op: Op, path: &Path, size: u32) -> io::Result<()> {
+pub fn write_request(w: &mut impl Write, req: &Request) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
-    let wide: Vec<u16> = path.as_os_str().encode_wide().collect();
-    if wide.is_empty() || wide.len() > MAX_PATH_UNITS {
+    let wide: Vec<u16> = req.path.as_os_str().encode_wide().collect();
+    if wide.is_empty() == req.op.names_a_file() || wide.len() > MAX_PATH_UNITS {
         return Err(bad("path length"));
     }
-    let mut buf = Vec::with_capacity(13 + wide.len() * 2);
+    let mut buf = Vec::with_capacity(17 + wide.len() * 2);
     buf.extend_from_slice(REQUEST_MAGIC);
-    buf.push(op as u8);
-    buf.extend_from_slice(&size.to_le_bytes());
+    buf.push(req.op as u8);
+    buf.extend_from_slice(&req.a.to_le_bytes());
+    buf.extend_from_slice(&req.b.to_le_bytes());
     buf.extend_from_slice(&(wide.len() as u32).to_le_bytes());
     for u in &wide {
         buf.extend_from_slice(&u.to_le_bytes());
@@ -123,9 +199,9 @@ pub fn read_request(r: &mut impl Read) -> io::Result<Option<Request>> {
     let mut op = [0u8; 1];
     r.read_exact(&mut op)?;
     let op = Op::from_u8(op[0]).ok_or_else(|| bad("request op"))?;
-    let size = read_u32(r)?;
+    let (a, b) = (read_u32(r)?, read_u32(r)?);
     let n = read_u32(r)? as usize;
-    if n == 0 || n > MAX_PATH_UNITS {
+    if (n == 0) == op.names_a_file() || n > MAX_PATH_UNITS {
         return Err(bad("path length"));
     }
     let mut raw = Vec::new();
@@ -134,22 +210,36 @@ pub fn read_request(r: &mut impl Read) -> io::Result<Option<Request>> {
         return Err(io::ErrorKind::UnexpectedEof.into());
     }
     let wide: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    Ok(Some(Request { op, path: PathBuf::from(std::ffi::OsString::from_wide(&wide)), size }))
+    Ok(Some(Request { op, path: PathBuf::from(std::ffi::OsString::from_wide(&wide)), a, b }))
 }
 
-pub fn write_reply(w: &mut impl Write, pic: Option<&Bgra>) -> io::Result<()> {
-    let mut buf = Vec::with_capacity(5 + pic.map_or(0, |p| 8 + p.data.len()));
+pub fn write_reply(w: &mut impl Write, reply: &Reply) -> io::Result<()> {
+    let mut buf = Vec::with_capacity(5 + if let Reply::Picture(p) = reply { 8 + p.data.len() } else { 8 });
     buf.extend_from_slice(REPLY_MAGIC);
-    match pic {
-        None => buf.push(1),
-        Some(p) => {
-            if p.width == 0 || p.height == 0 || p.width > MAX_SIDE || p.height > MAX_SIDE || p.data.len() != p.width as usize * p.height as usize * 4 {
+    match reply {
+        Reply::Picture(p) => {
+            if !picture_fits(p.width, p.height) || p.data.len() as u64 != p.width as u64 * p.height as u64 * 4 {
                 return Err(bad("picture"));
             }
             buf.push(0);
             buf.extend_from_slice(&p.width.to_le_bytes());
             buf.extend_from_slice(&p.height.to_le_bytes());
             buf.extend_from_slice(&p.data);
+        }
+        Reply::Nothing => buf.push(1),
+        Reply::Numbers(v) => {
+            if v.len() > MAX_NUMBERS {
+                return Err(bad("numbers"));
+            }
+            buf.push(2);
+            buf.extend_from_slice(&(v.len() as u32).to_le_bytes());
+            for x in v {
+                buf.extend_from_slice(&x.to_le_bytes());
+            }
+        }
+        Reply::Failed(why) => {
+            buf.push(3);
+            buf.push(*why);
         }
     }
     w.write_all(&buf)?;
@@ -158,7 +248,7 @@ pub fn write_reply(w: &mut impl Write, pic: Option<&Bgra>) -> io::Result<()> {
 
 /// Reads one answer; a cut or a wrong one is an error. The pixels are read as they come (`take`): a size within the limits that the
 /// helper then does not send costs no allocation of that size.
-pub fn read_reply(r: &mut impl Read) -> io::Result<Option<Bgra>> {
+pub fn read_reply(r: &mut impl Read) -> io::Result<Reply> {
     let mut magic = [0u8; 4];
     r.read_exact(&mut magic)?;
     if &magic != REPLY_MAGIC {
@@ -167,10 +257,9 @@ pub fn read_reply(r: &mut impl Read) -> io::Result<Option<Bgra>> {
     let mut status = [0u8; 1];
     r.read_exact(&mut status)?;
     match status[0] {
-        1 => Ok(None),
         0 => {
             let (width, height) = (read_u32(r)?, read_u32(r)?);
-            if width == 0 || height == 0 || width > MAX_SIDE || height > MAX_SIDE {
+            if !picture_fits(width, height) {
                 return Err(bad("picture size"));
             }
             let want = width as usize * height as usize * 4;
@@ -179,7 +268,20 @@ pub fn read_reply(r: &mut impl Read) -> io::Result<Option<Bgra>> {
             if data.len() != want {
                 return Err(io::ErrorKind::UnexpectedEof.into());
             }
-            Ok(Some(Bgra { width, height, data }))
+            Ok(Reply::Picture(Bgra { width, height, data }))
+        }
+        1 => Ok(Reply::Nothing),
+        2 => {
+            let n = read_u32(r)? as usize;
+            if n > MAX_NUMBERS {
+                return Err(bad("numbers"));
+            }
+            (0..n).map(|_| read_u32(r)).collect::<io::Result<Vec<u32>>>().map(Reply::Numbers)
+        }
+        3 => {
+            let mut why = [0u8; 1];
+            r.read_exact(&mut why)?;
+            Ok(Reply::Failed(why[0]))
         }
         _ => Err(bad("answer status")),
     }
@@ -189,7 +291,7 @@ pub fn read_reply(r: &mut impl Read) -> io::Result<Option<Bgra>> {
 /// ends with it), and how to end it.
 struct Conn {
     tx: Box<dyn Write + Send>,
-    rx: Receiver<io::Result<Option<Bgra>>>,
+    rx: Receiver<io::Result<Reply>>,
     kill: Box<dyn FnMut() + Send>,
     last_used: Instant,
 }
@@ -260,8 +362,9 @@ impl Pool {
         }
     }
 
-    /// The helper's answer to `op` on `path`, or `None` when there is none (see the notes at the top).
-    fn ask(&self, op: Op, path: &Path, size: u32) -> Option<Bgra> {
+    /// The helper's picture for `req` (an op that names a file), or `None` when there is none (see the notes at the top).
+    fn ask(&self, req: &Request) -> Option<Bgra> {
+        let path = req.path.as_path();
         if self.off() || self.bad_files.lock().unwrap_or_else(|e| e.into_inner()).contains(path) {
             return None;
         }
@@ -291,7 +394,7 @@ impl Pool {
             }
         }
         let mut c = conn?;
-        if let Err(e) = write_request(&mut c.tx, op, path, size) {
+        if let Err(e) = write_request(&mut c.tx, req) {
             c.end();
             self.fail(path, &format!("could not be written to ({e})"), false);
             self.give_back(None);
@@ -302,7 +405,10 @@ impl Pool {
                 self.failures.store(0, Ordering::Relaxed);
                 c.last_used = Instant::now();
                 self.give_back(Some(c));
-                answer
+                match answer {
+                    Reply::Picture(p) => Some(p),
+                    _ => None,
+                }
             }
             Ok(Err(e)) => {
                 c.end();
@@ -391,7 +497,50 @@ pub fn register() {
 /// the shell is to make the thumbnail. Called from the thumbnail workers, never from the interface thread: it waits for the helper's
 /// turn and its answer, at most `LIMIT` each.
 pub fn pdf_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
-    pool().ask(Op::PdfThumbnail, path, size.clamp(16, 1024))
+    pool().ask(&Request { op: Op::PdfThumbnail, path: path.to_path_buf(), a: size.clamp(16, 1024), b: 0 })
+}
+
+/// A helper of one's own, for a document that is being looked at (the PDF viewer): the helper keeps the document open between
+/// requests, and ends when this is dropped. Once it has failed (died, answered wrongly, took over the limit) it is gone for good: every
+/// later request is refused at once, and the viewer says the file can no longer be shown.
+pub struct Session {
+    conn: Option<Conn>,
+}
+
+impl Session {
+    /// Starts a helper.
+    pub fn start() -> io::Result<Session> {
+        spawn_helper().map(|c| Session { conn: Some(c) })
+    }
+
+    /// The helper's answer to `req`, waiting at most `limit`; the reason when the helper failed (it is ended then).
+    pub fn ask(&mut self, req: &Request, limit: Duration) -> Result<Reply, String> {
+        let Some(c) = self.conn.as_mut() else { return Err("the helper has already failed".to_string()) };
+        let answer = match write_request(&mut c.tx, req) {
+            Err(e) => Err(format!("could not be written to ({e})")),
+            Ok(()) => match c.rx.recv_timeout(limit) {
+                Ok(Ok(a)) => Ok(a),
+                Ok(Err(e)) => Err(format!("died or answered wrongly ({e})")),
+                Err(RecvTimeoutError::Timeout) => Err(format!("took over {limit:?}")),
+                Err(RecvTimeoutError::Disconnected) => Err("ended without an answer".to_string()),
+            },
+        };
+        if let Err(why) = &answer {
+            log::warn!("look helper ({:?}): {why}", req.op);
+            if let Some(c) = self.conn.take() {
+                c.end();
+            }
+        }
+        answer
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(c) = self.conn.take() {
+            c.end();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -405,50 +554,90 @@ mod tests {
         Bgra { width: w, height: h, data: (0..w * h * 4).map(|i| i as u8).collect() }
     }
 
+    fn thumb(path: &str, size: u32) -> Request {
+        Request { op: Op::PdfThumbnail, path: PathBuf::from(path), a: size, b: 0 }
+    }
+
+    fn page_op(op: Op, a: u32, b: u32) -> Request {
+        Request { op, path: PathBuf::new(), a, b }
+    }
+
     #[test]
     fn a_request_and_an_answer_make_the_round_trip() {
         let mut buf = Vec::new();
-        let p = PathBuf::from("C:\\Designs\\logo \u{1F3A8} 1.ai");
-        write_request(&mut buf, Op::PdfThumbnail, &p, 256).unwrap();
+        let reqs = [
+            thumb("C:\\Designs\\logo \u{1F3A8} 1.ai", 256),
+            Request { op: Op::PdfOpen, path: PathBuf::from("C:\\Docs\\a.pdf"), a: 0, b: 0 },
+            page_op(Op::PdfSizes, 1, 64),
+            page_op(Op::PdfRender, 7, 1200),
+        ];
+        for q in &reqs {
+            write_request(&mut buf, q).unwrap();
+        }
         let mut r = &buf[..];
-        assert_eq!(read_request(&mut r).unwrap(), Some(Request { op: Op::PdfThumbnail, path: p, size: 256 }));
+        for q in &reqs {
+            assert_eq!(read_request(&mut r).unwrap().as_ref(), Some(q));
+        }
         assert_eq!(read_request(&mut r).unwrap(), None, "a clean end");
 
         let mut buf = Vec::new();
-        write_reply(&mut buf, Some(&pic(5, 3))).unwrap();
-        write_reply(&mut buf, None).unwrap();
+        let replies = [Reply::Picture(pic(5, 3)), Reply::Nothing, Reply::Numbers(vec![3, 1.5f32.to_bits(), 0]), Reply::Numbers(Vec::new()), Reply::Failed(1)];
+        for a in &replies {
+            write_reply(&mut buf, a).unwrap();
+        }
         let mut r = &buf[..];
-        let got = read_reply(&mut r).unwrap().unwrap();
-        assert_eq!((got.width, got.height, got.data), (5, 3, pic(5, 3).data));
-        assert!(read_reply(&mut r).unwrap().is_none());
+        for a in &replies {
+            assert_eq!(&read_reply(&mut r).unwrap(), a);
+        }
+        // a tall page: within the pixels, over the old 8192 a side
+        let mut buf = Vec::new();
+        write_reply(&mut buf, &Reply::Picture(Bgra { width: 4, height: 9000, data: vec![7; 4 * 9000 * 4] })).unwrap();
+        assert!(matches!(read_reply(&mut &buf[..]).unwrap(), Reply::Picture(p) if p.height == 9000));
     }
 
     /// Every cut of a good message and a heap of bad ones are errors: never a panic, never a huge allocation that is believed.
     #[test]
     fn cut_and_garbage_input_is_an_error() {
         let mut req = Vec::new();
-        write_request(&mut req, Op::PdfThumbnail, Path::new("C:\\a\\b.ai"), 128).unwrap();
+        write_request(&mut req, &thumb("C:\\a\\b.ai", 128)).unwrap();
         for n in 1..req.len() {
             assert!(read_request(&mut &req[..n]).is_err(), "request cut at {n}");
         }
-        let mut rep = Vec::new();
-        write_reply(&mut rep, Some(&pic(4, 4))).unwrap();
-        for n in 0..rep.len() {
-            assert!(read_reply(&mut &rep[..n]).is_err(), "answer cut at {n}");
+        for a in [Reply::Picture(pic(4, 4)), Reply::Numbers(vec![1, 2, 3]), Reply::Failed(2)] {
+            let mut rep = Vec::new();
+            write_reply(&mut rep, &a).unwrap();
+            for n in 0..rep.len() {
+                assert!(read_reply(&mut &rep[..n]).is_err(), "{a:?} cut at {n}");
+            }
         }
+        // a file named for an op on the open document, and none for an op on a file
+        let mut named = Vec::new();
+        write_request(&mut named, &thumb("C:\\a\\b.ai", 128)).unwrap();
+        named[4] = Op::PdfRender as u8;
+        assert!(read_request(&mut &named[..]).is_err(), "a path where none belongs");
+        let mut none = Vec::new();
+        write_request(&mut none, &page_op(Op::PdfRender, 0, 100)).unwrap();
+        none[4] = Op::PdfOpen as u8;
+        assert!(read_request(&mut &none[..]).is_err(), "no path where one belongs");
+        let mut many = REPLY_MAGIC.to_vec();
+        many.push(2);
+        many.extend_from_slice(&(MAX_NUMBERS as u32 + 1).to_le_bytes());
+        many.extend_from_slice(&vec![0u8; (MAX_NUMBERS + 1) * 4]);
+        assert!(read_reply(&mut &many[..]).is_err(), "too many numbers");
         // a wrong magic, an unknown op, a zero or oversized length, an unknown status, an oversized picture
-        assert!(read_request(&mut &b"XXXX\x01\0\0\0\0\0\0\0\0"[..]).is_err());
+        assert!(read_request(&mut &b"XXXX\x01\0\0\0\0\0\0\0\0\0\0\0\0"[..]).is_err());
         let mut unknown = req.clone();
         unknown[4] = 0;
         assert!(read_request(&mut &unknown[..]).is_err(), "op 0");
         unknown[4] = 200;
         assert!(read_request(&mut &unknown[..]).is_err(), "op 200");
         let mut z = REQUEST_MAGIC.to_vec();
-        z.extend_from_slice(&[1, 0, 1, 0, 0, 0, 0, 0, 0]);
+        z.extend_from_slice(&[1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
         assert!(read_request(&mut &z[..]).is_err(), "no path");
         let mut huge = REQUEST_MAGIC.to_vec();
         huge.push(1);
         huge.extend_from_slice(&256u32.to_le_bytes());
+        huge.extend_from_slice(&0u32.to_le_bytes());
         huge.extend_from_slice(&u32::MAX.to_le_bytes());
         assert!(read_request(&mut &huge[..]).is_err(), "path too long");
         assert!(read_reply(&mut &b"RFM1\x07"[..]).is_err());
@@ -462,10 +651,15 @@ mod tests {
         side.extend_from_slice(&(MAX_SIDE + 1).to_le_bytes());
         side.extend_from_slice(&1u32.to_le_bytes());
         assert!(read_reply(&mut &side[..]).is_err(), "a side over the limit");
+        let mut pixels = REPLY_MAGIC.to_vec();
+        pixels.push(0);
+        pixels.extend_from_slice(&MAX_SIDE.to_le_bytes());
+        pixels.extend_from_slice(&MAX_SIDE.to_le_bytes());
+        assert!(read_reply(&mut &pixels[..]).is_err(), "each side within the limit, the pixels over it");
         let mut promised = REPLY_MAGIC.to_vec();
         promised.push(0);
-        promised.extend_from_slice(&MAX_SIDE.to_le_bytes());
-        promised.extend_from_slice(&MAX_SIDE.to_le_bytes());
+        promised.extend_from_slice(&8192u32.to_le_bytes());
+        promised.extend_from_slice(&8192u32.to_le_bytes());
         promised.extend_from_slice(&[0; 64]);
         assert!(read_reply(&mut &promised[..]).is_err(), "the largest picture announced, a few bytes sent");
         let mut zero = REPLY_MAGIC.to_vec();
@@ -492,9 +686,11 @@ mod tests {
             let _ = read_reply(&mut &junk[..]);
         }
         // and a writer refuses what a reader would
-        assert!(write_reply(&mut Vec::new(), Some(&Bgra { width: 2, height: 2, data: vec![0; 3] })).is_err());
-        assert!(write_reply(&mut Vec::new(), Some(&Bgra { width: MAX_SIDE + 1, height: 1, data: vec![0; (MAX_SIDE as usize + 1) * 4] })).is_err());
-        assert!(write_request(&mut Vec::new(), Op::PdfThumbnail, Path::new(""), 1).is_err());
+        assert!(write_reply(&mut Vec::new(), &Reply::Picture(Bgra { width: 2, height: 2, data: vec![0; 3] })).is_err());
+        assert!(write_reply(&mut Vec::new(), &Reply::Picture(Bgra { width: MAX_SIDE + 1, height: 1, data: vec![0; (MAX_SIDE as usize + 1) * 4] })).is_err());
+        assert!(write_reply(&mut Vec::new(), &Reply::Numbers(vec![0; MAX_NUMBERS + 1])).is_err());
+        assert!(write_request(&mut Vec::new(), &thumb("", 1)).is_err());
+        assert!(write_request(&mut Vec::new(), &Request { op: Op::PdfSizes, path: PathBuf::from("C:\\a.pdf"), a: 0, b: 1 }).is_err());
     }
 
     #[derive(Clone, Copy)]
@@ -508,7 +704,7 @@ mod tests {
     /// A pretend helper: it answers each request as `does` says.
     struct Fake {
         does: Arc<Mutex<Does>>,
-        answers: Sender<io::Result<Option<Bgra>>>,
+        answers: Sender<io::Result<Reply>>,
     }
 
     impl Write for Fake {
@@ -518,8 +714,8 @@ mod tests {
         fn flush(&mut self) -> io::Result<()> {
             let d = *self.does.lock().unwrap();
             match d {
-                Does::Picture => self.answers.send(Ok(Some(pic(2, 2)))).ok(),
-                Does::Nothing => self.answers.send(Ok(None)).ok(),
+                Does::Picture => self.answers.send(Ok(Reply::Picture(pic(2, 2)))).ok(),
+                Does::Nothing => self.answers.send(Ok(Reply::Nothing)).ok(),
                 Does::Die => self.answers.send(Err(io::ErrorKind::UnexpectedEof.into())).ok(),
                 Does::Hang => None,
             };
@@ -564,7 +760,55 @@ mod tests {
     }
 
     fn ask(r: &Rig, name: &str) -> Option<Bgra> {
-        r.pool.ask(Op::PdfThumbnail, Path::new(&format!("C:\\d\\{name}.ai")), 256)
+        r.pool.ask(&thumb(&format!("C:\\d\\{name}.ai"), 256))
+    }
+
+    fn fake_conn(does: Arc<Mutex<Does>>, killed: Arc<AtomicUsize>) -> Conn {
+        let (tx, rx) = channel();
+        Conn {
+            tx: Box::new(Fake { does, answers: tx }),
+            rx,
+            kill: Box::new(move || {
+                killed.fetch_add(1, Ordering::Relaxed);
+            }),
+            last_used: Instant::now(),
+        }
+    }
+
+    /// A session's helper answers until it fails; then it is ended once and every later request is refused without waiting.
+    #[test]
+    fn a_session_that_failed_is_gone_for_good() {
+        let does = Arc::new(Mutex::new(Does::Picture));
+        let killed = Arc::new(AtomicUsize::new(0));
+        let mut s = Session { conn: Some(fake_conn(does.clone(), killed.clone())) };
+        let render = page_op(Op::PdfRender, 0, 100);
+        assert!(matches!(s.ask(&render, Duration::from_millis(500)), Ok(Reply::Picture(_))));
+        *does.lock().unwrap() = Does::Nothing;
+        assert_eq!(s.ask(&render, Duration::from_millis(500)), Ok(Reply::Nothing));
+        *does.lock().unwrap() = Does::Hang;
+        let t = Instant::now();
+        assert!(s.ask(&render, Duration::from_millis(80)).is_err());
+        assert!(t.elapsed() < Duration::from_millis(1500));
+        assert_eq!(killed.load(Ordering::Relaxed), 1);
+        *does.lock().unwrap() = Does::Picture;
+        let t = Instant::now();
+        assert!(s.ask(&render, Duration::from_secs(5)).is_err(), "gone");
+        assert!(t.elapsed() < Duration::from_millis(100), "refused at once");
+        drop(s);
+        assert_eq!(killed.load(Ordering::Relaxed), 1, "ended once");
+    }
+
+    /// A session ends its helper when it is dropped (the viewer closed), and one whose helper died is ended too.
+    #[test]
+    fn a_session_ends_its_helper() {
+        let does = Arc::new(Mutex::new(Does::Picture));
+        let killed = Arc::new(AtomicUsize::new(0));
+        drop(Session { conn: Some(fake_conn(does.clone(), killed.clone())) });
+        assert_eq!(killed.load(Ordering::Relaxed), 1);
+        *does.lock().unwrap() = Does::Die;
+        let mut s = Session { conn: Some(fake_conn(does, killed.clone())) };
+        assert!(s.ask(&page_op(Op::PdfSizes, 0, 4), Duration::from_millis(500)).is_err());
+        assert_eq!(killed.load(Ordering::Relaxed), 2);
     }
 
     #[test]
