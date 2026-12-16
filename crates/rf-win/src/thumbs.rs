@@ -127,6 +127,17 @@ fn design_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
     if &head != b"%PDF-" {
         return None;
     }
+    // In the program the page is drawn by a helper process (rf-app `look_proc`): Windows' PDF engine is not our code, and a file
+    // that crashes it must end only the helper, not the file manager that merely showed its folder (hardening plan, item 3).
+    if let Some(f) = PDF_PAGE_THUMBNAIL.get() {
+        return f(path, size);
+    }
+    pdf_first_page(path, size)
+}
+
+/// Draws the first page of the PDF at `path`, its long side `size`, in this process: what the helper process runs (rf-app
+/// `look_proc_helper`), and what a tool or test that registered no helper gets.
+pub fn pdf_first_page(path: &Path, size: u32) -> Option<Bgra> {
     // Windows' PDF engine on a thread of its own (it wants a multithreaded apartment)
     let p = path.to_path_buf();
     std::thread::spawn(move || -> Option<Bgra> {
@@ -148,6 +159,16 @@ static VIDEO_THUMBNAIL: std::sync::OnceLock<fn(&Path, u32) -> Option<Bgra>> = st
 /// Registers the maker of video thumbnails (once; a second call is ignored).
 pub fn set_video_thumbnail(f: fn(&Path, u32) -> Option<Bgra>) {
     let _ = VIDEO_THUMBNAIL.set(f);
+}
+
+/// The maker of a PDF's first page as a thumbnail (an Illustrator file without a saved preview) that the program registers
+/// (`set_pdf_page_thumbnail`): it runs Windows' PDF engine in a helper process. `None` from it is no thumbnail of our own (the shell's
+/// is shown).
+static PDF_PAGE_THUMBNAIL: std::sync::OnceLock<fn(&Path, u32) -> Option<Bgra>> = std::sync::OnceLock::new();
+
+/// Registers the maker of PDF page thumbnails (once; a second call is ignored).
+pub fn set_pdf_page_thumbnail(f: fn(&Path, u32) -> Option<Bgra>) {
+    let _ = PDF_PAGE_THUMBNAIL.set(f);
 }
 
 pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {

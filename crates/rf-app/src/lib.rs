@@ -68,6 +68,8 @@ pub mod look;
 mod image_cache;
 pub mod video_thumb;
 mod video_thumb_helper;
+mod look_proc;
+mod look_proc_helper;
 mod installer;
 mod open_rules_page;
 mod ops;
@@ -723,6 +725,11 @@ pub fn main() {
     // settings, no logging; it talks on stdin and stdout and ends with them
     if video_thumb_helper::is_arg(std::env::args().nth(1).as_deref()) {
         std::process::exit(video_thumb_helper::run());
+    }
+    // `--look-helper`: the process that runs Windows' own file readers (the PDF engine) for the file manager, nothing else (see
+    // look_proc): no window, no settings, no logging; it talks on stdin and stdout and ends with them
+    if look_proc_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        std::process::exit(look_proc_helper::run());
     }
     // `--audio-helper <file> ...`: one audio file converted in a process of its own, nothing else (see convert_audio)
     if convert_audio::is_arg(std::env::args().nth(1).as_deref()) {
