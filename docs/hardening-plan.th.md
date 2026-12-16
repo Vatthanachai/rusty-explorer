@@ -4,7 +4,7 @@
 
 ## สถานะและงานคงเหลือ (อัปเดต 16 ธันวาคม 2026 หลังออก 1.2.4)
 
-เสร็จแล้ว 10 จาก 16 ข้อ (1, 2, 4, 5, 6, 7, 8, 9, 11 และ 14) ส่วนข้อ 3 เสร็จเกือบหมด รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog ข้อ 15 และ 16 เพิ่มจากการทบทวนรอบ 1.2.4 (ข้อ 12) รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
+เสร็จแล้ว 11 จาก 16 ข้อ (1, 2, 4, 5, 6, 7, 8, 9, 11, 14 และ 15) ส่วนข้อ 3 เสร็จเกือบหมด รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog ข้อ 15 และ 16 เพิ่มจากการทบทวนรอบ 1.2.4 (ข้อ 12) รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
 
 | ข้อ | งานที่เหลือ | ใครทำ / เมื่อไร |
 |---|---|---|
@@ -12,8 +12,7 @@
 | 10 | Authenticode ของ installer และ exe | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 14 ธันวาคม 2026: โปรเจกต์ยังไม่มีรายได้) |
 | 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ทบทวนรอบ 1.2.4 แล้ว รอบถัดไปตอนออก release ถัดไป |
 | 13 | เปลี่ยน `chrono` และ `ttf-parser` ที่เลิกดูแลแล้ว | **ต้องถามก่อน** เพราะเพิ่ม dependency ใหม่ |
-| 15 | คัดแยก alert ของ CodeQL 34 รายการใน `rf-win` | ยังไม่ได้เริ่ม |
-| 16 | release ไม่เคยถูกส่งไปสแกนที่ VirusTotal เพราะ `fork-release.yml` ไม่ได้เรียก `virustotal.yml` | ยังไม่ได้เริ่ม |
+| 16 | release ไม่เคยถูกส่งไปสแกนที่ VirusTotal เพราะ `fork-release.yml` ไม่ได้เรียก `virustotal.yml` | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 16 ธันวาคม 2026) |
 
 สิ่งที่ต้องทำเองก่อนเปิดใช้ส่วนที่เกี่ยวข้อง:
 
@@ -199,17 +198,21 @@
 - [x] **14. panic ที่ถูกจับได้ไม่ควรถอด Dock และคืน taskbar** พบระหว่างทำข้อ 3 panic hook ของ `rf-win/src/dock/system.rs` (`remove_registered_bar`) และ `taskbar_hide.rs` (`sweep_show_all`) ทำงานกับทุก panic รวมถึงตัวที่ `catch_unwind` จับได้ เช่นใน thumbnail store หรือตัวแปลงรูป หรือ thread ตรวจ Markdown ในข้อ 3 ผลคือไฟล์เสียไฟล์เดียวทำให้ Dock หลุดจาก appbar ได้ทั้งที่แอปยังทำงานอยู่ ควรทำแค่ตอนโปรเซสกำลังจะจบจริง เช่นตรวจว่าเป็น thread หลัก หรือย้ายไปไว้ใน handler ตอนปิดโปรแกรม ต้องวัดก่อนว่าเกิดจริงบนเครื่อง
 
   - **ผล (14 ธันวาคม 2026)** Dock ทำงานในโปรเซสของตัวเอง (`rustyfiles --dock`) และ hook ทั้งสองตัวติดตั้งเมื่อ Dock หรือการซ่อน taskbar เริ่มเท่านั้น panic จาก preview ของไฟล์ในหน้าต่างหลักจึงไม่ถึง hook นี้ ที่ถึงได้คือ panic ที่ถูกจับในโปรเซสของ Dock เอง เช่น thumbnail cache, SVG ของไอคอน, glass และตัวซ่อน taskbar test ที่ลงทะเบียน band ปลอมแล้วจับ panic ด้วย `catch_unwind` **ยืนยันว่า** band ถูกคืนให้ Explorer ทั้งที่ Dock ยังทำงานอยู่ **แก้แล้ว** ด้วย `rf_win::panic_net::catch_unwind` ซึ่งทำเครื่องหมาย thread ไว้ระหว่างที่รัน และ hook ทั้งสองข้ามการเก็บกวาดเมื่อ panic ถูกจับไว้ จุดที่ใช้ `catch_unwind` ใน rf-win และ `video_thumb_helper` เปลี่ยนมาใช้ตัวนี้ทั้งหมด panic ที่ไม่มีใครจับยังคืน band และ taskbar เหมือนเดิม (มี test) ยังไม่ได้ลองกับ Dock จริงบนหน้าจอ เพราะจะไปจอง band บนเดสก์ท็อปของผู้ใช้ และ panic ใน thread ที่ถูกรอด้วย `join` (เช่นตัวตรวจ Markdown) ยังไม่นับว่าถูกจับ แต่ตัวนั้นทำงานในหน้าต่างหลัก ไม่ใช่ใน Dock
-- [ ] **15. คัดแยก alert ของ CodeQL** พบจากข้อ 12 รอบ 1.2.4 CodeQL default setup เริ่มสแกน `main` วันที่ 15 ธันวาคม 2026 และเปิด alert ไว้ 34 รายการ ทั้งหมดอยู่ใน `rf-win`
+- [x] **15. คัดแยก alert ของ CodeQL** พบจากข้อ 12 รอบ 1.2.4 CodeQL default setup เริ่มสแกน `main` วันที่ 15 ธันวาคม 2026 และเปิด alert ไว้ 34 รายการ ทั้งหมดอยู่ใน `rf-win`
   - `rust/cleartext-logging` 15 รายการ (`tray_wire/dump.rs` 11, `weather_location.rs` 2, `dock/startuser.rs` 1, `examples/weather_location_probe.rs` 1)
   - `rust/access-invalid-pointer` 11 รายการ (`sysstatus/wifi.rs` 5, `signature.rs` 2, `security.rs` 2, `credentials.rs` 1, `bench.rs` 1)
   - `rust/hard-coded-cryptographic-value` 8 รายการ ทั้งหมดอยู่ใน `sysstatus/wifi.rs`
-  - **ดูแล้วบางส่วน (16 ธันวาคม 2026)** ตัวอย่างที่เปิดดูดูเหมือน false positive ทั้งหมด: รหัสผ่าน Wi-Fi ใน `wifi.rs` เป็นค่าใน test ของ `profile_xml`, ที่ `dump.rs` และ `weather_location.rs` เป็น `assert!` ใน test และที่ `wifi.rs:227` เป็น `slice::from_raw_parts` บนหน่วยความจำที่ `WlanEnumInterfaces` คืนมา โดยมีคอมเมนต์ `SAFETY` อยู่แล้ว ยังไม่ได้ดูทุกรายการ โดยเฉพาะ `dock/startuser.rs`, `credentials.rs` และ `signature.rs`
+  - **ผล (16 ธันวาคม 2026)** ดูครบทั้ง 34 รายการแล้ว ไม่มีรายการไหนต้องแก้โค้ด จึง dismiss บน GitHub พร้อมเหตุผลทุกรายการ
+    - **used in tests (23 รายการ)** รหัสผ่านใน `wifi.rs` เป็นค่าใน test ของ `profile_xml` (`#[cfg(test)]`) ที่ `dump.rs` และ `weather_location.rs` เป็นข้อความของ `assert!` ใน test ที่ `dock/startuser.rs:207` เป็น `eprintln!` ใน `#[test]` ซึ่งพิมพ์แค่ขนาดรูปบัญชี และ `examples/weather_location_probe.rs` เป็นโปรแกรมตัวอย่างที่พิมพ์พิกัดที่เขียนไว้ในโค้ด ไม่ได้อยู่ในแอป
+    - **false positive (11 รายการ)** CodeQL เห็น pointer ที่เริ่มเป็น `null_mut()` แต่ไม่รู้ว่า Windows API เขียนค่าให้ ทุกจุดตรวจผลของ API และตรวจ null ก่อนอ่าน แล้วคืนหน่วยความจำหลังใช้ ได้แก่ `wifi.rs` 5 จุด (จำนวนรายการมาจาก header ที่ Windows เขียน และ SSID กับ phy type ถูกจำกัดไม่ให้เกินขนาด array), `credentials.rs`, `security.rs` (ACE จาก `GetAce` อ่าน mask และ SID เฉพาะชนิด allow/deny ซึ่งมี layout แบบนี้แน่นอน), `signature.rs` (`decode_alloc` คืนเฉพาะ pointer ที่ไม่เป็น null) และ `bench.rs` (`bits` มาจาก `CreateDIBSection` ที่สำเร็จ และ bitmap อยู่ใน `Self` ตลอดอายุการใช้งาน)
+    - alert ใหม่ที่ CodeQL เปิดหลังจากนี้ ให้ดูในการทบทวนแต่ละรอบ (ข้อ 12)
   - **เกณฑ์รับงาน** แต่ละรายการถูกแก้ หรือถูก dismiss บน GitHub พร้อมเหตุผล (false positive / used in tests) ไม่ปิดทั้งหมดในครั้งเดียวโดยไม่ได้ดู
 - [ ] **16. สแกน release ที่ VirusTotal** พบจากข้อ 12 รอบ 1.2.4 `virustotal.yml` ไม่เคยรันเลย เพราะตัวที่เคยเรียกคือ `release.yml` เดิม ซึ่งถูกลบไปแล้ว ส่วน `fork-release.yml` ไม่ได้เรียก ตอนนี้ secret `VT_API_KEY` มีแล้ว (ตั้งเมื่อ 11 ธันวาคม 2026)
   - ให้ `fork-release.yml` เรียก `./.github/workflows/virustotal.yml` พร้อม `tag` หลัง publish
   - ลิงก์ Deployments หาไฟล์ที่ลงท้าย `win-Setup.exe` แต่ชื่อไฟล์จริงเป็น `…-win-x64-Setup.exe` จึงไปได้ไฟล์แรกแทน
   - เมื่อสแกนจริงแล้ว ให้ใส่ประโยคเรื่องผลสแกนกลับเข้า README
   - **เกณฑ์รับงาน** สั่งรันเองกับ `v1.2.4` แล้ว release note มีลิงก์ผลสแกนของทั้ง 4 ไฟล์
+  - **พักไว้ก่อน (16 ธันวาคม 2026)** เจ้าของโปรเจกต์ตัดสินใจยังไม่เปิดใช้การสแกน VirusTotal ให้กลับมาทำเมื่อเจ้าของโปรเจกต์ยกขึ้นมาเอง
 ## วิธีทำงาน
 
 - หนึ่งข้อต่อหนึ่ง branch (`fix/...` หรือ `feature/...`) และหนึ่ง PR ห้ามรวมการจัดรูปแบบโค้ด
