@@ -4,11 +4,10 @@
 
 ## สถานะและงานคงเหลือ (อัปเดต 16 ธันวาคม 2026 หลังออก 1.2.4)
 
-เสร็จแล้ว 11 จาก 16 ข้อ (1, 2, 4, 5, 6, 7, 8, 9, 11, 14 และ 15) ส่วนข้อ 3 เสร็จเกือบหมด รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog ข้อ 15 และ 16 เพิ่มจากการทบทวนรอบ 1.2.4 (ข้อ 12) รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
+เสร็จแล้ว 12 จาก 16 ข้อ (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 14 และ 15) รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog ข้อ 15 และ 16 เพิ่มจากการทบทวนรอบ 1.2.4 (ข้อ 12) รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
 
 | ข้อ | งานที่เหลือ | ใครทำ / เมื่อไร |
 |---|---|---|
-| 3 | PDF, ฟอนต์ใน DirectLook, รูปของ preview pane และ DirectLook และตัวแปลงรูป/PDF ย้ายไป helper process แล้ว (T0–T6) เหลือ thumbnail ของฟอนต์ในรายการไฟล์ที่ shell อ่านในโปรเซสของแอป (thumbnail ของรูป PDF และวิดีโอ Windows ทำใน COM Surrogate อยู่แล้ว) | T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) รอเจ้าของโปรเจกต์ตัดสินใจเรื่อง thumbnail ของฟอนต์ |
 | 10 | Authenticode ของ installer และ exe | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 14 ธันวาคม 2026: โปรเจกต์ยังไม่มีรายได้) |
 | 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ทบทวนรอบ 1.2.4 แล้ว รอบถัดไปตอนออก release ถัดไป |
 | 13 | เปลี่ยน `chrono` และ `ttf-parser` ที่เลิกดูแลแล้ว | **ต้องถามก่อน** เพราะเพิ่ม dependency ใหม่ |
@@ -59,7 +58,7 @@
     - [x] มีอยู่แล้วก่อนแผนนี้: `rf-elevate::wire` (`random_bytes_never_panic_or_allocate_wildly`), `rf-dialog::proto` (`garbage_on_the_pipe_is_an_error_not_a_panic`), `rf-win::tray_wire`
     - [x] ตัวอ่านเอกสาร ทำพร้อมข้อ 3 แล้ว preview ใช้ `rf_win::docs` ไม่ได้ใช้ `doc_read`, `table`, `pdf` ของ `rf-convert` (ตัวนั้นทำงานใน helper process ตอนแปลงไฟล์) ดูผลในข้อ 3
 
-- [ ] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด**
+- [x] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด** (เสร็จ 16 ธันวาคม 2026: ตัวอ่าน PDF, ฟอนต์ และรูปของ Windows ย้ายไป helper process ตาม T0–T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) ช่องที่ยอมรับไว้: helper ที่ล้ม 3 ครั้งติดกันถูกปิดใช้และกลับไปอ่านในแอป, thumbnail ของฟอนต์ .fon .fnt .pfm .pfb และ thumbnail handler ของโปรแกรมอื่นที่ปิด process isolation)
   - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
   - ใส่เพดานขนาด input และเวลา สำหรับรูปแบบที่ขยายตัวได้ เช่นรูปขนาดมหึมาที่ไฟล์เล็ก (decompression bomb), SVG ที่ซ้อนกันลึก หรือ markdown ที่ซ้อนกันลึก
   - **เกณฑ์รับงาน** ชุดไฟล์ทดสอบที่สร้างขึ้นเอง (ไม่ใช้ไฟล์จริงของผู้ใช้) เปิด preview ได้ครบโดยแอปไม่ปิด และหน้าต่างยังตอบสนอง
@@ -81,7 +80,7 @@
       - ELF: fuzz 20,000 ครั้ง **พบ** การบวก offset จากไฟล์ 4 จุดที่ overflow **แก้แล้ว**
       - PE อ่านแค่ offset 32 bit (ไม่ overflow บน 64 bit) ส่วนข้อมูล version และ certificate ใช้ API ของ Windows
     - [x] ตัวอ่านเอกสาร `rf_win::docs` (ตัวที่ preview ใช้): fuzz SQLite, crash dump, prefetch, RTF และ sheet ของ Excel อย่างละ 2,000 ครั้ง (ลองเอง 20,000) ไม่พบ panic แต่จากการอ่านโค้ด **พบว่า** การแปลงชื่อ cell ของ Excel เป็นเลขคอลัมน์ overflow ได้เมื่อชื่อยาว 14 ตัวอักษรขึ้นไป **แก้แล้ว**
-    - [ ] `pdf.rs` ใช้เครื่องมือ PDF ของ Windows ใน worker thread ไม่ใช่โค้ดของเรา ยังไม่ได้ทำอะไร
+    - [x] `pdf.rs` ใช้เครื่องมือ PDF ของ Windows ใน worker thread ไม่ใช่โค้ดของเรา **ย้ายไป helper แล้ว** (T2 viewer, T3 thumbnail)
     - ส่วนที่ทำไม่ได้ด้วย fuzz ใน test: DirectWrite (ฟอนต์), WIC (รูป) และ Windows.Data.Pdf ทำงานในโปรเซสหลัก ถ้าต้องกันบั๊กของ Windows เองต้องย้ายไป helper process ซึ่งเป็นงานใหญ่
       - **แบ่งเป็น task แล้ว (16 ธันวาคม 2026)** แผนและสถานะอยู่ใน [look-helper-progress.th.md](look-helper-progress.th.md)
   - [x] **ลองบนหน้าต่างจริง (14 ธันวาคม 2026, Windows 11 26300, release build, จอ 150%)** เปิดไฟล์ทดสอบ 11 ไฟล์ที่สร้างเอง (Markdown ที่ซ้อนลึกและที่ทำให้ panic, CSV ที่เป็น comma ล้วน 4 MB, APK ที่ string pool ชี้ซ้ำ, MOV ที่ขนาดเฟรมเป็น 0xFFFFFFFF, ฟอนต์ที่บอกว่ามี 65,535 table, xlsx ที่ชื่อ cell ยาว, ELF ที่ offset ล้น, email 31 MB และ PDF 3 หน้า) ทีละไฟล์ทั้งใน preview pane (`/select,`) และ DirectLook (`--look`) ด้วยโปรไฟล์และ instance ของ DirectLook ที่แยกจากของผู้ใช้ ทุกไฟล์เปิดได้ แอปไม่ปิด และหน้าต่างวาดผลภายใน 8 วินาที หน่วยความจำสูงสุดของ DirectLook อยู่ที่ 81 ถึง 155 MB ยกเว้น email
