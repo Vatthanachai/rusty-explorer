@@ -100,7 +100,7 @@ impl Viewer for FontViewer {
                     crate::look_proc::FontCheck::Passed | crate::look_proc::FontCheck::NoHelper => {}
                     crate::look_proc::FontCheck::Unreadable => return Err(crate::t!("Yazı tipi okunamadı").to_string()),
                     crate::look_proc::FontCheck::Refused => {
-                        return Err(crate::t!("Windows'un yazı tipi okuyucusu bu dosyada durdu; dosya bozuk olabilir.").to_string());
+                        return Err(crate::t!("Windows' font reader stopped on this file; it may be damaged.").to_string());
                     }
                 }
                 Ok::<_, String>((data, info))
