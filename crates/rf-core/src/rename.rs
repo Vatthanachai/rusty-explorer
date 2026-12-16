@@ -79,14 +79,14 @@ impl std::fmt::Display for RenameError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         use crate::tr::tr;
         match self {
-            RenameError::Empty => f.write_str(tr("Ad boş olamaz")),
-            RenameError::InvalidChars => f.write_str(tr("Geçersiz karakter: < > : \" / \\ | ? * veya denetim karakteri")),
-            RenameError::TrailingDotSpace => f.write_str(tr("Ad nokta veya boşlukla bitemez")),
-            RenameError::Reserved => f.write_str(tr("Ayrılmış Windows adı")),
-            RenameError::TooLong => f.write_str(tr("Ad çok uzun")),
-            RenameError::Duplicate => f.write_str(tr("Aynı ada çıkan başka bir öğe var")),
-            RenameError::Exists => f.write_str(tr("Klasörde bu ada sahip başka bir öğe var")),
-            RenameError::BadRegex(e) => f.write_str(&tr("Geçersiz düzenli ifade: {error}").replace("{error}", e)),
+            RenameError::Empty => f.write_str(tr("The name cannot be empty")),
+            RenameError::InvalidChars => f.write_str(tr("Invalid character: < > : \" / \\ | ? * or a control character")),
+            RenameError::TrailingDotSpace => f.write_str(tr("The name cannot end with a dot or a space")),
+            RenameError::Reserved => f.write_str(tr("Reserved Windows name")),
+            RenameError::TooLong => f.write_str(tr("The name is too long")),
+            RenameError::Duplicate => f.write_str(tr("Another item would get the same name")),
+            RenameError::Exists => f.write_str(tr("An item with this name already exists in the folder")),
+            RenameError::BadRegex(e) => f.write_str(&tr("Invalid regular expression: {error}").replace("{error}", e)),
         }
     }
 }

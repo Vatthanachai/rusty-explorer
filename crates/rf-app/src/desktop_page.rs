@@ -35,8 +35,8 @@ impl Section {
 
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Section::General => t!("GENEL"),
-            Section::Icons => t!("SİMGELER"),
+            Section::General => t!("GENERAL"),
+            Section::Icons => t!("ICONS"),
         }
     }
 }
@@ -57,7 +57,7 @@ pub(crate) const RADII: [u8; 5] = [0, 8, 12, 16, 24];
 
 /// The radii as the dropdown writes them.
 pub(crate) fn radius_labels() -> Vec<(u8, String)> {
-    RADII.iter().map(|&r| (r, if r == 0 { t!("Kapalı").to_string() } else { format!("{r} px") })).collect()
+    RADII.iter().map(|&r| (r, if r == 0 { t!("Off").to_string() } else { format!("{r} px") })).collect()
 }
 
 /// One setting of the page.
@@ -80,30 +80,30 @@ pub(crate) struct Entry {
 /// The three states of a choice, as the dropdown writes them.
 pub(crate) fn choice_labels() -> Vec<(IconChoice, String)> {
     vec![
-        (IconChoice::Follow, t!("Windows ayarını izle").into()),
-        (IconChoice::Show, t!("Göster").into()),
-        (IconChoice::Hide, t!("Gizle").into()),
+        (IconChoice::Follow, t!("Follow Windows' setting").into()),
+        (IconChoice::Show, t!("Show").into()),
+        (IconChoice::Hide, t!("Hide").into()),
     ]
 }
 
 /// The intro at the top of the page.
 pub(crate) fn intro() -> &'static str {
-    t!("Masaüstü, Explorer'ın masaüstünün üstüne rustyfiles'ın çizdiği masaüstüdür: duvar kâğıdınız, simgeleriniz, sürükle-bırak ve menüler. Varsayılan olarak kapalıdır.")
+    t!("The desktop is the one rustyfiles draws over Explorer's: your wallpaper, your icons, drag and drop and menus. It is off by default.")
 }
 
 /// What is Explorer's (Windows') and what is ours.
 pub(crate) fn whose_line() -> &'static str {
-    t!("Windows'un ayarları yalnızca okunur, hiçbir zaman değiştirilmez. \"Windows ayarını izle\" seçiliyken simge Windows'un kendi ayarına göre görünür; \"Göster\" ve \"Gizle\" yalnızca rustyfiles masaüstünü etkiler, Explorer'ın masaüstüne dokunmaz.")
+    t!("Windows' settings are only read and never changed. With \"Follow Windows' setting\" an icon appears as Windows' own setting says; \"Show\" and \"Hide\" affect only the rustyfiles desktop and leave Explorer's desktop alone.")
 }
 
 /// Where the settings that are not on this page are.
 pub(crate) fn layout_line() -> &'static str {
-    t!("Simge boyutu, ızgaraya hizalama, otomatik düzenleme ve sıralama masaüstünün yerleşimine aittir: masaüstüne sağ tıklayınca açılan menüden değiştirilir.")
+    t!("Icon size, align to grid, auto arrange and sorting belong to the desktop's layout: change them from the menu that opens when you right-click the desktop.")
 }
 
 /// The line under the icons while the desktop itself is off.
 pub(crate) fn kept_line() -> &'static str {
-    t!("rustyfiles masaüstü kapalı: seçimleriniz kaydedilir ve masaüstü açılınca uygulanır.")
+    t!("The rustyfiles desktop is off: your choices are saved and applied when the desktop is turned on.")
 }
 
 /// Every setting of the page, in the order of the page.
@@ -121,8 +121,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "shell_desktop_cover",
             General,
             L::Monitor,
-            t!("Windows'un kendi masaüstünü kullan"),
-            t!("Dock çalışırken rustyfiles kendi masaüstünü çizmez: Windows'un masaüstü, simgeleri ve masaüstünü düzenleyen başka programlar olduğu gibi kalır. Açıkken bu sayfadaki diğer seçimler bir şey yapmaz."),
+            t!("Use Windows' own desktop"),
+            t!("While the Dock runs, rustyfiles does not draw its own desktop: Windows' desktop, its icons and any other program that arranges the desktop stay as they are. While this is on, the other choices on this page do nothing."),
             None,
             Control::Switch(|s| !s.shell_desktop_cover, |s, v| s.shell_desktop_cover = !v),
         ),
@@ -131,8 +131,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_show_icons",
             General,
             L::Eye,
-            t!("Masaüstü simgelerini göster"),
-            t!("\"Gizle\", dosyalar dahil bütün simgeleri saklar. Masaüstüne sağ tıklayınca açılan menüde de aynı anahtar vardır; ikisinden biri gizlediyse simgeler gizlidir."),
+            t!("Show desktop icons"),
+            t!("\"Hide\" hides every icon, files included. The menu that opens when you right-click the desktop has the same switch; if either one hides them, they are hidden."),
             None,
             Control::Choice(|s| s.desktop_show_icons, |s, v| s.desktop_show_icons = v),
         ),
@@ -141,8 +141,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_corner_radius",
             General,
             L::Square,
-            t!("Duvar kâğıdının köşelerini yuvarla (deneysel)"),
-            t!("Masaüstünün duvar kâğıdı yuvarlak köşelerle çizilir; köşelerin arkası siyah kalır. Büyütülmüş bir pencere köşeyi kapatır: etki yalnızca masaüstü görünürken vardır."),
+            t!("Round the wallpaper's corners (experimental)"),
+            t!("The desktop's wallpaper is drawn with rounded corners; black shows behind them. A maximized window covers the corner: the effect is there only while the desktop is visible."),
             None,
             Control::Radius(|s| s.desktop_corner_radius, |s, v| s.desktop_corner_radius = v),
         ),
@@ -153,8 +153,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_live_wallpaper",
             General,
             L::Layers,
-            t!("Canlı duvar kâğıdı uygulamaları"),
-            t!("Masaüstünün arka planını saydam bırakır ve kabuk modunda duvar kâğıdı katmanı sağlar; Wallpaper Engine, Lively ve Rainmeter gibi uygulamalar simgelerinizin arkasında çalışabilir. Explorer etkinken çift simge görmemek için Explorer'da masaüstü simgelerini gizleyin."),
+            t!("Live wallpaper apps"),
+            t!("Leaves the desktop background transparent and provides a wallpaper layer in shell mode so apps like Wallpaper Engine, Lively, and Rainmeter can draw behind your icons. While Explorer is running, hide Explorer's desktop icons to avoid duplicate icons."),
             None,
             Control::Switch(|s| s.desktop_live_wallpaper, |s, v| s.desktop_live_wallpaper = v),
         ),
@@ -164,8 +164,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_copy_windows",
             General,
             L::Copy,
-            t!("Windows masaüstünün yerleşimini kopyala"),
-            t!("rustyfiles masaüstü bir sonraki açılışında, simgelerin Windows masaüstündeki yerlerini yeniden alır; böylece simgeleriniz karışmaz. Windows'un masaüstü kullanılırken bu anahtarı açıp \"Windows'un kendi masaüstünü kullan\"ı kapatın. Kopyalanınca kendiliğinden kapanır; rustyfiles masaüstündeki mevcut yerleşimin yerini alır."),
+            t!("Copy the Windows desktop layout"),
+            t!("The next time the rustyfiles desktop starts, it takes the icon positions from the Windows desktop again, so your icons are not mixed up. While Windows' desktop is in use, turn this on and turn off \"Use Windows' own desktop\". It turns itself off once copied, and replaces the layout the rustyfiles desktop has now."),
             None,
             Control::Switch(|s| s.desktop_copy_windows, |s, v| s.desktop_copy_windows = v),
         ),
@@ -174,8 +174,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_icon_this_pc",
             Icons,
             L::Monitor,
-            t!("Bu bilgisayar"),
-            t!("Çift tıklayınca rustyfiles'ta açılır; sağ tık menüsünde Özellikler (Sistem) vardır."),
+            t!("This PC"),
+            t!("A double click opens it in rustyfiles; its right-click menu has Properties (System)."),
             Some(VirtualKind::ThisPc),
             Control::Choice(|s| s.desktop_icon_this_pc, |s, v| s.desktop_icon_this_pc = v),
         ),
@@ -184,8 +184,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_icon_user_files",
             Icons,
             L::User,
-            t!("Kullanıcı dosyaları"),
-            t!("Kullanıcı klasörünüz (Belgeler, Resimler, İndirilenler ve diğerleri)."),
+            t!("User's files"),
+            t!("Your user folder (Documents, Pictures, Downloads and the others)."),
             Some(VirtualKind::UserFiles),
             Control::Choice(|s| s.desktop_icon_user_files, |s, v| s.desktop_icon_user_files = v),
         ),
@@ -194,8 +194,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_icon_network",
             Icons,
             L::Network,
-            t!("Ağ"),
-            t!("Ağdaki bilgisayarlar ve paylaşımlar."),
+            t!("Network"),
+            t!("The computers and shares on the network."),
             Some(VirtualKind::Network),
             Control::Choice(|s| s.desktop_icon_network, |s, v| s.desktop_icon_network = v),
         ),
@@ -204,8 +204,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_icon_recycle_bin",
             Icons,
             L::Trash,
-            t!("Geri Dönüşüm Kutusu"),
-            t!("Dolu ya da boş olduğunu resminden gösterir; sağ tık menüsünde kutuyu boşaltma vardır, üzerine bırakılan dosyalar geri dönüşüm kutusuna gider."),
+            t!("Recycle Bin"),
+            t!("Its picture shows whether it is full or empty; its right-click menu can empty it, and files dropped on it go to the Recycle Bin."),
             Some(VirtualKind::RecycleBin),
             Control::Choice(|s| s.desktop_icon_recycle_bin, |s, v| s.desktop_icon_recycle_bin = v),
         ),
@@ -214,8 +214,8 @@ pub(crate) fn entries() -> Vec<Entry> {
             "desktop_icon_control_panel",
             Icons,
             L::Settings,
-            t!("Denetim Masası"),
-            t!("Windows'un eski ayar sayfaları; Explorer'ın kendi penceresinde açılır."),
+            t!("Control Panel"),
+            t!("Windows' older settings pages; it opens in Explorer's own window."),
             Some(VirtualKind::ControlPanel),
             Control::Choice(|s| s.desktop_icon_control_panel, |s, v| s.desktop_icon_control_panel = v),
         ),

@@ -495,7 +495,7 @@ impl Render for LeftIsland {
             .when(!button, |d| {
                 d.child(match typed {
                     Some(text) => text_14(div().flex_1().min_w_0().truncate(), k).child(text),
-                    None => text_14(div(), k).text_color(secondary).child(t!("Ara")),
+                    None => text_14(div(), k).text_color(secondary).child(t!("Search")),
                 })
             })
             .when(!field_hidden, |d| {

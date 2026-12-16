@@ -82,7 +82,7 @@ fn open_pdf(path: PathBuf, wait: Duration) -> Opened {
         .name("directlook-pdf".into())
         .spawn(move || worker(path, opened_tx, req_rx, out_tx))
         .ok();
-    let result = opened_rx.recv_timeout(wait).unwrap_or_else(|_| Err(t!("PDF açılamadı.").to_string()));
+    let result = opened_rx.recv_timeout(wait).unwrap_or_else(|_| Err(t!("The PDF could not be opened.").to_string()));
     Opened { result, req, out }
 }
 
@@ -90,7 +90,7 @@ fn open_pdf(path: PathBuf, wait: Duration) -> Opened {
 fn pages_or_error(result: Result<Vec<(f32, f32)>, String>) -> (Vec<(f32, f32)>, Option<String>) {
     match result {
         Ok(s) if !s.is_empty() => (s, None),
-        Ok(_) => (Vec::new(), Some(t!("Bu PDF'te sayfa yok.").to_string())),
+        Ok(_) => (Vec::new(), Some(t!("This PDF has no pages.").to_string())),
         Err(e) => (Vec::new(), Some(e)),
     }
 }
@@ -149,8 +149,8 @@ impl Viewer for PdfViewer {
         self.view = Some(cx.new(|cx| PdfView::new(sizes, error, req_tx, out_rx, cx)));
         let title = match pages {
             0 => name,
-            1 => format!("{}: {name}", t!("1 sayfa")),
-            n => format!("{n} {}: {name}", t!("sayfa")),
+            1 => format!("{}: {name}", t!("1 page")),
+            n => format!("{n} {}: {name}", t!("pages")),
         };
         // the window takes the first page's shape, a bit wider for the margins
         let mut p = Prepared::new((first.0 + 2.0 * PAD, first.1 + 2.0 * PAD), title);
@@ -184,18 +184,18 @@ fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, 
         Ok(s) => s,
         Err(e) => {
             log::warn!("pdf: the look helper could not be started ({e})");
-            let _ = opened.send(Err(t!("PDF açılamadı.").to_string()));
+            let _ = opened.send(Err(t!("The PDF could not be opened.").to_string()));
             return;
         }
     };
     let (count, first) = match helper.ask(&Request { op: Op::PdfOpen, path, a: 0, b: 0 }, OPEN_LIMIT) {
         Ok(Reply::Numbers(v)) if v.len() == 3 => (v[0] as usize, size_from(v[1], v[2]).unwrap_or(A4)),
         Ok(Reply::Failed(why)) if why == PdfFailure::Password as u8 => {
-            let _ = opened.send(Err(t!("Bu PDF parola ile korunuyor; DirectLook parolalı PDF'leri henüz açmıyor.").to_string()));
+            let _ = opened.send(Err(t!("This PDF is protected with a password; DirectLook doesn't open those yet.").to_string()));
             return;
         }
         Ok(_) => {
-            let _ = opened.send(Err(t!("Bu dosya PDF olarak okunamadı; bozuk olabilir.").to_string()));
+            let _ = opened.send(Err(t!("This file can't be read as a PDF; it may be damaged.").to_string()));
             return;
         }
         Err(_) => {
@@ -453,7 +453,7 @@ impl Render for PdfView {
                 .into_any_element();
         }
         if self.req.is_none() {
-            return div().size_full().flex().items_center().justify_center().bg(self.bg).text_sm().child(t!("Açılıyor…")).into_any_element();
+            return div().size_full().flex().items_center().justify_center().bg(self.bg).text_sm().child(t!("Opening…")).into_any_element();
         }
         let size = self.size.clone();
         div()

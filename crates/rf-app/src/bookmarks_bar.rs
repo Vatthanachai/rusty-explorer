@@ -191,7 +191,7 @@ impl Workspace {
                     .text_xs()
                     .text_color(p.text_tertiary)
                     .whitespace_nowrap()
-                    .child(t!("Klasörleri saklamak için buraya sürükleyin ya da yer imlerini içe aktarmak için sağ tıklayın")),
+                    .child(t!("Drag folders here to keep them, or right-click to import bookmarks")),
             );
         }
         // the bookmarks in their order; while something is dragged over the bar (live), without the one being moved and with a
@@ -274,7 +274,7 @@ impl Workspace {
             // and a bigger one sat low, as the glyph does in its line
             .child(Icon::new(L::ChevronRight).size(px(16.)).text_color(p.text_secondary))
             .child(div().ml(px(-10.)).child(Icon::new(L::ChevronRight).size(px(16.)).text_color(p.text_secondary)))
-            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Daha fazla yer imi")).build(w, cx))
+            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("More bookmarks")).build(w, cx))
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 let items = this.bar_bookmarks(cx);
                 let Some(rest) = items.get(from..) else { return };
@@ -379,7 +379,7 @@ impl Workspace {
         let is_folder = matches!(b, Bookmark::Folder { .. });
         let tip: SharedString = match b {
             Bookmark::Link { target, .. } => target.clone().into(),
-            Bookmark::Folder { children, .. } => t!("{n} yer imi").replace("{n}", &children.len().to_string()).into(),
+            Bookmark::Folder { children, .. } => t!("{n} bookmarks").replace("{n}", &children.len().to_string()).into(),
         };
         let (clicked, middle) = (b.clone(), b.clone());
         let accent = p.accent;
@@ -549,22 +549,22 @@ impl Workspace {
         {
             if let Bookmark::Link { target, .. } = b {
                 let (m, t) = (me.clone(), target.clone());
-                v.push(Item::action(t!("Aç"), icon(L::SquareArrowOutUpRight), move |w, cx| {
+                v.push(Item::action(t!("Open"), icon(L::SquareArrowOutUpRight), move |w, cx| {
                     let _ = m.update(cx, |ws, cx| ws.open_bookmark(&t, None, w, cx));
                 }));
                 if bookmarks::local_path(target).is_some() {
                     let (m, t) = (me.clone(), target.clone());
-                    v.push(Item::action(t!("Yeni sekmede aç"), icon(L::Plus), move |w, cx| {
+                    v.push(Item::action(t!("Open in new tab"), icon(L::Plus), move |w, cx| {
                         let _ = m.update(cx, |ws, cx| ws.open_bookmark(&t, Some(false), w, cx));
                     }));
                 }
             }
             let m = me.clone();
-            v.push(Item::action(t!("Yeniden adlandır"), icon(L::PencilLine), move |w, cx| {
+            v.push(Item::action(t!("Rename"), icon(L::PencilLine), move |w, cx| {
                 let _ = m.update(cx, |ws, cx| ws.start_bookmark_rename(i, w, cx));
             }));
             if i > 0 {
-                v.push(Item::action(t!("Sola taşı"), icon(L::ArrowLeft), move |_, cx| {
+                v.push(Item::action(t!("Move left"), icon(L::ArrowLeft), move |_, cx| {
                     bookmarks::update(cx, |b| {
                         if i < b.len() {
                             b.swap(i - 1, i)
@@ -573,7 +573,7 @@ impl Workspace {
                 }));
             }
             if i + 1 < now.len() {
-                v.push(Item::action(t!("Sağa taşı"), icon(L::ArrowRight), move |_, cx| {
+                v.push(Item::action(t!("Move right"), icon(L::ArrowRight), move |_, cx| {
                     bookmarks::update(cx, |b| {
                         if i + 1 < b.len() {
                             b.swap(i, i + 1)
@@ -581,7 +581,7 @@ impl Workspace {
                     })
                 }));
             }
-            v.push(Item::action(t!("Çubuktan kaldır"), icon(L::Trash), move |_, cx| {
+            v.push(Item::action(t!("Remove from the bar"), icon(L::Trash), move |_, cx| {
                 bookmarks::update(cx, |b| {
                     if i < b.len() {
                         b.remove(i);
@@ -591,30 +591,30 @@ impl Workspace {
             v.push(Item::Separator);
         }
         if let Some(here) = self.active_tab().read(cx).location().path().map(Path::to_path_buf) {
-            v.push(Item::action(t!("Bu klasörü çubuğa ekle"), icon(L::Bookmark), move |_, cx| {
+            v.push(Item::action(t!("Add this folder to the bar"), icon(L::Bookmark), move |_, cx| {
                 let b = Bookmark::for_path(&here);
                 bookmarks::update(cx, |list| list.push(b));
             }));
         }
         let m = me.clone();
-        v.push(Item::action(t!("Yer imlerini içe aktar…"), icon(L::Download), move |_, cx| {
+        v.push(Item::action(t!("Import bookmarks…"), icon(L::Download), move |_, cx| {
             let _ = m.update(cx, |ws, cx| ws.import_bookmarks(cx));
         }));
         let m = me.clone();
-        v.push(Item::action(t!("Yer imlerini dışa aktar…"), icon(L::Upload), move |_, cx| {
+        v.push(Item::action(t!("Export bookmarks…"), icon(L::Upload), move |_, cx| {
             let _ = m.update(cx, |ws, cx| ws.export_bookmarks(cx));
         }));
         let tall = cx.global::<crate::settings::Settings>().bookmarks_bar_tab_height;
         v.push(Item::Separator);
         v.push(Item::sub(
-            t!("Çubuğun yüksekliği"),
+            t!("Bar height"),
             icon(L::MoveVertical),
             vec![
-                Item::action(t!("Otomatik, yazıya göre"), MenuIcon::None, |_, cx| crate::settings::update(cx, |s| s.bookmarks_bar_tab_height = false)).checked(!tall),
-                Item::action(t!("Sekme satırı kadar"), MenuIcon::None, |_, cx| crate::settings::update(cx, |s| s.bookmarks_bar_tab_height = true)).checked(tall),
+                Item::action(t!("Automatic, from the text"), MenuIcon::None, |_, cx| crate::settings::update(cx, |s| s.bookmarks_bar_tab_height = false)).checked(!tall),
+                Item::action(t!("As the tab row"), MenuIcon::None, |_, cx| crate::settings::update(cx, |s| s.bookmarks_bar_tab_height = true)).checked(tall),
             ],
         ));
-        v.push(Item::action(t!("Yer imleri çubuğunu gizle"), icon(L::EyeOff), |_, cx| crate::settings::update(cx, |s| s.bookmarks_bar = false)));
+        v.push(Item::action(t!("Hide the bookmarks bar"), icon(L::EyeOff), |_, cx| crate::settings::update(cx, |s| s.bookmarks_bar = false)));
         crate::fluent_menu::show(Menu { quick: Vec::new(), items: v }, pos, window, cx);
     }
 
@@ -663,8 +663,8 @@ impl Workspace {
     fn import_bookmarks(&mut self, cx: &mut Context<Self>) {
         let (tx, rx) = futures::channel::oneshot::channel::<Option<PathBuf>>();
         rf_win::sta::run(move |owner| {
-            let filters = [(t!("Yer imleri (HTML)"), "*.html;*.htm")];
-            let _ = tx.send(rf_win::dialogs::pick(owner, t!("Yer imlerini içe aktar"), rf_win::dialogs::Pick::File { filters: &filters }));
+            let filters = [(t!("Bookmarks (HTML)"), "*.html;*.htm")];
+            let _ = tx.send(rf_win::dialogs::pick(owner, t!("Import bookmarks"), rf_win::dialogs::Pick::File { filters: &filters }));
         });
         cx.spawn(async move |_, cx| {
             let Ok(Some(path)) = rx.await else { return };
@@ -674,7 +674,7 @@ impl Workspace {
             if found.is_empty() {
                 return;
             }
-            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| t!("İçe aktarılanlar").into());
+            let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Imported").into());
             cx.update(|cx| {
                 bookmarks::update(cx, |b| {
                     if b.is_empty() {
@@ -692,10 +692,10 @@ impl Workspace {
     fn export_bookmarks(&mut self, cx: &mut Context<Self>) {
         let html = bookmarks::to_html(&bookmarks::items(cx));
         rf_win::sta::run(move |owner| {
-            let filters = [(t!("Yer imleri (HTML)"), "*.html")];
+            let filters = [(t!("Bookmarks (HTML)"), "*.html")];
             let picked = rf_win::dialogs::pick(
                 owner,
-                t!("Yer imlerini dışa aktar"),
+                t!("Export bookmarks"),
                 rf_win::dialogs::Pick::Save { filters: &filters, default_name: "rusty-explorer-bookmarks.html" },
             );
             if let Some(path) = picked
@@ -719,7 +719,7 @@ fn bookmarks_that_fit(edges: &[Option<Pixels>], right: Pixels, overflow: Pixels)
 /// A folder of bookmarks as the rows of its menu (its folders as submenus).
 fn bookmark_items(me: WeakEntity<Workspace>, list: &[Bookmark]) -> Vec<Item> {
     if list.is_empty() {
-        return vec![Item::action(t!("Boş"), MenuIcon::None, |_, _| {}).enabled(false)];
+        return vec![Item::action(t!("Empty"), MenuIcon::None, |_, _| {}).enabled(false)];
     }
     list.iter()
         .map(|b| match b {

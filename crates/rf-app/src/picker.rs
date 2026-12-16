@@ -187,7 +187,7 @@ fn windows_dialog_button(s: &PickSession, p: &Palette, cx: &mut Context<Workspac
         return None;
     }
     let app = s.req.app.trim().trim_end_matches(".exe").trim_end_matches(".EXE").to_string();
-    let tip: SharedString = format!("{} {app}", t!("Bundan sonra Windows'un penceresini kullan:")).into();
+    let tip: SharedString = format!("{} {app}", t!("From now on, use Windows' own window for")).into();
     Some(
         div()
             .id("pick-windows-dialog")
@@ -227,9 +227,9 @@ fn start_pin(ws: &Workspace, s: &PickSession, p: &Palette, cx: &mut Context<Work
     let here = matches!((&kept, &dir), (Some(k), Some(d)) if Path::new(k) == d.as_path());
     let app = s.req.app.trim().trim_end_matches(".exe").trim_end_matches(".EXE").to_string();
     let tip: SharedString = if here {
-        format!("{} {app}", t!("Artık hep burada açılmasın:")).into()
+        format!("{} {app}", t!("Stop always opening here for:")).into()
     } else {
-        format!("{} {app}", t!("Hep bu klasörde açılsın:")).into()
+        format!("{} {app}", t!("Always open in this folder for:")).into()
     };
     let (accent, icon_color) = (p.accent, p.text_secondary);
     Some(
@@ -264,9 +264,9 @@ fn start_pin(ws: &Workspace, s: &PickSession, p: &Palette, cx: &mut Context<Work
 
 fn mode_title(mode: Mode) -> &'static str {
     match mode {
-        Mode::Open => t!("Aç"),
-        Mode::Save => t!("Farklı kaydet"),
-        Mode::Folder => t!("Klasör seç"),
+        Mode::Open => t!("Open"),
+        Mode::Save => t!("Save as"),
+        Mode::Folder => t!("Select folder"),
     }
 }
 
@@ -275,9 +275,9 @@ fn ok_label(req: &Request) -> SharedString {
         return req.ok_label.replace('&', "").into();
     }
     match req.mode {
-        Mode::Open => t!("Aç"),
-        Mode::Save => t!("Kaydet"),
-        Mode::Folder => t!("Klasörü seç"),
+        Mode::Open => t!("Open"),
+        Mode::Save => t!("Save"),
+        Mode::Folder => t!("Select folder #2"),
     }
     .into()
 }
@@ -442,7 +442,7 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
                 ws.add_quiet_tab(Location::Path(p), window, cx);
             }
             // (the box's own words, shown while it is empty: the strip has no label beside it any more)
-            let edit_label = if req.mode == Mode::Folder { t!("Klasör:") } else { t!("Dosya adı:") };
+            let edit_label = if req.mode == Mode::Folder { t!("Folder:") } else { t!("File name:") };
             let hint = edit_label.trim_end_matches(':').to_string();
             let ok_text = ok_label(&req).to_string();
             let (uia_tx, mut uia_rx) = futures::channel::mpsc::unbounded();
@@ -452,7 +452,7 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
                     title: uia_title,
                     edit_label: edit_label.to_string(),
                     ok_label: ok_text,
-                    cancel_label: t!("İptal").to_string(),
+                    cancel_label: t!("Cancel").to_string(),
                     initial_name: req.file_name.clone(),
                 },
                 move |cmd| {
@@ -908,7 +908,7 @@ fn accept_as_typed(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Wor
             };
             match chosen {
                 Some(p) => finish(ws, vec![p], window, cx),
-                None => tell(t!("Bir klasöre girin ya da bir klasör seçin."), window, cx),
+                None => tell(t!("Open a folder or select one."), window, cx),
             }
         }
         Mode::Open => {
@@ -934,7 +934,7 @@ fn accept_as_typed(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Wor
                 }
             }
             if targets.is_empty() || targets.iter().any(|t| !t.is_file()) {
-                return tell(t!("Dosya bulunamadı. Adı ve klasörü denetleyin."), window, cx);
+                return tell(t!("File not found. Check the name and the folder."), window, cx);
             }
             finish(ws, if s.req.multi { targets } else { targets.into_iter().take(1).collect() }, window, cx);
         }
@@ -943,7 +943,7 @@ fn accept_as_typed(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Wor
                 return;
             }
             let Some(mut target) = resolve(dir.as_deref(), &text) else {
-                return tell(t!("Önce kaydedilecek klasörü açın."), window, cx);
+                return tell(t!("Open the folder to save in first."), window, cx);
             };
             if target.is_dir() {
                 return navigate(ws, target, window, cx);
@@ -951,7 +951,7 @@ fn accept_as_typed(ws: &mut Workspace, window: &mut Window, cx: &mut Context<Wor
             // a name Windows does not allow: said here, the dialog stays open (issue 1315: "Paper title: subtitle.pdf" was handed to the
             // browser, which saved nothing and said nothing; a colon even names an NTFS stream)
             if !valid_save_target(&target) {
-                return tell(t!("Dosya adı şu karakterleri içeremez: \\ / : * ? \" < > | ve nokta ile bitemez."), window, cx);
+                return tell(t!("A file name can't contain any of these characters: \\ / : * ? \" < > | and can't end with a period."), window, cx);
             }
             if target.extension().is_none() {
                 let ext = save_ext(&s.patterns(), &s.req.default_ext);
@@ -1025,11 +1025,11 @@ fn confirm_overwrite(target: PathBuf, window: &mut Window, cx: &mut Context<Work
     let ws_handle = cx.entity().downgrade();
     let t2 = target.clone();
     crate::prompt::show(
-        format!("{name} {}", t!("zaten var.")),
-        Some(t!("Değiştirmek istiyor musunuz?").to_string()),
+        format!("{name} {}", t!("already exists.")),
+        Some(t!("Do you want to replace it?").to_string()),
         None,
         vec![
-            crate::prompt::Button::new(t!("Değiştir"), crate::prompt::Kind::Primary, move |_, window, cx| {
+            crate::prompt::Button::new(t!("Replace"), crate::prompt::Kind::Primary, move |_, window, cx| {
                 if let Some(ws) = ws_handle.upgrade() {
                     let p = t2.clone();
                     ws.update(cx, |ws, cx| finish(ws, vec![p], window, cx));
@@ -1044,7 +1044,7 @@ fn confirm_overwrite(target: PathBuf, window: &mut Window, cx: &mut Context<Work
 }
 
 fn tell(msg: &str, window: &mut Window, cx: &mut App) {
-    crate::prompt::show(msg.to_string(), None, None, vec![crate::prompt::Button::new(t!("Tamam"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))], window, cx);
+    crate::prompt::show(msg.to_string(), None, None, vec![crate::prompt::Button::new(t!("OK"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))], window, cx);
 }
 
 /// The strip at the bottom of the window.
@@ -1137,7 +1137,7 @@ pub(crate) fn footer(ws: &mut Workspace, s: &Rc<PickSession>, p: &Palette, windo
                 .on_click(cx.listener(|ws, _, window, cx| accept(ws, window, cx)))
         })
         .child(
-            button("pick-cancel", t!("İptal").into(), false)
+            button("pick-cancel", t!("Cancel").into(), false)
                 .relative()
                 .child(uia_place(s, rf_win::picker_uia::PickerPart::Cancel))
                 .on_click(cx.listener(|ws, _, window, _| cancel(ws, window))),

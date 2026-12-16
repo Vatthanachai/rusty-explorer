@@ -656,7 +656,7 @@ pub fn decode_raw_whole(path: &Path) -> anyhow::Result<Decoded> {
     let orientation = raw_container_orientation(path).unwrap_or(1);
     wic(path, u32::MAX).and_then(|d| orient_raw_wic(d, orientation, None)).map_err(|e| {
         log::warn!("convert: RAW codec: {}: {e:#}", path.display());
-        anyhow::anyhow!(crate::tr::tr("Bu RAW dosyasının tam resmi okunamadı: Windows'un \"Ham Görüntü Uzantısı\" gerekli (Microsoft Store)"))
+        anyhow::anyhow!(crate::tr::tr("The full picture of this RAW file could not be read: Windows' \"Raw Image Extension\" is needed (Microsoft Store)"))
     })
 }
 

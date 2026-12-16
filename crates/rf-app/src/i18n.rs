@@ -1,14 +1,19 @@
-//! UI language. The Turkish source string is the key; English comes from `i18n_en::EN`, the other
-//! languages from `locales/<code>.json` (embedded at build time, see build.rs).
+//! UI language. The code names a text by its English (`t!("New folder")`); the table of `i18n_en::EN` pairs each Turkish text
+//! with its English, and the other languages come from `locales/<code>.json` (embedded at build time, see build.rs).
 //!
-//! `t!("Yeni klasör")` returns the string for the active language. Everything is looked up at
+//! WHY the key is English but the ids are the Turkish text's: the texts were first written in Turkish, and every translation is
+//! filed under the id of its Turkish text. The program finds the Turkish text of an English key (`source`) and takes the id
+//! from that, so no translation had to move. A Turkish key is still understood (texts made by the shared crates, lists of
+//! texts kept in the code), and an English text the table does not have is shown as it is in every language.
+//!
+//! `t!("New folder")` returns the string for the active language. Everything is looked up at
 //! render time (nothing is cached at startup), so switching the language only needs a window
 //! refresh. Strings produced on worker threads (e.g. date-group labels in a finished listing)
 //! are translated again where they are drawn, via [`td`].
 //!
 //! A locale file maps ids to text: the id of a key is its FNV-1a 32 hash in hex
 //! (`locales/_source.json` lists every key with its id; `scripts/i18n_check.py` checks files).
-//! A missing text falls back to English, then to the Turkish source.
+//! A missing text falls back to English, then to the key.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU16, Ordering};
@@ -246,7 +251,7 @@ pub fn set(lang: Lang) {
 fn relative_words(kind: rf_core::format::Relative) -> &'static str {
     use rf_core::format::Relative;
     match kind {
-        Relative::Now => t("Az önce"),
+        Relative::Now => t("Just now"),
         Relative::Minute => ago_template("@ago_minute", "{n} dakika önce", "{n} min ago"),
         Relative::Hour => ago_template("@ago_hour", "{n} saat önce", "{n} h ago"),
         Relative::Day => ago_template("@ago_day", "{n} gün önce", "{n} d ago"),
@@ -395,43 +400,84 @@ fn named(s: &'static str) -> &'static str {
     }
 }
 
-/// Looks `key` up in the active non-Turkish language (None when missing).
+/// Every key to the Turkish text it names: an English one ("New folder"), one of `i18n_en::KEYS` for an English that several
+/// Turkish texts share ("Home #2"), and a Turkish one, which names itself.
+static SOURCE: LazyLock<HashMap<&'static str, &'static str>> = LazyLock::new(|| {
+    let mut m = HashMap::with_capacity(crate::i18n_en::EN.len() * 2 + crate::i18n_en::KEYS.len());
+    for &(tr, en) in crate::i18n_en::EN {
+        m.entry(en).or_insert(tr);
+    }
+    for &(key, tr) in crate::i18n_en::KEYS {
+        m.insert(key, tr);
+    }
+    for &(tr, _) in crate::i18n_en::EN {
+        m.insert(tr, tr);
+    }
+    m
+});
+
+/// The Turkish text `key` names (the one its translations are filed under), None when the table does not have it.
+fn source(key: &str) -> Option<&'static str> {
+    SOURCE.get(key).copied()
+}
+
+/// Whether the table has the text `key` names (an English key, a key of `KEYS` or a Turkish text).
+#[cfg(test)]
+pub fn knows(key: &str) -> bool {
+    source(key).is_some()
+}
+
+/// The Turkish text a key names, as the table has it (the key itself when the table does not have it): for tests of code that is
+/// handed a translator instead of calling [`t`].
+#[cfg(test)]
+pub fn turkish(key: &'static str) -> &'static str {
+    source(key).unwrap_or(key)
+}
+
+/// The English text a key names, None when the table does not have it.
+#[cfg(test)]
+pub fn english(key: &str) -> Option<&'static str> {
+    source(key).and_then(|tr| EN.get(tr).copied())
+}
+
+/// Looks `key` up in the active language (None when missing). In Turkish it is None for a key that is the Turkish text itself.
 fn lookup(key: &str) -> Option<&'static str> {
+    let tr = source(key)?;
     match active() {
-        Lang::Tr | Lang::System => None,
-        Lang::En => EN.get(key).copied(),
-        Lang::Other(i) => table(i).and_then(|t| t.get(&key_id(key)).copied()).or_else(|| EN.get(key).copied()),
+        Lang::Tr | Lang::System => (tr != key).then_some(tr),
+        Lang::En => EN.get(tr).copied(),
+        Lang::Other(i) => table(i).and_then(|t| t.get(&key_id(tr)).copied()).or_else(|| EN.get(tr).copied()),
     }
     .map(named)
 }
 
-/// Translates a Turkish literal. Missing entries fall back to English, then to the Turkish text.
-pub fn t(tr: &'static str) -> &'static str {
+/// Translates a key (its English, see the module's note). Missing entries fall back to English, then to the key itself.
+pub fn t(key: &'static str) -> &'static str {
     if is_tr() {
-        return named(tr);
+        return named(source(key).unwrap_or(key));
     }
-    match lookup(tr) {
+    match lookup(key) {
         Some(s) => s,
         None => {
-            log::debug!("i18n: missing text for {tr:?}");
-            named(tr)
+            log::debug!("i18n: missing text for {key:?}");
+            named(key)
         }
     }
 }
 
-/// [`t`] for a tooltip with its key at the end ("Geri al  (Ctrl+Z)"): a language that has no entry for the whole text gets the
-/// words translated on their own and the key as it is, instead of the Turkish text (issue 415: Undo and Redo's buttons said
+/// [`t`] for a tooltip with its key at the end ("Undo  (Ctrl+Z)"): a language that has no entry for the whole text gets the
+/// words translated on their own and the key as it is, instead of the untranslated text (issue 415: Undo and Redo's buttons said
 /// "Geri al" in Polish).
-pub fn t_tip(tr: &'static str) -> String {
-    if is_tr() {
-        return named(tr).to_string();
-    }
-    if let Some(s) = lookup(tr) {
+pub fn t_tip(text: &'static str) -> String {
+    if let Some(s) = lookup(text) {
         return s.to_string();
     }
-    match tr.split_once("  (") {
+    if is_tr() && source(text).is_some() {
+        return named(text).to_string();
+    }
+    match text.split_once("  (") {
         Some((words, key)) => format!("{}  ({key}", t(words)),
-        None => t(tr).to_string(),
+        None => t(text).to_string(),
     }
 }
 
@@ -454,6 +500,10 @@ fn coded(s: &str) -> Option<(&str, &str)> {
     (!head.is_empty() && !code.is_empty() && code.chars().all(|c| c.is_ascii_digit() || c == '-')).then_some((head, code))
 }
 
+///
+/// Only a Turkish text is looked up, as before the code named its texts in English: what comes here is also a name of the user's
+/// (a folder's in a tab's title, a tag's), and a folder called "files" was shown as "Dateien" once English keys were looked up.
+/// A text the code made from an English key goes through [`t`] instead.
 pub fn td(s: &str) -> String {
     renamed(&td_raw(s)).into_owned()
 }
@@ -462,6 +512,8 @@ fn td_raw(s: &str) -> String {
     if is_tr() {
         return s.to_string();
     }
+    // (a Turkish text of the table, never an English key: see `td`)
+    let lookup = |s: &str| if source(s) == Some(s) { lookup(s) } else { None };
     if let Some(t) = lookup(s) {
         return t.to_string();
     }
@@ -564,6 +616,30 @@ mod tests {
         assert_eq!(EN.len(), crate::i18n_en::EN.len());
     }
 
+    /// An English that several Turkish texts share names one of them only through `KEYS`: each of them has its own key there, the
+    /// plain English among them, and every key names a Turkish text of that English (a new text whose English another one has
+    /// already would otherwise take its Turkish text and translations from whichever came first).
+    #[test]
+    fn every_shared_english_has_a_key_for_each_text() {
+        let keys: HashMap<&str, &str> = crate::i18n_en::KEYS.iter().copied().collect();
+        assert_eq!(keys.len(), crate::i18n_en::KEYS.len(), "a key stands twice in KEYS");
+        let mut by_en: HashMap<&str, Vec<&str>> = HashMap::new();
+        for &(tr, en) in crate::i18n_en::EN {
+            by_en.entry(en).or_default().push(tr);
+        }
+        for (en, trs) in by_en.iter().filter(|(_, v)| v.len() > 1) {
+            assert!(keys.contains_key(en), "{en:?} is the English of {trs:?}: KEYS says which of them the plain English names");
+            for tr in trs {
+                assert!(keys.values().any(|v| v == tr), "{tr:?} shares the English {en:?} and has no key in KEYS");
+            }
+        }
+        for (key, tr) in &keys {
+            let en = EN.get(tr).unwrap_or_else(|| panic!("KEYS names {tr:?}, which the table does not have"));
+            assert!(*key == *en || key.strip_prefix(en).is_some_and(|n| n.starts_with(" #")), "{key:?} is not a key of {en:?}");
+            assert!(!EN.contains_key(key), "the key {key:?} is a Turkish text too");
+        }
+    }
+
     #[test]
     fn ids_match_the_tools() {
         // python: fnv1a32("Aranacak metin") in scripts → 29b4f21c
@@ -600,12 +676,25 @@ mod tests {
         // One test mutates the global language; keep everything in it.
         set(Lang::Tr);
         for (tr, _) in crate::i18n_en::EN {
-            assert_eq!(t(tr), renamed(tr), "Turkish shows the key, with the new name");
+            assert_eq!(t(tr), renamed(tr), "a Turkish key shows itself, with the new name");
         }
+        // an English key shows its Turkish text, and so does a key of an English two texts share
+        assert_eq!(t("New folder"), "Yeni klasör");
+        assert_eq!(t("Delete"), "Sil");
+        assert_eq!(t("Delete #2"), "Silme");
+        assert_eq!(t_tip("Undo  (Ctrl+Z)"), "Geri al  (Ctrl+Z)");
+        // a name of the user's is not taken for an English key (a folder called "files" stays "files")
+        assert_eq!(td("Files"), "Files");
+        assert_eq!(td("Klasör bulunamadı: C:/x"), "Klasör bulunamadı: C:/x");
+        assert_eq!(t("A text no table has"), "A text no table has");
         assert_eq!(items(1), "1 öğe");
         assert_eq!(pct(53.), "%53");
         set(Lang::En);
         assert_eq!(t("Yeni klasör"), "New folder");
+        assert_eq!(t("New folder"), "New folder");
+        assert_eq!(t("Delete #2"), "Delete");
+        assert_eq!(td("Files"), "Files");
+        assert_eq!(td("Dosyalar"), "Files");
         assert_eq!(items(1), "1 item");
         assert_eq!(items(3), "3 items");
         assert_eq!(items_selected(2), "2 items selected");

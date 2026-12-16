@@ -264,28 +264,28 @@ impl Item {
         match self {
             Item::FileManager => (
                 L::AppWindow,
-                t!("Klasörler rustyfiles'ta açılsın"),
-                t!("Win+E, masaüstündeki klasörler ve diğer programların \"Klasörde göster\" komutu"),
+                t!("Open folders in rustyfiles"),
+                t!("Win+E, folders on the desktop and other programs' \"Show in folder\""),
             ),
             Item::CatchExplorer => (
                 L::ExternalLink,
-                t!("Explorer pencerelerini yakala"),
-                t!("Explorer'da açılan bir klasör, onu kim açmış olursa olsun rustyfiles'ta açılır"),
+                t!("Catch Explorer windows"),
+                t!("A folder opened in File Explorer opens in rustyfiles, whoever opened it"),
             ),
-            Item::Dock => (L::PanelBottom, t!("Dock"), t!("Görev çubuğu yerine Başlat, uygulamalar, tepsi ve saat; tek anahtarla kapanır")),
-            Item::Glass => (L::Sparkles, "HyperGlass", t!("Pencerelerin arkası cam gibi buzlu görünür")),
+            Item::Dock => (L::PanelBottom, t!("Dock"), t!("Start, apps, tray and clock in place of the taskbar; one switch turns it off")),
+            Item::Glass => (L::Sparkles, "HyperGlass", t!("The windows' background looks like frosted glass")),
             Item::Archives => (
                 L::FileArchive,
-                t!("Arşivler rustyfiles'ta açılsın"),
-                t!("Zip, 7z, rar çift tıklayınca açılır; Windows'un sayfasında rustyfiles'ı seçin"),
+                t!("Open archives in rustyfiles"),
+                t!("Zip, 7z and rar open with a double-click; pick rustyfiles on Windows' page"),
             ),
-            Item::Dialogs => (L::FolderOpen, t!("Aç / Kaydet pencereleri"), t!("Diğer programların dosya açma ve kaydetme pencereleri rustyfiles ile açılır")),
-            Item::Background => (L::Zap, t!("Arka planda çalış"), t!("Pencere kapanınca da hazır bekler; yeni pencere anında açılır")),
-            Item::StartWithWindows => (L::Power, t!("Windows ile başlat"), t!("Oturum açılınca arka planda başlar")),
+            Item::Dialogs => (L::FolderOpen, t!("Open / Save dialogs"), t!("Other programs' open and save dialogs open with rustyfiles")),
+            Item::Background => (L::Zap, t!("Keep running in the background"), t!("Stays ready after the window closes; a new window opens at once")),
+            Item::StartWithWindows => (L::Power, t!("Start with Windows"), t!("Starts in the background when you sign in")),
             Item::Admin => (
                 L::ShieldCheck,
-                t!("Yönetici izni gereken özellikler"),
-                t!("Windows bir kez izin sorar; sonra örneğin sabit diskte Disk kullanımı çok daha hızlı çıkar"),
+                t!("Features that need administrator rights"),
+                t!("Windows asks once; then, for example, Disk usage on a hard disk comes much faster"),
             ),
         }
     }
@@ -407,7 +407,7 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
         let (icon, title, line) = item.texts();
         let on = item.is_on(s, &n);
         let control = if item == Item::Archives {
-            crate::settings_view::button("qs-archives", p, t!("Seç"), |_, cx| turn(Item::Archives, true, cx))
+            crate::settings_view::button("qs-archives", p, t!("Select"), |_, cx| turn(Item::Archives, true, cx))
         } else {
             crate::settings_view::switch(("qs", item as usize), p, on, move |window, cx| {
                 turn(item, !on, cx);
@@ -443,7 +443,7 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
                 .gap_2()
                 .items_center()
                 .child(Icon::new(L::Wand).size(px(16.)).text_color(p.accent))
-                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t!("Hızlı kurulum")))
+                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(t!("Quick setup")))
                 .child(div().text_xs().text_color(p.text_tertiary).child(format!("{done} / {}", items.len())))
                 .child(div().flex_1())
                 .child(
@@ -453,13 +453,13 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
                         .rounded(theme::RADIUS_SM)
                         .cursor_pointer()
                         .hover(|st| st.bg(p.hover))
-                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Kapat; Ayarlar › Genel'den yeniden açılır")).build(w, cx))
+                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Close; it can be shown again from Settings › General")).build(w, cx))
                         .child(Icon::new(L::X).size(px(14.)).text_color(p.text_secondary))
                         .on_click(|_, _, cx| settings::update(cx, |s| s.quick_setup_closed = true)),
                 ),
         )
         .child(div().text_xs().text_color(p.text_secondary).child(t!(
-            "rustyfiles'tan en iyi şekilde yararlanmak için önerilenler. Hiçbiri siz açmadan açılmaz; hepsi Ayarlar'dan geri alınır."
+            "What we suggest to get the most out of rustyfiles. Nothing turns on unless you turn it on; everything can be undone in Settings."
         )))
         .child(grid)
         .into_any_element()
@@ -468,23 +468,23 @@ pub fn quick_setup(p: &Palette, width: f32, cx: &App) -> AnyElement {
 impl Tip {
     fn texts(self) -> (L, &'static str, &'static str) {
         match self {
-            Tip::FileManager => (L::AppWindow, t!("Win+E ve masaüstündeki klasörler hâlâ Explorer'ı açıyor. rustyfiles'ta açılsınlar mı?"), t!("Aç")),
+            Tip::FileManager => (L::AppWindow, t!("Win+E and the folders on the desktop still open Explorer. Open them in rustyfiles?"), t!("Open")),
             Tip::CatchExplorer => (
                 L::ExternalLink,
-                t!("Bazı programlar Explorer'ı kendileri açıyor. O pencereler de rustyfiles'ta açılsın mı?"),
-                t!("Aç"),
+                t!("Some programs open Explorer themselves. Open those windows in rustyfiles too?"),
+                t!("Open"),
             ),
             Tip::Archives => (
                 L::FileArchive,
-                t!("Arşivler çift tıklayınca da rustyfiles'ta açılabilir: Windows'un sayfasında rustyfiles'ı seçin."),
-                t!("Seç"),
+                t!("Archives can open in rustyfiles with a double-click too: pick rustyfiles on Windows' page."),
+                t!("Select"),
             ),
             Tip::Admin => (
                 L::ShieldCheck,
-                t!("Bu sabit diskte Disk kullanımı çok daha hızlı çıkabilir. Yönetici izni gereken özellikleri açarsanız Windows bir kez sorar."),
-                t!("Aç"),
+                t!("Disk usage could be much faster on this hard disk. Turn on the features that need administrator rights and Windows asks once."),
+                t!("Open"),
             ),
-            Tip::Dock => (L::PanelBottom, t!("rustyfiles Dock'unu denemek ister misiniz? Görev çubuğunun yerine geçer, tek anahtarla kapanır."), t!("Dene")),
+            Tip::Dock => (L::PanelBottom, t!("Would you like to try the rustyfiles Dock? It takes the taskbar's place, and one switch turns it off."), t!("Try it")),
         }
     }
 
@@ -558,7 +558,7 @@ pub fn strip(p: &Palette, busy: bool, cx: &mut App) -> Option<AnyElement> {
             .child(Icon::new(icon).size(px(12.)).text_color(p.accent))
             .child(div().flex_1().min_w_0().child(text))
             .child(answer("tip-yes", yes, true))
-            .child(answer("tip-no", t!("Hayır"), false))
+            .child(answer("tip-no", t!("No"), false))
             .into_any_element(),
     )
 }

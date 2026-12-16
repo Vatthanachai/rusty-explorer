@@ -732,7 +732,7 @@ pub fn overflow_data(cx: &App) -> OverflowData {
 /// The empty panel's text, in the user's language, already broken into lines that fit the panel (see `ts::ovf_empty`): the title and the
 /// quieter hint under it.
 pub fn empty_panel() -> ts::EmptyPanel {
-    ts::ovf_empty(crate::t!("Gizli simge yok"), crate::t!("Gizlemek için simgeleri buraya sürükleyin"))
+    ts::ovf_empty(crate::t!("No hidden icons"), crate::t!("Drag icons here to hide them"))
 }
 
 /// The panel window's size now, logical px: its grid for the icons it holds (within what the screen allows), or the empty panel's text.
@@ -817,7 +817,7 @@ fn tip_anchor(src: Source, cx: &App) -> Option<super::tray_tip::Anchor> {
     let st = cx.try_global::<TrayState>()?;
     let rect = source_rect(src, cx)?;
     let (key, text) = match src {
-        Source::Chevron => (CHEVRON_KEY, crate::t!("Gizli simgeleri göster").to_string()),
+        Source::Chevron => (CHEVRON_KEY, crate::t!("Show hidden icons").to_string()),
         _ => {
             let icon = st.icons().get(st.icon_of(src)?)?;
             (icon.key, rules::clean(&icon.tip))

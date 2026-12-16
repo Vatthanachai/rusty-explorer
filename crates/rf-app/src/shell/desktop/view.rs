@@ -494,11 +494,11 @@ impl DesktopView {
                 let Loaded { backend, store, outcome, note } = *l;
                 self.store.replace(store);
                 self.load_note = match (&outcome, note) {
-                    (LoadOutcome::Recovered { .. }, _) => Some(t!("Yerleşim dosyası okunamadı; yenisi kullanılıyor").to_string()),
-                    (LoadOutcome::Newer { .. } | LoadOutcome::Unreadable { .. }, _) => Some(t!("Yerleşim dosyası kaydedilmeyecek (daha yeni bir sürümden ya da okunamıyor)").to_string()),
+                    (LoadOutcome::Recovered { .. }, _) => Some(t!("The layout file could not be read; a new one is in use").to_string()),
+                    (LoadOutcome::Newer { .. } | LoadOutcome::Unreadable { .. }, _) => Some(t!("The layout file will not be saved (it is from a newer version or cannot be read)").to_string()),
                     (_, Some(n)) => {
                         log::warn!("desktop preview: {n}");
-                        Some(t!("İstenen klasör kullanılmadı; gerçek masaüstü korumalı gösteriliyor").to_string())
+                        Some(t!("The requested folder was not used; the real Desktop is shown, protected").to_string())
                     }
                     _ => None,
                 };
@@ -816,7 +816,7 @@ impl DesktopView {
             && id > self.ops_failure
         {
             self.ops_failure = id;
-            self.notice = Some(format!("{}: {why}", t!("İşlem başarısız oldu")));
+            self.notice = Some(format!("{}: {why}", t!("Operation failed")));
         }
         cx.notify();
     }
@@ -1096,12 +1096,12 @@ impl DesktopView {
         let piece = |text: String, color: Hsla| div().min_w_0().truncate().text_color(color).child(text);
         let mut bar = div().w_full().h(px(STATUS_H)).flex_shrink_0().px_3().flex().items_center().gap_4().bg(p.card_bg).border_t_1().border_color(p.divider).text_xs().text_color(p.text_secondary);
         if self.backend.is_none() {
-            return bar.child(piece(t!("Yükleniyor…").to_string(), p.text_secondary));
+            return bar.child(piece(t!("Loading…").to_string(), p.text_secondary));
         }
         if self.read_only() {
-            bar = bar.child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t!("Salt okunur önizleme")));
+            bar = bar.child(div().flex_shrink_0().font_weight(FontWeight::SEMIBOLD).text_color(p.accent).child(t!("Read-only preview")));
         } else if self.backend.as_ref().is_some_and(|b| b.is_scratch()) {
-            bar = bar.child(div().flex_shrink_0().text_color(p.accent).child(t!("Deneme klasörü masaüstü yerine geçiyor")));
+            bar = bar.child(div().flex_shrink_0().text_color(p.accent).child(t!("A scratch folder stands in for the Desktop")));
         }
         if let Some(n) = &self.notice {
             bar = bar.child(piece(n.clone(), p.danger));
@@ -1113,14 +1113,14 @@ impl DesktopView {
             bar = bar.child(piece(n.clone(), p.text_secondary));
         }
         if let Some(pct) = scaled {
-            bar = bar.child(piece(t!("Masaüstü pencereye sığsın diye %{n} ölçeğinde gösteriliyor").replace("{n}", &pct.to_string()), p.text_secondary));
+            bar = bar.child(piece(t!("Shown at {n}% so the desktop fits the window").replace("{n}", &pct.to_string()), p.text_secondary));
         }
         if self.wall_src.as_ref().is_some_and(|w| w.position == Position::Span) {
-            bar = bar.child(piece(t!("Yayılmış duvar kâğıdı: önizleme resmin tamamını bu tek ekrana sığdırır").to_string(), p.text_secondary));
+            bar = bar.child(piece(t!("Spanned wallpaper: the preview fits the whole picture on this one display").to_string(), p.text_secondary));
         }
         let other = self.on_other_display();
         if other > 0 {
-            bar = bar.child(piece(t!("Diğer ekranda {n} öğe var").replace("{n}", &other.to_string()), p.text_secondary));
+            bar = bar.child(piece(t!("{n} items are on the other display").replace("{n}", &other.to_string()), p.text_secondary));
         }
         let n = self.sel.selected.len();
         bar.child(div().flex_1()).child(div().flex_shrink_0().child(if n > 0 { crate::i18n::items_selected(n) } else { crate::i18n::items(self.placed.len()) }))
@@ -1260,9 +1260,9 @@ impl Render for DesktopView {
 
         // while the desktop is being read, and when there is nothing on it, the canvas says so
         let note_over_canvas: Option<AnyElement> = match (&self.backend, self.items.is_empty()) {
-            (None, _) => Some(t!("Yükleniyor…")),
+            (None, _) => Some(t!("Loading…")),
             // (an empty desktop that is the real one says nothing: the wallpaper is the whole picture)
-            (Some(_), true) if self.load_note.is_none() && self.cover.is_none() => Some(t!("Bu masaüstünde öğe yok")),
+            (Some(_), true) if self.load_note.is_none() && self.cover.is_none() => Some(t!("There are no items on this desktop")),
             _ => None,
         }
         .map(|text| div().absolute().left(px(0.)).top(px(0.)).w(px(sw)).h(px(sh)).flex().items_center().justify_center().text_color(white(0.85)).child(text).into_any_element());

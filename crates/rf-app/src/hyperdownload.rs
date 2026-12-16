@@ -264,14 +264,14 @@ pub fn ask_link(dir: PathBuf, window: &mut gpui_kit::Window, cx: &mut gpui_kit::
     use crate::prompt::{Button, Kind};
     let initial = cx.read_from_clipboard().and_then(|c| c.text()).map(|t| t.trim().to_string()).filter(|t| is_link(t)).unwrap_or_default();
     crate::prompt::show(
-        crate::t!("Bağlantıdan indir"),
-        Some(format!("{} {}", crate::t!("Dosya bu klasöre indirilir:"), dir.display())),
+        crate::t!("Download from a link"),
+        Some(format!("{} {}", crate::t!("The file is downloaded into this folder:"), dir.display())),
         Some((initial, "https://… / magnet:?…".to_string())),
         vec![
-            Button::new(crate::t!("İndir"), Kind::Primary, move |text, _, cx| {
+            Button::new(crate::t!("Download"), Kind::Primary, move |text, _, cx| {
                 let url = text.unwrap_or_default().trim().to_string();
                 if !is_link(&url) {
-                    return Err(crate::t!("Bir http, https ya da magnet bağlantısı yazın").to_string());
+                    return Err(crate::t!("Type an http, https or magnet link").to_string());
                 }
                 download(url, dir.clone(), cx);
                 Ok(())
@@ -460,11 +460,11 @@ pub fn offer_pasted_link(url: String, dir: PathBuf, cx: &mut gpui_kit::App) {
     let Some(win) = cx.active_window() else { return };
     let _ = win.update(cx, move |_, window, cx| {
         crate::prompt::show(
-            crate::t!("Bağlantı bu klasöre indirilsin mi?"),
+            crate::t!("Download the link into this folder?"),
             Some(url.clone()),
             None,
             vec![
-                Button::new(crate::t!("İndir"), Kind::Primary, move |_, _, cx| {
+                Button::new(crate::t!("Download"), Kind::Primary, move |_, _, cx| {
                     download(url.clone(), dir.clone(), cx);
                     Ok(())
                 }),
@@ -490,14 +490,14 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
     let label = match &source {
         Source::Link(u) => label_of(u),
         Source::TorrentFile(p) => p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-        Source::Follow(_) => crate::t!("tarayıcıdan").to_string(),
+        Source::Follow(_) => crate::t!("from the browser").to_string(),
     };
     let url = match &source {
         Source::Link(u) => u.clone(),
         Source::TorrentFile(p) => p.display().to_string(),
         Source::Follow(g) => g.clone(),
     };
-    let title = format!("{} {}", crate::t!("İndiriliyor:"), label);
+    let title = format!("{} {}", crate::t!("Downloading:"), label);
     let shown_dir = dir.clone();
     // a torrent's file list is chosen in a window: the download's thread asks the window through this
     let (ask_tx, mut ask_rx) = futures::channel::mpsc::unbounded::<Ask>();
@@ -515,7 +515,7 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
                     let run: std::rc::Rc<dyn Fn(&mut gpui_kit::App)> = std::rc::Rc::new(move |_cx| {
                         crate::look::ipc::send(crate::look::ipc::Msg::Show(p.clone(), crate::look::ShowOpts::default()), true);
                     });
-                    crate::status_center::set_live_action(cx, id, (crate::t!("İzle").to_string(), run));
+                    crate::status_center::set_live_action(cx, id, (crate::t!("Watch").to_string(), run));
                 });
             }
         })
@@ -536,7 +536,7 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
             let card = card_of_thread;
             let rpc = match connect() {
                 Ok(r) => r,
-                Err(Unavailable::NotInstalled) => anyhow::bail!("{}", crate::t!("HyperDownload kurulu değil: Ayarlar › Eklentiler'den kurabilirsiniz")),
+                Err(Unavailable::NotInstalled) => anyhow::bail!("{}", crate::t!("HyperDownload is not installed: you can install it from Settings › Add-ons")),
                 Err(Unavailable::NoAnswer(e)) => anyhow::bail!("{e}"),
             };
             let options = json!({ "dir": dir.display().to_string() });
@@ -589,8 +589,8 @@ pub fn download_source(source: Source, dir: PathBuf, cx: &mut gpui_kit::App) {
                 // a magnet still getting its file list says so, instead of standing at 0 with nothing going on
                 let name = if crate::downloads_view::is_searching(&v) {
                     Some(match name {
-                        Some(n) if !n.is_empty() => format!("{n} · {}", crate::t!("Eşler aranıyor…")),
-                        _ => crate::t!("Eşler aranıyor…").to_string(),
+                        Some(n) if !n.is_empty() => format!("{n} · {}", crate::t!("Looking for peers…")),
+                        _ => crate::t!("Looking for peers…").to_string(),
                     })
                 } else {
                     name

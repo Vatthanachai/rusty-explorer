@@ -66,11 +66,11 @@ pub enum SkipReason {
 impl SkipReason {
     pub fn text(self) -> &'static str {
         match self {
-            SkipReason::InvalidName => T!("Şablonun ürettiği ad geçerli bir Windows adı değil"),
-            SkipReason::PathTooLong => T!("Yeni yol çok uzun"),
-            SkipReason::NoDate => T!("Dosyanın tarihi bilinmiyor"),
-            SkipReason::TooManyClashes => T!("Aynı adlı çok fazla dosya var"),
-            SkipReason::ProtectedDest => T!("Hedef klasör korunuyor (Windows, Program Files, AppData ya da uygulamanın klasörü)"),
+            SkipReason::InvalidName => T!("The name the template makes is not a valid Windows name"),
+            SkipReason::PathTooLong => T!("The new path is too long"),
+            SkipReason::NoDate => T!("The file's date is unknown"),
+            SkipReason::TooManyClashes => T!("Too many files with the same name"),
+            SkipReason::ProtectedDest => T!("The destination folder is protected (Windows, Program Files, AppData or the app's own folder)"),
         }
     }
 }

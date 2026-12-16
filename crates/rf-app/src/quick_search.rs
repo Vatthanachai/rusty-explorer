@@ -782,7 +782,7 @@ fn search(query: &str, engine: WebSearch, with_bookmarks: bool, index_on: bool, 
     }
     let mut items = merge(query, local, files.items);
     if let Some(result) = answer {
-        items.insert(0, Item { title: result.clone(), detail: t!("Panoya kopyala").to_string(), target: Target::Calc { result }, section: Section::Calc, score: 0 });
+        items.insert(0, Item { title: result.clone(), detail: t!("Copy to clipboard").to_string(), target: Target::Calc { result }, section: Section::Calc, score: 0 });
     }
     Found { items, index_building: files.index_building, index_off: files.index_off }
 }
@@ -838,7 +838,7 @@ pub(crate) fn search_local(query: &str, engine: WebSearch, with_bookmarks: bool)
         if !an_app_is_it {
             let folder = exe.parent().map(|d| d.display().to_string()).unwrap_or_default();
             let t = Target::Path { path: exe.clone(), dir: false };
-            a.push(Item { score: RUN_COMMAND + lift(&t), title: file_name(&exe), detail: format!("{} · {folder}", t!("Komut")), section: Section::Apps, target: t });
+            a.push(Item { score: RUN_COMMAND + lift(&t), title: file_name(&exe), detail: format!("{} · {folder}", t!("Command")), section: Section::Apps, target: t });
         }
     }
     a.sort_by_key(|i| std::cmp::Reverse(i.score));
@@ -1128,7 +1128,7 @@ pub struct QuickSearch {
 
 impl QuickSearch {
     fn new(images: Entity<ImageCache>, max_h: f32, glassy: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Uygulama, dosya ya da web'de ara")));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search apps, files or the web")));
         let mut subs = vec![cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, _, cx| {
             if let InputEvent::Change = ev {
                 this.run_search(cx);
@@ -1446,12 +1446,12 @@ fn close_later<T>(cx: &mut Context<T>) {
 
 pub(crate) fn section_title(s: Section) -> &'static str {
     match s {
-        Section::Recent => t!("Son kullanılanlar"),
-        Section::Best => t!("En iyi eşleşme"),
-        Section::Apps => t!("Uygulamalar"),
-        Section::Files => t!("Dosyalar ve klasörler"),
-        Section::Settings => t!("Ayarlar"),
-        Section::Bookmarks => t!("Yer imleri"),
+        Section::Recent => t!("Recent"),
+        Section::Best => t!("Best match"),
+        Section::Apps => t!("Apps"),
+        Section::Files => t!("Files and folders"),
+        Section::Settings => t!("Settings"),
+        Section::Bookmarks => t!("Bookmarks"),
         Section::Web => t!("Web"),
         // (no header: see `render`)
         Section::Calc => "",
@@ -1529,7 +1529,7 @@ impl Render for QuickSearch {
                                     .rounded(theme::RADIUS_SM)
                                     .cursor_pointer()
                                     .hover(|s| s.bg(p.hover).text_color(p.text))
-                                    .child(t!("Temizle"))
+                                    .child(t!("Clear"))
                                     .on_click(cx.listener(|this, _, _, cx| this.forget_recent(None, cx))),
                             ),
                     );
@@ -1545,12 +1545,12 @@ impl Render for QuickSearch {
             child += 1;
             let sel = ix == self.selected;
             let title: SharedString = match &item.target {
-                Target::Web { query } => format!("\u{201c}{query}\u{201d} {}", t!("için webde ara")).into(),
+                Target::Web { query } => format!("\u{201c}{query}\u{201d} {}", t!("search the web")).into(),
                 _ => item.title.clone().into(),
             };
             let hint = if sel {
                 match &item.target {
-                    Target::Path { .. } => t!("Ctrl+Enter: klasörde göster"),
+                    Target::Path { .. } => t!("Ctrl+Enter: show in folder"),
                     _ => "Enter",
                 }
             } else {
@@ -1590,7 +1590,7 @@ impl Render for QuickSearch {
                                 .when(!sel, |d| d.opacity(0.).group_hover("qs-row", |s| s.opacity(1.)))
                                 .hover(|s| s.bg(p.hover))
                                 .child(Icon::new(L::X).size(px(12.)).text_color(p.text_secondary))
-                                .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Listeden kaldır (Shift+Delete)")).build(w, cx))
+                                .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Remove from the list (Shift+Delete)")).build(w, cx))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     cx.stop_propagation();
@@ -1695,10 +1695,10 @@ impl Render for QuickSearch {
                         )
                         .when(n > 0 || self.index_building, |d| d.child(div().h(px(1.)).w_full().bg(p.divider)))
                         .when(self.index_building, |d| {
-                            d.child(div().px_4().pt_2().text_xs().text_color(p.text_tertiary).child(t!("Dosya dizini hazırlanıyor: bazı dosyalar henüz çıkmayabilir")))
+                            d.child(div().px_4().pt_2().text_xs().text_color(p.text_tertiary).child(t!("The file index is being built: some files may not show yet")))
                         })
                         .when(self.index_off && n > 0, |d| {
-                            d.child(div().px_4().pt_2().text_xs().text_color(p.text_tertiary).child(t!("Dosya araması kapalı: Ayarlar'da ad dizinini açın")))
+                            d.child(div().px_4().pt_2().text_xs().text_color(p.text_tertiary).child(t!("File search is off: turn on the name index in Settings")))
                         })
                         .child(div().id("qs-list").max_h(px(list_max)).overflow_y_scroll().track_scroll(&self.scroll).child(list))
                         .when(n > 0, |d| {
@@ -1712,9 +1712,9 @@ impl Render for QuickSearch {
                                     .border_color(p.divider)
                                     .text_xs()
                                     .text_color(p.text_tertiary)
-                                    .when(!on_answer, |d| d.child(t!("Enter: aç")).child(t!("Ctrl+Enter: klasörde göster")).child(t!("Shift+Enter: önizle")))
-                                    .when(on_answer, |d| d.child(format!("Enter: {}", t!("Panoya kopyala"))))
-                                    .child(t!("Esc: kapat")),
+                                    .when(!on_answer, |d| d.child(t!("Enter: open")).child(t!("Ctrl+Enter: show in folder")).child(t!("Shift+Enter: preview")))
+                                    .when(on_answer, |d| d.child(format!("Enter: {}", t!("Copy to clipboard"))))
+                                    .child(t!("Esc: close")),
                             )
                         }),
                 )

@@ -21,7 +21,7 @@ use crate::t;
 use crate::theme::Palette;
 
 fn desc() -> &'static str {
-    t!("İşaretli olanlar panelde görünür; gizlemek ya da geri getirmek için üzerine tıklayın. Bilgisayarda olmayan bir şey (pil, Wi-Fi) zaten gösterilmez.")
+    t!("The marked ones are shown in the panel; click one to hide it or bring it back. Something the PC does not have (a battery, Wi-Fi) is not shown anyway.")
 }
 
 pub(crate) fn card(p: &Palette, s: &Settings, live: bool) -> Div {
@@ -54,8 +54,8 @@ pub(crate) fn card(p: &Palette, s: &Settings, live: bool) -> Div {
     let parts: Vec<AnyElement> = cc_model::PARTS.into_iter().map(|key| chip(key, cc_model::part_name(key, words))).collect();
     let quick: Vec<AnyElement> = Quick::ALL.into_iter().map(|q| chip(q.key(), q.name(words))).collect();
     let inner = v_flex()
-        .child(card_body(p, L::SlidersHorizontal, t!("Denetim merkezinde gösterilenler").into(), Some(desc().into()), None))
-        .child(group(t!("Kartlar ve döşemeler"), parts))
-        .child(group(t!("Hızlı düğmeler"), quick));
+        .child(card_body(p, L::SlidersHorizontal, t!("Shown in the control centre").into(), Some(desc().into()), None))
+        .child(group(t!("Cards and tiles"), parts))
+        .child(group(t!("Quick buttons"), quick));
     shell(p).child(if live { inner } else { inner.opacity(0.55) })
 }

@@ -604,9 +604,9 @@ fn on_event(ev: Event, cx: &mut App) {
             let Ready { loaded, names } = *r;
             let Loaded { backend, store, outcome, note } = loaded;
             let layout_note = match outcome {
-                rf_core::desktop::store::LoadOutcome::Recovered { .. } => Some(crate::t!("Yerleşim dosyası okunamadı; yenisi kullanılıyor").to_string()),
+                rf_core::desktop::store::LoadOutcome::Recovered { .. } => Some(crate::t!("The layout file could not be read; a new one is in use").to_string()),
                 rf_core::desktop::store::LoadOutcome::Newer { .. } | rf_core::desktop::store::LoadOutcome::Unreadable { .. } => {
-                    Some(crate::t!("Yerleşim dosyası kaydedilmeyecek (daha yeni bir sürümden ya da okunamıyor)").to_string())
+                    Some(crate::t!("The layout file will not be saved (it is from a newer version or cannot be read)").to_string())
                 }
                 _ => None,
             };
@@ -615,8 +615,8 @@ fn on_event(ev: Event, cx: &mut App) {
             }
             let protected = backend.read_only && !backend.is_scratch();
             let note = layout_note
-                .or(note.map(|_| crate::t!("İstenen klasör kullanılmadı; gerçek masaüstü korumalı gösteriliyor").to_string()))
-                .or(protected.then(|| crate::t!("Gerçek masaüstü korumalı: deneme kopyasına RUSTYFILES_DESKTOP_DIR verilmedi").to_string()));
+                .or(note.map(|_| crate::t!("The requested folder was not used; the real Desktop is shown, protected").to_string()))
+                .or(protected.then(|| crate::t!("The real Desktop is protected: this test copy was not given RUSTYFILES_DESKTOP_DIR").to_string()));
             let host = cx.global_mut::<CoverHost>();
             host.shared = Some(Shared { template: backend, store: SharedStore::new(store), peers: Peers::default(), note, names });
             reconcile(cx);

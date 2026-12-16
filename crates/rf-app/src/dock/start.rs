@@ -1232,7 +1232,7 @@ impl StartView {
                     let _ = this.update(cx, |me, cx| match loc {
                         Some(p) => me.show_app_location(p, cx),
                         // (a Store app has no program to show; starting it would not be what was asked)
-                        None => me.say(t!("Bu uygulamanın klasörü yok"), cx),
+                        None => me.say(t!("This app has no folder"), cx),
                     });
                 })
                 .detach();
@@ -1327,7 +1327,7 @@ impl StartView {
     fn run_power(&mut self, step: PowerStep, cx: &mut Context<Self>) {
         if let PowerStep::Run(action) = step {
             // the real call, and only here: the user's click (or Enter) on the item, after the question where it has one
-            self.run_then_close(|_| t!("Bu işlem yapılamadı. Yeniden deneyin.").to_string(), move || power::perform(action), cx);
+            self.run_then_close(|_| t!("That did not work. Try again.").to_string(), move || power::perform(action), cx);
         }
         cx.notify();
     }
@@ -1761,8 +1761,8 @@ fn field_at(cx: &App) -> FieldAt {
 /// the panel closed, and the sentence is wider than the pill's room for text).
 fn placeholder_for(field: FieldAt) -> &'static str {
     match field {
-        FieldAt::Top => t!("Uygulama, dosya ya da web'de ara"),
-        FieldAt::Bottom => t!("Ara"),
+        FieldAt::Top => t!("Search apps, files or the web"),
+        FieldAt::Bottom => t!("Search"),
     }
 }
 
@@ -1799,13 +1799,13 @@ impl StartView {
             let sel = ix == self.sel_ix;
             let (title, detail, icon): (SharedString, String, AnyElement) = match entry {
                 Entry::StartMain => (
-                    t!("Dosyaları aramak için rustyfiles'ı arka planda başlat").into(),
-                    t!("Dosya dizini ana uygulamada tutulur; 10 dakika aranmazsa kendiliğinden kapanır").to_string(),
+                    t!("Start rustyfiles in the background to search files").into(),
+                    t!("The file index is kept by the main app; it closes by itself after 10 minutes without a search").to_string(),
                     Icon::new(L::HardDrive).size(px(20.)).text_color(secondary).into_any_element(),
                 ),
                 Entry::Item(item) => {
                     let title: SharedString = match &item.target {
-                        Target::Web { query } => format!("\u{201c}{query}\u{201d} {}", t!("için webde ara")).into(),
+                        Target::Web { query } => format!("\u{201c}{query}\u{201d} {}", t!("search the web")).into(),
                         _ => item.title.clone().into(),
                     };
                     let icon = match &item.target {
@@ -1883,9 +1883,9 @@ impl StartView {
         // Ctrl+Enter does something for a file or folder, and for an app that has a program to show; for the rest it is not offered
         let can_show = matches!(self.entries.get(self.sel_ix), Some(Entry::Item(Item { target: Target::Path { .. } | Target::App { .. }, .. })));
         let note = search::note(self.files_state).map(|n| match n {
-            Note::IndexBuilding => t!("Dosya dizini hazırlanıyor: bazı dosyalar henüz çıkmayabilir"),
-            Note::IndexOff => t!("Dosya araması kapalı: Ayarlar'da ad dizinini açın"),
-            Note::MainStarting => t!("Ana uygulama başlatılıyor: dosyalar birazdan gelir"),
+            Note::IndexBuilding => t!("The file index is being built: some files may not show yet"),
+            Note::IndexOff => t!("File search is off: turn on the name index in Settings"),
+            Note::MainStarting => t!("Starting the main app: files will appear in a moment"),
         });
         // the selected result's details beside the list (`start_pane.rs`); nothing beside an empty list
         let pane = (!entries.is_empty()).then(|| self.render_pane(pal, theme, cx));
@@ -1922,10 +1922,10 @@ impl StartView {
                         .border_color(pal.separator().hsla())
                         .text_xs()
                         .text_color(tertiary)
-                        .child(t!("Enter: aç"))
-                        .child(t!("Tab: eylemler"))
-                        .when(can_show, |d| d.child(t!("Ctrl+Enter: klasörde göster")))
-                        .child(t!("Esc: temizle")),
+                        .child(t!("Enter: open"))
+                        .child(t!("Tab: actions"))
+                        .when(can_show, |d| d.child(t!("Ctrl+Enter: show in folder")))
+                        .child(t!("Esc: clear")),
                 )
             })
             .into_any_element()
@@ -1984,11 +1984,11 @@ impl StartView {
             let pinned = self.pins.is_pinned(&m.app.id);
             let items = m.items();
             let label_of = |it: AppMenuItem| match it {
-                AppMenuItem::Pin if pinned => (L::PinOff, t!("Sabitlemeyi kaldır")),
-                AppMenuItem::Pin => (L::Pin, t!("Başlat'a sabitle")),
-                AppMenuItem::Admin => (L::ShieldCheck, t!("Yönetici olarak çalıştır")),
-                AppMenuItem::Location => (L::FolderOpen, t!("Dosya konumunu aç")),
-                AppMenuItem::OutOfFolder => (L::LogOut, t!("Klasörden çıkar")),
+                AppMenuItem::Pin if pinned => (L::PinOff, t!("Unpin")),
+                AppMenuItem::Pin => (L::Pin, t!("Pin to Start")),
+                AppMenuItem::Admin => (L::ShieldCheck, t!("Run as administrator")),
+                AppMenuItem::Location => (L::FolderOpen, t!("Open file location")),
+                AppMenuItem::OutOfFolder => (L::LogOut, t!("Take out of the folder")),
             };
             let menu_w = fit_w(&items.iter().map(|&it| label_of(it).1).collect::<Vec<_>>(), MENU_W);
             let h = items.len() as f32 * MENU_ROW + 12.0;
@@ -2076,8 +2076,8 @@ impl StartView {
                         .child(label)
                         .on_click(cx.listener(move |this, _, _, cx| this.answer_power(yes, cx)))
                 };
-                let no_button = answer("power-no", t!("Hayır"), false, !yes_on, false, cx);
-                let yes_button = answer("power-yes", t!("Evet"), true, yes_on, !counts, cx);
+                let no_button = answer("power-no", t!("No"), false, !yes_on, false, cx);
+                let yes_button = answer("power-yes", t!("Yes"), true, yes_on, !counts, cx);
                 out.push(
                     div()
                         .id("start-power-confirm")
@@ -2103,7 +2103,7 @@ impl StartView {
                                 .shadow_lg()
                                 .occlude()
                                 .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(power_label(action)))
-                                .child(div().text_sm().child(t!("Emin misiniz?")))
+                                .child(div().text_sm().child(t!("Are you sure?")))
                                 .child(h_flex().gap_2().mt(px(4.)).child(no_button).child(yes_button)),
                         )
                         .into_any_element(),
@@ -2155,12 +2155,12 @@ fn backdrop_of(cx: &mut Context<StartView>) -> Stateful<Div> {
 
 fn power_label(a: PowerAction) -> &'static str {
     match a {
-        PowerAction::Lock => t!("Kilitle"),
-        PowerAction::Sleep => t!("Uyku"),
-        PowerAction::Hibernate => t!("Hazırda beklet"),
-        PowerAction::SignOut => t!("Oturumu kapat"),
-        PowerAction::Restart => t!("Yeniden başlat"),
-        PowerAction::Shutdown => t!("Bilgisayarı kapat"),
+        PowerAction::Lock => t!("Lock"),
+        PowerAction::Sleep => t!("Sleep"),
+        PowerAction::Hibernate => t!("Hibernate"),
+        PowerAction::SignOut => t!("Sign out"),
+        PowerAction::Restart => t!("Restart"),
+        PowerAction::Shutdown => t!("Shut down"),
     }
 }
 
@@ -2200,12 +2200,12 @@ mod tests {
     /// 32 letters at 14 units need about 200 of the 174 units left for the text); at the top of the panel it keeps its own sentence.
     #[test]
     fn the_field_in_the_islands_row_has_the_islands_word_and_the_one_at_the_top_its_sentence() {
-        assert_eq!(placeholder_for(FieldAt::Bottom), t!("Ara"));
-        assert_eq!(placeholder_for(FieldAt::Top), t!("Uygulama, dosya ya da web'de ara"));
+        assert_eq!(placeholder_for(FieldAt::Bottom), t!("Search"));
+        assert_eq!(placeholder_for(FieldAt::Top), t!("Search apps, files or the web"));
         // the word fits the room the pill leaves for text at the widest letters the font has (14 units each), the sentence does not
         let room = crate::dock::plan::SEARCH_TEXT_ROOM;
         assert!(placeholder_for(FieldAt::Bottom).chars().count() as f32 * 14.0 <= room);
-        assert!(t!("Uygulama, dosya ya da web'de ara").chars().count() as f32 * 7.0 > room, "the sentence needs more than the room even at 7 units a letter");
+        assert!(t!("Search apps, files or the web").chars().count() as f32 * 7.0 > room, "the sentence needs more than the room even at 7 units a letter");
     }
 
     #[test]

@@ -455,7 +455,7 @@ impl NotifView {
         let secondary = look.pal.text_secondary().hsla();
         // (a notification Windows gave no time has no age; it is not "1 January 1970")
         let when = toasts::age_of(t.created, now, today, || toasts::local_day(t.created)).map(|age| notif_model::time_text(age, &self.date_text(t.created), words)).unwrap_or_default();
-        let x = panel_parts::round_button(("notif-x", id as usize), L::X, 24.0, look, None, Some(t!("Bu bildirimi kaldır")), true)
+        let x = panel_parts::round_button(("notif-x", id as usize), L::X, 24.0, look, None, Some(t!("Remove this notification")), true)
             .on_click(cx.listener(move |this, _, _, cx| {
                 // (the click is the x's: the row under it must not start the program)
                 cx.stop_propagation();
@@ -537,7 +537,7 @@ impl NotifView {
             .flex_shrink_0()
             .items_center()
             .px(px(4.))
-            .child(div().flex_1().min_w_0().truncate().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(t!("Bildirimler")))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(t!("Notifications")))
             .when(show_clear, |d| {
                 d.child(
                     div()
@@ -555,7 +555,7 @@ impl NotifView {
                         .focus_visible(move |s| s.border_color(ring))
                         .hover(move |s| s.bg(hover))
                         .active(move |s| s.bg(pressed))
-                        .child(t!("Tümünü temizle"))
+                        .child(t!("Clear all"))
                         .on_click(cx.listener(|this, _, _, cx| this.clear_all(cx))),
                 )
             })
@@ -572,7 +572,7 @@ impl NotifView {
                 .justify_center()
                 .gap(px(8.))
                 .child(Icon::new(L::Bell).size(px(28.)).text_color(secondary))
-                .child(div().text_sm().text_color(secondary).child(t!("Bildirim yok")))
+                .child(div().text_sm().text_color(secondary).child(t!("No notifications")))
                 .into_any_element();
         };
         let focus = self.stop("notif-privacy", 0, cx);
@@ -601,7 +601,7 @@ impl NotifView {
                     .focus_visible(move |s| s.border_color(ring))
                     .hover(move |s| s.bg(hover))
                     .active(move |s| s.bg(pressed))
-                    .child(t!("Bildirim ayarlarını aç"))
+                    .child(t!("Open notification settings"))
                     .on_click(cx.listener(|this, _, _, cx| this.open_privacy(cx))),
             )
             .into_any_element()

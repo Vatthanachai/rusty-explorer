@@ -42,7 +42,7 @@ fn shown_pct(s: &Settings) -> u8 {
 }
 
 fn desc() -> &'static str {
-    t!("Sol ve sağ adaların boyutunu Dock'tan bağımsız olarak ayarlayın.")
+    t!("Adjust the left and right islands' size independently from the Dock.")
 }
 
 /// Renders the "Side islands size" card on the Dock settings page (directly below `Dock size`).
@@ -74,7 +74,7 @@ pub(crate) fn card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
     };
 
     let reset_btn: AnyElement = if slider_live {
-        button("dock-side-size-reset", p, t!("Sıfırla"), |_, cx| {
+        button("dock-side-size-reset", p, t!("Reset"), |_, cx| {
             if cx.global::<Settings>().dock_side_size != 100 {
                 settings::update(cx, |s| s.dock_side_size = 100);
             }
@@ -91,7 +91,7 @@ pub(crate) fn card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
             .text_sm()
             .text_color(p.text_secondary)
             .opacity(0.45)
-            .child(t!("Sıfırla"))
+            .child(t!("Reset"))
             .into_any_element()
     };
 
@@ -126,12 +126,12 @@ pub(crate) fn card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
             h_flex()
                 .gap_2()
                 .items_center()
-                .child(div().text_xs().text_color(p.text_secondary).child(t!("Dock ile aynı")))
+                .child(div().text_xs().text_color(p.text_secondary).child(t!("Same as Dock")))
                 .child(same_toggle),
         )
         .into_any_element();
 
-    let el = setting_card(p, L::Maximize, t!("Yan ada boyutu"), Some(desc()), control);
+    let el = setting_card(p, L::Maximize, t!("Side islands size"), Some(desc()), control);
     if live_dock {
         el
     } else {

@@ -10,17 +10,17 @@ use rf_win::{Drive, DriveKind, KnownFolder};
 pub const DRIVE_PLACE_ICONS: [(&str, gpui_kit::assets::IconName, &str); 11] = {
     use gpui_kit::assets::IconName as L;
     [
-        ("folder", L::Folder, "Klasör"),
+        ("folder", L::Folder, "Folder"),
         ("drive", L::HardDrive, "Disk"),
-        ("server", L::Server, "Sunucu"),
-        ("cloud", L::Cloud, "Bulut"),
+        ("server", L::Server, "Server"),
+        ("cloud", L::Cloud, "Cloud"),
         ("usb", L::Usb, "USB"),
-        ("music", L::Music, "Müzik"),
-        ("image", L::Image, "Resimler"),
-        ("camera", L::Camera, "Kamera"),
-        ("code", L::Code, "Kod"),
-        ("home", L::House, "Ev"),
-        ("star", L::Star, "Yıldız"),
+        ("music", L::Music, "Music"),
+        ("image", L::Image, "Pictures"),
+        ("camera", L::Camera, "Camera"),
+        ("code", L::Code, "Code"),
+        ("home", L::House, "Home #3"),
+        ("star", L::Star, "Star #2"),
     ]
 };
 
@@ -83,10 +83,10 @@ mod pin_label_tests {
 pub fn drive_name(d: &Drive) -> String {
     if d.label.is_empty() {
         let kind = match d.kind {
-            DriveKind::Removable => crate::t!("USB Sürücü"),
-            DriveKind::Network => crate::t!("Ağ Sürücüsü"),
-            DriveKind::Optical => crate::t!("DVD Sürücü"),
-            _ => crate::t!("Yerel Disk"),
+            DriveKind::Removable => crate::t!("USB Drive"),
+            DriveKind::Network => crate::t!("Network Drive"),
+            DriveKind::Optical => crate::t!("DVD Drive"),
+            _ => crate::t!("Local Disk"),
         };
         format!("{kind} ({}:)", d.letter)
     } else {

@@ -67,8 +67,8 @@ fn load(cx: &mut App) {
 /// What the add-on is for, in the user's language (the list's own words are English).
 fn description(id: &str) -> Option<&'static str> {
     match id {
-        "hyperdownload" => Some(t!("İndirme yöneticisi: bir dosyayı birçok bağlantıyla birden indirir, duraklatılıp kaldığı yerden sürdürülür; torrent ve magnet bağlantılarını da indirir")),
-        "hypertask" => Some(t!("Görev yöneticisi: çalışan işlemler, hizmetler ve işlemci, bellek, disk, ağ ve ekran kartı kullanımı")),
+        "hyperdownload" => Some(t!("Download manager: fetches a file over many connections at once, can be paused and resumed where it stopped, and downloads torrents and magnet links too")),
+        "hypertask" => Some(t!("Task manager: running processes, services, and CPU, memory, disk, network and graphics card use")),
         _ => None,
     }
 }
@@ -185,7 +185,7 @@ fn update_now(info: AddonInfo, cx: &mut App) {
     if state(cx).busy.contains_key(&info.id) {
         return;
     }
-    let title = format!("{} {} {}", t!("Eklenti güncelleniyor:"), info.name, info.version);
+    let title = format!("{} {} {}", t!("Updating add-on:"), info.name, info.version);
     let id = info.id.clone();
     let on_done: crate::status_center::OnDone = Box::new(move |ok, cx: &mut App| {
         if ok {
@@ -290,7 +290,7 @@ fn remove(id: String, cx: &mut App) {
                     st.errors.remove(&id);
                 }
                 Err(e) => {
-                    st.errors.insert(id, format!("{}: {e}", t!("Kaldırılamadı (program açık olabilir)")));
+                    st.errors.insert(id, format!("{}: {e}", t!("Could not be removed (the program may be running)")));
                 }
             }
             cx.refresh_windows();
@@ -314,21 +314,21 @@ fn download_folder_card(p: &Palette, cx: &mut App) -> AnyElement {
     card(
         p,
         L::FolderDown,
-        t!("İndirme klasörü"),
+        t!("Download folder"),
         Some(shown.as_str()),
         h_flex()
             .gap_2()
             .children(custom.then(|| {
-                button("hd-downloads-reset", p, t!("Varsayılan"), |_, cx| {
+                button("hd-downloads-reset", p, t!("Default"), |_, cx| {
                     crate::settings::update(cx, |s| s.hd_downloads.clear());
                     // (off this thread: the registration waits a moment for the add-on's own)
                     let now = cx.global::<crate::settings::Settings>().clone();
                     cx.background_spawn(async move { crate::hyperdownload::register_host_with(&now) }).detach();
                 })
             }))
-            .child(button("hd-downloads", p, t!("Değiştir…"), |_, cx| {
+            .child(button("hd-downloads", p, t!("Change…"), |_, cx| {
                 let (tx, rx) = futures::channel::oneshot::channel::<Option<std::path::PathBuf>>();
-                let title = t!("İndirmelerin klasörünü seçin");
+                let title = t!("Choose the folder for downloads");
                 rf_win::sta::run(move |owner| {
                     let _ = tx.send(rf_win::dialogs::pick(owner, title, rf_win::dialogs::Pick::Folder));
                 });
@@ -365,10 +365,10 @@ fn extension_card(info: &AddonInfo, p: &Palette, cx: &mut App) -> Option<AnyElem
     let key = extension_key(&info.id);
     let busy = state(cx).busy.contains_key(&key);
     let error = state(cx).errors.get(&key).cloned();
-    let mut desc = t!("Tarayıcının indirmelerini HyperDownload'a verir. Henüz mağazalarda değil, elle yüklenir: tarayıcınızın düğmesine basın (klasör hazırlanır, yolu panoya kopyalanır, tarayıcı açılır). Tarayıcıda adres çubuğuna chrome://extensions yazın (Edge: edge://extensions, Brave: brave://extensions), Geliştirici modunu açın, \"Paketlenmemiş öğe yükle\"ye basın ve klasör kutusuna yolu yapıştırın.").to_string();
+    let mut desc = t!("Hands the browser's downloads to HyperDownload. It is not in the stores yet and is loaded by hand: press your browser's button (the folder is put ready, its path is copied to the clipboard, the browser opens). In the browser type chrome://extensions into the address bar (Edge: edge://extensions, Brave: brave://extensions), switch on Developer mode, press \"Load unpacked\" and paste the path into the folder box.").to_string();
     if let (Some(v), Some(dir)) = (addons::extension_version(&info.id), addons::extension_dir(&info.id)) {
         desc.push('\n');
-        desc.push_str(&format!("{} {v} · {}", t!("Hazır olan sürüm:"), dir.display()));
+        desc.push_str(&format!("{} {v} · {}", t!("Version put ready:"), dir.display()));
     }
     if let Some(e) = &error {
         desc.push('\n');
@@ -377,10 +377,10 @@ fn extension_card(info: &AddonInfo, p: &Palette, cx: &mut App) -> Option<AnyElem
     let browsers = crate::hyperdownload::browsers();
     if browsers.is_empty() {
         desc.push('\n');
-        desc.push_str(t!("Chrome, Edge, Brave, Yandex Browser, Vivaldi ya da Opera bulunamadı."));
+        desc.push_str(t!("Chrome, Edge, Brave, Yandex Browser, Vivaldi or Opera was not found."));
     }
     let control: AnyElement = if busy {
-        div().text_sm().text_color(p.text_secondary).child(t!("Hazırlanıyor…")).into_any_element()
+        div().text_sm().text_color(p.text_secondary).child(t!("Preparing…")).into_any_element()
     } else {
         let mut row = h_flex().gap_2();
         for b in browsers {
@@ -389,7 +389,7 @@ fn extension_card(info: &AddonInfo, p: &Palette, cx: &mut App) -> Option<AnyElem
         }
         row.into_any_element()
     };
-    Some(card(p, L::Puzzle, t!("Tarayıcı uzantısı"), Some(&desc), control))
+    Some(card(p, L::Puzzle, t!("Browser extension"), Some(&desc), control))
 }
 
 /// A browser's button of [`extension_card`]: the folder ready (as it is when it already is this version's), its path on the
@@ -439,18 +439,18 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         div()
             .text_sm()
             .text_color(p.text_secondary)
-            .child(t!("Eklentiler rustyfiles'a ayrı programlar olarak eklenir: yalnızca siz kurunca indirilir, rustyfiles'ın listesindeki parmak iziyle (SHA-256) denetlenir ve istediğiniz zaman kaldırılır."))
+            .child(t!("Add-ons join rustyfiles as programs of their own: they are downloaded only when you install them, checked against the fingerprint (SHA-256) in rustyfiles' list, and can be removed at any time."))
             .into_any_element(),
     ];
     let st = state(cx);
     let manifest = match &st.manifest {
         None => {
-            out.push(div().pt_3().text_sm().text_color(p.text_secondary).child(t!("Eklenti listesi okunuyor…")).into_any_element());
+            out.push(div().pt_3().text_sm().text_color(p.text_secondary).child(t!("Reading the list of add-ons…")).into_any_element());
             return out;
         }
         Some(Err(e)) => {
             let e = e.clone();
-            out.push(card(p, L::CircleAlert, t!("Eklenti listesi okunamadı"), Some(&e), button("addons-retry", p, t!("Yeniden dene"), |_, cx| {
+            out.push(card(p, L::CircleAlert, t!("The list of add-ons could not be read"), Some(&e), button("addons-retry", p, t!("Try again"), |_, cx| {
                 state(cx).manifest = None;
                 load(cx);
             })));
@@ -462,13 +462,13 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     out.push(card(
         p,
         L::RefreshCw,
-        t!("Eklentileri kendiliğinden güncelle"),
-        Some(t!("Yeni sürüm çıkınca kendiliğinden kurulur; HyperDownload bir şey indiriyorsa indirme bitene kadar bekler. Kapalıyken yeni sürüm durum çubuğunda haber verilir.")),
+        t!("Update add-ons automatically"),
+        Some(t!("A new version is installed by itself; while HyperDownload is downloading something, it waits until the download ends. When off, the status bar tells you a new version is there.")),
         crate::settings_view::switch("addons-auto-update", p, auto, move |_, cx| crate::settings::update(cx, |s| s.addons_auto_update = !auto)),
     ));
-    out.push(section(p, t!("Kullanılabilir")));
+    out.push(section(p, t!("Available")));
     if manifest.addons.is_empty() {
-        out.push(div().text_sm().text_color(p.text_secondary).child(t!("Şu an kurulabilecek bir eklenti yok.")).into_any_element());
+        out.push(div().text_sm().text_color(p.text_secondary).child(t!("There are no add-ons to install right now.")).into_any_element());
     }
     for info in manifest.addons {
         let id = info.id.clone();
@@ -478,13 +478,13 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         let available = info.file().is_some();
         let mut facts = Vec::new();
         match &have {
-            Some(h) => facts.push(format!("{} {}", t!("Kurulu:"), h.version)),
-            None => facts.push(format!("{} {}", t!("Sürüm:"), info.version)),
+            Some(h) => facts.push(format!("{} {}", t!("Installed:"), h.version)),
+            None => facts.push(format!("{} {}", t!("Version:"), info.version)),
         }
         if let Some(h) = &have
             && addons::newer(&info.version, &h.version)
         {
-            facts.push(format!("{} {}", t!("Yeni sürüm:"), info.version));
+            facts.push(format!("{} {}", t!("New version:"), info.version));
         }
         facts.push(info.license.clone());
         if let Some(f) = info.file().filter(|f| f.size > 0) {
@@ -501,16 +501,16 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         }
         if !available {
             desc.push('\n');
-            desc.push_str(t!("Bu işlemci için henüz bir sürümü yok."));
+            desc.push_str(t!("There is no build for this processor yet."));
         }
         let control: AnyElement = match (busy, &have) {
             (Some((done, total, cancel)), _) => {
-                let text = if total > 0 { format!("{} {}%", t!("İndiriliyor"), (done * 100 / total.max(1)).min(100)) } else { format!("{} {:.1} MB", t!("İndiriliyor"), done as f64 / 1e6) };
+                let text = if total > 0 { format!("{} {}%", t!("Downloading"), (done * 100 / total.max(1)).min(100)) } else { format!("{} {:.1} MB", t!("Downloading"), done as f64 / 1e6) };
                 h_flex()
                     .gap_2()
                     .items_center()
                     .child(div().text_sm().text_color(p.text_secondary).child(text))
-                    .child(button(SharedString::from(format!("addon-cancel-{id}")), p, t!("İptal"), move |_, _| cancel.store(true, Ordering::Relaxed)))
+                    .child(button(SharedString::from(format!("addon-cancel-{id}")), p, t!("Cancel"), move |_, _| cancel.store(true, Ordering::Relaxed)))
                     .into_any_element()
             }
             (None, Some(h)) => {
@@ -520,7 +520,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                 if id != crate::hyperdownload::ID
                     && let Some(exe) = addons::program(&id)
                 {
-                    row = row.child(button(SharedString::from(format!("addon-open-{id}")), p, t!("Aç"), move |_, cx| {
+                    row = row.child(button(SharedString::from(format!("addon-open-{id}")), p, t!("Open"), move |_, cx| {
                         // (the add-on takes rustyfiles' theme and language for its first frame: HyperTask's README)
                         let s = cx.global::<crate::settings::Settings>();
                         let theme = match s.theme {
@@ -540,14 +540,14 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                 }
                 if available && addons::newer(&info.version, &h.version) {
                     let i = info.clone();
-                    row = row.child(button(SharedString::from(format!("addon-update-{id}")), p, t!("Güncelle"), move |_, cx| install(i.clone(), cx)));
+                    row = row.child(button(SharedString::from(format!("addon-update-{id}")), p, t!("Update"), move |_, cx| install(i.clone(), cx)));
                 }
                 let rid = id.clone();
-                row.child(button(SharedString::from(format!("addon-remove-{id}")), p, t!("Kaldır"), move |_, cx| remove(rid.clone(), cx))).into_any_element()
+                row.child(button(SharedString::from(format!("addon-remove-{id}")), p, t!("Remove"), move |_, cx| remove(rid.clone(), cx))).into_any_element()
             }
             (None, None) if available => {
                 let i = info.clone();
-                button(SharedString::from(format!("addon-install-{id}")), p, t!("Kur"), move |_, cx| install(i.clone(), cx))
+                button(SharedString::from(format!("addon-install-{id}")), p, t!("Install"), move |_, cx| install(i.clone(), cx))
             }
             (None, None) => div().into_any_element(),
         };
@@ -558,8 +558,8 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             out.push(card(
                 p,
                 L::PictureInPicture2,
-                t!("İndirilenler ayrı pencerede açılsın"),
-                Some(t!("Kenar çubuğundaki HyperDownload satırı, sayfayı sekme yerine kendi penceresinde açar")),
+                t!("Open Downloads in its own window"),
+                Some(t!("The sidebar's HyperDownload row opens the page in a window of its own instead of a tab")),
                 crate::settings_view::switch("hd-own-window", p, own, move |_, cx| crate::settings::update(cx, |s| s.hd_own_window = !own)),
             ));
             out.extend(extension_card(&info, p, cx));
@@ -575,7 +575,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                     .text_color(p.accent)
                     .cursor_pointer()
                     .hover(|s| s.underline())
-                    .child(format!("{} {}", t!("Kaynak kodu:"), source))
+                    .child(format!("{} {}", t!("Source code:"), source))
                     .on_click(move |_, _, _| open_url(source.clone()))
                     .into_any_element(),
             );

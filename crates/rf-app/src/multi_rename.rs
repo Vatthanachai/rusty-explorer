@@ -147,10 +147,10 @@ impl FolderView {
             })
         };
         let items = vec![
-            row("Sıra numarası ekle", L::Hash, Token::Number),
-            row("Bugünün tarihini ekle", L::Calendar, Token::Today),
-            row("Oluşturma tarihini ekle", L::CalendarPlus, Token::Created),
-            row("Değiştirme tarihini ekle", L::CalendarClock, Token::Modified),
+            row("Insert a number", L::Hash, Token::Number),
+            row("Insert today's date", L::Calendar, Token::Today),
+            row("Insert the date created", L::CalendarPlus, Token::Created),
+            row("Insert the date modified", L::CalendarClock, Token::Modified),
         ];
         crate::fluent_menu::show(Menu { quick: Vec::new(), items }, window.mouse_position(), window, cx);
     }
@@ -238,8 +238,8 @@ impl FolderView {
                 msg.push_str(&format!("\n… +{more}"));
             }
             msg.push_str("\n\n");
-            msg.push_str(t!("Hiçbir öğe yeniden adlandırılmadı."));
-            crate::prompt::notice(t!("Yeniden adlandır").to_string(), msg, window, cx);
+            msg.push_str(t!("No item was renamed."));
+            crate::prompt::notice(t!("Rename").to_string(), msg, window, cx);
             cx.notify();
             return;
         }
@@ -254,7 +254,7 @@ impl FolderView {
             let errors = work.await;
             if !errors.is_empty() {
                 let _ = cx.update(|window, cx| {
-                    crate::prompt::notice(t!("Yeniden adlandır").to_string(), errors.join("\n"), window, cx);
+                    crate::prompt::notice(t!("Rename").to_string(), errors.join("\n"), window, cx);
                 });
             }
         })

@@ -154,7 +154,7 @@ impl StartView {
         if !self.pins_loaded {
             return;
         }
-        let name = rules::fresh_folder_name(&self.pins.pins, t!("Klasör"));
+        let name = rules::fresh_folder_name(&self.pins.pins, t!("Folder"));
         let tiles = self.pin_places.clone();
         if rules::group_onto(&mut self.pins.pins, &tiles, from, onto, &name) {
             self.rebuild_pin_cells();

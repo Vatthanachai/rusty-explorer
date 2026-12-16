@@ -29,12 +29,12 @@ macro_rules! cmd {
 /// The commands the palette offers: the two terminal ones only where a terminal can start (`ctx_menu::can_open_terminal`).
 fn offered(mut cmds: Vec<Cmd>, terminal: bool) -> Vec<Cmd> {
     if !terminal {
-        let ours = [crate::i18n::t("Terminalde aç"), crate::i18n::t("Terminalde yönetici olarak aç")];
+        let ours = [crate::i18n::t("Open in terminal"), crate::i18n::t("Open in Terminal as administrator")];
         cmds.retain(|c| !ours.contains(&c.label));
     }
     // downloading from a link is the HyperDownload add-on's work
     if !crate::addons::ENABLED {
-        let link = crate::i18n::t("Bağlantıdan indir…");
+        let link = crate::i18n::t("Download from a link…");
         cmds.retain(|c| c.label != link);
     }
     cmds
@@ -42,99 +42,99 @@ fn offered(mut cmds: Vec<Cmd>, terminal: bool) -> Vec<Cmd> {
 
 fn commands() -> Vec<Cmd> {
     vec![
-        cmd!("Yeni sekme", "Ctrl+T", L::Plus, NewTab),
-        cmd!("Yeni pencere", "Ctrl+N", L::AppWindow, NewWindow),
-        cmd!("Sekmeyi kapat", "Ctrl+W", L::X, CloseTab),
+        cmd!("New tab", "Ctrl+T", L::Plus, NewTab),
+        cmd!("New window", "Ctrl+N", L::AppWindow, NewWindow),
+        cmd!("Close tab", "Ctrl+W", L::X, CloseTab),
         // (in the list so that Settings › Keyboard shortcuts shows them and they can be given other keys: issue 1066)
-        cmd!("Sonraki sekme", "Ctrl+Tab", L::ChevronRight, NextTab),
-        cmd!("Önceki sekme", "Ctrl+Shift+Tab", L::ChevronLeft, PrevTab),
-        cmd!("Sekmeyi çoğalt", "Ctrl+Shift+K", L::Copy, DuplicateTab),
-        cmd!("Diğer sekmeleri kapat", "", L::X, CloseOtherTabs),
-        cmd!("Tüm sekmeleri kapat", "", L::X, CloseAllTabs),
-        cmd!("Kapatılan sekmeyi yeniden aç", "Ctrl+Shift+T", L::RotateCcw, ReopenClosedTab),
-        cmd!("Yeni klasör", "Ctrl+Shift+N", L::FolderPlus, NewFolder),
-        cmd!("Yeni metin belgesi", "", L::FilePlus, NewTextFile),
-        cmd!("Bağlantıdan indir…", "", L::Download, DownloadFromLink),
-        cmd!("Yenile", "F5", L::RotateCw, Refresh),
-        cmd!("Ağ sürücüsüne bağlan…", "", L::Network, MapNetworkDrive),
-        cmd!("rustyfiles'ı yeniden başlat", "Ctrl+Alt+Shift+R", L::RotateCw, RestartApp),
-        cmd!("Oturumu kaydet…", "", L::Save, SaveSession),
-        cmd!("Ağ sürücüsü bağlantısını kes…", "", L::Network, DisconnectNetworkDrive),
-        cmd!("Geri", "Alt+←", L::ArrowLeft, GoBack),
-        cmd!("İleri", "Alt+→", L::ArrowRight, GoForward),
-        cmd!("Üst klasör", "Alt+↑", L::ArrowUp, GoUp),
-        cmd!("Ana sayfa", "Alt+Home", L::House, GoHome),
-        cmd!("Ayarlar", "Ctrl+,", L::Settings, GoSettings),
-        cmd!("Geri dönüşüm kutusu", "", L::Trash, GoRecycleBin),
-        cmd!("Adres çubuğuna git", "Ctrl+L", L::TextCursorInput, FocusAddress),
-        cmd!("Ara", "Ctrl+F", L::Search, FocusSearch),
-        cmd!("Bu klasörü filtrele", "Ctrl+Shift+F", L::ListFilter, ToggleFilter),
-        cmd!("Gizli öğeleri göster/gizle", "Ctrl+H", L::Eye, ToggleHidden),
-        cmd!("Detay görünümü", "Ctrl+Shift+1", L::List, ViewDetails),
-        cmd!("Izgara görünümü", "Ctrl+Shift+2", L::LayoutGrid, ViewGrid),
-        cmd!("Sütun görünümü", "Ctrl+Shift+3", L::Columns3, ViewColumns),
-        cmd!("Kart görünümü", "Ctrl+Shift+4", L::LayoutList, ViewCards),
-        cmd!("Liste görünümü", "Ctrl+Shift+5", L::TextAlignJustify, ViewList),
-        cmd!("Fotoğraf görünümü", "Ctrl+Shift+6", L::Images, ViewPhotos),
-        cmd!("Simgeleri büyüt", "Ctrl+=", L::ZoomIn, ZoomIn),
-        cmd!("Rafa ekle", "Ctrl+Shift+S", L::Inbox, AddToShelf),
-        cmd!("Rafı göster/gizle", "", L::Inbox, ToggleShelf),
-        cmd!("Tam ekran", "F11", L::Maximize, ToggleFullscreen),
-        cmd!("Her zaman üstte", "", L::Pin, ToggleAlwaysOnTop),
-        cmd!("Kompakt görünüm", "", L::PictureInPicture2, ToggleCompactOverlay),
-        cmd!("Klasör takma adına git", "@", L::AtSign, GoToFolderAlias),
-        cmd!("Geçmiş klasörlerde ara", "Ctrl+P", L::Clock, SearchFolderHistory),
-        cmd!("Sekmelerde ara", "Ctrl+Shift+A", L::PanelTop, SearchTabs),
-        cmd!("Sağa döndür", "", L::RotateCwSquare, RotateRight),
-        cmd!("Sola döndür", "", L::RotateCcwSquare, RotateLeft),
-        cmd!("Simgeleri küçült", "Ctrl+-", L::ZoomOut, ZoomOut),
-        cmd!("Ada göre sırala, A'dan Z'ye", "", L::ArrowUpDown, SortNameAToZ),
-        cmd!("Ada göre sırala, Z'den A'ya", "", L::ArrowUpDown, SortNameZToA),
-        cmd!("Değiştirme tarihine göre sırala, en yeni önce", "", L::ArrowUpDown, SortModifiedNewestFirst),
-        cmd!("Değiştirme tarihine göre sırala, en eski önce", "", L::ArrowUpDown, SortModifiedOldestFirst),
-        cmd!("Oluşturma tarihine göre sırala, en yeni önce", "", L::ArrowUpDown, SortCreatedNewestFirst),
-        cmd!("Oluşturma tarihine göre sırala, en eski önce", "", L::ArrowUpDown, SortCreatedOldestFirst),
-        cmd!("Türe göre sırala, A'dan Z'ye", "", L::ArrowUpDown, SortTypeAToZ),
-        cmd!("Türe göre sırala, Z'den A'ya", "", L::ArrowUpDown, SortTypeZToA),
-        cmd!("Boyuta göre sırala, en büyük önce", "", L::ArrowUpDown, SortSizeLargestFirst),
-        cmd!("Boyuta göre sırala, en küçük önce", "", L::ArrowUpDown, SortSizeSmallestFirst),
-        cmd!("Çift panel aç/kapat", "Ctrl+Shift+D", L::Columns2, ToggleDualPane),
-        cmd!("Panel değiştir", "F6", L::ArrowLeftRight, SwitchPane),
-        cmd!("Panelleri karşılaştır", "Shift+F2", L::GitCompareArrows, ComparePanes),
-        cmd!("Panellerin içeriklerini de karşılaştır", "", L::FileDiff, CompareContents),
-        cmd!("Farklı olanları seç", "", L::ListChecks, SelectCompareDifferences),
-        cmd!("Bölmeyi yan yana böl", "", L::Columns2, SplitPaneSideBySide),
-        cmd!("Bölmeyi üst üste böl", "", L::Rows2, SplitPaneStacked),
-        cmd!("Etkin bölmeyi kapat", "Ctrl+Shift+W", L::X, CloseActivePane),
-        cmd!("Önizleme paneli", "Alt+P", L::PanelRight, TogglePreview),
-        cmd!("Kenar çubuğu", "Ctrl+B", L::PanelLeft, ToggleSidebar),
-        cmd!("Terminalde aç", "Ctrl+Shift+`", L::SquareTerminal, OpenTerminal),
-        cmd!("Terminalde yönetici olarak aç", "", L::ShieldCheck, OpenTerminalAdmin),
-        cmd!("Düzenleyicide aç", "", L::Code, OpenInIde),
-        cmd!("Metin düzenleyicide düzenle", "F4", L::FilePen, EditFiles),
-        cmd!("Klasörü düzenle", "", L::WandSparkles, OrganizeFolder),
-        cmd!("Açık / koyu tema", "Ctrl+Alt+T", L::SunMoon, ToggleTheme),
-        cmd!("Yeni pencerede aç", "Ctrl+Alt+Enter", L::AppWindow, OpenInNewWindow),
-        cmd!("Tümünü seç", "Ctrl+A", L::SquareCheck, SelectAll),
-        cmd!("Seçimi tersine çevir", "", L::ArrowLeftRight, InvertSelection),
-        cmd!("Tüm grupları daralt / genişlet", "Ctrl+Shift+G", L::ChevronsDownUp, ToggleAllGroups),
-        cmd!("Öğeyi seç/bırak", "Ctrl+Space", L::SquareCheck, ToggleSelection),
-        cmd!("Kopyala", "Ctrl+C", L::Copy, CopyItems),
-        cmd!("Kes", "Ctrl+X", L::Scissors, CutItems),
-        cmd!("Yapıştır", "Ctrl+V", L::ClipboardPaste, PasteItems),
-        cmd!("Seçili klasöre yapıştır", "Ctrl+Shift+V", L::ClipboardPaste, PasteIntoSelected),
-        cmd!("Kısayol olarak yapıştır", "", L::Link, PasteShortcut),
-        cmd!("Geri dönüşüm kutusuna taşı", "Del", L::Trash, DeleteItems),
-        cmd!("Kalıcı olarak sil", "Shift+Del", L::TrashOff, DeletePermanently),
-        cmd!("Yeniden adlandır", "F2", L::Pencil, RenameItem),
-        cmd!("Çoğalt", "Ctrl+Alt+D", L::CopyPlus, DuplicateItems),
-        cmd!("Diğer panele kopyala", "Shift+F5", L::CopyPlus, CopyToOtherPane),
-        cmd!("Diğer panele taşı", "Shift+F6", L::MoveRight, MoveToOtherPane),
-        cmd!("Geri al", "Ctrl+Z", L::Undo2, Undo),
-        cmd!("Yolu kopyala", "Ctrl+Shift+C", L::Link, CopyPath),
-        cmd!("Birlikte aç…", "", L::AppWindow, OpenWith),
-        cmd!("Özellikler", "Alt+Enter", L::Info, Properties),
-        cmd!("Sağ tık menüsü", "Shift+F10", L::Menu, ShowContextMenu),
+        cmd!("Next tab", "Ctrl+Tab", L::ChevronRight, NextTab),
+        cmd!("Previous tab", "Ctrl+Shift+Tab", L::ChevronLeft, PrevTab),
+        cmd!("Duplicate tab", "Ctrl+Shift+K", L::Copy, DuplicateTab),
+        cmd!("Close other tabs", "", L::X, CloseOtherTabs),
+        cmd!("Close all tabs", "", L::X, CloseAllTabs),
+        cmd!("Reopen closed tab", "Ctrl+Shift+T", L::RotateCcw, ReopenClosedTab),
+        cmd!("New folder", "Ctrl+Shift+N", L::FolderPlus, NewFolder),
+        cmd!("New text document", "", L::FilePlus, NewTextFile),
+        cmd!("Download from a link…", "", L::Download, DownloadFromLink),
+        cmd!("Refresh", "F5", L::RotateCw, Refresh),
+        cmd!("Map network drive…", "", L::Network, MapNetworkDrive),
+        cmd!("Restart rustyfiles", "Ctrl+Alt+Shift+R", L::RotateCw, RestartApp),
+        cmd!("Save session…", "", L::Save, SaveSession),
+        cmd!("Disconnect network drive…", "", L::Network, DisconnectNetworkDrive),
+        cmd!("Back", "Alt+←", L::ArrowLeft, GoBack),
+        cmd!("Forward", "Alt+→", L::ArrowRight, GoForward),
+        cmd!("Up one level", "Alt+↑", L::ArrowUp, GoUp),
+        cmd!("Home", "Alt+Home", L::House, GoHome),
+        cmd!("Settings", "Ctrl+,", L::Settings, GoSettings),
+        cmd!("Recycle Bin #2", "", L::Trash, GoRecycleBin),
+        cmd!("Focus address bar", "Ctrl+L", L::TextCursorInput, FocusAddress),
+        cmd!("Search", "Ctrl+F", L::Search, FocusSearch),
+        cmd!("Filter this folder", "Ctrl+Shift+F", L::ListFilter, ToggleFilter),
+        cmd!("Show/hide hidden items", "Ctrl+H", L::Eye, ToggleHidden),
+        cmd!("Details view #2", "Ctrl+Shift+1", L::List, ViewDetails),
+        cmd!("Grid view", "Ctrl+Shift+2", L::LayoutGrid, ViewGrid),
+        cmd!("Columns view", "Ctrl+Shift+3", L::Columns3, ViewColumns),
+        cmd!("Cards view", "Ctrl+Shift+4", L::LayoutList, ViewCards),
+        cmd!("List view", "Ctrl+Shift+5", L::TextAlignJustify, ViewList),
+        cmd!("Photos view", "Ctrl+Shift+6", L::Images, ViewPhotos),
+        cmd!("Zoom in", "Ctrl+=", L::ZoomIn, ZoomIn),
+        cmd!("Add to shelf", "Ctrl+Shift+S", L::Inbox, AddToShelf),
+        cmd!("Show/hide shelf", "", L::Inbox, ToggleShelf),
+        cmd!("Full screen", "F11", L::Maximize, ToggleFullscreen),
+        cmd!("Always on top", "", L::Pin, ToggleAlwaysOnTop),
+        cmd!("Compact overlay", "", L::PictureInPicture2, ToggleCompactOverlay),
+        cmd!("Go to folder alias", "@", L::AtSign, GoToFolderAlias),
+        cmd!("Search past folders", "Ctrl+P", L::Clock, SearchFolderHistory),
+        cmd!("Search tabs", "Ctrl+Shift+A", L::PanelTop, SearchTabs),
+        cmd!("Rotate right", "", L::RotateCwSquare, RotateRight),
+        cmd!("Rotate left", "", L::RotateCcwSquare, RotateLeft),
+        cmd!("Zoom out", "Ctrl+-", L::ZoomOut, ZoomOut),
+        cmd!("Sort by name, A to Z", "", L::ArrowUpDown, SortNameAToZ),
+        cmd!("Sort by name, Z to A", "", L::ArrowUpDown, SortNameZToA),
+        cmd!("Sort by date modified, newest first", "", L::ArrowUpDown, SortModifiedNewestFirst),
+        cmd!("Sort by date modified, oldest first", "", L::ArrowUpDown, SortModifiedOldestFirst),
+        cmd!("Sort by date created, newest first", "", L::ArrowUpDown, SortCreatedNewestFirst),
+        cmd!("Sort by date created, oldest first", "", L::ArrowUpDown, SortCreatedOldestFirst),
+        cmd!("Sort by type, A to Z", "", L::ArrowUpDown, SortTypeAToZ),
+        cmd!("Sort by type, Z to A", "", L::ArrowUpDown, SortTypeZToA),
+        cmd!("Sort by size, largest first", "", L::ArrowUpDown, SortSizeLargestFirst),
+        cmd!("Sort by size, smallest first", "", L::ArrowUpDown, SortSizeSmallestFirst),
+        cmd!("Toggle dual pane", "Ctrl+Shift+D", L::Columns2, ToggleDualPane),
+        cmd!("Switch pane", "F6", L::ArrowLeftRight, SwitchPane),
+        cmd!("Compare panes", "Shift+F2", L::GitCompareArrows, ComparePanes),
+        cmd!("Compare the panes' contents too", "", L::FileDiff, CompareContents),
+        cmd!("Select what's different", "", L::ListChecks, SelectCompareDifferences),
+        cmd!("Split pane side by side", "", L::Columns2, SplitPaneSideBySide),
+        cmd!("Split pane top and bottom", "", L::Rows2, SplitPaneStacked),
+        cmd!("Close active pane", "Ctrl+Shift+W", L::X, CloseActivePane),
+        cmd!("Preview pane", "Alt+P", L::PanelRight, TogglePreview),
+        cmd!("Sidebar", "Ctrl+B", L::PanelLeft, ToggleSidebar),
+        cmd!("Open in terminal", "Ctrl+Shift+`", L::SquareTerminal, OpenTerminal),
+        cmd!("Open in Terminal as administrator", "", L::ShieldCheck, OpenTerminalAdmin),
+        cmd!("Open in editor", "", L::Code, OpenInIde),
+        cmd!("Edit in text editor", "F4", L::FilePen, EditFiles),
+        cmd!("Organize folder", "", L::WandSparkles, OrganizeFolder),
+        cmd!("Light / dark theme", "Ctrl+Alt+T", L::SunMoon, ToggleTheme),
+        cmd!("Open in new window", "Ctrl+Alt+Enter", L::AppWindow, OpenInNewWindow),
+        cmd!("Select all", "Ctrl+A", L::SquareCheck, SelectAll),
+        cmd!("Invert selection", "", L::ArrowLeftRight, InvertSelection),
+        cmd!("Collapse / expand all groups", "Ctrl+Shift+G", L::ChevronsDownUp, ToggleAllGroups),
+        cmd!("Toggle item selection", "Ctrl+Space", L::SquareCheck, ToggleSelection),
+        cmd!("Copy", "Ctrl+C", L::Copy, CopyItems),
+        cmd!("Cut", "Ctrl+X", L::Scissors, CutItems),
+        cmd!("Paste", "Ctrl+V", L::ClipboardPaste, PasteItems),
+        cmd!("Paste into selected folder", "Ctrl+Shift+V", L::ClipboardPaste, PasteIntoSelected),
+        cmd!("Paste as shortcut", "", L::Link, PasteShortcut),
+        cmd!("Move to Recycle Bin", "Del", L::Trash, DeleteItems),
+        cmd!("Delete permanently", "Shift+Del", L::TrashOff, DeletePermanently),
+        cmd!("Rename", "F2", L::Pencil, RenameItem),
+        cmd!("Duplicate", "Ctrl+Alt+D", L::CopyPlus, DuplicateItems),
+        cmd!("Copy to other pane", "Shift+F5", L::CopyPlus, CopyToOtherPane),
+        cmd!("Move to other pane", "Shift+F6", L::MoveRight, MoveToOtherPane),
+        cmd!("Undo", "Ctrl+Z", L::Undo2, Undo),
+        cmd!("Copy path", "Ctrl+Shift+C", L::Link, CopyPath),
+        cmd!("Open with…", "", L::AppWindow, OpenWith),
+        cmd!("Properties", "Alt+Enter", L::Info, Properties),
+        cmd!("Context menu", "Shift+F10", L::Menu, ShowContextMenu),
     ]
 }
 
@@ -319,9 +319,9 @@ impl CommandPalette {
     /// `folders`: the remembered folders, most recent first (`folder_history::snapshot`); unused when the mode lists none.
     pub fn new(mode: PaletteMode, folders: Vec<crate::folder_history::Visit>, tabs: Vec<TabEntry>, terminal: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let hint = match mode {
-            PaletteMode::Commands { .. } => crate::t!("Komut ara veya yol yaz…"),
-            PaletteMode::Folders => crate::t!("Geçmiş klasörlerde ara…"),
-            PaletteMode::Tabs => crate::t!("Sekmelerde ara…"),
+            PaletteMode::Commands { .. } => crate::t!("Search commands or type a path…"),
+            PaletteMode::Folders => crate::t!("Search past folders…"),
+            PaletteMode::Tabs => crate::t!("Search tabs…"),
         };
         let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, _, cx| match ev {
@@ -420,7 +420,7 @@ impl Render for CommandPalette {
             .track_scroll(&self.scroll);
         let mut ix = 0;
         if let Some(path) = self.path.clone() {
-            list = list.child(self.row(ix, L::FolderOpen, format!("{} {}", crate::t!("Git:"), path.display()), "Enter".into(), &p, cx));
+            list = list.child(self.row(ix, L::FolderOpen, format!("{} {}", crate::t!("Go to:"), path.display()), "Enter".into(), &p, cx));
             ix += 1;
         }
         let visible: Vec<Row> = self.filtered.iter().take(listed(self.mode, self.filtered.len())).cloned().collect();
@@ -439,7 +439,7 @@ impl Render for CommandPalette {
                 // (a closed tab says so before its place)
                 Row::Tab(ti) => {
                     let t = &self.tabs[ti];
-                    let detail = if t.closed { format!("{} · {}", crate::t!("Kapatıldı"), t.detail) } else { t.detail.clone() };
+                    let detail = if t.closed { format!("{} · {}", crate::t!("Closed"), t.detail) } else { t.detail.clone() };
                     (if t.closed { L::RotateCcw } else { L::PanelTop }, t.label.clone(), detail.into())
                 }
             };
@@ -518,10 +518,10 @@ impl Render for CommandPalette {
                     }))
                     .when(self.rows() == 0, |d| {
                         let none = match self.mode {
-                            PaletteMode::Commands { .. } => crate::t!("Eşleşen komut yok"),
-                            PaletteMode::Folders if self.folders.is_empty() => crate::t!("Henüz gezilen klasör yok"),
-                            PaletteMode::Folders => crate::t!("Eşleşen klasör yok"),
-                            PaletteMode::Tabs => crate::t!("Eşleşen sekme yok"),
+                            PaletteMode::Commands { .. } => crate::t!("No matching commands"),
+                            PaletteMode::Folders if self.folders.is_empty() => crate::t!("No folders visited yet"),
+                            PaletteMode::Folders => crate::t!("No matching folders"),
+                            PaletteMode::Tabs => crate::t!("No matching tab"),
                         };
                         d.child(div().p_3().text_sm().text_color(p.text_secondary).child(none))
                     }),
@@ -582,7 +582,7 @@ mod tests {
 
     #[test]
     fn downloading_from_a_link_is_offered_only_with_add_ons() {
-        let link = crate::i18n::t("Bağlantıdan indir…");
+        let link = crate::i18n::t("Download from a link…");
         assert!(commands().iter().any(|c| c.label == link), "the command itself stays in the list");
         assert_eq!(offered(commands(), true).iter().any(|c| c.label == link), crate::addons::ENABLED);
     }

@@ -116,19 +116,19 @@ pub(super) fn kind_of(entry: &Entry) -> Kind {
 fn face(act: Act, kind: Kind) -> (L, &'static str) {
     match act {
         Act::Open => match kind {
-            Kind::Web => (L::Search, t!("Webde ara")),
-            Kind::StartMain => (L::Play, t!("Başlat")),
-            _ => (L::SquareArrowOutUpRight, t!("Aç")),
+            Kind::Web => (L::Search, t!("Search the web")),
+            Kind::StartMain => (L::Play, t!("Start #2")),
+            _ => (L::SquareArrowOutUpRight, t!("Open")),
         },
-        Act::Admin => (L::ShieldCheck, t!("Yönetici olarak çalıştır")),
-        Act::Location => (L::FolderOpen, t!("Dosya konumunu aç")),
-        Act::PinStart => (L::Pin, t!("Başlat'a sabitle")),
-        Act::UnpinStart => (L::PinOff, t!("Başlat'tan kaldır")),
-        Act::PinDock => (L::Pin, t!("Dock'a sabitle")),
-        Act::Uninstall => (L::Trash, t!("Uygulamayı kaldır…")),
-        Act::OpenWith => (L::AppWindow, t!("Birlikte aç…")),
-        Act::CopyPath => (L::Copy, t!("Yolu kopyala")),
-        Act::CopyLink => (L::Link, t!("Bağlantıyı kopyala")),
+        Act::Admin => (L::ShieldCheck, t!("Run as administrator")),
+        Act::Location => (L::FolderOpen, t!("Open file location")),
+        Act::PinStart => (L::Pin, t!("Pin to Start")),
+        Act::UnpinStart => (L::PinOff, t!("Unpin from Start")),
+        Act::PinDock => (L::Pin, t!("Pin to the dock")),
+        Act::Uninstall => (L::Trash, t!("Uninstall…")),
+        Act::OpenWith => (L::AppWindow, t!("Open with…")),
+        Act::CopyPath => (L::Copy, t!("Copy path")),
+        Act::CopyLink => (L::Link, t!("Copy link")),
     }
 }
 
@@ -193,7 +193,7 @@ impl StartView {
     /// The jump list's lines that are shown: each section's title (on its first line only) and its lines, the tasks first, cut to a
     /// glance.
     fn pane_jump(&self) -> Vec<(Option<String>, jump_source::Entry)> {
-        let tasks = t!("Görevler");
+        let tasks = t!("Tasks");
         let tasks_from = self.detail.jump.iter().position(|s| s.title.as_deref() == Some(tasks));
         let sections: Vec<&jump_source::Section> = pane::jump_order(self.detail.jump.len(), tasks_from).into_iter().map(|i| &self.detail.jump[i]).collect();
         let lens: Vec<usize> = sections.iter().map(|s| s.entries.len()).collect();
@@ -297,7 +297,7 @@ impl StartView {
             Act::PinDock => {
                 if let Some(app) = app {
                     crate::dock::own_pins::pin_start_app(app, cx);
-                    self.say(t!("Dock'a sabitlendi"), cx);
+                    self.say(t!("Pinned to the Dock"), cx);
                 }
             }
             Act::Uninstall => {
@@ -319,13 +319,13 @@ impl StartView {
             Act::CopyPath => {
                 if let Some(path) = path {
                     cx.write_to_clipboard(ClipboardItem::new_string(path.display().to_string()));
-                    self.say(t!("Yol kopyalandı"), cx);
+                    self.say(t!("Path copied"), cx);
                 }
             }
             Act::CopyLink => {
                 if let Entry::Item(Item { target: Target::Url { url }, .. }) = &entry {
                     cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
-                    self.say(t!("Bağlantı kopyalandı"), cx);
+                    self.say(t!("Link copied"), cx);
                 }
             }
         }
@@ -349,14 +349,14 @@ impl StartView {
         };
         match entry {
             Entry::StartMain => (
-                t!("Dosyaları aramak için rustyfiles'ı arka planda başlat").into(),
+                t!("Start rustyfiles in the background to search files").into(),
                 glyph(L::HardDrive),
-                Some(t!("Dosya dizini ana uygulamada tutulur; 10 dakika aranmazsa kendiliğinden kapanır").to_string()),
+                Some(t!("The file index is kept by the main app; it closes by itself after 10 minutes without a search").to_string()),
             ),
             Entry::Item(item) => match &item.target {
                 Target::App { id, name } => {
                     let picture = self.app_picture(&AppEntry { id: id.clone(), name: name.clone() }, pane::ICON, pal, cx);
-                    let mut sub = vec![t!("Uygulama").to_string()];
+                    let mut sub = vec![t!("Application").to_string()];
                     sub.extend(self.detail.company.clone());
                     sub.extend(self.detail.version.clone());
                     (item.title.clone().into(), picture, Some(sub.join(" · ")))
@@ -371,7 +371,7 @@ impl StartView {
                 }
                 Target::Url { url } => (item.title.clone().into(), glyph(L::Globe), Some(url.clone())),
                 Target::Web { query } => (
-                    format!("\u{201c}{query}\u{201d} {}", t!("için webde ara")).into(),
+                    format!("\u{201c}{query}\u{201d} {}", t!("search the web")).into(),
                     glyph(L::Search),
                     Some(web_engine_name(cx.global::<Settings>().web_search).to_string()),
                 ),
@@ -384,11 +384,11 @@ impl StartView {
     fn pane_info(&self, entry: &Entry) -> Vec<(&'static str, String)> {
         let Entry::Item(Item { target: Target::Path { path, dir }, .. }) = entry else { return Vec::new() };
         let pending = |v: Option<String>| v.unwrap_or_else(|| "\u{2013}".to_string());
-        let mut rows = vec![(t!("Konum"), path.parent().map(|p| p.display().to_string()).unwrap_or_default())];
+        let mut rows = vec![(t!("Location"), path.parent().map(|p| p.display().to_string()).unwrap_or_default())];
         if !dir {
-            rows.push((t!("Boyut"), pending(self.detail.size.map(rf_core::format::size))));
+            rows.push((t!("Size"), pending(self.detail.size.map(rf_core::format::size))));
         }
-        rows.push((t!("Değiştirme tarihi"), pending(self.detail.modified_ms.map(rf_core::format::datetime))));
+        rows.push((t!("Date modified"), pending(self.detail.modified_ms.map(rf_core::format::datetime))));
         rows
     }
 

@@ -88,10 +88,10 @@ impl StartView {
         let (settings_focus, power_focus) = (self.settings_focus.clone(), self.power_focus.clone());
         let power_on = self.power != PowerMenu::Closed;
         let gear = self
-            .row_button("start-settings", L::Settings, false, &settings_focus, t!("Ayarlar"), head.button, head.icon, head.button_radius, pal, theme)
+            .row_button("start-settings", L::Settings, false, &settings_focus, t!("Settings"), head.button, head.icon, head.button_radius, pal, theme)
             .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
         let power = self
-            .row_button("start-power", L::Power, power_on, &power_focus, t!("Güç"), head.button, head.icon, head.button_radius, pal, theme)
+            .row_button("start-power", L::Power, power_on, &power_focus, t!("Power"), head.button, head.icon, head.button_radius, pal, theme)
             .on_click(cx.listener(|this, _, _, cx| this.toggle_power(cx)));
         div()
             .id("start-head")

@@ -147,12 +147,12 @@ fn work_out_marks(shared: &Rc<RefCell<SharedMarks>>, key: MarksKey, left: &Folde
 fn look(mark: Mark) -> (L, Hsla, &'static str) {
     let c = |x: u32| -> Hsla { rgb(x).into() };
     match mark {
-        Mark::Unique => (L::Plus, c(0x0A84FF), t!("Diğer panelde yok")),
-        Mark::Newer => (L::ArrowUp, c(0x30D158), t!("Diğer paneldekinden yeni")),
-        Mark::Older => (L::ArrowDown, c(0x8E8E93), t!("Diğer paneldekinden eski")),
-        Mark::Differs => (L::Diff, c(0xFF9F0A), t!("Tarihi aynı, boyutu farklı")),
-        Mark::KindDiffers => (L::TriangleAlert, c(0xBF5AF2), t!("Bir panelde dosya, diğerinde klasör")),
-        Mark::ContentDiffers => (L::FileDiff, c(0xFF453A), t!("Boyutu ve tarihi aynı, içeriği farklı")),
+        Mark::Unique => (L::Plus, c(0x0A84FF), t!("Not in the other pane")),
+        Mark::Newer => (L::ArrowUp, c(0x30D158), t!("Newer than in the other pane")),
+        Mark::Older => (L::ArrowDown, c(0x8E8E93), t!("Older than in the other pane")),
+        Mark::Differs => (L::Diff, c(0xFF9F0A), t!("Same date, another size")),
+        Mark::KindDiffers => (L::TriangleAlert, c(0xBF5AF2), t!("A file in one pane, a folder in the other")),
+        Mark::ContentDiffers => (L::FileDiff, c(0xFF453A), t!("Same size and date, other contents")),
     }
 }
 
@@ -176,7 +176,7 @@ pub(crate) fn summary_chips(s: &panecompare::Summary, p: &Palette) -> Vec<AnyEle
                 .gap_1()
                 .items_center()
                 .child(Icon::new(L::CircleCheck).size(px(12.)).text_color(rgb(0x30D158)))
-                .child(t!("Klasörler aynı"))
+                .child(t!("The folders are the same"))
                 .into_any_element(),
         ];
     }
@@ -185,7 +185,7 @@ pub(crate) fn summary_chips(s: &panecompare::Summary, p: &Palette) -> Vec<AnyEle
         .filter(|(_, n)| *n > 0)
         .map(|(mark, n)| {
             let (icon, color, words) = look(mark);
-            let words = if mark == Mark::Differs { t!("Farklı") } else { words };
+            let words = if mark == Mark::Differs { t!("Different") } else { words };
             gpui_kit::component::h_flex()
                 .id(("cmp-sum", mark as usize))
                 .gap_0p5()
@@ -305,10 +305,10 @@ pub(crate) fn check_contents(first: &Entity<FolderView>, second: &Entity<FolderV
     };
     if pairs.is_empty() {
         crate::prompt::show(
-            t!("Okunacak dosya yok"),
-            Some(t!("İki panelde adı, boyutu ve tarihi aynı olan dosyaların hepsi zaten karşılaştırıldı ya da böyle dosya yok.").to_string()),
+            t!("No files to read"),
+            Some(t!("Every file with the same name, size and date in both panes has been compared already, or there is none.").to_string()),
             None,
-            vec![crate::prompt::Button::new(t!("Tamam"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))],
+            vec![crate::prompt::Button::new(t!("OK"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))],
             window,
             cx,
         );
@@ -321,7 +321,7 @@ pub(crate) fn check_contents(first: &Entity<FolderView>, second: &Entity<FolderV
     let (dirs_for_done, views) = ((left_dir.clone(), right_dir.clone()), (first.downgrade(), second.downgrade()));
     let id_cell = Rc::new(std::cell::Cell::new(0u64));
     let id_for_done = id_cell.clone();
-    let title = format!("{} {}", t!("İçerikler karşılaştırılıyor:"), rf_core::history::display_name(&left_dir));
+    let title = format!("{} {}", t!("Comparing contents:"), rf_core::history::display_name(&left_dir));
     let id = crate::status_center::start_with_id(
         cx,
         title,
@@ -347,7 +347,7 @@ pub(crate) fn check_contents(first: &Entity<FolderView>, second: &Entity<FolderV
                 for (n, e) in &failed {
                     log::warn!("pane compare: {n}: {e}");
                 }
-                let n = crate::organizer::plural(failed.len(), t!("1 dosya okunamadı"), t!("{n} dosya okunamadı"));
+                let n = crate::organizer::plural(failed.len(), t!("1 file could not be read"), t!("{n} files could not be read"));
                 anyhow::bail!("{n} · {name}: {why}");
             }
             Ok(true)
@@ -363,8 +363,8 @@ pub(crate) fn check_contents(first: &Entity<FolderView>, second: &Entity<FolderV
             }
             let words = format!(
                 "{} · {}",
-                crate::organizer::plural(read, t!("1 dosya okundu"), t!("{n} dosya okundu")),
-                crate::organizer::plural(differ, t!("içeriği farklı 1 dosya"), t!("içeriği farklı {n} dosya"))
+                crate::organizer::plural(read, t!("1 file read"), t!("{n} files read")),
+                crate::organizer::plural(differ, t!("1 with other contents"), t!("{n} with other contents"))
             );
             crate::status_center::set_result(cx, id_for_done.get(), Some(words), None);
         })),

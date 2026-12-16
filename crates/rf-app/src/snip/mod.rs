@@ -479,12 +479,12 @@ fn close_notice(cx: &mut App) {
 pub fn settings_cards(p: &crate::theme::Palette, s: &Settings) -> Vec<AnyElement> {
     use gpui_kit::assets::IconName as L;
     vec![
-        crate::settings_view::section(p, t!("Ekran alıntısı")),
+        crate::settings_view::section(p, t!("Screen snip")),
         crate::settings_view::card(
             p,
             L::Scissors,
-            t!("Her alıntıyı Resimler içindeki Ekran Görüntüleri klasörüne kaydet"),
-            Some(t!("Kapalıyken alıntı yalnızca panoya kopyalanır; bildirimdeki Kaydet düğmesi onu elle kaydeder. Açıkken her alıntı ayrıca Ekran alıntısı YYYY-AA-GG SSddss.png adıyla kaydedilir. Ekran alıntısı Explorer çalışmıyorken Win+Shift+S ile (Windows tuşu anahtarı açıkken), Dock'un denetim merkezindeki düğmeyle ya da rustyfiles.exe --snip ile başlar.")),
+            t!("Save every snip to Pictures > Screenshots"),
+            Some(t!("When off, a snip is only copied to the clipboard; the Save button in the notice saves it by hand. When on, every snip is also saved as Ekran alıntısı YYYY-AA-GG SSddss.png (screen snip, year-month-day hour-minute-second). The snip starts with Win+Shift+S while Explorer is not running (with the Windows key switch on), with the button in the dock's control centre, or with rustyfiles.exe --snip.")),
             crate::settings_view::sw("snip-autosave", p, s.snip_autosave, |s, v| s.snip_autosave = v),
         ),
     ]

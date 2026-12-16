@@ -387,9 +387,9 @@ impl Render for DownloadsView {
 
         // --- what is downloading
         let live = self.live.clone().unwrap_or_default();
-        list = list.child(section_title(t!("İndiriliyor"), Some(live.len().to_string()), None, &p));
+        list = list.child(section_title(t!("Downloading"), Some(live.len().to_string()), None, &p));
         if live.is_empty() {
-            let line = if self.live.is_none() { t!("HyperDownload şu an çalışmıyor: bir indirme başlayınca kendiliğinden açılır.") } else { t!("Şu an inen bir şey yok. Bir bağlantıyı herhangi bir klasöre yapıştırın ya da buradan ekleyin.") };
+            let line = if self.live.is_none() { t!("HyperDownload isn't running: it starts by itself when a download begins.") } else { t!("Nothing is downloading. Paste a link into any folder, or add one here.") };
             list = list.child(div().px_2().py_3().text_sm().text_color(p.text_secondary).child(line));
         }
         for d in &live {
@@ -398,8 +398,8 @@ impl Render for DownloadsView {
 
         // --- what was downloaded
         let total_size: u64 = self.history.iter().map(|e| e.size).sum();
-        let summary = (!self.history.is_empty()).then(|| format!("{} {}, {}", self.history.len(), t!("dosya"), format::size(total_size)));
-        let free = self.free.map(|f| format!("{} {}", format::size(f), t!("boş (İndirilenler)")));
+        let summary = (!self.history.is_empty()).then(|| format!("{} {}, {}", self.history.len(), t!("files"), format::size(total_size)));
+        let free = self.free.map(|f| format!("{} {}", format::size(f), t!("free (Downloads)")));
         let clear = (!self.history.is_empty()).then(|| {
             div()
                 .id("dl-clear")
@@ -410,14 +410,14 @@ impl Render for DownloadsView {
                 .text_color(p.text_secondary)
                 .cursor_pointer()
                 .hover(|s| s.bg(p.hover).text_color(p.text))
-                .child(t!("Listeyi temizle"))
+                .child(t!("Clear list"))
                 .on_click(|_, _, _| hd_history::clear())
                 .into_any_element()
         });
         list = list.child(div().h(px(1.)).mx_2().mt_3().bg(p.divider));
-        list = list.child(section_title(t!("Bitenler"), summary, Some((free, clear)), &p));
+        list = list.child(section_title(t!("Finished"), summary, Some((free, clear)), &p));
         if self.history.is_empty() {
-            list = list.child(div().px_2().py_3().text_sm().text_color(p.text_secondary).child(t!("Biten indirmeler burada, kapladıkları yerle birlikte listelenir.")));
+            list = list.child(div().px_2().py_3().text_sm().text_color(p.text_secondary).child(t!("Finished downloads are listed here, with the space they take.")));
         }
         for (i, e) in self.history.iter().enumerate() {
             let there = self.there.get(i).copied().unwrap_or(true);
@@ -431,12 +431,12 @@ impl Render for DownloadsView {
 impl DownloadsView {
     fn render_header_el(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         let total: u64 = self.live.as_ref().map_or(0, |l| l.iter().map(|d| d.speed).sum());
-        let add = crate::settings_view::button("dl-add", p, t!("Bağlantı ekle"), |window, cx| {
+        let add = crate::settings_view::button("dl-add", p, t!("Add link"), |window, cx| {
             if let Some(dir) = dirs::download_dir() {
                 crate::hyperdownload::ask_link(dir, window, cx);
             }
         });
-        let pop = (!self.windowed).then(|| icon_button("dl-window", L::PictureInPicture2, t!("Ayrı pencerede aç"), p).on_click(|_, _, cx| open_window(cx)));
+        let pop = (!self.windowed).then(|| icon_button("dl-window", L::PictureInPicture2, t!("Open in a window"), p).on_click(|_, _, cx| open_window(cx)));
         let _ = cx;
         v_flex()
             .gap_2()
@@ -492,9 +492,9 @@ fn live_row(d: &Live, p: &Palette, me: WeakEntity<DownloadsView>) -> AnyElement 
         format::size(d.done)
     };
     let speed = if paused {
-        t!("Duraklatıldı").to_string()
+        t!("Paused").to_string()
     } else if d.seeding {
-        t!("Seed ediliyor").to_string()
+        t!("Seeding").to_string()
     } else if d.speed > 0 {
         crate::transfer_view::speed_text(d.speed as f64)
     } else {
@@ -502,19 +502,19 @@ fn live_row(d: &Live, p: &Palette, me: WeakEntity<DownloadsView>) -> AnyElement 
     };
     let eta = d.eta.filter(|_| !paused && d.speed > 0).map(eta_text).unwrap_or_default();
     let caption = if d.searching {
-        t!("Eşler aranıyor…").to_string()
+        t!("Looking for peers…").to_string()
     } else if d.choosing {
-        t!("Dosyaların seçilmesi bekleniyor").to_string()
+        t!("Waiting for the files to be chosen").to_string()
     } else if d.seeding {
         // what it gave back, and the share of the download that is
         let ratio = if d.total > 0 { d.uploaded as f64 / d.total as f64 } else { 0.0 };
-        format!("{} {} · {} {:.2} · {} {}", d.links, t!("eş"), t!("oran"), ratio, format::size(d.uploaded), t!("gönderildi"))
+        format!("{} {} · {} {:.2} · {} {}", d.links, t!("peers"), t!("share ratio"), ratio, format::size(d.uploaded), t!("uploaded"))
     } else if failed {
         d.error.clone()
     } else if d.torrent {
-        format!("{} {}", d.links, t!("eş"))
+        format!("{} {}", d.links, t!("peers"))
     } else {
-        format!("{} {}", d.links, t!("bağlantı"))
+        format!("{} {}", d.links, t!("connections"))
     };
     let bar = if d.searching {
         searching_bar(("dl-search", hash_of(&d.gid)), p)
@@ -524,11 +524,11 @@ fn live_row(d: &Live, p: &Palette, me: WeakEntity<DownloadsView>) -> AnyElement 
         segment_bar(&d.segments, d.total, d.done, p)
     };
     let (g1, g2, m1, m2) = (d.gid.clone(), d.gid.clone(), me.clone(), me);
-    let toggle = icon_button(("dl-toggle", hash_of(&d.gid)), if paused || failed { L::Play } else { L::Pause }, if paused || failed { t!("Sürdür") } else { t!("Duraklat") }, p).on_click(move |_, _, cx| {
+    let toggle = icon_button(("dl-toggle", hash_of(&d.gid)), if paused || failed { L::Play } else { L::Pause }, if paused || failed { t!("Resume #2") } else { t!("Pause") }, p).on_click(move |_, _, cx| {
         let method = if paused || failed { "aria2.unpause" } else { "aria2.pause" };
         let _ = m1.update(cx, |v, cx| v.command(method, g1.clone(), cx));
     });
-    let cancel = icon_button(("dl-cancel", hash_of(&d.gid)), L::X, t!("İptal"), p).on_click(move |_, _, cx| {
+    let cancel = icon_button(("dl-cancel", hash_of(&d.gid)), L::X, t!("Cancel"), p).on_click(move |_, _, cx| {
         let _ = m2.update(cx, |v, cx| v.command("aria2.remove", g2.clone(), cx));
     });
     h_flex()
@@ -624,7 +624,7 @@ fn done_row(i: usize, e: &Entry, there: bool, p: &Palette) -> AnyElement {
                 })
                 .child(e.name.clone()),
         )
-        .when(!there, |d| d.child(col(80., t!("Silinmiş"), p.text_tertiary)))
+        .when(!there, |d| d.child(col(80., t!("Deleted"), p.text_tertiary)))
         .child(col(90., format::size(e.size), p.text_secondary))
         .child(col(130., when, p.text_tertiary))
         .child(
@@ -632,13 +632,13 @@ fn done_row(i: usize, e: &Entry, there: bool, p: &Palette) -> AnyElement {
                 .flex_shrink_0()
                 .gap_1()
                 .when(there, |d| {
-                    d.child(icon_button(("dl-show", i), L::FolderOpen, t!("Klasörde göster"), p).on_click(move |_, window, cx| {
+                    d.child(icon_button(("dl-show", i), L::FolderOpen, t!("Show in folder"), p).on_click(move |_, window, cx| {
                         // (after this window's own update is over: see `show_in_folder_from`)
                         let (from, file) = (window.window_handle(), show.clone());
                         cx.defer(move |cx| crate::workspace::show_in_folder_from(from, &file, cx));
                     }))
                 })
-                .child(icon_button(("dl-forget", i), L::X, t!("Listeden kaldır"), p).on_click(move |_, _, _| hd_history::forget(&forget))),
+                .child(icon_button(("dl-forget", i), L::X, t!("Remove from list"), p).on_click(move |_, _, _| hd_history::forget(&forget))),
         )
         .into_any_element()
 }

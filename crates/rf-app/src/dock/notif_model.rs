@@ -121,7 +121,7 @@ pub fn access_line(a: Access, w: Words) -> &'static str {
 
 /// A program's heading when Windows would not say its name.
 pub fn unknown_app(w: Words) -> &'static str {
-    (w.tr)("Bilinmeyen uygulama")
+    (w.tr)("Unknown app")
 }
 
 // ------------------------------------------------------------------ the keyboard
@@ -190,11 +190,11 @@ mod tests {
     use rf_win::toasts::group;
 
     fn tr_tr(s: &'static str) -> &'static str {
-        s
+        crate::i18n::turkish(s)
     }
 
     fn tr_en(s: &'static str) -> &'static str {
-        crate::i18n_en::EN.iter().find(|(k, _)| *k == s).map(|(_, v)| *v).unwrap_or_else(|| panic!("no English pair for {s:?}"))
+        crate::i18n::english(s).unwrap_or_else(|| panic!("no English pair for {s:?}"))
     }
 
     const TR: Words = Words { tr: tr_tr, pct: |p| format!("%{p}") };
