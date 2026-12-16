@@ -116,7 +116,7 @@
   - **ลองบนหน้าต่างจริง (Windows 11 26300, debug build, โปรไฟล์แยก)**
     - JPEG XR ขนาด 1600x1000 และ 6000x4000: DirectLook แสดงรูปจาก `directlook.exe --look-helper` (ภาพหน้าจอจับด้วย `PrintWindow` จากหน้าต่าง DirectLook เท่านั้น)
     - `RUSTY_EXPLORER_LOOK_HELPER_TEST=crash`: helper ตาย DirectLook ไม่ปิดและตอบสนอง log บอกว่าไฟล์ทำให้ reader หยุด viewer ค้างที่ thumbnail ขนาด 256 ของ shell ที่ได้มาก่อน ปิด DirectLook แล้วไม่มี helper ค้าง
-  - **ช่องที่ยังเปิดอยู่** ตัวดูรูปขอ thumbnail ของ shell (`thumbs::get_image`, 256 px) ก่อนถอดรูปจริงเพื่อให้มีภาพทันที shell อ่านด้วย WIC ในโปรเซส DirectLook ไฟล์ที่ทำให้ codec ตายจึงยังทำให้ DirectLook ตายได้ทางนี้ thumbnail ของรายการไฟล์ในแอปก็เป็นทางเดียวกัน ควรตัดสินใจใน T7 ว่าจะย้ายการขอ thumbnail ของ shell ด้วยหรือไม่
+  - **ช่องที่ยังเปิดอยู่** ตัวดูรูปขอ thumbnail ของ shell (`thumbs::get_image`, 256 px) ก่อนถอดรูปจริงเพื่อให้มีภาพทันที shell อ่านด้วย WIC ในโปรเซส DirectLook ไฟล์ที่ทำให้ codec ตายจึงยังทำให้ DirectLook ตายได้ทางนี้ thumbnail ของรายการไฟล์ในแอปก็เป็นทางเดียวกัน ควรตัดสินใจใน T7 ว่าจะย้ายการขอ thumbnail ของ shell ด้วยหรือไม่ (**T7 วัดแล้วพบว่าข้อสันนิษฐานนี้ผิดสำหรับรูป** ดู T7)
   - **ยังไม่ได้ลอง** HEIC และ RAW จริง (ต้องมี codec จาก Store), hang test ใน DirectLook (60 วินาที), รูปที่ image crate อ่านไม่ได้เพราะไฟล์เสีย (ไปถึง WIC แล้วได้ "nothing"), release build, ARM64
 - [x] **T5. ฟอนต์** helper ตรวจด้วย DirectWrite ก่อน `add_fonts`
   - **ทำแล้ว (16 ธันวาคม 2026)** viewer ฟอนต์ของ DirectLook ถาม helper ผ่าน op ใหม่ `FontProbe` ก่อน `add_fonts` helper อ่านไฟล์และตรวจด้วย `rf_win::font_probe::probe` ซึ่งทำตามทางของ GPUI (`direct_write.rs` ของ fork): font file ในหน่วยความจำ → font set → collection, จัดวางข้อความตัวอย่างด้วย text layout (ตาราง GSUB/GPOS) และวาดทุกตัวอักษรของข้อความตัวอย่างด้วย `CreateGlyphRunAnalysis` + `CreateAlphaTexture` ทุกขนาดที่ viewer ใช้ ที่ 100% และ 200% ข้อความตัวอย่างกับขนาดเป็นค่าคงที่ที่ viewer และ helper ใช้ร่วมกัน (`SAMPLES`, `probe_sizes`)
@@ -140,6 +140,17 @@
   - **test** protocol (งาน ตัวเลือก บรรทัดตอบ) และ test ที่รัน helper จริง (`rusty-explorer.exe` ที่ build แล้ว ข้ามถ้ายังไม่มี เช่นใน CI): แปลงรูป, รวม 2 รูปเป็น PDF, แยก PDF นั้นเป็น 2 หน้าพร้อมความคืบหน้าทีละหน้า, `RUSTY_EXPLORER_CONVERT_HELPER_TEST=crash` (debug เท่านั้น) ได้ error ไฟล์ต้นทางไม่เปลี่ยนและไม่มีไฟล์ใหม่ ไม่มี helper ค้างหลัง test
   - **ยังไม่ได้ลอง** สั่งแปลงจากเมนูคลิกขวาบนหน้าต่างจริง (ผ่าน test ที่เรียก helper จริงเท่านั้น), ไฟล์ที่ทำให้ codec พังจริง, hang (5 นาที), PDF หลายร้อยหน้า, release build, ARM64
 - [ ] **T7. ปิดงาน** ลองชุดไฟล์ทดสอบบนหน้าต่างจริงทั้งหมดอีกรอบ วัดหน่วยความจำของ helper อัปเดตข้อ 3 ในแผน hardening
+  - **หน่วยความจำของ helper (16 ธันวาคม 2026, debug build, `GetProcessMemoryInfo` ของ helper เอง)** เริ่มต้น working set 17 MB (private 7 MB)
+    - PDF: thumbnail 256 ขึ้นเป็น 70 MB, เปิดเอกสาร 12 หน้าแล้ววาดทุกหน้าที่กว้าง 1600 px คงที่ราว 122–125 MB (private ราว 105 MB) สูงสุด 153 MB ไม่โตตามจำนวนหน้า
+    - รูปของ preview pane (JPEG 6000x4000, PNG 4000x3000 ย่อเหลือ 1000 px): 21 MB สูงสุด 27 MB
+    - DirectLook WIC (JPEG XR 6000x4000 เต็มขนาด): สูงสุด 204 MB (รูป 96 MB ทั้งตอนถอดและตอนส่ง) แล้วคืนเหลือ 21 MB
+    - ตรวจฟอนต์ (Microsoft YaHei แบบ collection 2 face): สูงสุด 73 MB แล้วคืนเหลือ 20 MB
+    - helper ที่ว่างเกิน 60 วินาทีถูกปิด (pool เดิม) หน่วยความจำส่วนนี้จึงไม่ค้างอยู่กับแอป
+  - **thumbnail ของ shell ทำในโปรเซสไหน (วัดด้วย test ชั่วคราว: ขอ thumbnail ของไฟล์ที่ไม่เคยมีใน cache แล้วดู module ที่โหลดในโปรเซสนี้และ `dllhost.exe` ที่เกิดใหม่)**
+    - รูป (JPEG XR, JPEG, PNG), PDF และวิดีโอ (MP4, MKV): Windows ถอดไฟล์ใน COM Surrogate ของ thumbnail cache (`dllhost.exe /Processid:{AB8902B4-09CA-4BB6-B78D-A8F59079A8D5}`) ที่ `PhotoMetadataHandler.dll` หรือ handler ของ PDF (บนเครื่องนี้ของ Nitro) ถูกโหลด ไม่ใช่ในโปรเซสของเรา (handler เหล่านี้ไม่ได้ตั้ง `DisableProcessIsolation`) ในโปรเซสเรามีแค่ `thumbcache.dll` และ `windowscodecs.dll` ที่อ่าน thumbnail ที่ Windows ทำไว้แล้ว ช่องที่ T4 บันทึกไว้สำหรับรูปจึง **ปิดโดย Windows อยู่แล้ว** ไฟล์ที่ทำให้ codec ตายจะทำให้ surrogate ตาย ไม่ใช่แอป
+    - **ฟอนต์ (.ttf): ยังเป็นช่องเปิด** `fontext.dll` และ `textshaping.dll` ถูกโหลดในโปรเซสที่ขอ ฟอนต์ใน grid ของรายการไฟล์ (thumbnail pool) จึงถูก DirectWrite อ่านในโปรเซสของแอป ทางแก้ที่เสนอคือให้ pool ถาม `FontProbe` ของ helper ก่อนขอ thumbnail ของฟอนต์ แบบที่ T5 ทำกับ DirectLook ต้องให้เจ้าของโปรเจกต์ตัดสินใจ (เพิ่มเวลาราว 60–110 ms ต่อฟอนต์ครั้งแรกใน release)
+    - handler ของโปรแกรมอื่นที่ตั้ง `DisableProcessIsolation` จะทำงานในโปรเซสของเราเหมือน Explorer ไม่ได้สำรวจทั้ง registry (สแกน HKCR ใช้เวลาเกิน 5 นาที หยุดไว้)
+  - **ยังไม่ได้ลอง** สั่งแปลงไฟล์จากเมนูคลิกขวาบนหน้าต่างจริง: ลองส่งคลิกขวาและปุ่มเมนูเข้าหน้าต่างทดสอบด้วย `PostMessage` (ไม่ใช้เมาส์ของผู้ใช้) แต่หน้าต่างของ GPUI ไม่รับ และ UI Automation กดปุ่ม More ไม่ได้ ตัวแปลงจึงลองผ่าน test ที่เรียก helper จริงเท่านั้น, ลองชุดไฟล์ทดสอบทั้งหมดบนหน้าต่างอีกรอบ, release build
 
 ## บันทึก
 

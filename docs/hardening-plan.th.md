@@ -8,7 +8,7 @@
 
 | ข้อ | งานที่เหลือ | ใครทำ / เมื่อไร |
 |---|---|---|
-| 3 | PDF (Windows.Data.Pdf), ฟอนต์ (DirectWrite) และรูป (WIC) ยังอ่านในโปรเซสของแอป ถ้าตัวอ่านของ Windows พัง แอปปิดตาม ทางแก้คือย้ายไป helper process | กำลังทำ แบ่งเป็น T0–T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) |
+| 3 | PDF, ฟอนต์ใน DirectLook, รูปของ preview pane และ DirectLook และตัวแปลงรูป/PDF ย้ายไป helper process แล้ว (T0–T6) เหลือ thumbnail ของฟอนต์ในรายการไฟล์ที่ shell อ่านในโปรเซสของแอป (thumbnail ของรูป PDF และวิดีโอ Windows ทำใน COM Surrogate อยู่แล้ว) | T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) รอเจ้าของโปรเจกต์ตัดสินใจเรื่อง thumbnail ของฟอนต์ |
 | 10 | Authenticode ของ installer และ exe | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 14 ธันวาคม 2026: โปรเจกต์ยังไม่มีรายได้) |
 | 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ทบทวนรอบ 1.2.4 แล้ว รอบถัดไปตอนออก release ถัดไป |
 | 13 | เปลี่ยน `chrono` และ `ttf-parser` ที่เลิกดูแลแล้ว | **ต้องถามก่อน** เพราะเพิ่ม dependency ใหม่ |
