@@ -171,6 +171,26 @@ pub fn set_pdf_page_thumbnail(f: fn(&Path, u32) -> Option<Bgra>) {
     let _ = PDF_PAGE_THUMBNAIL.set(f);
 }
 
+/// What the program's picture reader (`set_pane_picture`) made of a picture file for the preview pane.
+pub enum PanePicture {
+    /// The picture.
+    Made(Bgra),
+    /// WIC could not read the file: the shell is asked, as when the file is read here.
+    Unreadable,
+    /// The file made the reader die or hang (now or before in this run): it is not read in this process either, its icon is shown.
+    Refused,
+    /// The reader cannot be used now (no helper process): the picture is read here, as before there was one.
+    NotThere,
+}
+
+/// The preview pane's picture reader that the program registers (`set_pane_picture`): it runs WIC in a helper process.
+static PANE_PICTURE: std::sync::OnceLock<fn(&Path, u32) -> PanePicture> = std::sync::OnceLock::new();
+
+/// Registers the preview pane's picture reader (once; a second call is ignored).
+pub fn set_pane_picture(f: fn(&Path, u32) -> PanePicture) {
+    let _ = PANE_PICTURE.set(f);
+}
+
 pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     if matches!(kind, Kind::Thumbnail) {
         if let Some(b) = design_thumbnail(path, size) {
@@ -475,10 +495,20 @@ const LANE_THREADS: usize = 2;
 /// to 2.5 s on a warm thread (up to 30 s on a lane thread while the list's workers made their tiles through the shell
 /// at the same moment) and WIC's 12 ms; on an idle machine 23 to 75 ms and 9 ms. Everything else, and a file WIC cannot
 /// read, is the shell's.
+///
+/// In the program WIC runs in a helper process (`set_pane_picture`, rf-app `look_proc`): it is not our code, and a picture that
+/// crashes it must end only the helper, not the file manager whose pane merely showed it (hardening plan, item 3).
 fn urgent_image(path: &Path, size: u32, kind: Kind) -> Option<Bgra> {
     if matches!(kind, Kind::Thumbnail) && crate::pane_picture::handles(path) {
-        if let Ok(b) = crate::pane_picture::decode(path, size) {
-            return Some(b);
+        match PANE_PICTURE.get().map_or(PanePicture::NotThere, |f| f(path, size)) {
+            PanePicture::Made(b) => return Some(b),
+            PanePicture::Unreadable => {}
+            PanePicture::Refused => return get_image(path, size, Kind::Icon).ok(),
+            PanePicture::NotThere => {
+                if let Ok(b) = crate::pane_picture::decode(path, size) {
+                    return Some(b);
+                }
+            }
         }
     }
     get_image(path, size, kind).ok()
