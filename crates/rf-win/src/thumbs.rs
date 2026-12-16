@@ -198,8 +198,16 @@ pub enum FontGate {
     Passed,
     /// Not a font Windows takes, or a font that made the helper die or hang: its icon is shown, the shell does not read it here.
     Refused,
-    /// No helper to ask: the shell makes the thumbnail, as before there was one.
+    /// No helper to ask (it failed again and again and is off): its icon is shown, as for a thumbnail made elsewhere that cannot be
+    /// (`Elsewhere::NotThere`). The shell reading the font here instead would bring back the crash the checker keeps out.
     NotThere,
+}
+
+/// Whether a font (`is_font`) is shown as its icon rather than the shell's thumbnail: unless the checker (`gate`, `None` when the
+/// program registered none, as in rf-win's own tests) passed it. Before, a font with no helper to check it went to the shell, so
+/// once the helper had died three times every font after was read by Windows' font reader inside the file manager again.
+fn font_shown_as_icon(gate: Option<FontGate>) -> bool {
+    matches!(gate, Some(FontGate::Refused | FontGate::NotThere))
 }
 
 /// The font checker the program registers (`set_font_check`): it loads the font with DirectWrite in a helper process. The shell
@@ -322,7 +330,7 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     // a font is checked in a helper before the shell reads it here (see `FONT_CHECK`); one that fails, or that cannot be checked,
     // gets its icon
     if !matches!(kind, Kind::Icon)
-        && (is_unchecked_font(path) || is_font(path) && FONT_CHECK.get().map_or(FontGate::NotThere, |f| f(path)) == FontGate::Refused)
+        && (is_unchecked_font(path) || is_font(path) && font_shown_as_icon(FONT_CHECK.get().map(|f| f(path))))
     {
         anyhow::ensure!(matches!(kind, Kind::Thumbnail), "the font was not checked as safe to read here");
         return get_image(path, size, Kind::Icon);
@@ -782,6 +790,16 @@ mod tests {
         for f in ["a.fon", "b.woff2", "c.ttf.txt", "ttf", "e"] {
             assert!(!super::is_font(Path::new(f)), "{f}");
         }
+    }
+
+    /// A font gets the shell's thumbnail only once the checker passed it: refused, or with the helper off, it gets its icon.
+    #[test]
+    fn a_font_the_helper_could_not_check_gets_its_icon() {
+        use super::{FontGate, font_shown_as_icon};
+        assert!(!font_shown_as_icon(Some(FontGate::Passed)));
+        assert!(font_shown_as_icon(Some(FontGate::Refused)));
+        assert!(font_shown_as_icon(Some(FontGate::NotThere)), "a helper that is off does not let the shell read the font here");
+        assert!(!font_shown_as_icon(None), "no checker registered: the shell, as before");
     }
 
     /// A bitmap font gets its icon and never a thumbnail the shell would make here: no font reader is asked for it.
