@@ -191,6 +191,33 @@ pub fn set_pane_picture(f: fn(&Path, u32) -> PanePicture) {
     let _ = PANE_PICTURE.set(f);
 }
 
+/// What the program's font checker (`set_font_check`) made of a font file, before the shell is asked for its thumbnail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontGate {
+    /// Windows' font reader loaded and drew it in a helper: the shell may make the thumbnail.
+    Passed,
+    /// Not a font Windows takes, or a font that made the helper die or hang: its icon is shown, the shell does not read it here.
+    Refused,
+    /// No helper to ask: the shell makes the thumbnail, as before there was one.
+    NotThere,
+}
+
+/// The font checker the program registers (`set_font_check`): it loads the font with DirectWrite in a helper process. The shell
+/// makes a font's thumbnail with Windows' font reader (`fontext.dll`) inside the process that asks, unlike a picture's, PDF's or
+/// video's, which it makes in its own surrogate process (measured, docs/look-helper-progress.th.md T7): a font that crashes the
+/// reader took the file manager down with it (hardening plan, item 3).
+static FONT_CHECK: std::sync::OnceLock<fn(&Path) -> FontGate> = std::sync::OnceLock::new();
+
+/// Registers the font checker (once; a second call is ignored).
+pub fn set_font_check(f: fn(&Path) -> FontGate) {
+    let _ = FONT_CHECK.set(f);
+}
+
+/// The font files whose thumbnail the shell makes in this process: the ones the checker knows how to check.
+fn is_font(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["ttf", "otf", "ttc", "otc"].iter().any(|f| e.eq_ignore_ascii_case(f)))
+}
+
 pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     if matches!(kind, Kind::Thumbnail) {
         if let Some(b) = design_thumbnail(path, size) {
@@ -243,6 +270,14 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
         if let Some(b) = crate::dock::icons::extract_resource(&file, index, size) {
             return Ok(b);
         }
+    }
+    // a font is checked in a helper before the shell reads it here (see `FONT_CHECK`); one that fails gets its icon
+    if !matches!(kind, Kind::Icon)
+        && is_font(path)
+        && FONT_CHECK.get().map_or(FontGate::NotThere, |f| f(path)) == FontGate::Refused
+    {
+        anyhow::ensure!(matches!(kind, Kind::Thumbnail), "the font was not checked as safe to read here");
+        return get_image(path, size, Kind::Icon);
     }
     keep_gdiplus_alive();
     ensure_com();
@@ -673,6 +708,16 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(super::is_common_picture(Path::new("a.JPG")) && super::is_common_picture(Path::new("b.png")));
         assert!(!super::is_common_picture(Path::new("c.mp4")) && !super::is_common_picture(Path::new("d")));
+    }
+
+    #[test]
+    fn the_fonts_checked_before_the_shell_reads_them_are_known_by_name() {
+        for f in ["a.ttf", "B.OTF", "c.ttc", "d.otc"] {
+            assert!(super::is_font(Path::new(f)), "{f}");
+        }
+        for f in ["a.fon", "b.woff2", "c.ttf.txt", "ttf", "e"] {
+            assert!(!super::is_font(Path::new(f)), "{f}");
+        }
     }
 
     #[test]

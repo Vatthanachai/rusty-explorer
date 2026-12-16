@@ -32,8 +32,8 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
-use std::sync::{Condvar, Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::sync::{Condvar, LazyLock, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 
 use rf_win::thumbs::Bgra;
 
@@ -567,7 +567,38 @@ fn view_pool() -> &'static Pool {
 pub fn register() {
     rf_win::thumbs::set_pdf_page_thumbnail(pdf_thumbnail);
     rf_win::thumbs::set_pane_picture(pane_picture);
+    rf_win::thumbs::set_font_check(font_gate);
     rf_win::look::decode::set_wic_reader(wic_frame);
+}
+
+/// The fonts a helper has passed in this run, by path, size and time of change: a folder of fonts shown again (scrolled back, a
+/// second tab) is not checked again. Bounded: emptied when full.
+static FONTS_PASSED: LazyLock<Mutex<HashSet<(PathBuf, u64, Option<SystemTime>)>>> = LazyLock::new(Default::default);
+const FONTS_PASSED_MAX: usize = 4096;
+
+/// Whether the shell may make the thumbnail of the font at `path` in this process (rf-win has checked that it is a font file): a
+/// helper loads and draws it with DirectWrite first, as DirectLook's font viewer does (`font_check`). Called from the thumbnail
+/// workers, never the interface thread.
+pub fn font_gate(path: &Path) -> rf_win::thumbs::FontGate {
+    use rf_win::thumbs::FontGate;
+    let Ok(meta) = std::fs::metadata(path) else { return FontGate::Refused };
+    let key = (path.to_path_buf(), meta.len(), meta.modified().ok());
+    let passed = || FONTS_PASSED.lock().unwrap_or_else(|e| e.into_inner());
+    if passed().contains(&key) {
+        return FontGate::Passed;
+    }
+    match pool().ask_for(&Request { op: Op::FontProbe, path: path.to_path_buf(), a: 0, b: 0 }) {
+        Asked::Answer(Reply::Numbers(v)) if v.len() == 3 => {
+            let mut set = passed();
+            if set.len() >= FONTS_PASSED_MAX {
+                set.clear();
+            }
+            set.insert(key);
+            FontGate::Passed
+        }
+        Asked::Answer(_) | Asked::FileAtFault => FontGate::Refused,
+        Asked::NoHelper => FontGate::NotThere,
+    }
 }
 
 /// The first frame of `path` read with WIC by a helper, its long side `max_side` at most (rf-win asks only up to
