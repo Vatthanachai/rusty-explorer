@@ -422,17 +422,20 @@ fn source(key: &str) -> Option<&'static str> {
 }
 
 /// Whether the table has the text `key` names (an English key, a key of `KEYS` or a Turkish text).
+#[cfg(test)]
 pub fn knows(key: &str) -> bool {
     source(key).is_some()
 }
 
-/// The Turkish text a key names, as the table has it (the key itself when the table does not have it): for tests and for code
-/// that is handed a translator instead of calling [`t`].
+/// The Turkish text a key names, as the table has it (the key itself when the table does not have it): for tests of code that is
+/// handed a translator instead of calling [`t`].
+#[cfg(test)]
 pub fn turkish(key: &'static str) -> &'static str {
     source(key).unwrap_or(key)
 }
 
 /// The English text a key names, None when the table does not have it.
+#[cfg(test)]
 pub fn english(key: &str) -> Option<&'static str> {
     source(key).and_then(|tr| EN.get(tr).copied())
 }
