@@ -172,6 +172,11 @@ fn handle(msg: Msg, cx: &mut App) {
 
 /// directlook.exe
 pub fn main() {
+    // `--look-helper`: DirectLook's PDF viewer starts its own exe as the helper that runs Windows' PDF engine (see look_proc); nothing
+    // else of DirectLook is set up for it, no window, no log, no single instance
+    if crate::look_proc_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        std::process::exit(crate::look_proc_helper::run());
+    }
     // (not in the installation folder: see `rf_win::ownfolder`)
     rf_win::ownfolder::leave();
     crate::install_panic_log();

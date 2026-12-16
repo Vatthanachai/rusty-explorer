@@ -1,7 +1,10 @@
-//! PDF: Windows' own PDF engine (`rf_win::look::pdf`) on a worker thread. Pages are laid out at
-//! their real proportions right away and rendered as they scroll into view, at the window's
-//! width; only the pages near the view are kept in memory. The preview pane shows the same view
-//! (`pane_view`), as wide as the pane.
+//! PDF: Windows' own PDF engine (`rf_win::look::pdf`) in a helper process of the viewer's own (`look_proc::Session`), driven from a
+//! worker thread. Pages are laid out at their real proportions right away and rendered as they scroll into view, at the window's
+//! width; only the pages near the view are kept in memory. The preview pane shows the same view (`pane_view`), as wide as the pane.
+//!
+//! WHY A HELPER (hardening plan, item 3, task T2): the engine is not our code, and a file that makes it crash ended the whole file
+//! manager when the engine ran here; the preview pane opens a PDF that is merely selected. Now that file ends only the helper, and the
+//! view says the file can no longer be shown.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -15,10 +18,10 @@ use gpui_kit::assets::IconName as L;
 use gpui_kit::component::{Icon, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use rf_win::look::pdf::{Pdf, PdfError};
 use rf_win::thumbs::Bgra;
 
 use crate::look::viewer::{Prepared, Probe, ThemeChoice, Viewer};
+use crate::look_proc::{MAX_PAGE_SIZES, Op, PdfFailure, Reply, Request, Session};
 use crate::t;
 
 /// Pages kept rendered around the one in view.
@@ -32,10 +35,21 @@ enum Out {
     Page { page: u32, width: u32, img: Bgra },
     /// The real sizes of pages `from..` (until then they are assumed to be the first page's).
     Sizes { from: usize, sizes: Vec<(f32, f32)> },
+    /// The helper failed (the engine crashed or hung on this file): nothing more comes, and this is said instead of the pages.
+    Failed(String),
 }
 
 /// Pages whose size is read between two renders (a long PDF opens without reading them all).
-const SIZES_AT_ONCE: usize = 64;
+const SIZES_AT_ONCE: usize = MAX_PAGE_SIZES as usize;
+/// How long the helper may take to open the file: the longest the viewer waits for it (a slow share, `loader`).
+const OPEN_LIMIT: Duration = Duration::from_secs(120);
+/// How long the helper may take for a page or a batch of page sizes before it is taken for hung (and ended). A page 4096 wide takes
+/// a second or two; this is for an engine that does not come back.
+const PAGE_LIMIT: Duration = Duration::from_secs(30);
+/// The most pages laid out (a damaged file may claim any number).
+const MAX_PAGES: usize = 1_000_000;
+/// A page's size when its own could not be read: A4 in DIPs.
+const A4: (f32, f32) = (794.0, 1123.0);
 
 /// The picture the GPU draws, taking the rendered page over (no copy of its buffer).
 fn render_image(b: Bgra) -> Option<Arc<RenderImage>> {
@@ -154,36 +168,68 @@ impl Viewer for PdfViewer {
     }
 }
 
+/// A page size the helper sent (`f32` bits, DIPs), when it is one.
+fn size_from(w: u32, h: u32) -> Option<(f32, f32)> {
+    let (w, h) = (f32::from_bits(w), f32::from_bits(h));
+    (w.is_finite() && h.is_finite() && w > 0.0 && h > 0.0 && w < 1e6 && h < 1e6).then_some((w, h))
+}
+
+/// What the view says when the helper failed on this file.
+fn engine_stopped() -> String {
+    t!("Windows'un PDF okuyucusu bu dosyada durdu; dosya bozuk olabilir.").to_string()
+}
+
 fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, req: mpsc::Receiver<(u32, u32)>, out: futures::channel::mpsc::UnboundedSender<Out>) {
-    let pdf = match Pdf::open(&path, None) {
-        Ok(p) => p,
+    let mut helper = match Session::start() {
+        Ok(s) => s,
         Err(e) => {
-            let msg = match e.downcast_ref::<PdfError>() {
-                Some(PdfError::Password) => t!("Bu PDF parola ile korunuyor; DirectLook parolalı PDF'leri henüz açmıyor."),
-                _ => t!("Bu dosya PDF olarak okunamadı; bozuk olabilir."),
-            };
-            let _ = opened.send(Err(msg.to_string()));
+            log::warn!("pdf: the look helper could not be started ({e})");
+            let _ = opened.send(Err(t!("PDF açılamadı.").to_string()));
+            return;
+        }
+    };
+    let (count, first) = match helper.ask(&Request { op: Op::PdfOpen, path, a: 0, b: 0 }, OPEN_LIMIT) {
+        Ok(Reply::Numbers(v)) if v.len() == 3 => (v[0] as usize, size_from(v[1], v[2]).unwrap_or(A4)),
+        Ok(Reply::Failed(why)) if why == PdfFailure::Password as u8 => {
+            let _ = opened.send(Err(t!("Bu PDF parola ile korunuyor; DirectLook parolalı PDF'leri henüz açmıyor.").to_string()));
+            return;
+        }
+        Ok(_) => {
+            let _ = opened.send(Err(t!("Bu dosya PDF olarak okunamadı; bozuk olabilir.").to_string()));
+            return;
+        }
+        Err(_) => {
+            let _ = opened.send(Err(engine_stopped()));
             return;
         }
     };
     // the first page's size now (every page assumed that size), the rest between renders
-    let count = pdf.page_count() as usize;
-    let first = if count > 0 { pdf.page_size(0).unwrap_or((794.0, 1123.0)) } else { (794.0, 1123.0) };
+    let count = count.min(MAX_PAGES);
     if opened.send(Ok(vec![first; count])).is_err() {
         return;
     }
+    let failed = |out: &futures::channel::mpsc::UnboundedSender<Out>| {
+        let _ = out.unbounded_send(Out::Failed(engine_stopped()));
+    };
     let mut next_size = 1usize;
     loop {
-        let first = if next_size < count {
+        let first_req = if next_size < count {
             match req.try_recv() {
                 Ok(r) => r,
                 Err(mpsc::TryRecvError::Empty) => {
-                    let to = (next_size + SIZES_AT_ONCE).min(count);
-                    let sizes = (next_size..to).map(|i| pdf.page_size(i as u32).unwrap_or(first)).collect();
-                    if out.unbounded_send(Out::Sizes { from: next_size, sizes }).is_err() {
+                    let want = (count - next_size).min(SIZES_AT_ONCE);
+                    let asked = Request { op: Op::PdfSizes, path: PathBuf::new(), a: next_size as u32, b: want as u32 };
+                    let sizes: Vec<(f32, f32)> = match helper.ask(&asked, PAGE_LIMIT) {
+                        Ok(Reply::Numbers(v)) => v.chunks_exact(2).map(|p| size_from(p[0], p[1]).unwrap_or(first)).collect(),
+                        Ok(_) => Vec::new(),
+                        Err(_) => return failed(&out),
+                    };
+                    // (fewer than asked: the rest keep the first page's size)
+                    let got = sizes.len().min(want);
+                    if got > 0 && out.unbounded_send(Out::Sizes { from: next_size, sizes: sizes[..got].to_vec() }).is_err() {
                         return;
                     }
-                    next_size = to;
+                    next_size += want;
                     continue;
                 }
                 Err(mpsc::TryRecvError::Disconnected) => return,
@@ -195,16 +241,17 @@ fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, 
             }
         };
         // a fast scroll queues many pages: the newest requests are the ones in view
-        let mut batch = vec![first];
+        let mut batch = vec![first_req];
         batch.extend(req.try_iter());
         for (page, width) in batch.into_iter().rev() {
-            match pdf.render(page, width) {
-                Ok(img) => {
+            match helper.ask(&Request { op: Op::PdfRender, path: PathBuf::new(), a: page, b: width }, PAGE_LIMIT) {
+                Ok(Reply::Picture(img)) => {
                     if out.unbounded_send(Out::Page { page, width, img }).is_err() {
                         return;
                     }
                 }
-                Err(e) => log::warn!("pdf page {page}: {e:#}"),
+                Ok(_) => log::warn!("pdf page {page}: not drawn"),
+                Err(_) => return failed(&out),
             }
         }
     }
@@ -289,6 +336,13 @@ impl PdfView {
                             break;
                         }
                         continue;
+                    }
+                    Out::Failed(why) => {
+                        let _ = this.update(cx, |v, cx| {
+                            v.error = Some(why);
+                            cx.notify();
+                        });
+                        break;
                     }
                 };
                 let Some(ri) = render_image(img) else { continue };

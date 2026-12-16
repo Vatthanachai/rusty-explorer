@@ -945,6 +945,7 @@ pub const EN: &[(&str, &str)] = &[
     ("sayfa", "pages"),
     ("Bu PDF parola ile korunuyor; DirectLook parolalı PDF'leri henüz açmıyor.", "This PDF is protected with a password; DirectLook doesn't open those yet."),
     ("Bu dosya PDF olarak okunamadı; bozuk olabilir.", "This file can't be read as a PDF; it may be damaged."),
+    ("Windows'un PDF okuyucusu bu dosyada durdu; dosya bozuk olabilir.", "Windows' PDF reader stopped on this file; it may be damaged."),
     ("Sabitlemek için buraya bırakın", "Drop here to pin"),
     ("Geri alınıyor: düzleştirme →", "Undoing: flatten →"),
     ("Yineleniyor: düzleştirme →", "Redoing: flatten →"),
