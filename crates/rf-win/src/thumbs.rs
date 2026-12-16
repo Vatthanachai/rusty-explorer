@@ -218,6 +218,13 @@ fn is_font(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["ttf", "otf", "ttc", "otc"].iter().any(|f| e.eq_ignore_ascii_case(f)))
 }
 
+/// Bitmap and Type 1 fonts: the shell's font reader makes their thumbnail in this process too (measured with a .fon: `fontext.dll`
+/// was loaded for the thumbnail, not for the icon), and DirectWrite, which the checker uses, does not read them, so they cannot be
+/// checked first. They get their icon.
+fn is_unchecked_font(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["fon", "fnt", "pfm", "pfb"].iter().any(|f| e.eq_ignore_ascii_case(f)))
+}
+
 pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     if matches!(kind, Kind::Thumbnail) {
         if let Some(b) = design_thumbnail(path, size) {
@@ -271,10 +278,10 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
             return Ok(b);
         }
     }
-    // a font is checked in a helper before the shell reads it here (see `FONT_CHECK`); one that fails gets its icon
+    // a font is checked in a helper before the shell reads it here (see `FONT_CHECK`); one that fails, or that cannot be checked,
+    // gets its icon
     if !matches!(kind, Kind::Icon)
-        && is_font(path)
-        && FONT_CHECK.get().map_or(FontGate::NotThere, |f| f(path)) == FontGate::Refused
+        && (is_unchecked_font(path) || is_font(path) && FONT_CHECK.get().map_or(FontGate::NotThere, |f| f(path)) == FontGate::Refused)
     {
         anyhow::ensure!(matches!(kind, Kind::Thumbnail), "the font was not checked as safe to read here");
         return get_image(path, size, Kind::Icon);
@@ -720,6 +727,32 @@ mod tests {
         }
     }
 
+    /// A bitmap font gets its icon and never a thumbnail the shell would make here: no font reader is asked for it.
+    #[test]
+    fn a_bitmap_font_gets_its_icon() {
+        for f in ["a.fon", "B.FNT", "c.pfm", "d.pfb"] {
+            assert!(super::is_unchecked_font(Path::new(f)), "{f}");
+        }
+        for f in ["a.ttf", "b.fonts", "fon", "e"] {
+            assert!(!super::is_unchecked_font(Path::new(f)), "{f}");
+        }
+        // (a copy: in Windows' Fonts folder the shell answers for its own Fonts view, not for the file)
+        let Some(windows_fon) = std::fs::read_dir(r"C:\Windows\Fonts").ok().and_then(|d| {
+            d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fon")))
+        }) else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("rf-bitmap-font-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fon = dir.join("system font.fon");
+        std::fs::copy(&windows_fon, &fon).unwrap();
+        let icon = get_image(&fon, 64, Kind::Icon).unwrap();
+        let thumb = get_image(&fon, 64, Kind::Thumbnail).unwrap();
+        assert_eq!((thumb.width, thumb.height, &thumb.data), (icon.width, icon.height, &icon.data), "the thumbnail is the icon");
+        assert!(get_image(&fon, 64, Kind::ThumbnailOnly).is_err(), "and there is no thumbnail of its own");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn an_icon_is_asked_at_the_next_size_it_comes_in() {
         use super::icon_step;
@@ -1006,3 +1039,4 @@ mod tests {
         assert!(dir.width > 0);
     }
 }
+
