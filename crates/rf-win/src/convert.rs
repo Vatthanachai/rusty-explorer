@@ -155,6 +155,50 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// JPEG XR (Windows' own photo format) is read by Windows' codec like any other source: the Convert menu offers it now, so the
+    /// work has to carry it out. The file is made here by the same codec, as no sample of it is kept in tests/data.
+    #[test]
+    fn a_jpeg_xr_picture_is_converted() {
+        use windows::Win32::Foundation::GENERIC_WRITE;
+        use windows::Win32::Graphics::Imaging::*;
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        crate::shell::ensure_com();
+        let dir = std::env::temp_dir().join(format!("rf-convert-win-jxr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("red.jxr");
+        let (w, h) = (48u32, 32u32);
+        let px: Vec<u8> = (0..w * h).flat_map(|_| [0u8, 0, 220]).collect();
+        unsafe {
+            let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+            let bmp = f.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat24bppBGR, w * 3, &px).unwrap();
+            let stream = f.CreateStream().unwrap();
+            let name: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+            stream.InitializeFromFilename(PCWSTR(name.as_ptr()), GENERIC_WRITE.0).unwrap();
+            let enc = f.CreateEncoder(&GUID_ContainerFormatWmp, std::ptr::null()).unwrap();
+            enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+            let (mut fe, mut props) = (None, None);
+            enc.CreateNewFrame(&mut fe, &mut props).unwrap();
+            let fe = fe.unwrap();
+            fe.Initialize(props.as_ref()).unwrap();
+            fe.SetSize(w, h).unwrap();
+            let mut fmt = GUID_WICPixelFormat24bppBGR;
+            fe.SetPixelFormat(&mut fmt).unwrap();
+            fe.WriteSource(&bmp, std::ptr::null()).unwrap();
+            fe.Commit().unwrap();
+            enc.Commit().unwrap();
+        }
+        let out = picture(&source, PictureFormat::Png, &PictureOptions::default()).unwrap();
+        assert_eq!(out, dir.join("red.png"));
+        let img = image::open(&out).unwrap().to_rgb8();
+        assert_eq!(img.dimensions(), (w, h), "the whole picture");
+        let [r, g, b] = img.get_pixel(w / 2, h / 2).0;
+        assert!(r > 180 && g < 60 && b < 60, "red stays red, got {:?}", (r, g, b));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn a_batch_reports_every_file_and_a_broken_one_does_not_stop_the_rest() {
         let (dir, mut files) = folder("batch", &["look/a.png", "look/a.jpg", "look/a.webp", "look/a.gif"]);

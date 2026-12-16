@@ -14,7 +14,7 @@ use crate::convert::Outcome;
 /// Pictures a PDF keeps pixel for pixel: the formats that are lossless themselves. A photograph (JPEG, HEIC, AVIF, WebP, RAW…) is
 /// stored as a JPEG of the quality asked for, as a viewer's "print to PDF" does, so a hundred photographs do not make a gigabyte.
 fn kept_lossless(ext: &str) -> bool {
-    !(matches!(ext, "jpg" | "jpeg" | "jpe" | "jfif" | "webp" | "heic" | "heif" | "avif" | "jxl") || rf_convert::is_camera_raw(ext))
+    !(matches!(ext, "jpg" | "jpeg" | "jpe" | "jfif" | "webp" | "heic" | "heif" | "avif" | "jxl" | "jxr" | "wdp" | "hdp") || rf_convert::is_camera_raw(ext))
 }
 
 /// One picture decoded, upright, as 8-bit RGBA.

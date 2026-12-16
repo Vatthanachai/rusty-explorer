@@ -129,8 +129,10 @@ impl PictureFormat {
     }
 }
 
-/// The extensions (lower case, no dot) of pictures the converter takes, beside the targets' own and the camera RAW files.
-const OTHER_PICTURES: &[&str] = &["heic", "heif", "tga", "dds", "exr", "hdr", "pnm", "pbm", "pgm", "ppm", "svg", "svgz", "psd"];
+/// The extensions (lower case, no dot) of pictures the converter takes, beside the targets' own and the camera RAW files. JPEG XR
+/// (jxr, wdp, hdp: Windows' own photo format, which its codec reads) was missing, and a selection with one in it had no Convert row
+/// at all, though the converter reads it.
+const OTHER_PICTURES: &[&str] = &["heic", "heif", "tga", "dds", "exr", "hdr", "pnm", "pbm", "pgm", "ppm", "svg", "svgz", "psd", "jxr", "wdp", "hdp"];
 
 /// Camera RAW files: taken as sources, read whole by the platform's RAW codec only (on Windows its "Raw Image Extension"), never from
 /// the small preview inside them, which would make a small picture and call it a conversion. The same list as the viewer's.
@@ -388,6 +390,10 @@ mod tests {
         assert!(is_camera_raw("cr3") && !is_camera_raw("jpg") && is_picture("dng"));
         let mixed = picture_targets(["png", "jpg", "heic"]);
         assert_eq!(mixed, PictureFormat::ALL);
+        // JPEG XR, by each of its names, alone and beside a JPEG
+        assert!(["jxr", "wdp", "hdp"].iter().all(|e| is_picture(e)));
+        assert_eq!(picture_targets(["jpg", "jxr"]), PictureFormat::ALL);
+        assert_eq!(picture_targets(["wdp"]), PictureFormat::ALL);
     }
 
     #[test]
