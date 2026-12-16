@@ -9,7 +9,8 @@
 //! PROTOCOL (the child's stdin and stdout, which no other process can reach; little endian, one request at a time per helper):
 //!   request: `RFL1`, op u8, a u32, b u32, n u32 (UTF-16 units of the path; 0 for the ops on the open document), n x u16
 //!   answer:  `RFM1`, status u8, then by status: 0 a picture (width u32, height u32, width x height x 4 bytes of BGRA), 1 nothing,
-//!            2 numbers (n u32, n x u32), 3 failed (why u8)
+//!            2 numbers (n u32, n x u32), 3 failed (why u8), 4 a sized picture (the file's own width u32 and height u32, then a
+//!            picture as for 0)
 //! Anything that does not fit (bad magic, an unknown op, a length over the limits, a cut) is an error on the reading side, never a
 //! panic. The ops are [`Op`]; the tasks that move the other readers add theirs.
 //!
@@ -77,6 +78,10 @@ pub enum Op {
     /// The picture file `path` (a JPEG, PNG and the other kinds `rf_win::pane_picture` reads with WIC) for the preview pane, upright,
     /// its long side `a` pixels at most: a picture, or nothing when WIC cannot read it.
     Picture = 5,
+    /// The first frame of the picture file `path` read with WIC for viewing (DirectLook: HEIC, JPEG XR, camera RAW and what else the
+    /// image crate does not read), its long side `a` pixels at most and as the codec has it (not turned): a sized picture (the
+    /// picture's own size and the pixels), or nothing when WIC cannot read it.
+    WicFrame = 6,
 }
 
 /// How many page sizes one `PdfSizes` asks for at most.
@@ -90,13 +95,14 @@ impl Op {
             3 => Some(Op::PdfSizes),
             4 => Some(Op::PdfRender),
             5 => Some(Op::Picture),
+            6 => Some(Op::WicFrame),
             _ => None,
         }
     }
 
     /// Whether the op is about a file named in the request (the others are about the document the helper has open).
     pub fn names_a_file(self) -> bool {
-        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture)
+        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame)
     }
 }
 
@@ -123,6 +129,8 @@ pub enum Reply {
     Nothing,
     Numbers(Vec<u32>),
     Failed(u8),
+    /// A picture made smaller than the file's own picture, with that size (width, height).
+    Sized(u32, u32, Bgra),
 }
 
 // (by hand: `Bgra` is rf-win's and has neither; a picture is told by its size, its pixels compared only for equality)
@@ -133,6 +141,7 @@ impl std::fmt::Debug for Reply {
             Reply::Nothing => f.write_str("Nothing"),
             Reply::Numbers(v) => write!(f, "Numbers({v:?})"),
             Reply::Failed(why) => write!(f, "Failed({why})"),
+            Reply::Sized(w, h, p) => write!(f, "Sized({w}x{h}, {}x{})", p.width, p.height),
         }
     }
 }
@@ -144,6 +153,7 @@ impl PartialEq for Reply {
             (Reply::Nothing, Reply::Nothing) => true,
             (Reply::Numbers(a), Reply::Numbers(b)) => a == b,
             (Reply::Failed(a), Reply::Failed(b)) => a == b,
+            (Reply::Sized(aw, ah, a), Reply::Sized(bw, bh, b)) => (aw, ah) == (bw, bh) && (a.width, a.height) == (b.width, b.height) && a.data == b.data,
             _ => false,
         }
     }
@@ -218,17 +228,22 @@ pub fn read_request(r: &mut impl Read) -> io::Result<Option<Request>> {
 }
 
 pub fn write_reply(w: &mut impl Write, reply: &Reply) -> io::Result<()> {
-    let mut buf = Vec::with_capacity(5 + if let Reply::Picture(p) = reply { 8 + p.data.len() } else { 8 });
+    let mut buf = Vec::with_capacity(5 + match reply {
+        Reply::Picture(p) => 8 + p.data.len(),
+        Reply::Sized(_, _, p) => 16 + p.data.len(),
+        _ => 8,
+    });
     buf.extend_from_slice(REPLY_MAGIC);
     match reply {
         Reply::Picture(p) => {
-            if !picture_fits(p.width, p.height) || p.data.len() as u64 != p.width as u64 * p.height as u64 * 4 {
-                return Err(bad("picture"));
-            }
             buf.push(0);
-            buf.extend_from_slice(&p.width.to_le_bytes());
-            buf.extend_from_slice(&p.height.to_le_bytes());
-            buf.extend_from_slice(&p.data);
+            put_picture(&mut buf, p)?;
+        }
+        Reply::Sized(w, h, p) => {
+            buf.push(4);
+            buf.extend_from_slice(&w.to_le_bytes());
+            buf.extend_from_slice(&h.to_le_bytes());
+            put_picture(&mut buf, p)?;
         }
         Reply::Nothing => buf.push(1),
         Reply::Numbers(v) => {
@@ -250,6 +265,31 @@ pub fn write_reply(w: &mut impl Write, reply: &Reply) -> io::Result<()> {
     w.flush()
 }
 
+fn put_picture(buf: &mut Vec<u8>, p: &Bgra) -> io::Result<()> {
+    if !picture_fits(p.width, p.height) || p.data.len() as u64 != p.width as u64 * p.height as u64 * 4 {
+        return Err(bad("picture"));
+    }
+    buf.extend_from_slice(&p.width.to_le_bytes());
+    buf.extend_from_slice(&p.height.to_le_bytes());
+    buf.extend_from_slice(&p.data);
+    Ok(())
+}
+
+/// Reads a picture's size and pixels.
+fn read_picture(r: &mut impl Read) -> io::Result<Bgra> {
+    let (width, height) = (read_u32(r)?, read_u32(r)?);
+    if !picture_fits(width, height) {
+        return Err(bad("picture size"));
+    }
+    let want = width as usize * height as usize * 4;
+    let mut data = Vec::new();
+    r.take(want as u64).read_to_end(&mut data)?;
+    if data.len() != want {
+        return Err(io::ErrorKind::UnexpectedEof.into());
+    }
+    Ok(Bgra { width, height, data })
+}
+
 /// Reads one answer; a cut or a wrong one is an error. The pixels are read as they come (`take`): a size within the limits that the
 /// helper then does not send costs no allocation of that size.
 pub fn read_reply(r: &mut impl Read) -> io::Result<Reply> {
@@ -261,19 +301,7 @@ pub fn read_reply(r: &mut impl Read) -> io::Result<Reply> {
     let mut status = [0u8; 1];
     r.read_exact(&mut status)?;
     match status[0] {
-        0 => {
-            let (width, height) = (read_u32(r)?, read_u32(r)?);
-            if !picture_fits(width, height) {
-                return Err(bad("picture size"));
-            }
-            let want = width as usize * height as usize * 4;
-            let mut data = Vec::new();
-            r.take(want as u64).read_to_end(&mut data)?;
-            if data.len() != want {
-                return Err(io::ErrorKind::UnexpectedEof.into());
-            }
-            Ok(Reply::Picture(Bgra { width, height, data }))
-        }
+        0 => read_picture(r).map(Reply::Picture),
         1 => Ok(Reply::Nothing),
         2 => {
             let n = read_u32(r)? as usize;
@@ -286,6 +314,15 @@ pub fn read_reply(r: &mut impl Read) -> io::Result<Reply> {
             let mut why = [0u8; 1];
             r.read_exact(&mut why)?;
             Ok(Reply::Failed(why[0]))
+        }
+        4 => {
+            let (w, h) = (read_u32(r)?, read_u32(r)?);
+            // (the file's own size: any, but never smaller than the picture made of it)
+            let p = read_picture(r)?;
+            if w < p.width || h < p.height {
+                return Err(bad("sized picture"));
+            }
+            Ok(Reply::Sized(w, h, p))
         }
         _ => Err(bad("answer status")),
     }
@@ -511,10 +548,34 @@ fn picture_pool() -> &'static Pool {
     P.get_or_init(|| Pool::new(Box::new(spawn_helper), PICTURE_PERMITS, LIMIT, RECYCLE_AFTER))
 }
 
+/// Pictures read with WIC for viewing (DirectLook's HEIC, JPEG XR, camera RAW) have helpers of their own and a longer limit: a camera
+/// RAW file's whole picture through Windows' RAW codec, or a big file on a slow share, takes seconds, and a helper killed for being
+/// slow marks its file as one that hangs the reader.
+const VIEW_LIMIT: Duration = Duration::from_secs(60);
+
+fn view_pool() -> &'static Pool {
+    static P: OnceLock<Pool> = OnceLock::new();
+    P.get_or_init(|| Pool::new(Box::new(spawn_helper), PICTURE_PERMITS, VIEW_LIMIT, RECYCLE_AFTER))
+}
+
 /// Hands the makers to rf-win (once).
 pub fn register() {
     rf_win::thumbs::set_pdf_page_thumbnail(pdf_thumbnail);
     rf_win::thumbs::set_pane_picture(pane_picture);
+    rf_win::look::decode::set_wic_reader(wic_frame);
+}
+
+/// The first frame of `path` read with WIC by a helper, its long side `max_side` at most (rf-win asks only up to
+/// `WIC_READER_MAX_SIDE`). Called from background work (the viewer's decoding, the thumbnail workers), never the interface thread.
+pub fn wic_frame(path: &Path, max_side: u32) -> rf_win::look::decode::WicRead {
+    use rf_win::look::decode::{WIC_READER_MAX_SIDE, WicRead};
+    let req = Request { op: Op::WicFrame, path: path.to_path_buf(), a: max_side.clamp(1, WIC_READER_MAX_SIDE), b: 0 };
+    match view_pool().ask_for(&req) {
+        Asked::Answer(Reply::Sized(width, height, picture)) => WicRead::Made { picture, width, height },
+        Asked::Answer(_) => WicRead::Unreadable,
+        Asked::FileAtFault => WicRead::Refused,
+        Asked::NoHelper => WicRead::NotThere,
+    }
 }
 
 /// The preview pane's picture of the picture file at `path` (rf-win has checked its kind), its long side `size` at most, read with WIC
@@ -610,6 +671,7 @@ mod tests {
             page_op(Op::PdfSizes, 1, 64),
             page_op(Op::PdfRender, 7, 1200),
             Request { op: Op::Picture, path: PathBuf::from("D:\\Foto\\IMG_0001.JPG"), a: 1000, b: 0 },
+            Request { op: Op::WicFrame, path: PathBuf::from("D:\\Foto\\IMG_0002.HEIC"), a: 8192, b: 0 },
         ];
         for q in &reqs {
             write_request(&mut buf, q).unwrap();
@@ -621,7 +683,14 @@ mod tests {
         assert_eq!(read_request(&mut r).unwrap(), None, "a clean end");
 
         let mut buf = Vec::new();
-        let replies = [Reply::Picture(pic(5, 3)), Reply::Nothing, Reply::Numbers(vec![3, 1.5f32.to_bits(), 0]), Reply::Numbers(Vec::new()), Reply::Failed(1)];
+        let replies = [
+            Reply::Picture(pic(5, 3)),
+            Reply::Nothing,
+            Reply::Numbers(vec![3, 1.5f32.to_bits(), 0]),
+            Reply::Numbers(Vec::new()),
+            Reply::Failed(1),
+            Reply::Sized(6000, 4000, pic(6, 4)),
+        ];
         for a in &replies {
             write_reply(&mut buf, a).unwrap();
         }
@@ -643,7 +712,7 @@ mod tests {
         for n in 1..req.len() {
             assert!(read_request(&mut &req[..n]).is_err(), "request cut at {n}");
         }
-        for a in [Reply::Picture(pic(4, 4)), Reply::Numbers(vec![1, 2, 3]), Reply::Failed(2)] {
+        for a in [Reply::Picture(pic(4, 4)), Reply::Numbers(vec![1, 2, 3]), Reply::Failed(2), Reply::Sized(40, 30, pic(4, 3))] {
             let mut rep = Vec::new();
             write_reply(&mut rep, &a).unwrap();
             for n in 0..rep.len() {
@@ -664,6 +733,14 @@ mod tests {
         many.extend_from_slice(&(MAX_NUMBERS as u32 + 1).to_le_bytes());
         many.extend_from_slice(&vec![0u8; (MAX_NUMBERS + 1) * 4]);
         assert!(read_reply(&mut &many[..]).is_err(), "too many numbers");
+        // a sized picture whose file is said to be smaller than the picture made of it
+        let mut small = REPLY_MAGIC.to_vec();
+        small.push(4);
+        for x in [3u32, 3, 4, 3] {
+            small.extend_from_slice(&x.to_le_bytes());
+        }
+        small.extend_from_slice(&[0u8; 4 * 3 * 4]);
+        assert!(read_reply(&mut &small[..]).is_err(), "a file smaller than its picture");
         // a wrong magic, an unknown op, a zero or oversized length, an unknown status, an oversized picture
         assert!(read_request(&mut &b"XXXX\x01\0\0\0\0\0\0\0\0\0\0\0\0"[..]).is_err());
         let mut unknown = req.clone();

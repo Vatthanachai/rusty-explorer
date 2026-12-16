@@ -226,7 +226,62 @@ fn svg_sized(bytes: &[u8], max_side: u32, exact: bool) -> anyhow::Result<Decoded
 }
 
 /// Windows Imaging Component: kurulu codec'ler (HEIC, AVIF, JXL, JPEG XR, kamera RAW…).
+/// What the program's WIC reader (`set_wic_reader`) made of a file.
+pub enum WicRead {
+    /// The first frame, its long side at most what was asked, and the picture's own size.
+    Made { picture: Bgra, width: u32, height: u32 },
+    /// The codec could not read the file.
+    Unreadable,
+    /// The file made the reader die or hang (now or before in this run): not to be read in this process either, not even by the
+    /// shell's thumbnail, which reads it with the same codecs.
+    Refused,
+    /// The reader cannot be used now: the file is read here, as before there was one.
+    NotThere,
+}
+
+/// The largest picture asked of the registered reader (its long side); a bigger one (the converter's whole picture) is read here.
+pub const WIC_READER_MAX_SIDE: u32 = 8192;
+
+/// The reader the program registers (`set_wic_reader`): it runs WIC in a helper process (rf-app `look_proc`).
+static WIC_READER: std::sync::OnceLock<fn(&Path, u32) -> WicRead> = std::sync::OnceLock::new();
+
+/// Registers the WIC reader (once; a second call is ignored).
+pub fn set_wic_reader(f: fn(&Path, u32) -> WicRead) {
+    let _ = WIC_READER.set(f);
+}
+
+/// The error of a file the reader refused (`WicRead::Refused`).
+#[derive(Debug)]
+pub struct RefusedFile;
+
+impl std::fmt::Display for RefusedFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the file stopped Windows' picture reader")
+    }
+}
+
+impl std::error::Error for RefusedFile {}
+
+/// A file read with Windows' codecs (WIC). In the program the codecs run in a helper process: they are not our code, and a file
+/// that crashes one must end only the helper, not the viewer that merely showed it (hardening plan, item 3).
 fn wic(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
+    if max_side <= WIC_READER_MAX_SIDE {
+        if let Some(read) = WIC_READER.get() {
+            match read(path, max_side) {
+                WicRead::Made { picture, width, height } => {
+                    return Ok(Decoded { source: DecodedSource::WindowsCodec, frames: vec![(picture, 0)], orientation: 1, exif: Vec::new(), width, height });
+                }
+                WicRead::Unreadable => return Err(anyhow!("Windows' codec could not read the file")),
+                WicRead::Refused => return Err(RefusedFile.into()),
+                WicRead::NotThere => {}
+            }
+        }
+    }
+    wic_here(path, max_side)
+}
+
+/// The first frame read with WIC in this process, its long side at most `max_side` (what the helper process runs).
+pub fn wic_here(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
     use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::Graphics::Imaging::*;
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
@@ -662,13 +717,15 @@ fn decode_full_with_orientation(
     }
     let raw = is_raw(&ext);
     let mut raw_orientation = 1;
+    // a file that stopped the codecs' helper: the shell's thumbnail is not asked either (it reads with the same codecs, here)
+    let mut refused = false;
     if raw {
         raw_orientation = raw_container_orientation(path).or(raw_preview.map(|(orientation, _)| orientation)).unwrap_or(1);
         let preview_size = raw_preview.map(|(_, size)| size);
-        if let Ok(decoded) = wic(path, max_side).and_then(|decoded| orient_raw_wic(decoded, raw_orientation, preview_size))
-            && preview_size.is_none_or(|size| same_raw_aspect(size, (decoded.width, decoded.height)))
-        {
-            return Ok(decoded);
+        match wic(path, max_side).and_then(|decoded| orient_raw_wic(decoded, raw_orientation, preview_size)) {
+            Ok(decoded) if preview_size.is_none_or(|size| same_raw_aspect(size, (decoded.width, decoded.height))) => return Ok(decoded),
+            Err(e) if e.is::<RefusedFile>() => refused = true,
+            _ => {}
         }
     }
     let bytes = std::fs::read(path).with_context(|| path.display().to_string())?;
@@ -681,8 +738,10 @@ fn decode_full_with_orientation(
         }
     }
     if !raw {
-        if let Ok(d) = wic(path, max_side) {
-            return Ok(d);
+        match wic(path, max_side) {
+            Ok(d) => return Ok(d),
+            Err(e) if e.is::<RefusedFile>() => refused = true,
+            Err(_) => {}
         }
     }
     if raw {
@@ -694,6 +753,9 @@ fn decode_full_with_orientation(
         if let Ok(d) = psd(&bytes, max_side) {
             return Ok(d);
         }
+    }
+    if refused {
+        return Err(RefusedFile.into());
     }
     let Some(kind) = shell_fallback else {
         return Err(anyhow!("no decodable detail image"));

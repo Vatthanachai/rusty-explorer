@@ -85,6 +85,8 @@ fn allowed(req: &Request) -> bool {
         // (the viewer takes a file by its first bytes too, so a PDF of any name)
         Op::PdfOpen => ext == "pdf" || starts_as_pdf(path),
         Op::Picture => rf_win::pane_picture::handles(path),
+        // (WIC tells the kind by the file's content, and any file the viewer could not read otherwise is offered to it)
+        Op::WicFrame => true,
         Op::PdfSizes | Op::PdfRender => false,
     };
     kind && path.is_absolute()
@@ -140,12 +142,24 @@ fn answer(req: &Request, doc: &mut Option<Pdf>) -> Reply {
             picture(pdf.render(req.a, page_width(req.b)).ok())
         }
         Op::Picture => picture(rf_win::pane_picture::decode(&req.path, req.a.clamp(16, crate::look_proc::MAX_PICTURE_SIDE)).ok()),
+        Op::WicFrame => match rf_win::look::decode::wic_here(&req.path, req.a.clamp(1, rf_win::look::decode::WIC_READER_MAX_SIDE)) {
+            Ok(d) => sized(d.width, d.height, d.frames.into_iter().next().map(|(p, _)| p)),
+            Err(_) => Reply::Nothing,
+        },
     }
 }
 
 /// The width a page is drawn at: the one asked for, within what the engine draws.
 fn page_width(asked: u32) -> u32 {
     asked.clamp(16, rf_win::look::pdf::MAX_WIDTH)
+}
+
+/// A picture with the file's own size as an answer; nothing when the protocol cannot carry it.
+fn sized(width: u32, height: u32, pic: Option<Bgra>) -> Reply {
+    match picture(pic) {
+        Reply::Picture(p) if width >= p.width && height >= p.height => Reply::Sized(width, height, p),
+        _ => Reply::Nothing,
+    }
 }
 
 /// A picture as an answer; what the protocol cannot carry is no picture, not a broken answer.
@@ -332,6 +346,36 @@ mod tests {
         std::fs::write(&text, b"hello").unwrap();
         assert!(!allowed(&ask(&text, 100)));
         assert!(!allowed(&ask(Path::new("photo.jpg"), 100)), "not a full path");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A file read with WIC for viewing: its first frame at the size asked, with the file's own size; a file WIC cannot read, of any
+    /// name, gives nothing.
+    #[test]
+    fn a_wic_frame_comes_with_the_pictures_own_size() {
+        let dir = std::env::temp_dir().join(format!("rf-look-helper-wic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let png = dir.join("photo.heic");
+        // (a PNG under another name: WIC goes by the content)
+        image::RgbImage::from_fn(400, 200, |x, _| if x < 200 { image::Rgb([250, 10, 10]) } else { image::Rgb([10, 10, 250]) })
+            .save_with_format(&png, image::ImageFormat::Png)
+            .unwrap();
+        let ask = |p: &Path, size: u32| Request { op: Op::WicFrame, path: p.to_path_buf(), a: size, b: 0 };
+        assert!(allowed(&ask(&png, 100)));
+        let mut doc = None;
+        match answer(&ask(&png, 100), &mut doc) {
+            Reply::Sized(w, h, img) => {
+                assert_eq!((w, h, img.width, img.height), (400, 200, 100, 50));
+                assert_eq!(&img.data[((25 * 100 + 10) * 4) as usize..][..3], &[10, 10, 250], "the red half on the left (BGRA)");
+            }
+            other => panic!("{other:?}"),
+        }
+        assert!(matches!(answer(&ask(&png, u32::MAX), &mut doc), Reply::Sized(400, 200, img) if img.width == 400), "never enlarged");
+        let text = dir.join("notes.txt");
+        std::fs::write(&text, b"hello").unwrap();
+        assert!(allowed(&ask(&text, 100)), "any file is offered to WIC");
+        assert_eq!(answer(&ask(&text, 100), &mut doc), Reply::Nothing);
+        assert!(!allowed(&ask(&dir.join("missing.heic"), 100)));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -189,6 +189,9 @@ pub fn main() {
         .format_timestamp_millis()
         .init();
     crate::background::DIRECTLOOK_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
+    // Windows' readers in the look helper from the first picture on: the image cache, which also registers them, is made only when
+    // a viewer needs it, after the picture viewer has already decoded its file (found on a real window: a JPEG XR was read here)
+    crate::look_proc::register();
 
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let first = parse_args(&raw.iter().map(String::as_str).collect::<Vec<_>>());
