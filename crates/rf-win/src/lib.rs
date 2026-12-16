@@ -142,6 +142,7 @@ pub mod font_probe;
 pub mod rotate;
 pub mod thumb_disk;
 pub mod thumbs;
+pub mod inproc_thumbs;
 pub mod tray;
 pub mod tray_wire;
 pub mod trayhost;

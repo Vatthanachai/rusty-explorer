@@ -86,6 +86,9 @@ pub enum Op {
     /// the viewer hands it to its text system: numbers [faces, the file's `content_hash` low and high half], or nothing when
     /// DirectWrite does not take it as a font.
     FontProbe = 7,
+    /// The shell's own thumbnail of the file `path`, its long side about `a` pixels, for a type whose thumbnail handler the shell would
+    /// load into the file manager (`rf_win::inproc_thumbs`): a picture, or nothing when the shell has none.
+    ShellThumbnail = 8,
 }
 
 /// How many page sizes one `PdfSizes` asks for at most.
@@ -101,13 +104,14 @@ impl Op {
             5 => Some(Op::Picture),
             6 => Some(Op::WicFrame),
             7 => Some(Op::FontProbe),
+            8 => Some(Op::ShellThumbnail),
             _ => None,
         }
     }
 
     /// Whether the op is about a file named in the request (the others are about the document the helper has open).
     pub fn names_a_file(self) -> bool {
-        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame | Op::FontProbe)
+        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame | Op::FontProbe | Op::ShellThumbnail)
     }
 }
 
@@ -568,8 +572,24 @@ pub fn register() {
     rf_win::thumbs::set_pdf_page_thumbnail(pdf_thumbnail);
     rf_win::thumbs::set_pane_picture(pane_picture);
     rf_win::thumbs::set_font_check(font_gate);
+    rf_win::thumbs::set_shell_elsewhere(shell_thumbnail);
     rf_win::look::decode::set_wic_reader(wic_frame);
 }
+
+/// The shell's thumbnail of `path`, a file whose type's thumbnail handler the shell would load into this process (rf-win has checked),
+/// made by a helper. Called from the thumbnail workers, never the interface thread.
+pub fn shell_thumbnail(path: &Path, size: u32) -> rf_win::thumbs::Elsewhere {
+    use rf_win::thumbs::Elsewhere;
+    match pool().ask_for(&Request { op: Op::ShellThumbnail, path: path.to_path_buf(), a: size.clamp(16, MAX_SHELL_THUMBNAIL), b: 0 }) {
+        Asked::Answer(Reply::Picture(p)) => Elsewhere::Made(p),
+        Asked::Answer(_) => Elsewhere::Nothing,
+        Asked::FileAtFault => Elsewhere::Refused,
+        Asked::NoHelper => Elsewhere::NotThere,
+    }
+}
+
+/// The largest shell thumbnail asked of a helper (the grid's largest tiles at 200%).
+const MAX_SHELL_THUMBNAIL: u32 = 1024;
 
 /// The fonts a helper has passed in this run, by path, size and time of change: a folder of fonts shown again (scrolled back, a
 /// second tab) is not checked again. Bounded: emptied when full.
@@ -751,6 +771,7 @@ mod tests {
             Request { op: Op::Picture, path: PathBuf::from("D:\\Foto\\IMG_0001.JPG"), a: 1000, b: 0 },
             Request { op: Op::WicFrame, path: PathBuf::from("D:\\Foto\\IMG_0002.HEIC"), a: 8192, b: 0 },
             Request { op: Op::FontProbe, path: PathBuf::from("C:\\Fonts\\Yazı Tipi.otf"), a: 0, b: 0 },
+            Request { op: Op::ShellThumbnail, path: PathBuf::from("D:\\Belgeler\\çizim.odg"), a: 256, b: 0 },
         ];
         for q in &reqs {
             write_request(&mut buf, q).unwrap();
