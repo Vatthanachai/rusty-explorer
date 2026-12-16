@@ -89,6 +89,9 @@ pub enum Op {
     /// The shell's own thumbnail of the file `path`, its long side about `a` pixels, for a type whose thumbnail handler the shell would
     /// load into the file manager (`rf_win::inproc_thumbs`): a picture, or nothing when the shell has none.
     ShellThumbnail = 8,
+    /// The shell's own icon of the file `path`, about `a` pixels big, for a type whose icon handler is another program's
+    /// (`rf_win::inproc_thumbs::icon_by_others`), which the shell would load into the file manager: a picture, or nothing.
+    ShellIcon = 9,
 }
 
 /// How many page sizes one `PdfSizes` asks for at most.
@@ -105,13 +108,14 @@ impl Op {
             6 => Some(Op::WicFrame),
             7 => Some(Op::FontProbe),
             8 => Some(Op::ShellThumbnail),
+            9 => Some(Op::ShellIcon),
             _ => None,
         }
     }
 
     /// Whether the op is about a file named in the request (the others are about the document the helper has open).
     pub fn names_a_file(self) -> bool {
-        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame | Op::FontProbe | Op::ShellThumbnail)
+        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame | Op::FontProbe | Op::ShellThumbnail | Op::ShellIcon)
     }
 }
 
@@ -573,6 +577,7 @@ pub fn register() {
     rf_win::thumbs::set_pane_picture(pane_picture);
     rf_win::thumbs::set_font_check(font_gate);
     rf_win::thumbs::set_shell_elsewhere(shell_thumbnail);
+    rf_win::thumbs::set_icon_elsewhere(shell_icon);
     rf_win::look::decode::set_wic_reader(wic_frame);
 }
 
@@ -587,6 +592,21 @@ pub fn shell_thumbnail(path: &Path, size: u32) -> rf_win::thumbs::Elsewhere {
         Asked::NoHelper => Elsewhere::NotThere,
     }
 }
+
+/// The shell's icon of `path`, a file whose type's icon handler is another program's (rf-win has checked), asked by a helper. Called
+/// from the thumbnail workers, never the interface thread.
+pub fn shell_icon(path: &Path, size: u32) -> rf_win::thumbs::Elsewhere {
+    use rf_win::thumbs::Elsewhere;
+    match pool().ask_for(&Request { op: Op::ShellIcon, path: path.to_path_buf(), a: size.clamp(16, MAX_SHELL_ICON), b: 0 }) {
+        Asked::Answer(Reply::Picture(p)) => Elsewhere::Made(p),
+        Asked::Answer(_) => Elsewhere::Nothing,
+        Asked::FileAtFault => Elsewhere::Refused,
+        Asked::NoHelper => Elsewhere::NotThere,
+    }
+}
+
+/// The largest icon asked of a helper (Windows' largest icons).
+const MAX_SHELL_ICON: u32 = 256;
 
 /// The largest shell thumbnail asked of a helper (the grid's largest tiles at 200%).
 const MAX_SHELL_THUMBNAIL: u32 = 1024;
@@ -772,6 +792,7 @@ mod tests {
             Request { op: Op::WicFrame, path: PathBuf::from("D:\\Foto\\IMG_0002.HEIC"), a: 8192, b: 0 },
             Request { op: Op::FontProbe, path: PathBuf::from("C:\\Fonts\\Yazı Tipi.otf"), a: 0, b: 0 },
             Request { op: Op::ShellThumbnail, path: PathBuf::from("D:\\Belgeler\\çizim.odg"), a: 256, b: 0 },
+            Request { op: Op::ShellIcon, path: PathBuf::from("D:\\Projeler\\uygulama.sln"), a: 48, b: 0 },
         ];
         for q in &reqs {
             write_request(&mut buf, q).unwrap();

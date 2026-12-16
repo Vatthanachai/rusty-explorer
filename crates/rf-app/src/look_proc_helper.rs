@@ -89,6 +89,7 @@ fn allowed(req: &Request) -> bool {
         Op::WicFrame => true,
         Op::FontProbe => crate::look::viewers::font::handles_ext(&ext),
         Op::ShellThumbnail => rf_win::inproc_thumbs::made_here(path),
+        Op::ShellIcon => rf_win::inproc_thumbs::icon_by_others(path),
         Op::PdfSizes | Op::PdfRender => false,
     };
     kind && path.is_absolute()
@@ -155,6 +156,7 @@ fn answer(req: &Request, doc: &mut Option<Pdf>) -> Reply {
             Err(_) => Reply::Nothing,
         },
         Op::ShellThumbnail => picture(rf_win::thumbs::shell_thumbnail_here(&req.path, req.a.clamp(16, 1024))),
+        Op::ShellIcon => picture(rf_win::thumbs::shell_icon_here(&req.path, req.a.clamp(16, 256))),
         Op::WicFrame => match rf_win::look::decode::wic_here(&req.path, req.a.clamp(1, rf_win::look::decode::WIC_READER_MAX_SIDE)) {
             Ok(d) => sized(d.width, d.height, d.frames.into_iter().next().map(|(p, _)| p)),
             Err(_) => Reply::Nothing,
@@ -439,6 +441,27 @@ mod tests {
         assert!(!allowed(&ask(&png)), "a picture is the surrogate's");
         assert!(!allowed(&ask(&dir.join("missing.theme"))));
         assert!(!allowed(&ask(&dir)), "a folder is no file");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// An icon is asked only for a type whose icon handler is another program's: Windows' own (an Internet shortcut's) is not taken.
+    /// Where Visual Studio is installed, a solution file's icon is made.
+    #[test]
+    fn a_shell_icon_is_asked_only_for_other_programs_handlers() {
+        let dir = std::env::temp_dir().join(format!("rf-look-helper-icon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ask = |p: &Path| Request { op: Op::ShellIcon, path: p.to_path_buf(), a: 48, b: 0 };
+        let url = dir.join("site.url");
+        std::fs::write(&url, "[InternetShortcut]\r\nURL=https://example.com/\r\n").unwrap();
+        assert!(!allowed(&ask(&url)), "Windows' own handler");
+        let sln = dir.join("app.sln");
+        std::fs::write(&sln, "\r\nMicrosoft Visual Studio Solution File, Format Version 12.00\r\nGlobal\r\nEndGlobal\r\n").unwrap();
+        if rf_win::inproc_thumbs::icon_by_others(&sln) {
+            assert!(allowed(&ask(&sln)));
+            let mut doc = None;
+            assert!(matches!(answer(&ask(&sln), &mut doc), Reply::Picture(p) if p.width > 0 && p.height > 0));
+        }
+        assert!(!allowed(&ask(&dir.join("missing.sln"))));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
