@@ -10,6 +10,7 @@ mod convert_defaults;
 mod convert_ring;
 mod convert_table;
 mod convert_doc_helper;
+mod convert_picture_helper;
 mod convert_video;
 mod convert_video_helper;
 mod convert_documents;
@@ -760,6 +761,12 @@ pub fn main() {
     if convert_doc_helper::is_arg(std::env::args().nth(1).as_deref()) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(convert_doc_helper::run(&rest));
+    }
+    // `--picture-helper <work> <format> <dpi> <options>`: pictures or PDF pages converted in a process of its own, the files on stdin
+    // (see convert_picture_helper)
+    if convert_picture_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(convert_picture_helper::run(&rest));
     }
     // `--shell-probe`: what the shell host finds, windowless and read-only, before anything else is done (see shell::probe)
     if std::env::args().nth(1).as_deref() == Some(shell::probe::ARG) {

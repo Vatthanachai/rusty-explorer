@@ -1588,7 +1588,8 @@ pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
     start_with(cx, title, move |t| {
         noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
-        let outcomes = rf_win::convert::pictures(&sources, format, &options, &t.cancel, &progress);
+        // each picture in a helper process: Windows' codecs, which a broken file can crash, end that process and not this one
+        let outcomes = crate::convert_picture_helper::pictures(&sources, format, &options, &t.cancel, &progress);
         let failed: Vec<(String, String)> = outcomes
             .iter()
             .filter_map(|o| o.result.as_ref().err().map(|e| (rf_core::history::display_name(&o.source), format!("{e:#}"))))

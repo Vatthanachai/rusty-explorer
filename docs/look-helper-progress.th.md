@@ -130,7 +130,15 @@
     - `RUSTY_EXPLORER_LOOK_HELPER_TEST=crash`: helper ตาย DirectLook ไม่ปิดและตอบสนอง แสดงข้อความ "Windows' font reader stopped on this file; it may be damaged." ปิดแล้วไม่มี helper ค้าง
     - test: rf-win `font_probe` (Arial ได้ 1 face, ไม่ใช่ฟอนต์/ว่าง/หัวแล้วตัด เป็น error), helper ตอบ hash ที่ตรงกับข้อมูล, ไฟล์ .otf ปลอมได้ "nothing", ไฟล์ .txt ถูกปฏิเสธ
   - **ยังไม่ได้ลอง** ฟอนต์ที่เสียจริงหรือฟอนต์ที่ทำให้ DirectWrite พังจริง (ไม่มีตัวอย่างในมือ), hang test (60 วินาที), ฟอนต์ variable, จอ 150% ที่ขนาดจริงไม่ตรงกับที่ตรวจ, release build ของแอป, ARM64
-- [ ] **T6. ตัวแปลง** `convert_pdf_pages` และการแปลงรูป (`rf_win::convert`) ย้ายไปทำใน helper ตามแบบ `--document-helper` (ตัดสินใจหลัง T4 ว่าใช้ helper ตัวเดียวกันหรือแยก)
+- [x] **T6. ตัวแปลง** `convert_pdf_pages` และการแปลงรูป (`rf_win::convert`) ย้ายไปทำใน helper ตามแบบ `--document-helper` (ตัดสินใจหลัง T4 ว่าใช้ helper ตัวเดียวกันหรือแยก)
+  - **ทำแล้ว (16 ธันวาคม 2026)** เลือกแบบ `--document-helper` (โปรเซสใหม่ต่อไฟล์) ไม่ใช้ look helper เพราะตัวแปลงต้องการรูปเต็มขนาด (เกินขีด 8192² ของ protocol) และเขียนไฟล์เอง โมดูลใหม่ `convert_picture_helper` คำสั่ง `rusty-explorer.exe --picture-helper <picture|pages|pdf> <format> <dpi> <options>` รับรายชื่อไฟล์ทาง stdin ตอบทาง stdout เป็นบรรทัด `PROGRESS`/`OK`/`PAGES`/`SKIP`/`ERR`
+    - ย้ายทั้งสี่ทางของหน้าต่าง: แปลงรูป (`status_center::convert_pictures`, ยังทำทีละหลายไฟล์ด้วย pool เดิมผ่าน `rf_win::convert::pictures_with` ใหม่), หน้า PDF เป็นรูป, รวมรูปเป็น PDF ไฟล์เดียว, รูปละ PDF
+    - แปลงจาก command line (`rusty-explorer convert …`) ยังทำในโปรเซสของมันเอง ซึ่งเป็นโปรเซสแยกจากหน้าต่างอยู่แล้ว
+    - helper ที่ตายหรือเงียบเกิน 5 นาที (นับจากบรรทัดล่าสุด หน้า PDF แต่ละหน้าจึงต่อเวลาให้) เป็น error ของไฟล์นั้น ไฟล์อื่นทำต่อ ยกเลิกแล้ว helper ถูกปิด
+    - ความคืบหน้าของหน้า PDF นับเป็นหน้าเหมือนเดิม แต่ไฟล์ที่ยังไม่เริ่มนับเป็น 1 เพราะแอปไม่เปิด PDF เองแล้ว (การเปิดคือส่วนที่อาจพัง) แถบจึงยืดตามจำนวนหน้าจริงเมื่อเริ่มแต่ละไฟล์
+  - **วัด (debug build, JPEG 4000x3000 เป็น PNG, 2 รอบ)** 1 ไฟล์: ในโปรเซส 2,620 / 2,597 ms, helper 2,694 / 2,644 ms; 12 ไฟล์ (ทำพร้อมกันตาม pool): ในโปรเซส 8,050 / 10,353 ms, helper 8,320 / 10,385 ms ช้าลงราว 50–70 ms ต่อไฟล์ (1–3%) คือเวลาเปิดโปรเซส
+  - **test** protocol (งาน ตัวเลือก บรรทัดตอบ) และ test ที่รัน helper จริง (`rusty-explorer.exe` ที่ build แล้ว ข้ามถ้ายังไม่มี เช่นใน CI): แปลงรูป, รวม 2 รูปเป็น PDF, แยก PDF นั้นเป็น 2 หน้าพร้อมความคืบหน้าทีละหน้า, `RUSTY_EXPLORER_CONVERT_HELPER_TEST=crash` (debug เท่านั้น) ได้ error ไฟล์ต้นทางไม่เปลี่ยนและไม่มีไฟล์ใหม่ ไม่มี helper ค้างหลัง test
+  - **ยังไม่ได้ลอง** สั่งแปลงจากเมนูคลิกขวาบนหน้าต่างจริง (ผ่าน test ที่เรียก helper จริงเท่านั้น), ไฟล์ที่ทำให้ codec พังจริง, hang (5 นาที), PDF หลายร้อยหน้า, release build, ARM64
 - [ ] **T7. ปิดงาน** ลองชุดไฟล์ทดสอบบนหน้าต่างจริงทั้งหมดอีกรอบ วัดหน่วยความจำของ helper อัปเดตข้อ 3 ในแผน hardening
 
 ## บันทึก
