@@ -246,6 +246,44 @@ pub fn set_shell_elsewhere(f: fn(&Path, u32) -> Elsewhere) {
     let _ = SHELL_ELSEWHERE.set(f);
 }
 
+/// The maker of the icons whose handler is another program's (`inproc_thumbs::icon_by_others`) that the program registers
+/// (`set_icon_elsewhere`): it asks the shell in a helper process, so that a file that crashes such a handler ends the helper and not
+/// the file manager (hardening plan, item 3). `Elsewhere::Nothing`, `Refused` and `NotThere` give Windows' plain document icon, which
+/// loads no handler (asking the shell for the type's icon by name alone still loads it: measured with .sln and .rels).
+static ICON_ELSEWHERE: std::sync::OnceLock<fn(&Path, u32) -> Elsewhere> = std::sync::OnceLock::new();
+
+/// Registers the maker of icons in a helper (once; a second call is ignored).
+pub fn set_icon_elsewhere(f: fn(&Path, u32) -> Elsewhere) {
+    let _ = ICON_ELSEWHERE.set(f);
+}
+
+/// The shell's own icon of the file `path`, asked in this process whatever its handler, about `size` big; `None` when the shell
+/// gives none. For the helper that makes the icons of `ICON_ELSEWHERE`. Blocking.
+pub fn shell_icon_here(path: &Path, size: u32) -> Option<Bgra> {
+    keep_gdiplus_alive();
+    ensure_com();
+    let w = wide(path);
+    let factory: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }.ok()?;
+    let px = icon_step(size) as i32;
+    let hbmp = unsafe { factory.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK) }.ok()?;
+    let r = hbitmap_to_bgra(hbmp).ok();
+    unsafe {
+        let _ = DeleteObject(HGDIOBJ(hbmp.0));
+    }
+    r.map(|b| fit_to(b, size))
+}
+
+/// Windows' plain document icon (the one of a file no program opens), from its own file and not through any handler.
+fn plain_document_icon(size: u32) -> anyhow::Result<Bgra> {
+    use windows::Win32::UI::Shell::{SHGSI_ICONLOCATION, SHGetStockIconInfo, SHSTOCKICONINFO, SIID_DOCNOASSOC};
+    let mut info = SHSTOCKICONINFO { cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32, ..Default::default() };
+    unsafe { SHGetStockIconInfo(SIID_DOCNOASSOC, SHGSI_ICONLOCATION, &mut info)? };
+    let n = info.szPath.iter().position(|&c| c == 0).unwrap_or(info.szPath.len());
+    let file = std::path::PathBuf::from(String::from_utf16_lossy(&info.szPath[..n]));
+    let b = crate::dock::icons::extract_resource(&file, info.iIcon, icon_step(size)).ok_or_else(|| anyhow::anyhow!("no plain document icon"))?;
+    Ok(fit_to(b, size))
+}
+
 /// The shell's own thumbnail of the file `path`, made in this process whatever its handler, its long side about `size`; `None` when
 /// it has none. For the helper that makes the thumbnails of `SHELL_ELSEWHERE`. Blocking.
 pub fn shell_thumbnail_here(path: &Path, size: u32) -> Option<Bgra> {
@@ -351,6 +389,17 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
             }
         }
     }
+    // an icon whose handler is another program's is asked in a helper (see `ICON_ELSEWHERE`); a thumbnail is still asked here (the
+    // shell makes those in its surrogate, or `SHELL_ELSEWHERE` has sent it to a helper above), and its icon when it has none
+    let icon_elsewhere = ICON_ELSEWHERE.get().filter(|_| crate::inproc_thumbs::icon_by_others(path) && std::fs::metadata(path).is_ok_and(|m| m.is_file()));
+    if matches!(kind, Kind::Icon)
+        && let Some(f) = icon_elsewhere
+    {
+        return match f(path, size) {
+            Elsewhere::Made(b) => Ok(b),
+            Elsewhere::Nothing | Elsewhere::Refused | Elsewhere::NotThere => plain_document_icon(size),
+        };
+    }
     keep_gdiplus_alive();
     ensure_com();
     let w = wide(path);
@@ -372,6 +421,9 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
                     && let Some(b) = crate::look::decode::own_picture_thumbnail(path, size)
                 {
                     return Ok(b);
+                }
+                if icon_elsewhere.is_some() {
+                    return get_image(path, size, Kind::Icon);
                 }
                 unsafe { factory.GetImage(sz, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)? }
             }
