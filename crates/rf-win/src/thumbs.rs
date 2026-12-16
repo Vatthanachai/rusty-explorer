@@ -213,6 +213,47 @@ pub fn set_font_check(f: fn(&Path) -> FontGate) {
     let _ = FONT_CHECK.set(f);
 }
 
+/// What the program's maker of shell thumbnails in a helper (`set_shell_elsewhere`) made of a file.
+pub enum Elsewhere {
+    /// The shell's thumbnail, made in the helper.
+    Made(Bgra),
+    /// The shell has no thumbnail of it: its icon is shown.
+    Nothing,
+    /// The file made the helper die or hang (now or before in this run): its icon is shown, the shell does not read it here.
+    Refused,
+    /// No helper to ask (switched off after failing three times in a row, or one cannot be started): its icon is shown. Not made here
+    /// as the preview pane's pictures are: the handler would be loaded into this process, and it may be the very one that took the
+    /// helpers down (a folder of such files did: after the third helper died, the rest were read here). A few types lose their
+    /// pictures, the file manager stays up.
+    NotThere,
+}
+
+/// The maker of the shell thumbnails whose handler the shell would load into this process (`inproc_thumbs`) that the program
+/// registers (`set_shell_elsewhere`): it asks the shell in a helper process, so that a file that crashes such a handler ends the
+/// helper and not the file manager (hardening plan, item 3).
+static SHELL_ELSEWHERE: std::sync::OnceLock<fn(&Path, u32) -> Elsewhere> = std::sync::OnceLock::new();
+
+/// Registers the maker of shell thumbnails in a helper (once; a second call is ignored).
+pub fn set_shell_elsewhere(f: fn(&Path, u32) -> Elsewhere) {
+    let _ = SHELL_ELSEWHERE.set(f);
+}
+
+/// The shell's own thumbnail of the file `path`, made in this process whatever its handler, its long side about `size`; `None` when
+/// it has none. For the helper that makes the thumbnails of `SHELL_ELSEWHERE`. Blocking.
+pub fn shell_thumbnail_here(path: &Path, size: u32) -> Option<Bgra> {
+    keep_gdiplus_alive();
+    ensure_com();
+    let w = wide(path);
+    let factory: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }.ok()?;
+    let sz = SIZE { cx: size as i32, cy: size as i32 };
+    let hbmp = unsafe { factory.GetImage(sz, SIIGBF(SIIGBF_THUMBNAILONLY.0 | SIIGBF_RESIZETOFIT.0 | SIIGBF_BIGGERSIZEOK.0)) }.ok()?;
+    let r = hbitmap_to_bgra(hbmp).ok();
+    unsafe {
+        let _ = DeleteObject(HGDIOBJ(hbmp.0));
+    }
+    r
+}
+
 /// The font files whose thumbnail the shell makes in this process: the ones the checker knows how to check.
 fn is_font(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["ttf", "otf", "ttc", "otc"].iter().any(|f| e.eq_ignore_ascii_case(f)))
@@ -285,6 +326,22 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     {
         anyhow::ensure!(matches!(kind, Kind::Thumbnail), "the font was not checked as safe to read here");
         return get_image(path, size, Kind::Icon);
+    }
+    // a thumbnail whose handler the shell would load into this process is made in a helper (see `SHELL_ELSEWHERE`); fonts are
+    // checked above instead (their handler is one of those)
+    if !matches!(kind, Kind::Icon)
+        && !is_font(path)
+        && let Some(f) = SHELL_ELSEWHERE.get()
+        && crate::inproc_thumbs::made_here(path)
+        && std::fs::metadata(path).is_ok_and(|m| m.is_file())
+    {
+        match f(path, size) {
+            Elsewhere::Made(b) => return Ok(b),
+            Elsewhere::Nothing | Elsewhere::Refused | Elsewhere::NotThere => {
+                anyhow::ensure!(matches!(kind, Kind::Thumbnail), "no thumbnail of its own");
+                return get_image(path, size, Kind::Icon);
+            }
+        }
     }
     keep_gdiplus_alive();
     ensure_com();

@@ -88,6 +88,7 @@ fn allowed(req: &Request) -> bool {
         // (WIC tells the kind by the file's content, and any file the viewer could not read otherwise is offered to it)
         Op::WicFrame => true,
         Op::FontProbe => crate::look::viewers::font::handles_ext(&ext),
+        Op::ShellThumbnail => rf_win::inproc_thumbs::made_here(path),
         Op::PdfSizes | Op::PdfRender => false,
     };
     kind && path.is_absolute()
@@ -153,6 +154,7 @@ fn answer(req: &Request, doc: &mut Option<Pdf>) -> Reply {
             },
             Err(_) => Reply::Nothing,
         },
+        Op::ShellThumbnail => picture(rf_win::thumbs::shell_thumbnail_here(&req.path, req.a.clamp(16, 1024))),
         Op::WicFrame => match rf_win::look::decode::wic_here(&req.path, req.a.clamp(1, rf_win::look::decode::WIC_READER_MAX_SIDE)) {
             Ok(d) => sized(d.width, d.height, d.frames.into_iter().next().map(|(p, _)| p)),
             Err(_) => Reply::Nothing,
@@ -414,6 +416,29 @@ mod tests {
         let text = dir.join("notes.txt");
         std::fs::write(&text, b"hello").unwrap();
         assert!(!allowed(&ask(&text)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The shell's thumbnail is made only for a type whose handler the shell would load into the file manager: a Windows theme (its
+    /// handler turns isolation off) gets its picture; a picture, whose thumbnail the shell makes in its own surrogate, is not taken.
+    #[test]
+    fn a_shell_thumbnail_is_made_only_for_the_types_made_in_the_caller() {
+        let dir = std::env::temp_dir().join(format!("rf-look-helper-shell-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ask = |p: &Path| Request { op: Op::ShellThumbnail, path: p.to_path_buf(), a: 128, b: 0 };
+        let mut doc = None;
+        let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+        if let Ok(data) = std::fs::read(Path::new(&windir).join(r"Resources\Themes\aero.theme")) {
+            let theme = dir.join("my theme.theme");
+            std::fs::write(&theme, &data).unwrap();
+            assert!(allowed(&ask(&theme)));
+            assert!(matches!(answer(&ask(&theme), &mut doc), Reply::Picture(p) if p.width > 0 && p.height > 0));
+        }
+        let png = dir.join("p.png");
+        std::fs::write(&png, b"\x89PNG").unwrap();
+        assert!(!allowed(&ask(&png)), "a picture is the surrogate's");
+        assert!(!allowed(&ask(&dir.join("missing.theme"))));
+        assert!(!allowed(&ask(&dir)), "a folder is no file");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

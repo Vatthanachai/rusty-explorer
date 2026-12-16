@@ -58,7 +58,7 @@
     - [x] มีอยู่แล้วก่อนแผนนี้: `rf-elevate::wire` (`random_bytes_never_panic_or_allocate_wildly`), `rf-dialog::proto` (`garbage_on_the_pipe_is_an_error_not_a_panic`), `rf-win::tray_wire`
     - [x] ตัวอ่านเอกสาร ทำพร้อมข้อ 3 แล้ว preview ใช้ `rf_win::docs` ไม่ได้ใช้ `doc_read`, `table`, `pdf` ของ `rf-convert` (ตัวนั้นทำงานใน helper process ตอนแปลงไฟล์) ดูผลในข้อ 3
 
-- [x] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด** (เสร็จ 16 ธันวาคม 2026: ตัวอ่าน PDF, ฟอนต์ และรูปของ Windows ย้ายไป helper process ตาม T0–T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) ช่องที่ยอมรับไว้: helper ที่ล้ม 3 ครั้งติดกันถูกปิดใช้และกลับไปอ่านในแอป และ thumbnail handler ของโปรแกรมอื่นที่ปิด process isolation)
+- [x] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด** (เสร็จ 16 ธันวาคม 2026: ตัวอ่าน PDF, ฟอนต์ และรูปของ Windows ย้ายไป helper process ตาม T0–T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) ช่องที่ยอมรับไว้: helper ที่ล้ม 3 ครั้งติดกันถูกปิดใช้และรูปใน preview pane กลับไปอ่านในแอป, ไอคอนจาก icon handler ของโปรแกรมอื่นที่ยังไม่ได้สำรวจ)
   - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
   - ใส่เพดานขนาด input และเวลา สำหรับรูปแบบที่ขยายตัวได้ เช่นรูปขนาดมหึมาที่ไฟล์เล็ก (decompression bomb), SVG ที่ซ้อนกันลึก หรือ markdown ที่ซ้อนกันลึก
   - **เกณฑ์รับงาน** ชุดไฟล์ทดสอบที่สร้างขึ้นเอง (ไม่ใช้ไฟล์จริงของผู้ใช้) เปิด preview ได้ครบโดยแอปไม่ปิด และหน้าต่างยังตอบสนอง
