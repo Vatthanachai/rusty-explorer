@@ -82,6 +82,10 @@ pub enum Op {
     /// image crate does not read), its long side `a` pixels at most and as the codec has it (not turned): a sized picture (the
     /// picture's own size and the pixels), or nothing when WIC cannot read it.
     WicFrame = 6,
+    /// The font file `path` loaded and drawn with DirectWrite as DirectLook's font viewer will draw it (`rf_win::font_probe`), before
+    /// the viewer hands it to its text system: numbers [faces, the file's `content_hash` low and high half], or nothing when
+    /// DirectWrite does not take it as a font.
+    FontProbe = 7,
 }
 
 /// How many page sizes one `PdfSizes` asks for at most.
@@ -96,13 +100,14 @@ impl Op {
             4 => Some(Op::PdfRender),
             5 => Some(Op::Picture),
             6 => Some(Op::WicFrame),
+            7 => Some(Op::FontProbe),
             _ => None,
         }
     }
 
     /// Whether the op is about a file named in the request (the others are about the document the helper has open).
     pub fn names_a_file(self) -> bool {
-        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame)
+        matches!(self, Op::PdfThumbnail | Op::PdfOpen | Op::Picture | Op::WicFrame | Op::FontProbe)
     }
 }
 
@@ -600,6 +605,48 @@ pub fn pdf_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
     pool().ask(&Request { op: Op::PdfThumbnail, path: path.to_path_buf(), a: size.clamp(16, 1024), b: 0 })
 }
 
+/// The hash of a file's bytes both sides compute (the same program on both): the font the helper checked is the one the viewer
+/// loads, not a file changed in between.
+pub fn content_hash(data: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    data.hash(&mut h);
+    h.finish()
+}
+
+/// What the helper made of a font file (`font_check`).
+#[derive(Debug, PartialEq)]
+pub enum FontCheck {
+    /// DirectWrite loaded and drew it: the viewer may hand it to its text system.
+    Passed,
+    /// DirectWrite does not take it as a font, or the file changed since the viewer read it.
+    Unreadable,
+    /// The font made a helper die or hang (now or before in this run): not to be loaded in this process.
+    Refused,
+    /// No helper to ask: the viewer loads the font as before there were helpers.
+    NoHelper,
+}
+
+/// Has a helper load and draw the font at `path`, whose bytes the viewer has read as `data`, the way the viewer will. Called from
+/// the viewer's background work, never the interface thread.
+pub fn font_check(path: &Path, data: &[u8]) -> FontCheck {
+    let req = Request { op: Op::FontProbe, path: path.to_path_buf(), a: 0, b: 0 };
+    match view_pool().ask_for(&req) {
+        Asked::Answer(Reply::Numbers(v)) if v.len() == 3 => {
+            let theirs = u64::from(v[1]) | (u64::from(v[2]) << 32);
+            if theirs == content_hash(data) {
+                FontCheck::Passed
+            } else {
+                log::warn!("look helper: {} changed while it was checked", path.display());
+                FontCheck::Unreadable
+            }
+        }
+        Asked::Answer(_) => FontCheck::Unreadable,
+        Asked::FileAtFault => FontCheck::Refused,
+        Asked::NoHelper => FontCheck::NoHelper,
+    }
+}
+
 /// A helper of one's own, for a document that is being looked at (the PDF viewer): the helper keeps the document open between
 /// requests, and ends when this is dropped. Once it has failed (died, answered wrongly, took over the limit) it is gone for good: every
 /// later request is refused at once, and the viewer says the file can no longer be shown.
@@ -672,6 +719,7 @@ mod tests {
             page_op(Op::PdfRender, 7, 1200),
             Request { op: Op::Picture, path: PathBuf::from("D:\\Foto\\IMG_0001.JPG"), a: 1000, b: 0 },
             Request { op: Op::WicFrame, path: PathBuf::from("D:\\Foto\\IMG_0002.HEIC"), a: 8192, b: 0 },
+            Request { op: Op::FontProbe, path: PathBuf::from("C:\\Fonts\\Yazı Tipi.otf"), a: 0, b: 0 },
         ];
         for q in &reqs {
             write_request(&mut buf, q).unwrap();

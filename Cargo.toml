@@ -172,6 +172,8 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Imaging",
+    # DirectWrite: a font file is loaded and drawn in the look helper before DirectLook hands it to its text system (rf-win font_probe.rs)
+    "Win32_Graphics_DirectWrite",
     "Win32_NetworkManagement_WNet",
     "Win32_Media_Audio",
     "Win32_Media_MediaFoundation",

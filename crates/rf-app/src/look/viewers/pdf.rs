@@ -176,7 +176,7 @@ fn size_from(w: u32, h: u32) -> Option<(f32, f32)> {
 
 /// What the view says when the helper failed on this file.
 fn engine_stopped() -> String {
-    t!("Windows'un PDF okuyucusu bu dosyada durdu; dosya bozuk olabilir.").to_string()
+    t!("Windows' PDF reader stopped on this file; it may be damaged.").to_string()
 }
 
 fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, req: mpsc::Receiver<(u32, u32)>, out: futures::channel::mpsc::UnboundedSender<Out>) {
