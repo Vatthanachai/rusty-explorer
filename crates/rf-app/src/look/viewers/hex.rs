@@ -133,13 +133,13 @@ impl Render for HexView {
         let rows = self.bytes.len().div_ceil(ROW);
         let partial = (self.bytes.len() as u64) < self.total;
         let note = if partial {
-            format!("{} · {}", rf_core::format::size(self.total), t!("İlk 256 KB gösteriliyor"))
+            format!("{} · {}", rf_core::format::size(self.total), t!("Showing the first 256 KB"))
         } else {
             rf_core::format::size(self.total)
         };
         // (a raw video stream says what it is: issue 1044, a camera's .h265 opened as bytes with no word why)
         let note = match self.stream {
-            Some(codec) => format!("{note} · {}", t!("ham {codec} video akışı: kabı yok, bu yüzden oynatılamıyor").replace("{codec}", codec)),
+            Some(codec) => format!("{note} · {}", t!("a raw {codec} video stream: it has no container, so it cannot be played").replace("{codec}", codec)),
             None => note,
         };
         let mono = || div().font_family("Cascadia Mono").text_size(px(13.));
@@ -152,7 +152,7 @@ impl Render for HexView {
             .items_center()
             .border_b_1()
             .border_color(p.divider)
-            .child(mono().w(px(76.)).text_color(faint_c).child(t!("Ofset")))
+            .child(mono().w(px(76.)).text_color(faint_c).child(t!("Offset")))
             .child(mono().w(px(420.)).text_color(faint_c).child("00 01 02 03 04 05 06 07  08 09 0A 0B 0C 0D 0E 0F"))
             .child(mono().text_color(faint_c).child("ASCII"));
         let bytes = self.bytes.clone();

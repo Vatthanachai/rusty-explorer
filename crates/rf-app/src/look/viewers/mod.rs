@@ -55,7 +55,7 @@ pub(crate) fn read_whole(path: &std::path::Path) -> Result<Vec<u8>, String> {
     let mut buf = Vec::new();
     std::fs::File::open(path).and_then(|f| f.take(WHOLE_MAX + 1).read_to_end(&mut buf)).map_err(|e| e.to_string())?;
     if buf.len() as u64 > WHOLE_MAX {
-        return Err(crate::t!("Boyut çok büyük").to_string());
+        return Err(crate::t!("The size is too large").to_string());
     }
     Ok(buf)
 }

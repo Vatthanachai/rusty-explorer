@@ -74,16 +74,16 @@ pub(crate) async fn settle_in_use(paths: Vec<PathBuf>, why: &'static str, skip: 
         let holders = cx.background_spawn(async move { lockers::who_holds(&held) }).await.unwrap_or_default();
         let closable: Vec<u32> = holders.iter().filter(|l| lockers::can_close(l)).map(|l| l.pid).collect();
         let rich = in_use_rich(&paths, &holders);
-        let msg = if holders.is_empty() { format!("{why}\n\n{}", t!("Onu kullanan programı ya da pencereyi kapatıp yeniden deneyin.")) } else { why.to_string() };
-        let mut labels: Vec<(SharedString, Kind)> = vec![(t!("Yeniden dene").into(), Kind::Primary)];
+        let msg = if holders.is_empty() { format!("{why}\n\n{}", t!("Close the program or window that uses it, then try again.")) } else { why.to_string() };
+        let mut labels: Vec<(SharedString, Kind)> = vec![(t!("Try again").into(), Kind::Primary)];
         let close_ix = (!closable.is_empty()).then(|| {
-            labels.push(if force { (t!("Zorla kapat").into(), Kind::Danger) } else { (t!("Programları kapat").into(), Kind::Normal) });
+            labels.push(if force { (t!("Force close").into(), Kind::Danger) } else { (t!("Close the programs").into(), Kind::Normal) });
             labels.len() - 1
         });
         // A delete or a move has done everything else before it asks: leaving these is a skip, not a cancel (a Discord report). A
         // rename has done nothing yet: there it is a cancel.
-        labels.push((if skip { t!("Atla") } else { t!("İptal") }.into(), Kind::Normal));
-        let Ok(rx) = handle.update(cx, |_, window, cx| crate::prompt::pick_rich(t!("Kullanımda"), msg, Some(rich), labels, window, cx)) else { return false };
+        labels.push((if skip { t!("Skip") } else { t!("Cancel") }.into(), Kind::Normal));
+        let Ok(rx) = handle.update(cx, |_, window, cx| crate::prompt::pick_rich(t!("In use"), msg, Some(rich), labels, window, cx)) else { return false };
         let Ok(ix) = rx.await else { return false };
         if ix == 0 {
             return true;
@@ -147,7 +147,7 @@ fn in_use_rich(paths: &[PathBuf], holders: &[rf_win::lockers::Locker]) -> crate:
                 (L::AppWindow, SharedString::from(text), SharedString::from(format!("PID {}", l.pid)))
             })
             .collect();
-        (SharedString::from(t!("Kullanan programlar")), rows)
+        (SharedString::from(t!("Programs using it")), rows)
     });
     crate::prompt::Rich { symbol: L::Lock, item: (icon, name.into(), place), list }
 }
@@ -244,7 +244,7 @@ pub(crate) fn unflatten(rec: &Flattened) -> anyhow::Result<bool> {
             failed += 1;
         }
     }
-    anyhow::ensure!(failed == 0, "{failed} {}", t!("dosya eski yerine taşınamadı"));
+    anyhow::ensure!(failed == 0, "{failed} {}", t!("files could not be moved back"));
     Ok(true)
 }
 
@@ -261,7 +261,7 @@ pub(crate) fn reflatten(rec: &Flattened) -> anyhow::Result<bool> {
     for d in dirs {
         let _ = std::fs::remove_dir(&d);
     }
-    anyhow::ensure!(failed == 0, "{failed} {}", t!("dosya taşınamadı"));
+    anyhow::ensure!(failed == 0, "{failed} {}", t!("files could not be moved"));
     Ok(true)
 }
 
@@ -347,14 +347,14 @@ impl FolderView {
             let found = cx.background_spawn(async move { rf_win::lockers::who_holds(&paths) }).await;
             let _ = cx.update(|window, cx| {
                 let (title, text) = match found {
-                    Ok(list) if list.is_empty() => (t!("Kullanan program yok"), t!("Bu öğeleri şu anda açık tutan bir program yok.").to_string()),
+                    Ok(list) if list.is_empty() => (t!("No program is using it"), t!("No program has these items open right now.").to_string()),
                     Ok(list) => (
-                        t!("Bu öğeleri kullanan programlar"),
+                        t!("Programs using these items"),
                         list.iter().map(|l| if l.name.is_empty() { format!("PID {}", l.pid) } else { format!("{}  (PID {})", l.name, l.pid) }).collect::<Vec<_>>().join("\n"),
                     ),
                     Err(e) => {
                         log::warn!("lockers: {e:#}");
-                        (t!("Kullanan programlar"), t!("Windows bunu şu anda söyleyemedi.").to_string())
+                        (t!("Programs using it"), t!("Windows could not tell this right now.").to_string())
                     }
                 };
                 crate::prompt::notice(title, text, window, cx);
@@ -405,11 +405,11 @@ impl FolderView {
                 if !errors.is_empty() {
                     log::warn!("rotate: {}", errors.join("; "));
                     crate::prompt::show(
-                        t!("Döndürülemedi"),
+                        t!("Couldn't rotate"),
                         Some(errors.join("
 ")),
                         None,
-                        vec![crate::prompt::Button::new(t!("Tamam"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))],
+                        vec![crate::prompt::Button::new(t!("OK"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))],
                         window,
                         cx,
                     );
@@ -437,13 +437,13 @@ impl FolderView {
         let what = if paths.len() == 1 { format!("\"{}\"", rf_core::history::display_name(&paths[0])) } else { crate::i18n::items(paths.len()) };
         let view = cx.entity().downgrade();
         crate::prompt::show(
-            t!("Kalıcı olarak silinsin mi?"),
-            Some(format!("{what} {}", t!("geri alınamayacak şekilde silinecek."))),
+            t!("Delete permanently?"),
+            Some(format!("{what} {}", t!("will be deleted and can't be recovered."))),
             None,
             vec![
-                crate::prompt::Button::new(t!("Sil"), crate::prompt::Kind::Danger, move |_, _, cx| {
+                crate::prompt::Button::new(t!("Delete"), crate::prompt::Kind::Danger, move |_, _, cx| {
                     let (items, view) = (items.clone(), view.clone());
-                    let title = format!("{} {}", t!("Kalıcı olarak siliniyor:"), crate::i18n::items(items.len()));
+                    let title = format!("{} {}", t!("Permanently deleting:"), crate::i18n::items(items.len()));
                     crate::status_center::start_with(
                         cx,
                         title,
@@ -502,11 +502,11 @@ impl FolderView {
         let paths: Vec<PathBuf> = items.iter().map(|c| c.fs_path.clone().unwrap_or_else(|| PathBuf::from(&c.parsing))).collect();
         let view = cx.entity().downgrade();
         crate::prompt::show(
-            t!("Kalıcı olarak silinsin mi?"),
-            Some(format!("{what} {}", t!("geri alınamayacak şekilde silinecek."))),
+            t!("Delete permanently?"),
+            Some(format!("{what} {}", t!("will be deleted and can't be recovered."))),
             None,
             vec![
-                crate::prompt::Button::new(t!("Sil"), crate::prompt::Kind::Danger, move |_, _, cx| {
+                crate::prompt::Button::new(t!("Delete"), crate::prompt::Kind::Danger, move |_, _, cx| {
                     let view = view.clone();
                     crate::status_center::delete_in_shell(cx, paths.clone(), move |cx| {
                         let _ = view.update(cx, |v, cx| v.refresh(cx));
@@ -753,11 +753,11 @@ impl FolderView {
                 .collect();
             let what = if inners.len() == 1 { format!("\"{}\"", inners[0].rsplit('/').next().unwrap_or_default()) } else { crate::i18n::items(inners.len()) };
             crate::prompt::show(
-                t!("Arşivden silinsin mi?"),
-                Some(format!("{what} {}", t!("arşivden kalıcı olarak silinecek."))),
+                t!("Delete from the archive?"),
+                Some(format!("{what} {}", t!("will be permanently deleted from the archive."))),
                 None,
                 vec![
-                    crate::prompt::Button::new(t!("Sil"), crate::prompt::Kind::Danger, move |_, _, cx| {
+                    crate::prompt::Button::new(t!("Delete"), crate::prompt::Kind::Danger, move |_, _, cx| {
                         crate::archive_view::delete_inside(cx, archive.clone(), inners.clone());
                         Ok(())
                     }),
@@ -786,16 +786,16 @@ impl FolderView {
             crate::i18n::items(paths.len())
         };
         let (title, msg) = if permanent {
-            (t!("Kalıcı olarak silinsin mi?"), format!("{what} {}", t!("geri alınamayacak şekilde silinecek.")))
+            (t!("Delete permanently?"), format!("{what} {}", t!("will be deleted and can't be recovered.")))
         } else {
-            (t!("Geri dönüşüm kutusuna taşınsın mı?"), format!("{what} {}", t!("geri dönüşüm kutusuna taşınacak.")))
+            (t!("Move to the Recycle Bin?"), format!("{what} {}", t!("will be moved to the Recycle Bin.")))
         };
         crate::prompt::show(
             title,
             Some(msg),
             None,
             vec![
-                crate::prompt::Button::new(t!("Sil"), if permanent { crate::prompt::Kind::Danger } else { crate::prompt::Kind::Primary }, move |_, _, cx| {
+                crate::prompt::Button::new(t!("Delete"), if permanent { crate::prompt::Kind::Danger } else { crate::prompt::Kind::Primary }, move |_, _, cx| {
                     crate::status_center::delete(cx, paths.clone(), permanent);
                     Ok(())
                 }),
@@ -825,20 +825,20 @@ impl FolderView {
         let taken: Vec<String> = self.entries.iter().map(|e| e.name.to_lowercase()).collect();
         let me = cx.entity().downgrade();
         crate::prompt::show(
-            t!("Yeni klasör"),
+            t!("New folder"),
             None,
-            Some((t!("Yeni klasör").to_string(), String::new())),
+            Some((t!("New folder").to_string(), String::new())),
             vec![
-                crate::prompt::Button::new(t!("Oluştur"), crate::prompt::Kind::Primary, move |typed, _, cx| {
+                crate::prompt::Button::new(t!("Create"), crate::prompt::Kind::Primary, move |typed, _, cx| {
                     let name = typed.unwrap_or_default().trim().to_string();
                     rf_core::rename::validate(&name).map_err(|e| e.to_string())?;
                     if taken.contains(&name.to_lowercase()) {
-                        return Err(t!("Bu adda bir öğe zaten var. Başka bir ad deneyin.").to_string());
+                        return Err(t!("An item with this name already exists. Try another name.").to_string());
                     }
                     let (parsing, made, me) = (parsing.clone(), name.clone(), me.clone());
                     crate::status_center::start_with(
                         cx,
-                        t!("Yeni klasör").to_string(),
+                        t!("New folder").to_string(),
                         move |_| fileops::new_folder_in_shell(&parsing, &made),
                         Some(Box::new(move |_, cx| {
                             let _ = me.update(cx, |v, cx| v.refresh(cx));
@@ -864,11 +864,11 @@ impl FolderView {
             let taken: Vec<String> = self.entries.iter().map(|e| e.name.to_string()).collect();
             let inner = inner.to_string_lossy().replace('\\', "/").trim_matches('/').to_string();
             if folder {
-                let name = crate::archive_view::unique_name(t!("Yeni klasör"), "", &taken);
+                let name = crate::archive_view::unique_name(t!("New folder"), "", &taken);
                 crate::archive_view::mkdir_inside(cx, archive, inner, name.clone());
                 self.set_reselect(name);
             } else {
-                let name = crate::archive_view::unique_name(t!("Yeni metin belgesi"), ".txt", &taken);
+                let name = crate::archive_view::unique_name(t!("New text document"), ".txt", &taken);
                 let tmp = std::env::temp_dir().join(format!("rusty-explorer-new-{}", std::process::id()));
                 let file = tmp.join(&name);
                 if std::fs::create_dir_all(&tmp).and_then(|_| std::fs::write(&file, b"")).is_ok() {
@@ -878,7 +878,7 @@ impl FolderView {
             }
             return;
         }
-        let name = if folder { t!("Yeni klasör") } else { t!("Yeni metin belgesi") }.to_string();
+        let name = if folder { t!("New folder") } else { t!("New text document") }.to_string();
         // on an FTP server: the server makes the folder, an empty file is uploaded (issue 223); then the rename box, as anywhere
         if rf_win::ftp::is_ftp(&dir) {
             let taken: Vec<String> = self.entries.iter().map(|e| e.name.to_lowercase()).collect();
@@ -935,7 +935,7 @@ impl FolderView {
         if items.is_empty() {
             return;
         }
-        let name = t!("Yeni klasör").to_string();
+        let name = t!("New folder").to_string();
         let task = cx.background_spawn(async move { fileops::new_folder(&dir, &name) });
         cx.spawn(async move |this, cx| {
             if let Ok(folder) = task.await {
@@ -954,13 +954,13 @@ impl FolderView {
     pub fn flatten_folder(&mut self, dir: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let name = rf_core::history::display_name(&dir);
         crate::prompt::show(
-            t!("Klasör düzleştirilsin mi?"),
-            Some(format!("{} \"{name}\" {}", t!("Alt klasörlerdeki tüm dosyalar"), t!("içine taşınır ve boş kalan alt klasörler silinir."))),
+            t!("Flatten folder?"),
+            Some(format!("{} \"{name}\" {}", t!("All files in subfolders"), t!("will be moved into it, and the empty subfolders will be deleted."))),
             None,
             vec![
-                crate::prompt::Button::new(t!("Düzleştir"), crate::prompt::Kind::Primary, move |_, _, cx| {
+                crate::prompt::Button::new(t!("Flatten"), crate::prompt::Kind::Primary, move |_, _, cx| {
                     let dir = dir.clone();
-                    crate::status_center::start(cx, format!("{} {name}", t!("Düzleştiriliyor:")), move |t| {
+                    crate::status_center::start(cx, format!("{} {name}", t!("Flattening:")), move |t| {
                         let mut rec = Flattened::default();
                         let r = flatten(&dir, &t, &mut rec);
                         if !rec.moves.is_empty() || !rec.removed.is_empty() {
@@ -1057,8 +1057,8 @@ impl FolderView {
         // Explorer's rule, said up front instead of a shell error after the fact
         const INVALID: &[char] = &['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
         if new_name.contains(INVALID) || new_name.ends_with('.') {
-            let title = crate::t!("Yeniden adlandır").to_string();
-            let msg = format!("{}\n\n{}", new_name, crate::t!("Dosya adı şu karakterleri içeremez: \\ / : * ? \" < > | ve nokta ile bitemez."));
+            let title = crate::t!("Rename").to_string();
+            let msg = format!("{}\n\n{}", new_name, crate::t!("A file name can't contain any of these characters: \\ / : * ? \" < > | and can't end with a period."));
             crate::prompt::notice(title, msg, window, cx);
             cx.notify();
             return false;
@@ -1078,8 +1078,8 @@ impl FolderView {
         }
         // still being copied here: the copy would go on under the old name (issue 297)
         if !new_name.is_empty() && new_name != old && self.parent_of(ei).is_some_and(|d| crate::status_center::still_arriving(&d.join(&old))) {
-            let msg = format!("{old}\n\n{}", crate::t!("Bu öğe hâlâ kopyalanıyor. Kopyalama bitince yeniden adlandırın."));
-            crate::prompt::notice(crate::t!("Yeniden adlandır").to_string(), msg, window, cx);
+            let msg = format!("{old}\n\n{}", crate::t!("This item is still being copied. Rename it when the copy is done."));
+            crate::prompt::notice(crate::t!("Rename").to_string(), msg, window, cx);
             cx.notify();
             return false;
         }
@@ -1098,8 +1098,8 @@ impl FolderView {
                 let asks = warn && !self.entry(ei).is_dir() && ext(&old).is_some() && ext(&old) != ext(&new_name);
                 quiet = !asks;
                 let confirm_rx = if asks {
-                    let msg = crate::t!("Dosya adı uzantısını değiştirirseniz dosya kullanılamaz hale gelebilir. Değiştirmek istediğinizden emin misiniz?").to_string();
-                    Some(crate::prompt::ask(crate::t!("Dosya adı uzantısı"), msg, window, cx))
+                    let msg = crate::t!("If you change a file name extension, the file might become unusable. Are you sure you want to change it?").to_string();
+                    Some(crate::prompt::ask(crate::t!("File name extension"), msg, window, cx))
                 } else {
                     None
                 };
@@ -1122,8 +1122,8 @@ impl FolderView {
                         })
                         .await;
                     if clash {
-                        let msg = format!("{}\n\n{}", n2, crate::t!("Bu adda bir öğe zaten var. Başka bir ad deneyin."));
-                        let _ = handle.update(cx, |_, window, cx| crate::prompt::notice(crate::t!("Yeniden adlandır"), msg, window, cx));
+                        let msg = format!("{}\n\n{}", n2, crate::t!("An item with this name already exists. Try another name."));
+                        let _ = handle.update(cx, |_, window, cx| crate::prompt::notice(crate::t!("Rename"), msg, window, cx));
                         let _ = this.update(cx, |v, cx| v.rename_failed(cx));
                         return;
                     }
@@ -1142,7 +1142,7 @@ impl FolderView {
                         let r = rx.await;
                         // another program holds it: our own "in use" window (it was Windows' own), see `settle_in_use`
                         if matches!(&r, Ok(Err(e)) if e.is::<fileops::InUse>())
-                            && settle_in_use(vec![f2.clone()], crate::t!("Başka bir programda açık olduğu için yeniden adlandırılamıyor."), false, handle, cx).await
+                            && settle_in_use(vec![f2.clone()], crate::t!("It can't be renamed because it is open in another program."), false, handle, cx).await
                         {
                             continue;
                         }
@@ -1193,37 +1193,37 @@ impl FolderView {
         let item = |id: u32, label: &str| ExtraItem { id, label: label.to_string(), enabled: true };
         let extra: Vec<ExtraItem> = if background {
             vec![
-                item(MENU_NEW_FOLDER, t!("Yeni klasör\tCtrl+Shift+N")),
-                item(MENU_NEW_TEXT, t!("Yeni metin belgesi")),
-                ExtraItem { id: MENU_PASTE, label: t!("Yapıştır\tCtrl+V").into(), enabled: rf_win::clipboard::can_paste() },
-                item(MENU_TERMINAL, t!("Terminalde aç")),
-                item(MENU_TERMINAL_ADMIN, t!("Terminalde yönetici olarak aç")),
-                item(MENU_COPY_PATH, t!("Yolu kopyala")),
+                item(MENU_NEW_FOLDER, t!("New folder\tCtrl+Shift+N")),
+                item(MENU_NEW_TEXT, t!("New text document")),
+                ExtraItem { id: MENU_PASTE, label: t!("Paste\tCtrl+V").into(), enabled: rf_win::clipboard::can_paste() },
+                item(MENU_TERMINAL, t!("Open in terminal")),
+                item(MENU_TERMINAL_ADMIN, t!("Open in Terminal as administrator")),
+                item(MENU_COPY_PATH, t!("Copy path")),
             ]
         } else {
             let mut v = Vec::new();
             if self.is_search() && items.len() == 1 {
-                v.push(item(MENU_OPEN_LOCATION, t!("Dosya konumunu aç")));
+                v.push(item(MENU_OPEN_LOCATION, t!("Open file location")));
             }
             if single_dir {
-                v.push(item(MENU_NEW_TAB, t!("Yeni sekmede aç")));
-                v.push(item(MENU_PIN, t!("Kenar çubuğuna sabitle")));
-                v.push(item(MENU_TERMINAL, t!("Terminalde aç")));
-                v.push(item(MENU_TERMINAL_ADMIN, t!("Terminalde yönetici olarak aç")));
+                v.push(item(MENU_NEW_TAB, t!("Open in new tab")));
+                v.push(item(MENU_PIN, t!("Pin to sidebar")));
+                v.push(item(MENU_TERMINAL, t!("Open in terminal")));
+                v.push(item(MENU_TERMINAL_ADMIN, t!("Open in Terminal as administrator")));
             }
-            v.push(item(MENU_COPY_PATH, t!("Yolu kopyala\tCtrl+Shift+C")));
+            v.push(item(MENU_COPY_PATH, t!("Copy path\tCtrl+Shift+C")));
             if !self.is_search() && crate::bulk_rename::can_bulk_rename(&items) {
-                v.push(item(MENU_BULK_RENAME, t!("Toplu yeniden adlandır…\tF2")));
+                v.push(item(MENU_BULK_RENAME, t!("Bulk rename…\tF2")));
             }
             if !items.is_empty() && items.iter().all(|p| rf_archive::is_supported(p)) {
-                v.push(item(MENU_EXTRACT_HERE, t!("Buraya çıkar")));
-                v.push(item(MENU_EXTRACT_SMART, t!("Akıllı çıkar")));
+                v.push(item(MENU_EXTRACT_HERE, t!("Extract here")));
+                v.push(item(MENU_EXTRACT_SMART, t!("Extract smartly")));
                 if items.len() == 1 {
-                    v.push(item(MENU_EXTRACT_TO, &format!("{} {}\\", t!("Klasöre çıkar:"), archive_stem(&items[0]))));
+                    v.push(item(MENU_EXTRACT_TO, &format!("{} {}\\", t!("Extract to folder:"), archive_stem(&items[0]))));
                 } else {
-                    v.push(item(MENU_EXTRACT_TO, t!("Her birini kendi klasörüne çıkar")));
+                    v.push(item(MENU_EXTRACT_TO, t!("Extract each to its own folder")));
                 }
-                v.push(item(MENU_EXTRACT_PICK, t!("Şuraya çıkar…")));
+                v.push(item(MENU_EXTRACT_PICK, t!("Extract to…")));
             }
             // a .torrent file, with HyperDownload installed, as in our menu (issue 641)
             if items.len() == 1
@@ -1231,23 +1231,23 @@ impl FolderView {
                 && items[0].is_file()
                 && crate::addons::installed(crate::hyperdownload::ID).is_some()
             {
-                v.push(item(MENU_HYPERDOWNLOAD, t!("HyperDownload ile indir")));
+                v.push(item(MENU_HYPERDOWNLOAD, t!("Download with HyperDownload")));
             }
-            v.push(item(MENU_ZIP, t!("ZIP olarak sıkıştır")));
-            v.push(item(MENU_7Z, t!("7z olarak sıkıştır")));
-            v.push(item(MENU_TAGS, t!("Etiketle…")));
-            v.push(item(MENU_SHELF, t!("Rafa ekle\tCtrl+Shift+S")));
+            v.push(item(MENU_ZIP, t!("Compress to ZIP")));
+            v.push(item(MENU_7Z, t!("Compress to 7z")));
+            v.push(item(MENU_TAGS, t!("Tag…")));
+            v.push(item(MENU_SHELF, t!("Add to shelf\tCtrl+Shift+S")));
             // as in our own menu, where it is a submenu (issue 1074: "Send with Ferry" was missing with "Always the classic
             // Windows menu" on); here it opens a second menu with the devices, as "Tag…" does
             if crate::ferry::running(cx) && !items.iter().any(|p| crate::archive_view::split(p).is_some() && !p.exists()) {
-                v.push(item(MENU_FERRY, t!("Ferry ile gönder")));
+                v.push(item(MENU_FERRY, t!("Send with Ferry")));
             }
             if self.dual {
                 if single_dir {
-                    v.push(item(MENU_OTHER_OPEN, t!("Diğer panelde aç")));
+                    v.push(item(MENU_OTHER_OPEN, t!("Open in other pane")));
                 }
-                v.push(item(MENU_OTHER_COPY, t!("Diğer panele kopyala")));
-                v.push(item(MENU_OTHER_MOVE, t!("Diğer panele taşı")));
+                v.push(item(MENU_OTHER_COPY, t!("Copy to other pane")));
+                v.push(item(MENU_OTHER_MOVE, t!("Move to other pane")));
             }
             v
         };
@@ -1356,7 +1356,7 @@ impl FolderView {
                     if let Some(first) = tag_items.first() {
                         let dir = first.parent().map(|p| p.to_path_buf()).unwrap_or_default();
                         let stem = if tag_items.len() == 1 {
-                            first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Arşiv").into())
+                            first.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Archive").into())
                         } else {
                             rf_core::history::display_name(&dir)
                         };
@@ -1462,13 +1462,13 @@ fn pasted_stem(what: &str, now: chrono::NaiveDateTime) -> String {
 fn paste_as_file(what: Pasted, dir: PathBuf, view: WeakEntity<FolderView>, cx: &mut App) {
     let task = cx.background_spawn(async move {
         let (label, ext, bytes) = match what {
-            Pasted::Text(t) => (t!("Yapıştırılan metin"), ".txt", t.into_bytes()),
-            Pasted::Png(png) => (t!("Yapıştırılan resim"), ".png", png),
+            Pasted::Text(t) => (t!("Pasted text"), ".txt", t.into_bytes()),
+            Pasted::Png(png) => (t!("Pasted image"), ".png", png),
             Pasted::Rgba { w, h, rgba } => {
                 let img = image::RgbaImage::from_raw(w, h, rgba).ok_or_else(|| anyhow::anyhow!("picture size"))?;
                 let mut png = Vec::new();
                 img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)?;
-                (t!("Yapıştırılan resim"), ".png", png)
+                (t!("Pasted image"), ".png", png)
             }
         };
         let stem = pasted_stem(label, chrono::Local::now().naive_local());
@@ -1563,10 +1563,10 @@ impl FolderView {
         let peers = crate::ferry::peers(cx);
         let mut items: Vec<ExtraItem> = peers.iter().enumerate().map(|(i, p)| ExtraItem { id: MENU_FERRY_BASE + i as u32, label: p.name.clone(), enabled: true }).collect();
         if items.is_empty() {
-            items.push(ExtraItem { id: MENU_FERRY_BASE - 1, label: t!("Yakında cihaz yok").to_string(), enabled: false });
+            items.push(ExtraItem { id: MENU_FERRY_BASE - 1, label: t!("No devices nearby").to_string(), enabled: false });
         }
         let settings_id = MENU_FERRY_BASE + peers.len() as u32;
-        items.push(ExtraItem { id: settings_id, label: t!("Ferry ayarları…").to_string(), enabled: true });
+        items.push(ExtraItem { id: settings_id, label: t!("Ferry settings…").to_string(), enabled: true });
         let (tx, rx) = oneshot::channel::<Option<u32>>();
         rf_win::sta::run(move |owner| {
             let mut pt = POINT::default();
@@ -1650,10 +1650,10 @@ impl FolderView {
             if let Ok(Some(why)) = rx.await {
                 let _ = cx.update(|window, cx| {
                     crate::prompt::show(
-                        format!("{}: {}", t!("Program başlatılamadı"), rf_core::openrules::program_label(&program)),
+                        format!("{}: {}", t!("The program could not be started"), rf_core::openrules::program_label(&program)),
                         Some(format!("{program}\n{why}")),
                         None,
-                        vec![crate::prompt::Button::new(t!("Tamam"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))],
+                        vec![crate::prompt::Button::new(t!("OK"), crate::prompt::Kind::Primary, |_, _, _| Ok(()))],
                         window,
                         cx,
                     );
@@ -1857,7 +1857,7 @@ mod tests {
 pub(crate) fn make_shortcuts(paths: &[std::path::PathBuf], dir: &std::path::Path) {
     let mut made = Vec::new();
     for p in paths {
-        let stem = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Kısayol").into());
+        let stem = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Shortcut").into());
         let mut link = dir.join(format!("{stem}.lnk"));
         let mut n = 2;
         while link.exists() {

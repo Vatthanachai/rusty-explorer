@@ -823,7 +823,7 @@ impl SidebarTree {
         let cut = lead.min(0.);
         let deep = row.depth > TOOLTIP_PAST_LEVEL;
         if row.kind == RowKind::Error {
-            let text = if info.not_found { t!("Klasör bulunamadı").to_string() } else { format!("{}: {}", t!("Açılamadı"), info.error.unwrap_or_default()) };
+            let text = if info.not_found { t!("Folder not found").to_string() } else { format!("{}: {}", t!("Could not be opened"), info.error.unwrap_or_default()) };
             return h_flex()
                 .id(("tree-err", id as usize))
                 .h(px(self.row_h))
@@ -998,7 +998,7 @@ impl SidebarTree {
                         .justify_center()
                         .rounded(theme::RADIUS_SM)
                         .hover(move |s| s.bg(eject_hover))
-                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Güvenle çıkar")).build(w, cx))
+                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Eject")).build(w, cx))
                         .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             cx.emit(TreeEvent::Eject(letter));
@@ -1122,7 +1122,7 @@ impl Render for SidebarTree {
         div()
             .id("folder-tree")
             .role(Role::Tree)
-            .aria_label(t!("Klasörler"))
+            .aria_label(t!("Folders"))
             .relative()
             .w_full()
             .h(px(n as f32 * self.row_h))
@@ -1237,8 +1237,8 @@ impl Workspace {
         );
         let folded = self.tree_folded(cx);
         let heading = self.sidebar_fold(
-            div().px_2().pt_3().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text_tertiary).child(t!("Klasörler")),
-            t!("Klasörler"),
+            div().px_2().pt_3().pb_1().text_xs().font_weight(FontWeight::SEMIBOLD).text_color(p.text_tertiary).child(t!("Folders")),
+            t!("Folders"),
             "folders",
             folded,
             rail,
@@ -1352,12 +1352,12 @@ impl Workspace {
         use crate::fluent_menu::{Item, Menu, MenuIcon};
         let s = cx.global::<crate::settings::Settings>();
         let (on, follow) = (s.sidebar_tree, s.sidebar_tree_follow);
-        let mut items = vec![Item::action(t!("Klasör ağacı"), MenuIcon::Lucide(L::FolderTree), move |_, cx| {
+        let mut items = vec![Item::action(t!("Folder tree"), MenuIcon::Lucide(L::FolderTree), move |_, cx| {
             crate::settings::update(cx, |s| s.sidebar_tree = !on)
         })
         .checked(on)];
         if on {
-            items.push(Item::action(t!("Açık klasörü izle"), MenuIcon::Lucide(L::Crosshair), move |_, cx| {
+            items.push(Item::action(t!("Follow the open folder"), MenuIcon::Lucide(L::Crosshair), move |_, cx| {
                 crate::settings::update(cx, |s| s.sidebar_tree_follow = !follow)
             })
             .checked(follow));

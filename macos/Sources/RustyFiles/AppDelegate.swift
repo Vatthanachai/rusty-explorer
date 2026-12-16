@@ -27,9 +27,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setFormatWords(language: Bundle.main.preferredLocalizations.first ?? "en",
                        now: String(localized: "just now"), minute: String(localized: "{n} min ago"),
                        hour: String(localized: "{n} h ago"), day: String(localized: "{n} d ago"))
-        // the shared crates' own texts (archive errors, file operations) in the interface's language (issue 1225)
+        // the shared crates' own texts (archive errors, file operations) in the interface's language (issue 1225); they are
+        // written in English, so Turkish comes from the list too
         let language = Bundle.main.preferredLocalizations.first ?? "en"
-        if language != "tr", let url = Bundle.main.url(forResource: "core-texts", withExtension: "json"),
+        if let url = Bundle.main.url(forResource: "core-texts", withExtension: "json"),
             let all = (try? Data(contentsOf: url)).flatMap({ try? JSONDecoder().decode([String: [String: String]].self, from: $0) }),
             let texts = all[language] ?? all[String(language.prefix(2))] ?? all["en"] {
             setCoreTexts(texts: texts)

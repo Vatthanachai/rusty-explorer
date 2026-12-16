@@ -36,7 +36,7 @@ fn open(owner: HWND) -> anyhow::Result<Guard> {
         }
         std::thread::sleep(std::time::Duration::from_millis(15));
     }
-    anyhow::bail!(crate::tr::tr("pano açılamadı"))
+    anyhow::bail!(crate::tr::tr("couldn't open the clipboard"))
 }
 
 unsafe fn alloc(bytes: &[u8]) -> anyhow::Result<HGLOBAL> {

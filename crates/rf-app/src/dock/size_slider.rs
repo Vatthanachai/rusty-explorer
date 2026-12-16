@@ -39,7 +39,7 @@ pub(crate) fn control(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
         .items_center()
         .child(slider)
         .child(div().w(px(44.)).flex_shrink_0().text_right().text_sm().text_color(p.text_secondary).child(value.percent_text(crate::i18n::is_tr())))
-        .child(button("dock-size-reset", p, t!("Sıfırla"), |_, cx| reset(cx)))
+        .child(button("dock-size-reset", p, t!("Reset"), |_, cx| reset(cx)))
         .into_any_element()
 }
 

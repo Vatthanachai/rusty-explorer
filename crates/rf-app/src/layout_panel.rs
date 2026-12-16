@@ -71,12 +71,12 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
         .px_4()
         .gap_2()
         .justify_between()
-        .child(tile("lt-details", L::List, t!("Ayrıntılar"), ViewMode::Details, GridStyle::Tiles))
-        .child(tile("lt-list", L::TextAlignJustify, t!("Liste"), ViewMode::Grid, GridStyle::List))
-        .child(tile("lt-cards", L::LayoutList, t!("Kartlar"), ViewMode::Grid, GridStyle::Cards))
-        .child(tile("lt-grid", L::LayoutGrid, t!("Izgara"), ViewMode::Grid, GridStyle::Tiles))
-        .child(tile("lt-cols", L::Columns3, t!("Sütunlar"), ViewMode::Columns, GridStyle::Tiles))
-        .child(tile("lt-photos", L::Images, t!("Fotoğraflar"), ViewMode::Grid, GridStyle::Photos));
+        .child(tile("lt-details", L::List, t!("Details"), ViewMode::Details, GridStyle::Tiles))
+        .child(tile("lt-list", L::TextAlignJustify, t!("List"), ViewMode::Grid, GridStyle::List))
+        .child(tile("lt-cards", L::LayoutList, t!("Cards"), ViewMode::Grid, GridStyle::Cards))
+        .child(tile("lt-grid", L::LayoutGrid, t!("Grid"), ViewMode::Grid, GridStyle::Tiles))
+        .child(tile("lt-cols", L::Columns3, t!("Columns"), ViewMode::Columns, GridStyle::Tiles))
+        .child(tile("lt-photos", L::Images, t!("Photos"), ViewMode::Grid, GridStyle::Photos));
 
     // ---- size slider (Details row height / grid tile size)
     let enabled = size.is_some();
@@ -152,22 +152,22 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
     v_flex()
         .w_full()
         .pb_2()
-        .child(section(p, t!("Sayfa düzeni")))
+        .child(section(p, t!("Layout")))
         .child(tiles)
         .child(divider(p))
-        .child(section(p, t!("Boyut")).when(!enabled, |d| d.text_color(p.text_tertiary)))
+        .child(section(p, t!("Size")).when(!enabled, |d| d.text_color(p.text_tertiary)))
         .child(slider)
         .child(size_icons)
         .child(divider(p))
         .child(row(
-            t!("Gizli öğeler"),
+            t!("Hidden items"),
             crate::settings_view::switch("lt-hidden", p, hidden, move |window, cx| {
                 let _ = w_hidden.update(cx, |v, cx| v.toggle_hidden(cx));
                 window.refresh();
             }),
         ))
         .child(row(
-            t!("Dosya uzantıları"),
+            t!("File extensions"),
             crate::settings_view::switch("lt-ext", p, ext, move |window, cx| {
                 crate::settings::update(cx, |s| s.show_extensions = !ext);
                 window.refresh();
@@ -175,7 +175,7 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
         ))
         // (here as well as in Settings: a switch one changes while looking at a folder, discussion 1418)
         .child(row(
-            t!("Küçük resimler"),
+            t!("Thumbnails"),
             crate::settings_view::switch("lt-thumbs", p, thumbs, move |window, cx| {
                 crate::settings::update(cx, |s| s.show_thumbnails = !thumbs);
                 window.refresh();
@@ -183,7 +183,7 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
         ))
         .when(list_shown, |d| {
             d.child(row(
-                t!("Listeyi sütun sütun doldur"),
+                t!("Fill the List column by column"),
                 crate::settings_view::switch("lt-colfirst", p, columns_first, move |window, cx| {
                     crate::settings::update(cx, |s| s.list_columns_first = !columns_first);
                     window.refresh();
@@ -191,7 +191,7 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
             ))
         })
         .child(row(
-            t!("Uyarlanabilir düzen"),
+            t!("Adaptive layout"),
             crate::settings_view::switch("lt-adaptive", p, adaptive, move |window, cx| {
                 crate::settings::update(cx, |s| {
                     s.default_view = if adaptive { crate::settings::DefaultView::Details } else { crate::settings::DefaultView::Adaptive }
@@ -200,7 +200,7 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
             }),
         ))
         .child(row(
-            t!("Çift panel"),
+            t!("Dual pane"),
             crate::settings_view::switch("lt-dual", p, d, move |window, cx| {
                 dual2.set(!dual2.get());
                 let _ = owner.update(cx, |_, w, cx| w.dispatch_action(Box::new(crate::actions::ToggleDualPane), cx));
@@ -210,7 +210,7 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
         // (only while the tab is split: comparing is between its two panes)
         .when(d, |el| {
             el.child(row(
-                t!("Panelleri karşılaştır"),
+                t!("Compare panes"),
                 crate::settings_view::switch("lt-compare", p, compared, move |window, cx| {
                     let _ = owner.update(cx, |_, w, cx| w.dispatch_action(Box::new(crate::actions::ComparePanes), cx));
                     window.refresh();
@@ -218,7 +218,7 @@ fn render(v: &Entity<FolderView>, owner: AnyWindowHandle, dual: Rc<Cell<bool>>, 
             ))
         })
         .child(row(
-            t!("Raf"),
+            t!("Shelf"),
             crate::settings_view::switch("lt-shelf", p, sh, move |window, cx| {
                 shelf2.set(!shelf2.get());
                 let _ = owner.update(cx, |_, w, cx| w.dispatch_action(Box::new(crate::actions::ToggleShelf), cx));

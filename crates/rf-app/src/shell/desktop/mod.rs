@@ -137,7 +137,7 @@ pub fn open_preview(args: PreviewArgs, cx: &mut App) {
         }
         None => Bounds::new(point(px(80.), px(80.)), size(px(1280.), px(800.))),
     };
-    let title = if args.scratch() { crate::t!("rustyfiles masaüstü (önizleme, deneme klasörü)") } else { crate::t!("rustyfiles masaüstü (önizleme)") };
+    let title = if args.scratch() { crate::t!("rustyfiles desktop (preview, scratch folder)") } else { crate::t!("rustyfiles desktop (preview)") };
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions { title: Some(title.to_string().into()), ..Default::default() }),

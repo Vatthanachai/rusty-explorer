@@ -181,7 +181,7 @@ impl Render for CsvView {
         let t = match &self.table {
             Some(Ok(t)) => t,
             Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
-            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Açılıyor…")).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Opening…")).into_any_element(),
         };
         let char_w = 8.6;
         let col_w: std::rc::Rc<Vec<f32>> = std::rc::Rc::new(t.widths.iter().map(|&w| w as f32 * char_w + 24.0).collect());
@@ -226,10 +226,10 @@ impl Render for CsvView {
                     } else {
                         let mut left = Vec::new();
                         if table.more > 0 {
-                            left.push(format!("+{} {}", table.more, crate::t!("satır daha")));
+                            left.push(format!("+{} {}", table.more, crate::t!("more rows")));
                         }
                         if table.more_cols > 0 {
-                            left.push(format!("+{} {}", table.more_cols, crate::t!("sütun daha")));
+                            left.push(format!("+{} {}", table.more_cols, crate::t!("more columns")));
                         }
                         div().h(px(26.)).px_3().flex().items_center().text_xs().text_color(p.text_secondary).child(left.join(" · ")).into_any_element()
                     }

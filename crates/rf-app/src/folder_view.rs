@@ -767,10 +767,10 @@ pub(crate) enum SearchStage {
 impl SearchStage {
     pub(crate) fn text(self) -> &'static str {
         match self {
-            SearchStage::Index => crate::t!("Dizinde aranıyor…"),
-            SearchStage::Windows => crate::t!("Windows Search'e soruluyor…"),
-            SearchStage::WindowsSilent => crate::t!("Windows Search cevap vermedi, disk taranıyor…"),
-            SearchStage::Walk => crate::t!("Disk taranıyor…"),
+            SearchStage::Index => crate::t!("Searching the index…"),
+            SearchStage::Windows => crate::t!("Asking Windows Search…"),
+            SearchStage::WindowsSilent => crate::t!("Windows Search did not answer, scanning the disk…"),
+            SearchStage::Walk => crate::t!("Scanning the disk…"),
         }
     }
 }
@@ -1487,7 +1487,7 @@ impl FolderView {
     pub fn title(&self, cx: &App) -> String {
         if let Location::Tag(id) = self.location() {
             if let Some(d) = cx.global::<crate::tags::Tags>().0.def(*id) {
-                return format!("{} {}", crate::t!("Etiket:"), crate::i18n::td(&d.name));
+                return format!("{} {}", crate::t!("Tag:"), crate::i18n::td(&d.name));
             }
         }
         if let Location::Shell { name, .. } = self.location() {
@@ -1993,7 +1993,7 @@ impl FolderView {
                 return;
             }
             let _ = this.update(cx, |v, cx| {
-                v.error = Some(t!("Bu sürücü BitLocker ile kilitli. Kilidini açmak için Windows'un parola penceresi açıldı.").to_string());
+                v.error = Some(t!("This drive is locked by BitLocker. Windows' password window opened to unlock it.").to_string());
                 cx.notify();
             });
             let open = cx
@@ -3010,7 +3010,7 @@ impl FolderView {
                             // "<0|1><archive path>": ask the workspace to prompt for it
                             let wrong = rest.starts_with('1');
                             let archive = PathBuf::from(&rest[1..]);
-                            self.error = Some(t!("Bu arşiv parola ile korunuyor").to_string());
+                            self.error = Some(t!("This archive is password protected").to_string());
                             cx.emit(FolderEvent::NeedPassword(archive, wrong));
                         } else if e != "İptal edildi" {
                             self.error = Some(e);
@@ -7479,7 +7479,7 @@ impl FolderView {
             .on_drag_move(cx.listener(|this, e: &DragMoveEvent<prop_cols::PropResize>, _, cx| this.props_drag_move(e, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(|this, ev: &MouseDownEvent, window, cx| this.show_header_menu(ev.position, window, cx)))
             .child(
-                col("h-name", t!("Ad"), SortKey::Name, self.name_fixed(cx).map(px), false, cx)
+                col("h-name", t!("Name"), SortKey::Name, self.name_fixed(cx).map(px), false, cx)
                     .when(self.name_fixed(cx).is_none(), |d| d.min_w(px(180.)))
                     .when(cx.global::<crate::settings::Settings>().windows_file_explorer_theme, |d| d.pl(px(38.)))
                     .relative()
@@ -7491,33 +7491,33 @@ impl FolderView {
                 // in the order the user dragged them to; a header is picked up and dropped on another one to take its place
                 let mut cells: Vec<(ColKey, Stateful<Div>)> = Vec::new();
                 if show_tags {
-                    cells.push((ColKey::Tags, self.sortx_header("h-tags", t!("Dosya etiketi"), w[4], SortKey::Tag, p, cx).child(handle(4, cx))));
+                    cells.push((ColKey::Tags, self.sortx_header("h-tags", t!("File tag"), w[4], SortKey::Tag, p, cx).child(handle(4, cx))));
                 }
                 if show_git {
-                    cells.push((ColKey::Git, plain("h-git", t!("Git durumu"), w[5]).child(handle(5, cx))));
+                    cells.push((ColKey::Git, plain("h-git", t!("Git status"), w[5]).child(handle(5, cx))));
                 }
                 if show_sync {
-                    cells.push((ColKey::Sync, self.sortx_header("h-sync", t!("Eşitleme durumu"), w[6], SortKey::Sync, p, cx).child(handle(6, cx))));
+                    cells.push((ColKey::Sync, self.sortx_header("h-sync", t!("Sync status"), w[6], SortKey::Sync, p, cx).child(handle(6, cx))));
                 }
-                for (i, (id, label)) in [("h-gmsg", t!("Son commit mesajı")), ("h-gauth", t!("Commit yazarı")), ("h-gdate", t!("Commit tarihi")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
+                for (i, (id, label)) in [("h-gmsg", t!("Last commit message")), ("h-gauth", t!("Commit author")), ("h-gdate", t!("Commit date")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
                     if vis.commit[i] {
                         cells.push((ColKey::commit(i), plain(id, label, w[7 + i]).child(handle(7 + i, cx))));
                     }
                 }
                 if vis.modified {
-                    cells.push((ColKey::Modified, col("h-mod", t!("Değiştirme tarihi"), SortKey::Modified, Some(px(w[0])), false, cx).relative().child(handle(0, cx))));
+                    cells.push((ColKey::Modified, col("h-mod", t!("Date modified"), SortKey::Modified, Some(px(w[0])), false, cx).relative().child(handle(0, cx))));
                 }
                 if vis.created {
-                    cells.push((ColKey::Created, col("h-created", t!("Oluşturma tarihi"), SortKey::Created, Some(px(w[1])), false, cx).relative().child(handle(1, cx))));
+                    cells.push((ColKey::Created, col("h-created", t!("Date created"), SortKey::Created, Some(px(w[1])), false, cx).relative().child(handle(1, cx))));
                 }
                 if vis.kind {
                     // (in results from several folders this column is the folder, and it sorts by it)
-                    let c = col("h-type", if search { t!("Konum") } else { t!("Tür") }, if search { SortKey::Path } else { SortKey::Type }, Some(self.type_col_w(cx)), false, cx).relative();
+                    let c = col("h-type", if search { t!("Location") } else { t!("Type") }, if search { SortKey::Path } else { SortKey::Type }, Some(self.type_col_w(cx)), false, cx).relative();
                     cells.push((ColKey::Kind, if search { c } else { c.child(handle(2, cx)) }));
                 }
                 if vis.size {
                     let right = !cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
-                    cells.push((ColKey::Size, col("h-size", t!("Boyut"), SortKey::Size, Some(px(w[3])), right, cx).relative().child(handle(3, cx))));
+                    cells.push((ColKey::Size, col("h-size", t!("Size"), SortKey::Size, Some(px(w[3])), right, cx).relative().child(handle(3, cx))));
                 }
                 let accent = p.accent;
                 let cells: Vec<(ColKey, AnyElement)> = cells
@@ -7855,11 +7855,11 @@ impl FolderView {
             let sync_cell = col_sync.then(|| {
                 const PINNED: u32 = 0x80000;
                 let (icon, color, label) = if e.is_cloud_placeholder() {
-                    (Some(L::Cloud), p.accent, t!("Yalnızca çevrimiçi"))
+                    (Some(L::Cloud), p.accent, t!("Online-only"))
                 } else if e.attrs & PINNED != 0 {
-                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Her zaman bu cihazda"))
+                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Always keep on this device"))
                 } else {
-                    (Some(L::CircleCheck), p.text_tertiary, t!("Bu cihazda kullanılabilir"))
+                    (Some(L::CircleCheck), p.text_tertiary, t!("Available on this device"))
                 };
                 h_flex()
                     .w(px(cw[6]))
@@ -7875,9 +7875,9 @@ impl FolderView {
             let cloud_badge = if col_sync { None } else {
                 const PINNED: u32 = 0x80000;
                 let (icon, color, tip) = if e.is_cloud_placeholder() {
-                    (Some(L::Cloud), p.accent, t!("Yalnızca çevrimiçi"))
+                    (Some(L::Cloud), p.accent, t!("Online-only"))
                 } else if e.attrs & PINNED != 0 {
-                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Her zaman bu cihazda"))
+                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Always keep on this device"))
                 } else {
                     (None, p.text, "")
                 };
@@ -8101,7 +8101,7 @@ impl FolderView {
                                 .hover(|s| s.text_color(p.accent).underline())
                                 .overflow_hidden()
                                 .text_ellipsis()
-                                .child(t!("Boyutu hesapla"))
+                                .child(t!("Calculate size"))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _: &MouseDownEvent, _, cx| {
@@ -8145,13 +8145,13 @@ impl FolderView {
         // Details and Grid get a scrollbar over the list (Columns has one list per column).
         let mut list_body = false;
         let body: AnyElement = if let Some(err) = &self.error {
-            empty_state(p, L::TriangleAlert, crate::i18n::td(err), t!("Klasör açılamadı")).into_any_element()
+            empty_state(p, L::TriangleAlert, crate::i18n::td(err), t!("Couldn't open folder")).into_any_element()
         } else if shown == 0 && self.loading && self.load_started.elapsed() >= SLOW_LOAD {
-            let text = self.search_stage.map_or_else(|| t!("Yükleniyor…").to_string(), |s| s.text().to_string());
+            let text = self.search_stage.map_or_else(|| t!("Loading…").to_string(), |s| s.text().to_string());
             empty_state(p, L::LoaderCircle, text, "").into_any_element()
         } else if shown == 0 && !self.loading {
             // (a search that found nothing is no empty folder)
-            let msg = if self.filter.query.is_empty() && !matches!(self.location(), Location::Search { .. }) { t!("Bu klasör boş") } else { t!("Eşleşen öğe yok") };
+            let msg = if self.filter.query.is_empty() && !matches!(self.location(), Location::Search { .. }) { t!("This folder is empty") } else { t!("No matching items") };
             empty_state(p, L::FolderOpen, msg.to_string(), "").into_any_element()
         } else if self.view_mode == ViewMode::Columns {
             self.render_columns(p, cx)
@@ -8261,7 +8261,7 @@ impl FolderView {
                     .id("rows-bg")
                     // the list a screen reader finds the rows in (Details, Grid and List; the rows say why it is a ListBox)
                     .role(Role::ListBox)
-                    .aria_label(t!("Dosya listesi"))
+                    .aria_label(t!("File list"))
                     .flex_1()
                     .flex()
                     .flex_col()
@@ -8781,7 +8781,7 @@ impl FolderView {
                                             .whitespace_nowrap()
                                             .text_xs()
                                             .text_color(p.text_secondary)
-                                            .child(div().min_w_0().overflow_hidden().text_ellipsis().child(if d.total > 0 { format!("{} {} / {}", format::size(d.free), t!("boş"), format::size(d.total)) } else { String::new() }))
+                                            .child(div().min_w_0().overflow_hidden().text_ellipsis().child(if d.total > 0 { format!("{} {} / {}", format::size(d.free), t!("free"), format::size(d.total)) } else { String::new() }))
                                             .when(d.total > 0, |r| r.child(div().flex_shrink_0().child(format!("{}%", (frac * 100.).round() as u32)))),
                                     ),
                             )
@@ -8796,7 +8796,7 @@ impl FolderView {
                                     .justify_center()
                                     .rounded(theme::RADIUS_SM)
                                     .hover(|s| s.bg(p.hover))
-                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Disk kullanımını göster")).build(w, cx))
+                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Show disk usage")).build(w, cx))
                                     .on_click(cx.listener(move |_, _, _, cx| {
                                         cx.stop_propagation();
                                         cx.emit(FolderEvent::OpenInNewTab(Location::DiskUsage(usage_root.clone())))
@@ -8820,9 +8820,9 @@ impl FolderView {
         if shown("drives") {
             let [local, removable, network_drives] = drive_cards;
             let groups: [(&str, &'static str, Vec<AnyElement>); 3] = if split_drives {
-                [("drives_local", t!("Yerel diskler"), local), ("drives_removable", t!("Çıkarılabilir sürücüler"), removable), ("drives_network", t!("Ağ sürücüleri"), network_drives)]
+                [("drives_local", t!("Local disks"), local), ("drives_removable", t!("Removable drives"), removable), ("drives_network", t!("Network drives"), network_drives)]
             } else {
-                [("drives", t!("Sürücüler"), local), ("drives_removable", "", removable), ("drives_network", "", network_drives)]
+                [("drives", t!("Drives"), local), ("drives_removable", "", removable), ("drives_network", "", network_drives)]
             };
             for (key, title, cards) in groups {
                 if cards.is_empty() || !shown(key) {
@@ -9090,22 +9090,22 @@ impl FolderView {
                     .gap_4()
                     // what makes the most of rustyfiles, until closed (suggest.rs)
                     .when(crate::suggest::quick_setup_shown(cx), |d| d.child(crate::suggest::quick_setup(p, avail, cx)).child(div().h_2()))
-                    .when(shown("quick"), |d| d.child(section(t!("Hızlı Erişim"))).child(pinned_grid).child(div().h_2()))
+                    .when(shown("quick"), |d| d.child(section(t!("Quick access"))).child(pinned_grid).child(div().h_2()))
                     .children(drive_sections)
-                    .when(has_devices, |d| d.child(div().h_2()).child(section(t!("Cihazlar"))).child(device_grid))
-                    .when(has_network, |d| d.child(div().h_2()).child(section(t!("Ağ konumları"))).child(network_grid))
-                    .when(has_tags, |d| d.child(div().h_2()).child(section(t!("Etiketler"))).child(tag_grid))
+                    .when(has_devices, |d| d.child(div().h_2()).child(section(t!("Devices"))).child(device_grid))
+                    .when(has_network, |d| d.child(div().h_2()).child(section(t!("Network locations"))).child(network_grid))
+                    .when(has_tags, |d| d.child(div().h_2()).child(section(t!("Tags"))).child(tag_grid))
                     .when(recent_off_note, |d| {
-                        d.child(div().h_2()).child(section(t!("Son kullanılanlar"))).child(
+                        d.child(div().h_2()).child(section(t!("Recent"))).child(
                             div().max_w(px(900.)).text_sm().text_color(p.text_secondary).child(t!(
-                                "Windows son açılan öğeleri tutmuyor. Burada görmek için Windows Ayarları › Kişiselleştirme › Başlat'ta \"Son açılan öğeleri Başlat'ta, Atlama Listelerinde ve Dosya Gezgini'nde göster\" seçeneğini açın."
+                                "Windows keeps no list of recently opened items. To see them here, turn on \"Show recently opened items in Start, Jump Lists, and File Explorer\" in Windows Settings › Personalization › Start."
                             )),
                         )
                     })
                     .when(has_recent, |d| {
                         d.child(div().h_2())
                             .child(
-                                h_flex().max_w(px(900.)).justify_between().items_center().child(section(t!("Son kullanılanlar"))).child(
+                                h_flex().max_w(px(900.)).justify_between().items_center().child(section(t!("Recent"))).child(
                                     div()
                                         .id("recent-clear")
                                         .px_2()
@@ -9116,9 +9116,9 @@ impl FolderView {
                                         .cursor_pointer()
                                         .hover(|s| s.bg(p.hover).text_color(p.text))
                                         .tooltip(|w, cx| {
-                                            gpui_kit::component::tooltip::Tooltip::new(t!("Listeyi boşaltır; Windows'un kendi son kullanılanlar listesine dokunulmaz")).build(w, cx)
+                                            gpui_kit::component::tooltip::Tooltip::new(t!("Empties this list; Windows' own list of recent items is left alone")).build(w, cx)
                                         })
-                                        .child(t!("Temizle"))
+                                        .child(t!("Clear"))
                                         .on_click(cx.listener(|_, _, _, cx| {
                                             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
                                             crate::settings::update(cx, |s| s.recent_cleared_ms = now);
@@ -9469,13 +9469,13 @@ mod hyperdownload_name_tests {
 fn git_label(s: rf_win::git::FileState) -> &'static str {
     use rf_win::git::FileState::*;
     match s {
-        Modified => t!("Değiştirildi"),
-        Added => t!("Eklendi"),
-        Deleted => t!("Silindi"),
-        Renamed => t!("Yeniden adlandırıldı"),
-        Untracked => t!("İzlenmiyor"),
-        Ignored => t!("Yok sayıldı"),
-        Conflicted => t!("Çakışma"),
+        Modified => t!("Modified #3"),
+        Added => t!("Added"),
+        Deleted => t!("Deleted #2"),
+        Renamed => t!("Renamed"),
+        Untracked => t!("Untracked"),
+        Ignored => t!("Ignored"),
+        Conflicted => t!("Conflict"),
     }
 }
 
@@ -9600,8 +9600,8 @@ fn static_column(
         h.finish() as usize
     };
     let body: AnyElement = match list {
-        None => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Yükleniyor…")).into_any_element(),
-        Some(list) if list.is_empty() => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Boş")).into_any_element(),
+        None => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Loading…")).into_any_element(),
+        Some(list) if list.is_empty() => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Empty")).into_any_element(),
         Some(list) => {
             let n = list.len();
             let pal = *p;

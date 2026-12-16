@@ -225,7 +225,7 @@ impl Preview {
                 .hover(|s| s.bg(p.pressed))
                 .cursor_pointer()
                 .text_sm()
-                .child(t!("Hash hesapla (MD5, SHA…)"))
+                .child(t!("Calculate hash (MD5, SHA…)"))
                 .on_click(cx.listener(move |this, _, _, cx| crate::properties_view::open_hashes(path2.clone(), this.images.clone(), cx)))
                 .into_any_element(),
         )

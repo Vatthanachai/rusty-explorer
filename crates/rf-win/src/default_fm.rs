@@ -70,7 +70,7 @@ pub fn register_app(exe: &str, classes_root: &str) -> anyhow::Result<()> {
     let caps_path = format!(r"{root}\rusty-explorer\Capabilities");
     let caps = CURRENT_USER.create(&caps_path)?;
     caps.set_string("ApplicationName", "Rusty Explorer")?;
-    caps.set_string("ApplicationDescription", crate::tr::tr("Hızlı dosya yöneticisi"))?;
+    caps.set_string("ApplicationDescription", crate::tr::tr("Fast file manager"))?;
     let fa = caps.create("FileAssociations")?;
     for e in ARCHIVE_EXTS {
         fa.set_string(e, PROGID)?;
@@ -97,7 +97,7 @@ fn unregister_app(classes_root: &str) {
 /// True when the archive app registration points at `exe`.
 /// The archives' type name as Windows shows it, in the interface's language.
 fn type_name() -> &'static str {
-    crate::tr::tr("Sıkıştırılmış arşiv")
+    crate::tr::tr("Compressed archive")
 }
 
 fn app_registered(exe: &str, classes_root: &str) -> bool {

@@ -93,12 +93,12 @@ impl Viewer for FontViewer {
         self.view = Some(cx.new(|cx| {
             let task = cx.background_spawn(async move {
                 let data = super::read_whole(&path)?;
-                let info = read_info(&data).ok_or_else(|| crate::t!("Yazı tipi okunamadı").to_string())?;
+                let info = read_info(&data).ok_or_else(|| crate::t!("Couldn't read the font").to_string())?;
                 // DirectWrite (Windows' font reader, not our code) loads and draws the font in the look helper first: a font that
                 // makes it crash or hang ends the helper, not DirectLook (hardening plan, item 3)
                 match crate::look_proc::font_check(&path, &data) {
                     crate::look_proc::FontCheck::Passed | crate::look_proc::FontCheck::NoHelper => {}
-                    crate::look_proc::FontCheck::Unreadable => return Err(crate::t!("Yazı tipi okunamadı").to_string()),
+                    crate::look_proc::FontCheck::Unreadable => return Err(crate::t!("Couldn't read the font").to_string()),
                     crate::look_proc::FontCheck::Refused => {
                         return Err(crate::t!("Windows' font reader stopped on this file; it may be damaged.").to_string());
                     }
@@ -131,7 +131,7 @@ impl Render for FontView {
         let info = match &self.info {
             Some(Ok(info)) => info,
             Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
-            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Açılıyor…")).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Opening…")).into_any_element(),
         };
         let mut col = v_flex()
             .gap_3()
@@ -139,7 +139,7 @@ impl Render for FontView {
                 v_flex()
                     .gap_1()
                     .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(info.family.clone()))
-                    .child(div().text_sm().text_color(p.text_secondary).child(format!("{} · {} {}", info.style, info.glyphs, crate::t!("glif")))),
+                    .child(div().text_sm().text_color(p.text_secondary).child(format!("{} · {} {}", info.style, info.glyphs, crate::t!("glyphs")))),
             )
             .child(
                 div()

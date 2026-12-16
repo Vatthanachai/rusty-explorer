@@ -105,11 +105,11 @@ impl Part {
     /// What the part is called in a sentence ("... holds off: Windows tuşu, Alt+Tab").
     pub fn label(self) -> &'static str {
         match self {
-            Part::Desktop => t!("masaüstü"),
-            Part::Taskbar => t!("görev çubuğunu gizleme"),
-            Part::WinKey => t!("Windows tuşu"),
+            Part::Desktop => t!("desktop"),
+            Part::Taskbar => t!("hiding the taskbar"),
+            Part::WinKey => t!("Windows key"),
             Part::Switcher => t!("Alt+Tab"),
-            Part::TrayHost => t!("tepsi simgeleri"),
+            Part::TrayHost => t!("tray icons"),
         }
     }
 }
@@ -162,38 +162,38 @@ pub fn held_off_line(s: &Settings) -> Option<String> {
         return None;
     }
     let labels: Vec<&str> = held.iter().map(|p| p.label()).collect();
-    Some(format!("{} {}", t!("Ayar dosyası şunları kapalı tutuyor, bu yüzden çalışmıyor:"), labels.join(", ")))
+    Some(format!("{} {}", t!("The settings file holds these off, so they are not running:"), labels.join(", ")))
 }
 
 // ---------------------------------------------------------------- the texts of the one switch
 
 pub fn switch_title() -> &'static str {
-    t!("rustyfiles Dock'unu kullan")
+    t!("Use the rustyfiles Dock")
 }
 
 /// What the one switch does, one short line each (the Settings search reads it, so the old names are in it: masaüstü, görev çubuğu,
 /// tepsi, Windows tuşu, Alt+Tab).
 pub fn switch_description() -> &'static str {
-    t!("Başlat, arama ve denetim merkeziyle ekranın altında üç yüzen ada.\nKendi masaüstümüz (duvar kâğıdı ve simgeler), Explorer'ınkinin üstünde.\nProgramların tepsi simgeleri Dock'ta.\nDock çalıştığı sürece Windows görev çubuğu gizlenir; Dock durunca geri gelir.\nWindows tuşu ve Alt+Tab, Windows'unkini değil rustyfiles'ınkini açar.")
+    t!("Three floating islands at the bottom of the screen, with Start, search and the control centre.\nOur own desktop (wallpaper and icons), over Explorer's.\nThe programs' tray icons are in the Dock.\nWhile the Dock runs, Windows' taskbar is hidden; it comes back when the Dock stops.\nThe Windows key and Alt+Tab open rustyfiles' Start and switcher, not Windows'.")
 }
 
 /// The warning about the keyboard hook, under the switch.
 pub fn keyboard_warning() -> &'static str {
-    t!("Windows tuşu ve Alt+Tab için klavye, sistem genelinde bir kancayla dinlenir; yalnızca Windows tuşuna tek başına basmaya (ve Windows tuşuyla E ya da D'ye) ve Alt+Tab'a (açıkken Sekme, oklar, Enter, Esc ve Alt'ı bırakmaya da) bakılır, başka hiçbir tuşu saklamaz, kaydetmez ya da başka yere göndermez. Windows'un kendi Başlat menüsü ve öndeki programın menü çubuğu açılmasın diye tek bir görünmez, hiçbir şey yapmayan tuş gönderilir. Explorer kabuk değilken Win+E bir rustyfiles penceresi açar, Win+D masaüstünü gösterir; Windows tuşlu diğer kısayollara dokunulmaz. rustyfiles durursa ya da takılırsa Windows eski davranışına döner.")
+    t!("For the Windows key and Alt+Tab the keyboard is listened to with a system-wide hook; it only looks at the Windows key pressed alone (and the Windows key with E or D) and at Alt+Tab (and, while the switcher is open, Tab, the arrows, Enter, Esc and releasing Alt), and does not keep, record or forward any other key. So that Windows' own Start menu and the foreground program's menu bar do not open, one invisible key that does nothing is sent. While Explorer is not the shell, Win+E opens a rustyfiles window and Win+D shows the desktop; other shortcuts with the Windows key are left alone. If rustyfiles stops or hangs, Windows goes back to its old behaviour.")
 }
 
 /// The warning about the taskbar, under the switch.
 pub fn taskbar_warning() -> &'static str {
-    t!("Windows'un hiçbir görev çubuğu ayarı değiştirilmez. Görev çubuğu, Dock durunca geri gelir. Dock beklenmedik biçimde ölürse küçük bir yardımcı program (rustyfiles-shellguard.exe) onu bir iki saniye içinde geri getirir; yardımcı çalışmıyorsa görev çubuğu hiç gizlenmez.")
+    t!("No Windows taskbar setting is changed. The taskbar comes back when the Dock stops. If the Dock dies unexpectedly, a small helper program (rustyfiles-shellguard.exe) brings it back within a second or two; if the helper is not running, the taskbar is not hidden at all.")
 }
 
 /// The line on the Masaüstü page: the desktop has no switch of its own.
 pub fn desktop_comes_with_the_dock() -> &'static str {
-    t!("Masaüstü Dock'la birlikte gelir: açıp kapatmak için Dock sayfasındaki Dock anahtarı kullanılır. Burada yalnızca masaüstünün kendi seçimleri vardır.")
+    t!("The desktop comes with the Dock: turn it on or off with the Dock switch on the Dock page. Only the desktop's own choices are here.")
 }
 
 pub fn clear_button() -> &'static str {
-    t!("Hepsini aç")
+    t!("Turn all on")
 }
 
 // ---------------------------------------------------------------- a part that could not start
@@ -235,17 +235,17 @@ impl Why {
     /// The one honest line for a part that could not start. It always says the rest keep running.
     pub fn line(self, part: Part) -> String {
         let what = match (self, part) {
-            (Why::GuardMissing, _) => t!("Görev çubuğu gizlenemedi: rustyfiles-shellguard.exe program dosyasının yanında bulunamadı."),
-            (Why::GuardNotConfirmed, _) => t!("Görev çubuğu gizlenemedi: yardımcı program (rustyfiles-shellguard.exe) çalıştığını bildirmedi."),
-            (Why::GuardLost, _) => t!("Görev çubuğu geri getirildi: yardımcı program (rustyfiles-shellguard.exe) durdu."),
-            (Why::RecordNotSaved, _) => t!("Görev çubuğu gizlenemedi: geri getirme kaydı yazılamadığı için hiçbir şey gizlenmez."),
-            (Why::HookRefused, _) => t!("Windows tuşu ve Alt+Tab çalışmıyor: Windows klavye kancasını vermedi."),
-            (Why::NotStarted, Part::Desktop) => t!("Masaüstü başlatılamadı."),
-            (Why::NotStarted, Part::Taskbar) => t!("Görev çubuğunu gizleme başlatılamadı."),
-            (Why::NotStarted, Part::WinKey | Part::Switcher) => t!("Windows tuşu ve Alt+Tab başlatılamadı."),
-            (Why::NotStarted, Part::TrayHost) => t!("Tepsi simgeleri toplanamıyor: tepsi penceresi kurulamadı."),
+            (Why::GuardMissing, _) => t!("The taskbar could not be hidden: rustyfiles-shellguard.exe was not found next to the program."),
+            (Why::GuardNotConfirmed, _) => t!("The taskbar could not be hidden: the helper program (rustyfiles-shellguard.exe) did not confirm that it is running."),
+            (Why::GuardLost, _) => t!("The taskbar was brought back: the helper program (rustyfiles-shellguard.exe) stopped."),
+            (Why::RecordNotSaved, _) => t!("The taskbar could not be hidden: the restore record could not be written, so nothing is hidden."),
+            (Why::HookRefused, _) => t!("The Windows key and Alt+Tab are not working: Windows refused the keyboard hook."),
+            (Why::NotStarted, Part::Desktop) => t!("The desktop could not be started."),
+            (Why::NotStarted, Part::Taskbar) => t!("Hiding the taskbar could not be started."),
+            (Why::NotStarted, Part::WinKey | Part::Switcher) => t!("The Windows key and Alt+Tab could not be started."),
+            (Why::NotStarted, Part::TrayHost) => t!("Tray icons cannot be collected: the tray window could not be set up."),
         };
-        format!("{what} {}", t!("Diğer parçalar çalışmaya devam ediyor."))
+        format!("{what} {}", t!("The other parts keep running."))
     }
 }
 

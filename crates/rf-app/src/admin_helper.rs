@@ -57,13 +57,13 @@ enum Outcome {
 
 fn words(o: Outcome) -> SharedString {
     match o {
-        Outcome::Ready => t!("Hazır: yardımcı yönetici izniyle çalışıyor."),
-        Outcome::Limited => t!("Bu hesap yönetici değil: yardımcı kuruldu ama yönetici izni olmadan çalışıyor."),
-        Outcome::Declined => t!("Windows izin vermedi; hiçbir şey değişmedi."),
-        Outcome::Missing => t!("Yardımcı program uygulamanın yanında bulunamadı."),
-        Outcome::Failed => t!("Yardımcı kurulamadı ya da kaldırılamadı."),
-        Outcome::Unreached => t!("Yardımcı kuruldu ama ona ulaşılamadı."),
-        Outcome::Removed => t!("Kapatıldı; yardımcı ve görevi kaldırıldı."),
+        Outcome::Ready => t!("Ready: the helper runs with administrator rights."),
+        Outcome::Limited => t!("This account is not an administrator: the helper is set up but runs without administrator rights."),
+        Outcome::Declined => t!("Windows did not give the permission; nothing changed."),
+        Outcome::Missing => t!("The helper program was not found beside the app."),
+        Outcome::Failed => t!("The helper could not be set up or removed."),
+        Outcome::Unreached => t!("The helper was set up but could not be reached."),
+        Outcome::Removed => t!("Turned off; the helper and its task were removed."),
     }
     .into()
 }

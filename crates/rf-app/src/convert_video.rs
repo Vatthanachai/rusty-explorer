@@ -117,11 +117,11 @@ fn run_helper(job: &VideoJob, cancel: &AtomicBool, progress: &dyn Fn(u32)) -> an
             Ok(Line::Failed(why)) => break Err(anyhow::anyhow!("{why}")),
             Err(RecvTimeoutError::Timeout) => {
                 if last_heard.elapsed() > SILENCE {
-                    break Err(anyhow::anyhow!("{}", t!("Dönüştürücü yanıt vermedi ve sonlandırıldı")));
+                    break Err(anyhow::anyhow!("{}", t!("The converter stopped responding and was ended")));
                 }
             }
             // the output closed with no word of the end: the helper crashed (a driver, a decoder)
-            Err(RecvTimeoutError::Disconnected) => break Err(anyhow::anyhow!("{}", t!("Dönüştürücü beklenmedik biçimde kapandı"))),
+            Err(RecvTimeoutError::Disconnected) => break Err(anyhow::anyhow!("{}", t!("The converter closed unexpectedly"))),
         }
     };
     if outcome.is_err() {
@@ -178,9 +178,9 @@ pub fn targets(items: &[PathBuf]) -> Vec<VideoTarget> {
 /// The name of a target in the menu: the formats' own names, and the pictures and the sound said in the interface's language.
 fn label(target: VideoTarget) -> String {
     match target {
-        VideoTarget::FramePng => t!("PNG (bir kare)").to_string(),
-        VideoTarget::FrameJpeg => t!("JPEG (bir kare)").to_string(),
-        VideoTarget::Gif => t!("GIF (animasyon)").to_string(),
+        VideoTarget::FramePng => t!("PNG (one frame)").to_string(),
+        VideoTarget::FrameJpeg => t!("JPEG (one frame)").to_string(),
+        VideoTarget::Gif => t!("GIF (animation)").to_string(),
         other => other.label().to_string(),
     }
 }
@@ -213,7 +213,7 @@ pub fn menu(items: &[PathBuf], targets: &[VideoTarget]) -> Vec<Item> {
         })
         .collect();
     rows.push(Item::Separator);
-    rows.push(Item::action(t!("Shift+tık: seçenekler"), MenuIcon::None, |_, _| {}).enabled(false));
+    rows.push(Item::action(t!("Shift+click: options"), MenuIcon::None, |_, _| {}).enabled(false));
     rows
 }
 
@@ -252,30 +252,30 @@ fn options_dialog(items: Vec<PathBuf>, target: VideoTarget, window: &mut Window,
     let row = |label: &str, options: Vec<SharedString>, selected: &Rc<Cell<usize>>| Choice { label: label.to_string().into(), options, selected: selected.clone() };
     let mut choices = Vec::new();
     if matches!(target, VideoTarget::Mp4H264 | VideoTarget::Mp4Hevc | VideoTarget::FramePng | VideoTarget::FrameJpeg) {
-        let options = std::iter::once(SharedString::from(t!("Asıl boyut"))).chain(RESOLUTIONS[1..].iter().map(|r| SharedString::from(format!("{r}p")))).collect();
-        choices.push(row(&t!("Çözünürlük"), options, &res));
+        let options = std::iter::once(SharedString::from(t!("Original size"))).chain(RESOLUTIONS[1..].iter().map(|r| SharedString::from(format!("{r}p")))).collect();
+        choices.push(row(&t!("Resolution"), options, &res));
     }
     if matches!(target, VideoTarget::Mp4H264 | VideoTarget::Mp4Hevc | VideoTarget::M4a | VideoTarget::Mp3 | VideoTarget::FrameJpeg) {
-        choices.push(row(&t!("Kalite"), vec![t!("Düşük").into(), t!("Normal").into(), t!("Yüksek").into()], &quality));
+        choices.push(row(&t!("Quality"), vec![t!("Low").into(), t!("Normal").into(), t!("High").into()], &quality));
     }
     if target == VideoTarget::Gif {
-        choices.push(row(&t!("Saniyedeki kare"), GIF_FPS.iter().map(|f| SharedString::from(f.to_string())).collect(), &fps));
-        choices.push(row(&t!("En uzun kenar"), GIF_SIDES.iter().map(|s| SharedString::from(format!("{s} px"))).collect(), &side));
+        choices.push(row(&t!("Frames per second"), GIF_FPS.iter().map(|f| SharedString::from(f.to_string())).collect(), &fps));
+        choices.push(row(&t!("Longest side"), GIF_SIDES.iter().map(|s| SharedString::from(format!("{s} px"))).collect(), &side));
     }
     if target.is_frame() {
-        let options = FRAME_TIMES.iter().map(|s| SharedString::from(if *s == 0.0 { t!("İlk kare").to_string() } else { format!("{s} s") })).collect();
-        choices.push(row(&t!("Zaman"), options, &time));
+        let options = FRAME_TIMES.iter().map(|s| SharedString::from(if *s == 0.0 { t!("First frame").to_string() } else { format!("{s} s") })).collect();
+        choices.push(row(&t!("Time"), options, &time));
     }
-    let title = t!("{format} biçimine dönüştür").replace("{format}", &label(target));
-    let message = format!("{}: {}", t!("Seçili"), crate::i18n::items(items.len()));
-    let go = Button::new(t!("Dönüştür"), Kind::Primary, move |_, _, cx| {
+    let title = t!("Convert to {format}").replace("{format}", &label(target));
+    let message = format!("{}: {}", t!("Selected"), crate::i18n::items(items.len()));
+    let go = Button::new(t!("Convert"), Kind::Primary, move |_, _, cx| {
         if keep.get() {
             crate::convert_defaults::save(cx, &key, &[&res, &quality, &fps, &side, &time]);
         }
         crate::status_center::convert_videos(cx, items.clone(), target, options_from_rows(res.get(), quality.get(), fps.get(), side.get(), time.get()));
         Ok(())
     });
-    let cancel = Button::new(t!("İptal"), Kind::Normal, |_, _, _| Ok(()));
+    let cancel = Button::new(t!("Cancel"), Kind::Normal, |_, _, _| Ok(()));
     crate::prompt::show_with_checks(title, Some(message), choices, vec![check], vec![go, cancel], reset, window, cx);
 }
 

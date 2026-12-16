@@ -75,9 +75,9 @@ impl DesktopView {
     /// Tells the user why something was not done.
     pub(super) fn refuse(&mut self, why: Refusal, cx: &mut Context<Self>) {
         let text = match why {
-            Refusal::ReadOnly => t!("Bu işlem salt okunur önizlemede kapalı"),
-            Refusal::NotYours => t!("Ortak masaüstü ve sistem öğeleri burada değiştirilmez"),
-            Refusal::RealBin => t!("Deneme masaüstünde gerçek Geri Dönüşüm Kutusu boşaltılmaz"),
+            Refusal::ReadOnly => t!("This action is turned off in the read-only preview"),
+            Refusal::NotYours => t!("Public Desktop and system items are not changed here"),
+            Refusal::RealBin => t!("A test desktop does not empty the real Recycle Bin"),
         };
         self.say(text, cx);
     }
@@ -126,13 +126,13 @@ impl DesktopView {
                     return self.open_ids(ids, cx);
                 }
                 let me = cx.entity().downgrade();
-                let what = format!("{} {}", crate::i18n::items(ids.len()), t!("aynı anda açılacak."));
+                let what = format!("{} {}", crate::i18n::items(ids.len()), t!("will all be opened at once."));
                 crate::prompt::show(
-                    t!("Öğeler açılsın mı?"),
+                    t!("Open these items?"),
                     Some(what),
                     None,
                     vec![
-                        crate::prompt::Button::new(t!("Aç"), crate::prompt::Kind::Primary, move |_, _, cx| {
+                        crate::prompt::Button::new(t!("Open"), crate::prompt::Kind::Primary, move |_, _, cx| {
                             let _ = me.update(cx, |v, cx| v.open_ids(ids.clone(), cx));
                             Ok(())
                         }),
@@ -157,7 +157,7 @@ impl DesktopView {
             self.open_item(id, cx);
         }
         if windows > policy::MAX_FOLDER_WINDOWS {
-            self.say(t!("Yalnızca ilk 8 klasör açıldı"), cx);
+            self.say(t!("Only the first 8 folders were opened"), cx);
         }
     }
 
@@ -287,7 +287,7 @@ impl DesktopView {
             return;
         }
         if self.under_public(&paths) {
-            self.say(t!("Ortak masaüstü ve sistem öğeleri burada değiştirilmez"), cx);
+            self.say(t!("Public Desktop and system items are not changed here"), cx);
             return;
         }
         // (the Recycle Bin switched off in Settings: every delete is permanent, issue 458)
@@ -303,16 +303,16 @@ impl DesktopView {
         }
         let what = if paths.len() == 1 { format!("\"{}\"", rf_core::history::display_name(&paths[0])) } else { crate::i18n::items(paths.len()) };
         let (title, msg) = if permanent {
-            (t!("Kalıcı olarak silinsin mi?"), format!("{what} {}", t!("geri alınamayacak şekilde silinecek.")))
+            (t!("Delete permanently?"), format!("{what} {}", t!("will be deleted and can't be recovered.")))
         } else {
-            (t!("Geri dönüşüm kutusuna taşınsın mı?"), format!("{what} {}", t!("geri dönüşüm kutusuna taşınacak.")))
+            (t!("Move to the Recycle Bin?"), format!("{what} {}", t!("will be moved to the Recycle Bin.")))
         };
         crate::prompt::show(
             title,
             Some(msg),
             None,
             vec![
-                crate::prompt::Button::new(t!("Sil"), if permanent { crate::prompt::Kind::Danger } else { crate::prompt::Kind::Primary }, move |_, _, cx| {
+                crate::prompt::Button::new(t!("Delete"), if permanent { crate::prompt::Kind::Danger } else { crate::prompt::Kind::Primary }, move |_, _, cx| {
                     crate::status_center::delete(cx, paths.clone(), permanent);
                     Ok(())
                 }),
@@ -331,7 +331,7 @@ impl DesktopView {
         }
         let Some(dir) = self.backend.as_ref().and_then(|b| b.target_dir()) else { return };
         // (named in the interface language, as in a folder window)
-        let name = if folder { t!("Yeni klasör") } else { t!("Yeni metin belgesi") }.to_string();
+        let name = if folder { t!("New folder") } else { t!("New text document") }.to_string();
         // (made from the menu: next to where the right click was; from the keyboard: the first free cell)
         let at = self.take_menu_point(via);
         let task = cx.background_spawn(async move { if folder { fileops::new_folder(&dir, &name) } else { fileops::new_text_file(&dir, &name) } });
@@ -351,7 +351,7 @@ impl DesktopView {
                 }
                 Err(e) => {
                     log::warn!("desktop new item: {e:#}");
-                    let text = format!("{}: {e:#}", t!("Yeni öğe oluşturulamadı"));
+                    let text = format!("{}: {e:#}", t!("The new item could not be created"));
                     let _ = this.update(cx, |v, cx| v.say(&text, cx));
                 }
             }
@@ -419,12 +419,12 @@ impl DesktopView {
             Check::Refuse(problem) => {
                 let why = match problem {
                     Problem::Empty => return cx.notify(),
-                    Problem::Characters => t!("Dosya adı şu karakterleri içeremez: \\ / : * ? \" < > | ve nokta ile bitemez."),
-                    Problem::Reserved => t!("Bu ad Windows tarafından ayrılmıştır; başka bir ad deneyin."),
-                    Problem::TooLong => t!("Ad çok uzun (en çok 255 karakter)."),
-                    Problem::Taken => t!("Bu adda bir öğe zaten var. Başka bir ad deneyin."),
+                    Problem::Characters => t!("A file name can't contain any of these characters: \\ / : * ? \" < > | and can't end with a period."),
+                    Problem::Reserved => t!("Windows reserves this name; try another one."),
+                    Problem::TooLong => t!("The name is too long (255 characters at most)."),
+                    Problem::Taken => t!("An item with this name already exists. Try another name."),
                 };
-                crate::prompt::notice(t!("Yeniden adlandır"), format!("{}\n\n{why}", typed.trim()), window, cx);
+                crate::prompt::notice(t!("Rename"), format!("{}\n\n{why}", typed.trim()), window, cx);
             }
             Check::Rename(new_name) => self.do_rename(r, new_name, window, cx),
         }
@@ -436,8 +436,8 @@ impl DesktopView {
         let warn = cx.global::<crate::settings::Settings>().warn_extension_change && rename_check::changes_extension(&r.old, &new_name, r.is_dir);
         // Explorer-style warning when a file's extension changes, as a dialog of our own over the desktop
         let confirm = if warn {
-            let msg = t!("Dosya adı uzantısını değiştirirseniz dosya kullanılamaz hale gelebilir. Değiştirmek istediğinizden emin misiniz?").to_string();
-            Some(crate::prompt::ask(t!("Dosya adı uzantısı"), msg, window, cx))
+            let msg = t!("If you change a file name extension, the file might become unusable. Are you sure you want to change it?").to_string();
+            Some(crate::prompt::ask(t!("File name extension"), msg, window, cx))
         } else {
             None
         };
@@ -473,7 +473,7 @@ impl DesktopView {
                 Ok(false) => {}
                 Err(e) => {
                     log::warn!("desktop rename: {e:#}");
-                    let text = format!("{}: {e:#}", t!("Yeniden adlandırılamadı"));
+                    let text = format!("{}: {e:#}", t!("Could not rename"));
                     let _ = this.update(cx, |v, cx| v.say(&text, cx));
                 }
             }
@@ -501,7 +501,7 @@ impl DesktopView {
         }
         // with auto arrange on the arrangement decides where an icon stands: it does not land where it is put down
         if self.store.get().auto_arrange {
-            self.say(t!("Otomatik düzenleme açıkken simgeler taşınamaz"), cx);
+            self.say(t!("Icons cannot be moved while auto arrange is on"), cx);
             return;
         }
         self.touch_layout();
@@ -700,7 +700,7 @@ fn give_to_program(program: PathBuf, files: Vec<PathBuf>, rules: FolderRules, cx
         }
         Outcome::Failed(why) => {
             log::warn!("desktop: could not hand the files to the program: {why}");
-            let _ = this.update(cx, |v, cx| v.say(t!("Program başlatılamadı. Yönetici izni gerekiyor olabilir."), cx));
+            let _ = this.update(cx, |v, cx| v.say(t!("The program could not be started. It may need administrator rights."), cx));
         }
     })
     .detach();

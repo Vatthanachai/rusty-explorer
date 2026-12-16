@@ -320,7 +320,7 @@ impl DesktopView {
     fn leave_window_with_the_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(d) = self.drag.take() else { return };
         if self.read_only() {
-            self.say(crate::t!("Dosyalar salt okunur önizlemeden sürüklenip çıkarılamaz"), cx);
+            self.say(crate::t!("Files cannot be dragged out of the read-only preview"), cx);
             return;
         }
         let paths = self.paths_of(&d.ids);
@@ -393,7 +393,7 @@ impl DesktopView {
     fn move_icons_across(&mut self, d: &Drag, to: usize, cx: &mut Context<Self>) {
         let Some(b) = self.backend.clone() else { return };
         if self.store.get().auto_arrange {
-            return self.say(crate::t!("Otomatik düzenleme açıkken simgeler taşınamaz"), cx);
+            return self.say(crate::t!("Icons cannot be moved while auto arrange is on"), cx);
         }
         let delta = (d.cur.0 - d.start.0, d.cur.1 - d.start.1);
         let items: Vec<(ItemId, (i32, i32))> = d.ids.iter().filter_map(|i| self.cell_rect_of(i).map(|r| (i.clone(), (r.left, r.top)))).collect();

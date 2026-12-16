@@ -62,10 +62,11 @@ some of them on purpose. A pull request that reads any of these:
 
 ## Texts in the interface
 
-The interface is written in Turkish and shown in 49 languages. A new text goes through
-`t!("...")` with its Turkish wording, plus its English in `crates/rf-app/src/i18n_en.rs`; if you
-don't know Turkish, write the English and say so in the PR: the maintainer words the Turkish and
-runs the translations for the other languages (`scripts/i18n_*.py`).
+The interface was first written in Turkish and is shown in 49 languages. A new text goes through
+`t!("...")` with its English wording, plus a `("Turkish", "English")` row in
+`crates/rf-app/src/i18n_en.rs`, whose Turkish text the translations are filed under; if you don't
+know Turkish, write the English in both places and say so in the PR: the maintainer words the
+Turkish and runs the translations for the other languages (`scripts/i18n_*.py`).
 
 ## License
 

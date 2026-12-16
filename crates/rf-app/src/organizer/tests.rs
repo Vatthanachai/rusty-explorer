@@ -4,7 +4,7 @@ use rf_core::organize::store::RulesFile;
 use rf_core::organize::{Action, Condition, FileKind, ProtectedPaths};
 use std::path::{Path, PathBuf};
 
-/// Every user-facing Turkish text of the engine and the runner (marked `T!("...")` / `tx("...")`
+/// Every user-facing text of the engine and the runner (marked `T!("...")` / `tx("...")`
 /// there) has its English pair, so nothing shows up untranslated.
 #[test]
 fn the_texts_of_the_lower_crates_have_english_pairs() {
@@ -15,7 +15,7 @@ fn the_texts_of_the_lower_crates_have_english_pairs() {
         (include_str!("../../../rf-core/src/organize/summary.rs"), "T!(\""),
         (include_str!("../../../rf-win/src/organize.rs"), "tx(\""),
     ];
-    let have: std::collections::HashSet<&str> = crate::i18n_en::EN.iter().map(|(tr, _)| *tr).collect();
+
     let mut checked = 0;
     for (src, marker) in sources {
         let code = src.split("#[cfg(test)]").next().unwrap();
@@ -30,7 +30,7 @@ fn the_texts_of_the_lower_crates_have_english_pairs() {
             }
             if after[end + 1..].starts_with(')') {
                 let key = after[..end].replace("\\\"", "\"").replace("\\\\", "\\");
-                assert!(have.contains(key.as_str()), "no English pair for {key:?}");
+                assert!(crate::i18n::knows(&key), "no English pair for {key:?}");
                 checked += 1;
             }
             rest = &after[end..];
@@ -250,4 +250,27 @@ fn skipped_files_are_named_by_reason() {
     assert!(lines[0].contains("a.zip, b.zip, d.zip +2"), "{lines:?}");
     assert!(lines[1].contains("c.txt"), "{lines:?}");
     assert!(super::skipped_lines(&[]).is_empty());
+}
+
+/// The engine writes a rule's words in English and the app's table gives their Turkish: the pieces still make a Turkish sentence
+/// in Turkish order (the engine's own tests read the English since its texts became English keys).
+#[test]
+fn a_rule_reads_as_a_turkish_sentence() {
+    use rf_core::organize::{Cmp, NameOp, Rule, TimeField};
+    let r = Rule {
+        conditions: vec![
+            Condition::Name { op: NameOp::StartsWith, text: " IMG ".into() },
+            Condition::Size { cmp: Cmp::Greater, bytes: 5 * 1024 * 1024 },
+            Condition::Age { field: TimeField::Modified, cmp: Cmp::Greater, days: 30 },
+        ],
+        action: Action::Recycle,
+        ..Rule::default()
+    };
+    let turkish = |s: &'static str| crate::i18n::turkish(s).to_string();
+    assert_eq!(
+        rf_core::organize::summary::summary(&r, &turkish, None),
+        "adı “IMG” ile başlayan ve boyutu 5 MB'den büyük olan ve değiştirilme tarihi 30 günden eski olan dosyalar → Geri Dönüşüm Kutusu'na gönder"
+    );
+    let r = Rule { conditions: vec![Condition::Kind { kinds: vec![FileKind::Audio] }], action: Action::Recycle, ..Rule::default() };
+    assert_eq!(rf_core::organize::summary::summary(&r, &turkish, None), "türü ses olan dosyalar → Geri Dönüşüm Kutusu'na gönder");
 }

@@ -90,7 +90,7 @@ fn mb(bytes: u64) -> String {
 
 /// 2330750 → "2.330.750" (Turkish) / "2,330,750".
 pub(crate) fn count(n: u64) -> String {
-    let sep = if crate::i18n::t("1.000 dosya").starts_with("1.000") { '.' } else { ',' };
+    let sep = if crate::i18n::t("1,000 files").starts_with("1.000") { '.' } else { ',' };
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {
@@ -109,18 +109,18 @@ fn times(slow: f64, fast: f64) -> String {
 
 fn test_label(t: OpenTest) -> &'static str {
     match t {
-        OpenTest::Start => t!("Açılış (boş klasör)"),
-        OpenTest::Files1k => t!("1.000 dosya"),
-        OpenTest::Files10k => t!("10.000 dosya"),
-        OpenTest::Files100k => t!("100.000 dosya"),
-        OpenTest::Images => t!("2.000 resim"),
+        OpenTest::Start => t!("Start (empty folder)"),
+        OpenTest::Files1k => t!("1,000 files"),
+        OpenTest::Files10k => t!("10,000 files"),
+        OpenTest::Files100k => t!("100,000 files"),
+        OpenTest::Images => t!("2,000 pictures"),
     }
 }
 
 fn app_label(k: AppKind) -> &'static str {
     match k {
         AppKind::Rustyfiles => "Rusty Explorer",
-        AppKind::Explorer => t!("Dosya Gezgini"),
+        AppKind::Explorer => t!("File Explorer"),
         AppKind::Files => "Files",
         AppKind::FilePilot => "File Pilot",
         AppKind::Arke => "Arke",
@@ -267,11 +267,11 @@ fn summary_text(r: &Results) -> String {
     let any_shared = r.open.iter().filter(|o| matches!(o.test, OpenTest::Files100k | OpenTest::Start)).any(|o| o.apps.iter().any(|a| a.median().is_some_and(|m| m.shared)));
     if let Some(v) = &r.engines.copy_small {
         if let (Some(a), Some(b)) = (v.ours_ms, v.windows_ms) {
-            lines.push(format!("{}: Rusty Explorer {} · Windows {}", t!("10.000 küçük dosya kopyalama"), ms(a), ms(b)));
+            lines.push(format!("{}: Rusty Explorer {} · Windows {}", t!("Copying 10,000 small files"), ms(a), ms(b)));
         }
     }
     if any_shared {
-        lines.push(format!("* {}", t!("uygulama zaten çalışıyordu (sıfırdan açılış değil)")));
+        lines.push(format!("* {}", t!("the app was already running (not a start from scratch)")));
     }
     lines.join("\n")
 }
@@ -289,11 +289,11 @@ fn esc(s: &str) -> String {
 /// The first line of the card's headline: what was opened.
 fn folder_phrase(t: OpenTest) -> &'static str {
     match t {
-        OpenTest::Start => t!("Boş bir klasörü"),
-        OpenTest::Files1k => t!("1.000 dosyalık bir klasörü"),
-        OpenTest::Files10k => t!("10.000 dosyalık bir klasörü"),
-        OpenTest::Files100k => t!("100.000 dosyalık bir klasörü"),
-        OpenTest::Images => t!("2.000 resimli bir klasörü"),
+        OpenTest::Start => t!("Opens an empty folder"),
+        OpenTest::Files1k => t!("Opens a 1,000-file folder"),
+        OpenTest::Files10k => t!("Opens a 10,000-file folder"),
+        OpenTest::Files100k => t!("Opens a 100,000-file folder"),
+        OpenTest::Images => t!("Opens a folder of 2,000 pictures"),
     }
 }
 
@@ -357,16 +357,16 @@ fn card_svg(r: &Results) -> String {
 "##,
         crate::brand::wordmark_nested(m as f32, 46.0, 50.0, INK),
         w - m,
-        esc(t!("Bilgisayarımdaki hız testi")),
+        esc(t!("Speed test on my PC")),
         w - m,
         esc(&machine_line(&r.machine)),
     );
 
     // the headline, in words: what was opened, and how it went against File Explorer
     let second = match (ours, explorer) {
-        (Some(a), Some(b)) if b > a * 1.05 => with_accent(t!("Dosya Gezgini'nden {x} hızlı açar"), &times(b, a), GREEN),
-        (Some(_), Some(_)) => esc(t!("Dosya Gezgini kadar hızlı açar")),
-        (Some(a), None) => with_accent(t!("{x} içinde açar"), &ms(a), GREEN),
+        (Some(a), Some(b)) if b > a * 1.05 => with_accent(t!("{x} faster than File Explorer"), &times(b, a), GREEN),
+        (Some(_), Some(_)) => esc(t!("as fast as File Explorer")),
+        (Some(a), None) => with_accent(t!("in {x}"), &ms(a), GREEN),
         _ => String::new(),
     };
     s.push_str(&format!(
@@ -381,7 +381,7 @@ fn card_svg(r: &Results) -> String {
     let (lx, bx, bw) = (m, m + 200.0, w - 2.0 * m - 200.0 - 110.0);
     s.push_str(&format!(
         r##"<text x="{m}" y="316" {BODY} font-size="16" fill="{FAINT}">{}</text>"##,
-        esc(&format!("{} · {} · {}", t!("Klasörün açılması, gerçek hızda"), test_label(test), t!("kısa olan daha iyi")))
+        esc(&format!("{} · {} · {}", t!("Opening a folder, at real speed"), test_label(test), t!("shorter is better")))
     ));
     for (i, (app, v, shared)) in keep.iter().enumerate() {
         let y = 334.0 + i as f64 * 30.0;
@@ -412,11 +412,11 @@ fn card_svg(r: &Results) -> String {
         times: String,
     }
     let mut cells: Vec<Cell> = Vec::new();
-    for (v, what) in [(&r.engines.copy_small, t!("10.000 küçük dosya kopyalama")), (&r.engines.unzip, t!("ZIP çıkarma: 10.000 dosya"))] {
+    for (v, what) in [(&r.engines.copy_small, t!("Copying 10,000 small files")), (&r.engines.unzip, t!("Extracting a ZIP: 10,000 files"))] {
         if let Some(v) = v
             && let (Some(a), Some(b)) = (v.ours_ms, v.windows_ms)
         {
-            cells.push(Cell { big: times(b, a), word: t!("daha hızlı"), what: what.to_string(), times: format!("Rusty Explorer {} · Windows {}", ms(a), ms(b)) });
+            cells.push(Cell { big: times(b, a), word: t!("faster"), what: what.to_string(), times: format!("Rusty Explorer {} · Windows {}", ms(a), ms(b)) });
         }
     }
     // the memory with that folder open, when it is less than File Explorer's (Task Manager's figure)
@@ -427,7 +427,7 @@ fn card_svg(r: &Results) -> String {
         cells.push(Cell {
             big: mb(a),
             word: "",
-            what: t!("bellek, klasör açıkken").to_string(),
+            what: t!("memory with the folder open").to_string(),
             times: format!("{} {}", app_label(AppKind::Explorer), mb(b)),
         });
     }
@@ -465,7 +465,7 @@ fn card_svg(r: &Results) -> String {
     }
 
     // the footer
-    let shared_note = if keep.iter().any(|x| x.2) { format!(" · * {}", t!("uygulama zaten çalışıyordu (sıfırdan açılış değil)")) } else { String::new() };
+    let shared_note = if keep.iter().any(|x| x.2) { format!(" · * {}", t!("the app was already running (not a start from scratch)")) } else { String::new() };
     // the program's name, not rustyfiles.com: that site is the original project's, not where this build comes from
     s.push_str(&format!(
         r##"<text x="{m}" y="{}" {HEAD} font-size="20" fill="{GREEN}">{}</text><text x="{}" y="{}" {BODY} font-size="14" fill="{FAINT}" text-anchor="end">{}{}</text></svg>"##,
@@ -473,7 +473,7 @@ fn card_svg(r: &Results) -> String {
         esc(crate::i18n::NAME),
         w - m,
         h - 34.0,
-        esc(t!("Kendi bildirdiği sonuç · ücretsiz ve açık kaynak · Windows")),
+        esc(t!("Self-reported result · free and open source · Windows")),
         esc(&shared_note),
     ));
     s
@@ -509,11 +509,11 @@ fn copy_picture(window: &Window, cx: &mut App) {
                 let path = crate::bench::bench_dir().join("rusty-explorer-speed-test.png");
                 let _ = std::fs::write(&path, &pic.png);
                 let ok = owner.is_some_and(|h| rf_win::clipboard::set_image(windows::Win32::Foundation::HWND(h as *mut _), pic.width, pic.height, &pic.rgba, &pic.png).is_ok());
-                note(if ok { t!("Sonuç kartı panoya kopyalandı") } else { t!("Panoya kopyalanamadı") }, cx);
+                note(if ok { t!("Result card copied") } else { t!("Couldn't copy to the clipboard") }, cx);
             }
             Err(e) => {
                 log::warn!("bench card: {e:#}");
-                note(t!("Kart çizilemedi"), cx);
+                note(t!("Couldn't draw the card"), cx);
             }
         });
     })
@@ -532,14 +532,14 @@ fn save_picture(cx: &mut App) {
             let _ = rf_win::shell::open(&path);
         }
     });
-    note(t!("Kart İndirilenler klasörüne kaydedildi"), cx);
+    note(t!("Card saved to Downloads"), cx);
 }
 
 fn copy_text(window: &Window, cx: &mut App) {
     let _ = window;
     let Some(r) = state(cx).results.clone() else { return };
     cx.write_to_clipboard(ClipboardItem::new_string(summary_text(&r)));
-    note(t!("Sonuçlar panoya kopyalandı"), cx);
+    note(t!("Results copied"), cx);
 }
 
 // ---------------------------------------------------------------- page
@@ -578,7 +578,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     for kind in [AppKind::Explorer, AppKind::Files, AppKind::FilePilot, AppKind::Arke, AppKind::ExplorerPlusPlus, AppKind::DoubleCommander, AppKind::Sigma] {
         let here = installed.contains(&kind);
         let on = here && !st.off.contains(&kind);
-        let label = if here { app_label(kind).to_string() } else { format!("{} · {}", app_label(kind), t!("kurulu değil")) };
+        let label = if here { app_label(kind).to_string() } else { format!("{} · {}", app_label(kind), t!("not installed")) };
         chips = chips.child(chip(p, ("bench-app", kind as usize), &label, on, !here || running, move |cx| {
             let off = &mut state(cx).off;
             if !off.remove(&kind) {
@@ -587,13 +587,13 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         }));
     }
     let action = if running {
-        button("bench-stop", p, L::X, t!("Durdur"), false, |_, cx| {
+        button("bench-stop", p, L::X, t!("Stop"), false, |_, cx| {
             if let Some((_, c)) = &state(cx).running {
                 c.store(true, Ordering::Relaxed);
             }
         })
     } else {
-        button("bench-start", p, L::Play, if st.results.is_some() { t!("Yeniden çalıştır") } else { t!("Testi başlat") }, true, |_, cx| start(cx))
+        button("bench-start", p, L::Play, if st.results.is_some() { t!("Run again") } else { t!("Start the test") }, true, |_, cx| start(cx))
     };
     let mut intro = v_flex()
         .p_4()
@@ -607,20 +607,20 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Bu bilgisayarda hız testi")))
-                        .child(div().text_xs().text_color(p.text_secondary).child(if machine.is_empty() { t!("Bilgisayar okunuyor…").to_string() } else { machine })),
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Speed test on this PC")))
+                        .child(div().text_xs().text_color(p.text_secondary).child(if machine.is_empty() { t!("Reading this PC…").to_string() } else { machine })),
                 )
                 .child(action),
         )
         .child(chips)
         .child(div().text_xs().text_color(p.text_secondary).child(t!(
-            "Her uygulama aynı klasörleri sırayla açar; süre, işlemci ve bellek ölçülür. Test sırasında diğer uygulamaların pencereleri açılıp kapanır: fareye ve klavyeye dokunmayın. Yaklaşık 5–10 dakika sürer; test dosyaları ilk seferde hazırlanır (~1,3 GB, yerel uygulama verisinde)."
+            "Each app opens the same folders in turn; time, CPU and memory are measured. Other apps' windows open and close during the test: don't touch the mouse or keyboard. It takes about 5–10 minutes; the test files are made the first time (~1.3 GB, in local app data)."
         )));
     if running {
         let (frac, label) = match &st.progress {
-            Some(Progress::Step { i, n, label }) => (*i as f32 / (*n).max(1) as f32, format!("{} {i}/{n} · {label}", t!("Adım"))),
-            Some(Progress::Preparing(what, f)) => (*f * 0.05, format!("{} {what}", t!("Test dosyaları hazırlanıyor:"))),
-            None => (0.0, t!("Başlıyor…").to_string()),
+            Some(Progress::Step { i, n, label }) => (*i as f32 / (*n).max(1) as f32, format!("{} {i}/{n} · {label}", t!("Step"))),
+            Some(Progress::Preparing(what, f)) => (*f * 0.05, format!("{} {what}", t!("Preparing test files:"))),
+            None => (0.0, t!("Starting…").to_string()),
         };
         intro = intro.child(
             v_flex()
@@ -630,7 +630,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
         );
     }
     if let Some(e) = &st.error {
-        intro = intro.child(div().text_sm().text_color(p.danger).child(format!("{} {e}", t!("Test tamamlanamadı:"))));
+        intro = intro.child(div().text_sm().text_color(p.danger).child(format!("{} {e}", t!("The test couldn't finish:"))));
     }
     out.push(shell(p).child(intro).into_any_element());
 
@@ -655,7 +655,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             .text_xs()
             .text_color(p.text_tertiary)
             .child(div().flex_1().min_w_0().child(t!(
-                "Ortanca değerler (3 çalıştırma, ısınma turu sayılmaz). Süre: uygulama başlatıldığından pencere içeriği 500 ms boyunca değişmeyene dek. * işaretli değerlerde uygulama zaten çalışıyordu: işlemci pencere açıldıktan sonrasını, bellek tüm süreci gösterir. Bellek, Görev Yöneticisi'nin gösterdiği değerdir."
+                "Medians of 3 runs (a warm-up run isn't counted). Time: from starting the app until its window stops changing for 500 ms. * The app was already running: CPU counts from when the window appeared, memory is the whole process. Memory is the figure Task Manager shows."
             )))
             .child(
                 div()
@@ -663,7 +663,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                     .cursor_pointer()
                     .text_color(p.accent)
                     .hover(|s| s.underline())
-                    .child(t!("Test dosyalarını sil"))
+                    .child(t!("Delete test files"))
                     .on_click(|_, _, cx| {
                         std::thread::spawn(|| {
                             let _ = crate::bench::delete_test_files();
@@ -736,10 +736,10 @@ fn race_card(p: &Palette, r: &Results, race: OpenTest, elapsed: f64) -> AnyEleme
                 let color = if app == AppKind::Rustyfiles { p.accent } else { p.text_secondary };
                 (
                     div().h(px(8.)).w_full().rounded_full().bg(p.divider).child(div().h_full().w(relative(frac.max(0.005))).rounded_full().bg(color)).into_any_element(),
-                    if done { format!("{}{}", ms(m.settled_ms), if m.shared { " *" } else { "" }) } else { t!("Listeleniyor…").to_string() },
+                    if done { format!("{}{}", ms(m.settled_ms), if m.shared { " *" } else { "" }) } else { t!("Listing…").to_string() },
                 )
             }
-            (None, Some(_)) => (div().text_xs().text_color(p.text_tertiary).child(t!("ölçülemedi")).into_any_element(), "—".into()),
+            (None, Some(_)) => (div().text_xs().text_color(p.text_tertiary).child(t!("couldn't be measured")).into_any_element(), "—".into()),
             _ => (div().into_any_element(), "—".into()),
         };
         let winner = m.as_ref().is_some_and(|m| m.settled_ms == best && elapsed >= m.settled_ms);
@@ -768,8 +768,8 @@ fn race_card(p: &Palette, r: &Results, race: OpenTest, elapsed: f64) -> AnyEleme
             h_flex()
                 .gap_3()
                 .items_center()
-                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(t!("Klasörün açılması, gerçek hızda")))
-                .child(button("bench-replay", p, L::RotateCcw, t!("Tekrar oynat"), false, move |_, cx| replay(race, cx))),
+                .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(t!("Opening a folder, at real speed")))
+                .child(button("bench-replay", p, L::RotateCcw, t!("Replay"), false, move |_, cx| replay(race, cx))),
         )
         .child(tabs)
         .child(lanes)
@@ -791,11 +791,11 @@ fn table_card(p: &Palette, r: &Results) -> AnyElement {
                     let mem = if m.private_ws > 0 { mb(m.private_ws) } else if m.private > 0 { mb(m.private) } else { mb(m.ram) };
                     (
                         format!("{}{}{}", ms(m.settled_ms), if m.shared { " *" } else { "" }, if m.timed_out { " ⏱" } else { "" }),
-                        format!("{} {} · {} {}", t!("işlemci"), ms(m.cpu_ms), t!("bellek"), mem),
+                        format!("{} {} · {} {}", t!("CPU"), ms(m.cpu_ms), t!("memory"), mem),
                         m.settled_ms == best,
                     )
                 }
-                (None, Some(e)) => ("—".to_string(), format!("{} ({})", t!("ölçülemedi"), e.chars().take(60).collect::<String>()), false),
+                (None, Some(e)) => ("—".to_string(), format!("{} ({})", t!("couldn't be measured"), e.chars().take(60).collect::<String>()), false),
                 _ => ("—".to_string(), String::new(), false),
             };
             block = block.child(
@@ -818,7 +818,7 @@ fn table_card(p: &Palette, r: &Results) -> AnyElement {
         list = list.child(block);
     }
     shell(p)
-        .child(h_flex().px_4().pt_4().pb_1().child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Ayrıntılar: süre, işlemci ve bellek"))))
+        .child(h_flex().px_4().pt_4().pb_1().child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Details: time, CPU and memory"))))
         .child(list)
         .into_any_element()
 }
@@ -831,14 +831,14 @@ fn engines_card(p: &Palette, r: &Results) -> Option<AnyElement> {
         let mb = |m: f64| format!("+{m:.0} MB");
         let mut parts = Vec::new();
         if let Some(c) = ours.0 {
-            let mut s = format!("{}: Rusty Explorer {}", t!("işlemci süresi"), ms(c));
+            let mut s = format!("{}: Rusty Explorer {}", t!("CPU time"), ms(c));
             if let Some((Some(tc), _, name)) = theirs {
                 s.push_str(&format!(" · {name} {}", ms(tc)));
             }
             parts.push(s);
         }
         if let Some(m) = ours.1 {
-            let mut s = format!("{}: {}", t!("bellek"), mb(m));
+            let mut s = format!("{}: {}", t!("memory"), mb(m));
             if let Some((_, Some(tm), _)) = theirs {
                 s.push_str(&format!(" · {}", mb(tm)));
             }
@@ -857,21 +857,21 @@ fn engines_card(p: &Palette, r: &Results) -> Option<AnyElement> {
         };
         // within 10 %: the disk sets the pace for both
         let verdict = if (a - b).abs() <= a.max(b) * 0.1 {
-            t!("aynı hızda").to_string()
+            t!("the same speed").to_string()
         } else if b > a {
-            t!("{x} daha hızlı").replace("{x}", &times(b, a))
+            t!("{x} faster").replace("{x}", &times(b, a))
         } else {
-            t!("{x} daha yavaş").replace("{x}", &times(a, b))
+            t!("{x} slower").replace("{x}", &times(a, b))
         };
         rows.push((label.to_string(), format!("Rusty Explorer {} · {windows_name} {}", ms(a), ms(b)), verdict, usage));
     };
-    versus(t!("Kopyalama: 10.000 küçük dosya"), &e.copy_small, "Windows");
-    versus(t!("Kopyalama: 1 GB'lık tek dosya"), &e.copy_big, "Windows");
-    versus(t!("ZIP çıkarma: 10.000 dosya"), &e.unzip, "Windows");
+    versus(t!("Copying: 10,000 small files"), &e.copy_small, "Windows");
+    versus(t!("Copying: one 1 GB file"), &e.copy_big, "Windows");
+    versus(t!("Extracting a ZIP: 10,000 files"), &e.unzip, "Windows");
     if let Some(s) = e.search_ms {
         let rate = e.search_entries as f64 / (s / 1000.0).max(0.001);
         let usage = cost((e.search_cpu_ms, e.search_mb), None);
-        rows.push((t!("Alt klasörlerde arama").to_string(), format!("{} {} · {}", count(e.search_entries), t!("öğe"), ms(s)), t!("saniyede {n} öğe").replace("{n}", &count(rate as u64)), usage));
+        rows.push((t!("Search in subfolders").to_string(), format!("{} {} · {}", count(e.search_entries), t!("items"), ms(s)), t!("{n} items a second").replace("{n}", &count(rate as u64)), usage));
     }
     if rows.is_empty() {
         return None;
@@ -900,7 +900,7 @@ fn engines_card(p: &Palette, r: &Results) -> Option<AnyElement> {
     }
     Some(
         shell(p)
-            .child(h_flex().px_4().pt_4().pb_1().child(div().font_weight(FontWeight::SEMIBOLD).child(t!("rustyfiles motorları ve Windows"))))
+            .child(h_flex().px_4().pt_4().pb_1().child(div().font_weight(FontWeight::SEMIBOLD).child(t!("rustyfiles' engines and Windows'"))))
             .child(list)
             .into_any_element(),
     )
@@ -909,9 +909,9 @@ fn engines_card(p: &Palette, r: &Results) -> Option<AnyElement> {
 fn star_card(p: &Palette, r: &Results) -> AnyElement {
     let line = match speedup(r, OpenTest::Files100k, AppKind::Explorer) {
         Some((ours, theirs)) if theirs > ours => {
-            t!("rustyfiles bu bilgisayarda büyük klasörü Dosya Gezgini'nden {x} hızlı açtı.").replace("{x}", &times(theirs, ours))
+            t!("On this PC, rustyfiles opened the big folder {x} faster than File Explorer.").replace("{x}", &times(theirs, ours))
         }
-        _ => t!("Test bitti.").to_string(),
+        _ => t!("The test is done.").to_string(),
     };
     shell(p)
         .p_4()
@@ -927,7 +927,7 @@ fn star_card(p: &Palette, r: &Results) -> AnyElement {
                         .min_w_0()
                         .child(div().font_weight(FontWeight::SEMIBOLD).child(line))
                         .child(div().text_sm().text_color(p.text_secondary).child(t!(
-                            "rustyfiles ücretsiz ve tek kişinin emeği. Beğendiysen GitHub'da bir yıldız ver: başkalarının da bulmasına yardım eder."
+                            "rustyfiles is free and made by one person. If you like it, star it on GitHub: it helps others find it."
                         ))),
                 ),
         )
@@ -936,11 +936,11 @@ fn star_card(p: &Palette, r: &Results) -> AnyElement {
             h_flex()
                 .gap_2()
                 .flex_wrap()
-                .child(button("bench-star", p, L::Star, t!("Yıldız ver"), true, |_, cx| {
+                .child(button("bench-star", p, L::Star, t!("Star"), true, |_, cx| {
                     open_url(crate::installer::REPO.into());
                     settings::update(cx, |s| s.star_asked = true);
                 }))
-                .child(button("bench-starred", p, L::Check, t!("Verdim"), false, |_, cx| settings::update(cx, |s| s.star_asked = true))),
+                .child(button("bench-starred", p, L::Check, t!("I did"), false, |_, cx| settings::update(cx, |s| s.star_asked = true))),
         )
         .into_any_element()
 }
@@ -958,8 +958,8 @@ fn share_card(p: &Palette, note_text: Option<String>) -> AnyElement {
                     v_flex()
                         .flex_1()
                         .min_w_0()
-                        .child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Arkadaşlarına öner")))
-                        .child(div().text_sm().text_color(p.text_secondary).child(t!("Sonuç kartını paylaş: bilgisayarının özellikleri ve süreler tek bir görselde."))),
+                        .child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Recommend to friends")))
+                        .child(div().text_sm().text_color(p.text_secondary).child(t!("Share the result card: your PC's specs and the times in one picture."))),
                 )
                 .children(note_text.map(|n| div().text_sm().text_color(p.accent).child(n))),
         )
@@ -967,9 +967,9 @@ fn share_card(p: &Palette, note_text: Option<String>) -> AnyElement {
             h_flex()
                 .gap_2()
                 .flex_wrap()
-                .child(button("bench-copy-card", p, L::Image, t!("Kartı kopyala"), true, |w, cx| copy_picture(w, cx)))
-                .child(button("bench-save-card", p, L::Download, t!("Kartı kaydet"), false, |_, cx| save_picture(cx)))
-                .child(button("bench-copy-text", p, L::Copy, t!("Metni kopyala"), false, |w, cx| copy_text(w, cx)))
+                .child(button("bench-copy-card", p, L::Image, t!("Copy card"), true, |w, cx| copy_picture(w, cx)))
+                .child(button("bench-save-card", p, L::Download, t!("Save card"), false, |_, cx| save_picture(cx)))
+                .child(button("bench-copy-text", p, L::Copy, t!("Copy text"), false, |w, cx| copy_text(w, cx)))
         )
         .into_any_element()
 }

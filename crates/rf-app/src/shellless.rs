@@ -41,11 +41,11 @@ pub fn classify_start(error_text: &str, shell_present: bool) -> StartKind {
 pub fn start_failure_text(err: &anyhow::Error) -> String {
     let text = format!("{err:#}");
     match classify_start(&text, rf_win::engine_guard::shell_present()) {
-        StartKind::NoShell => crate::t!("Başlatılamadı: Windows kabuğu (Explorer) çalışmıyor ve Windows bu girdiyi kabuksuz açamadı.").to_string(),
-        StartKind::ClassMissing => crate::t!("Başlatılamadı: Windows bu girdi için gereken bileşeni bulamadı (sınıf kayıtlı değil).").to_string(),
-        StartKind::Gone => crate::t!("Başlatılamadı. Kaldırılmış ya da taşınmış olabilir.").to_string(),
-        StartKind::Busy => crate::t!("Başlatılamadı: Windows kabuğu zamanında yanıt vermedi.").to_string(),
-        StartKind::Other => format!("{} {}", crate::t!("Başlatılamadı:"), brief(&text)),
+        StartKind::NoShell => crate::t!("Could not be started: the Windows shell (Explorer) is not running and Windows could not open this entry without it.").to_string(),
+        StartKind::ClassMissing => crate::t!("Could not be started: Windows did not find the component this entry needs (class not registered).").to_string(),
+        StartKind::Gone => crate::t!("Could not be started. It may have been uninstalled or moved.").to_string(),
+        StartKind::Busy => crate::t!("Could not be started: the Windows shell did not answer in time.").to_string(),
+        StartKind::Other => format!("{} {}", crate::t!("Could not be started:"), brief(&text)),
     }
 }
 
@@ -63,26 +63,26 @@ fn brief(text: &str) -> String {
 pub fn op_failure_text(err: &anyhow::Error) -> String {
     if let Some(n) = err.downcast_ref::<NoShellEngine>() {
         return match n.op {
-            Op::RecycleDelete => crate::t!("Geri Dönüşüm Kutusu'na taşıma Windows kabuğunu (Explorer) gerektiriyor ve kabuk çalışmıyor. Hiçbir şey silinmedi; kalıcı silme kullanılabilir.").to_string(),
-            Op::Copy | Op::Move => crate::t!("Bu kopyalama ya da taşıma Windows kabuğunu (Explorer) gerektiriyor ve kabuk çalışmıyor. Hiçbir şey değiştirilmedi.").to_string(),
-            Op::RestoreFromBin | Op::DeleteFromBin => crate::t!("Geri Dönüşüm Kutusu işlemi Windows kabuğunu (Explorer) gerektiriyor ve kabuk çalışmıyor. Hiçbir şey değiştirilmedi.").to_string(),
-            Op::PermanentDelete | Op::Rename => crate::t!("Bazı öğeler silinemedi (kilitli, salt okunur ya da izin yok) ve ayrıntıyı gösterecek Windows kabuğu (Explorer) çalışmıyor.").to_string(),
+            Op::RecycleDelete => crate::t!("Moving to the Recycle Bin needs the Windows shell (Explorer), which is not running. Nothing was deleted; permanent delete is still available.").to_string(),
+            Op::Copy | Op::Move => crate::t!("This copy or move needs the Windows shell (Explorer), which is not running. Nothing was changed.").to_string(),
+            Op::RestoreFromBin | Op::DeleteFromBin => crate::t!("This Recycle Bin operation needs the Windows shell (Explorer), which is not running. Nothing was changed.").to_string(),
+            Op::PermanentDelete | Op::Rename => crate::t!("Some items could not be deleted (locked, read-only or no permission), and the Windows shell (Explorer) that would show the details is not running.").to_string(),
         };
     }
     // our own engine did its part first: the sentence says how much is left and that the rest was done (never "nothing was changed")
     if let Some(p) = err.downcast_ref::<PartlyDone>() {
         let n = p.left.unwrap_or(0).to_string();
         return match p.op {
-            Op::Copy => crate::t!("{n} öğe kopyalanamadı: bunun için Windows kabuğu (Explorer) gerekiyor ve kabuk çalışmıyor. Geri kalan her şey yapıldı.").replace("{n}", &n),
-            Op::Move => crate::t!("{n} öğe taşınamadı: bunun için Windows kabuğu (Explorer) gerekiyor ve kabuk çalışmıyor. Geri kalan her şey yapıldı.").replace("{n}", &n),
-            _ => crate::t!("Bazı öğeler silinemedi (kilitli, salt okunur ya da izin yok); geri kalanı silindi. Ayrıntıyı gösterecek Windows kabuğu (Explorer) çalışmıyor.").to_string(),
+            Op::Copy => crate::t!("{n} items could not be copied: that needs the Windows shell (Explorer) and no shell is running. Everything else was done.").replace("{n}", &n),
+            Op::Move => crate::t!("{n} items could not be moved: that needs the Windows shell (Explorer) and no shell is running. Everything else was done.").replace("{n}", &n),
+            _ => crate::t!("Some items could not be deleted (locked, read-only or access denied); the rest was deleted. No Windows shell (Explorer) is running to show details.").to_string(),
         };
     }
     if let Some(s) = err.downcast_ref::<rf_win::fileops::HeldSkipped>() {
         return held_skipped_text(s);
     }
     if let Some(s) = err.downcast_ref::<EngineStalled>() {
-        return crate::t!("Windows'un dosya motoru {n} saniyede başlamadı; Explorer kapanmış ya da takılmış olabilir. İşlem yine de bitebilir: Windows'un kendi penceresine bakın.").replace("{n}", &s.waited.as_secs().to_string());
+        return crate::t!("Windows' file engine did not start within {n} seconds; Explorer may have closed or hung. The operation may still finish: look at Windows' own window.").replace("{n}", &s.waited.as_secs().to_string());
     }
     format!("{err:#}")
 }
@@ -94,17 +94,17 @@ fn held_skipped_text(s: &rf_win::fileops::HeldSkipped) -> String {
         [one] => {
             let name = one.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| one.display().to_string());
             let t = if delete {
-                crate::t!("{name} başka bir programda açık olduğu için atlandı; geri kalanı silindi.")
+                crate::t!("{name} was skipped because another program has it open; the rest was deleted.")
             } else {
-                crate::t!("{name} başka bir programda açık olduğu için atlandı; geri kalanı taşındı.")
+                crate::t!("{name} was skipped because another program has it open; the rest was moved.")
             };
             t.replace("{name}", &name)
         }
         many => {
             let t = if delete {
-                crate::t!("{n} öğe başka bir programda açık olduğu için atlandı; geri kalanı silindi.")
+                crate::t!("{n} items were skipped because another program has them open; the rest was deleted.")
             } else {
-                crate::t!("{n} öğe başka bir programda açık olduğu için atlandı; geri kalanı taşındı.")
+                crate::t!("{n} items were skipped because another program has them open; the rest was moved.")
             };
             t.replace("{n}", &many.len().to_string())
         }
@@ -121,9 +121,9 @@ mod tests {
         use rf_win::fileops::{Held, HeldSkipped};
         let one: anyhow::Error = HeldSkipped { held: Held::Delete, left: vec![std::path::PathBuf::from("a.log")] }.into();
         let text = op_failure_text(&one);
-        assert!(text.contains("a.log") && text.contains(crate::t!("{name} başka bir programda açık olduğu için atlandı; geri kalanı silindi.").split("{name}").nth(1).unwrap()), "{text}");
+        assert!(text.contains("a.log") && text.contains(crate::t!("{name} was skipped because another program has it open; the rest was deleted.").split("{name}").nth(1).unwrap()), "{text}");
         let two: anyhow::Error = HeldSkipped { held: Held::Move, left: vec!["a".into(), "b".into()] }.into();
-        assert_eq!(op_failure_text(&two), crate::t!("{n} öğe başka bir programda açık olduğu için atlandı; geri kalanı taşındı.").replace("{n}", "2"));
+        assert_eq!(op_failure_text(&two), crate::t!("{n} items were skipped because another program has them open; the rest was moved.").replace("{n}", "2"));
     }
 
     #[test]

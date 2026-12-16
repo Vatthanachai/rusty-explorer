@@ -234,7 +234,7 @@ impl StartView {
 
     pub(super) fn render_home(&mut self, pal: Palette, theme: ThemePalette, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         if !self.apps_ready {
-            let text = if self.apps_failed && !self.loading { t!("Uygulama listesi okunamadı. Yeniden denemek için paneli kapatıp açın.") } else { t!("Uygulamalar yükleniyor…") };
+            let text = if self.apps_failed && !self.loading { t!("The app list could not be read. Close and reopen the panel to try again.") } else { t!("Loading apps…") };
             return div().px(px(PAD)).text_color(pal.text_secondary().hsla()).child(text).into_any_element();
         }
         let secondary = pal.text_secondary().hsla();
@@ -284,7 +284,7 @@ impl StartView {
             }
         }));
         if pins == 0 {
-            grid = grid.child(div().h(px(44.)).flex().items_center().text_color(secondary).child(t!("Henüz sabitlenmiş uygulama yok. Bir uygulamaya sağ tıklayıp (ya da Menü tuşuna basıp) “Başlat'a sabitle”yi seçin.")));
+            grid = grid.child(div().h(px(44.)).flex().items_center().text_color(secondary).child(t!("No pinned apps yet. Right click an app (or press the Menu key) and choose “Pin to Start”.")));
         }
         // where the pointer is on the grid is known from its bounds of the last frame (a drag judges the slots by them)
         grid = grid.child(self.grid_probe());
@@ -406,7 +406,7 @@ impl StartView {
                 }
                 col = col.child(line);
             }
-            block.child(div().h(px(page::HEAD_H)).flex().items_center().child(heading(t!("Önerilenler"), text))).child(col).into_any_element()
+            block.child(div().h(px(page::HEAD_H)).flex().items_center().child(heading(t!("Recommended"), text))).child(col).into_any_element()
         });
 
         // (an open folder stands over the page: the page fades out under it, so that the folder's glass shows the glass and not the tiles)
@@ -415,7 +415,7 @@ impl StartView {
             .size_full()
             .px(px(PAD))
             .when(folder_open, |d| d.opacity(0.08))
-            .child(h_flex().h(px(page::HEAD_H)).flex_shrink_0().items_center().justify_between().child(heading(t!("Sabitlenenler"), text)).child(self.page_button("start-all", t!("Tümü"), false, pal, theme, cx)))
+            .child(h_flex().h(px(page::HEAD_H)).flex_shrink_0().items_center().justify_between().child(heading(t!("Pinned"), text)).child(self.page_button("start-all", t!("All"), false, pal, theme, cx)))
             .child(grid)
             .children(recommended)
             .into_any_element()
@@ -425,7 +425,7 @@ impl StartView {
 
     pub(super) fn render_all(&mut self, pal: Palette, theme: ThemePalette, cx: &mut Context<Self>) -> AnyElement {
         if !self.apps_ready {
-            let text = if self.apps_failed && !self.loading { t!("Uygulama listesi okunamadı. Yeniden denemek için paneli kapatıp açın.") } else { t!("Uygulamalar yükleniyor…") };
+            let text = if self.apps_failed && !self.loading { t!("The app list could not be read. Close and reopen the panel to try again.") } else { t!("Loading apps…") };
             return div().px(px(PAD)).text_color(pal.text_secondary().hsla()).child(text).into_any_element();
         }
         let n = self.rows.len();
@@ -490,7 +490,7 @@ impl StartView {
         v_flex()
             .size_full()
             .px(px(PAD))
-            .child(h_flex().h(px(page::HEAD_H)).flex_shrink_0().items_center().justify_between().child(heading(t!("Tüm uygulamalar"), pal.text().hsla())).child(self.page_button("start-back", t!("Geri"), true, pal, theme, cx)))
+            .child(h_flex().h(px(page::HEAD_H)).flex_shrink_0().items_center().justify_between().child(heading(t!("All apps"), pal.text().hsla())).child(self.page_button("start-back", t!("Back"), true, pal, theme, cx)))
             .child(div().h(px(8.)).flex_shrink_0())
             .child(list)
             .child(div().h(px(12.)).flex_shrink_0())
@@ -505,8 +505,8 @@ impl StartView {
     pub(super) fn render_footer(&mut self, pal: Palette, theme: ThemePalette, cx: &mut Context<Self>) -> impl IntoElement {
         let (settings_focus, power_focus) = (self.settings_focus.clone(), self.power_focus.clone());
         let power_on = self.power != PowerMenu::Closed;
-        let gear = self.row_button("start-settings", L::Settings, false, &settings_focus, t!("Ayarlar"), 36.0, 18.0, 8.0, pal, theme).on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
-        let power = self.row_button("start-power", L::Power, power_on, &power_focus, t!("Güç"), 36.0, 18.0, 8.0, pal, theme).on_click(cx.listener(|this, _, _, cx| this.toggle_power(cx)));
+        let gear = self.row_button("start-settings", L::Settings, false, &settings_focus, t!("Settings"), 36.0, 18.0, 8.0, pal, theme).on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)));
+        let power = self.row_button("start-power", L::Power, power_on, &power_focus, t!("Power"), 36.0, 18.0, 8.0, pal, theme).on_click(cx.listener(|this, _, _, cx| this.toggle_power(cx)));
         h_flex().h(px(BOTTOM_H)).flex_shrink_0().px(px(PAD)).gap_2().items_center().child(self.account(AVATAR, 14.0, 12.0, pal)).child(gear).child(power)
     }
 }
@@ -518,11 +518,11 @@ mod tests {
     use rf_win::toasts::Ago;
 
     fn tr_tr(s: &'static str) -> &'static str {
-        s
+        crate::i18n::turkish(s)
     }
 
     fn tr_en(s: &'static str) -> &'static str {
-        crate::i18n_en::EN.iter().find(|(k, _)| *k == s).map(|(_, v)| *v).unwrap_or_else(|| panic!("no English pair for {s:?}"))
+        crate::i18n::english(s).unwrap_or_else(|| panic!("no English pair for {s:?}"))
     }
 
     const TR: Words = Words { tr: tr_tr, pct: |p| format!("%{p}") };
@@ -548,7 +548,7 @@ mod tests {
     #[test]
     fn the_panels_words_have_english_pairs() {
         for key in ["Önerilenler", "Tümü", "Geri", "Sabitlenenler", "Tüm uygulamalar", "Son eklenen", "Az önce", "önce", "dk", "sa", "dün", "Başlat'ta önerilenler"] {
-            assert!(crate::i18n_en::EN.iter().any(|(k, _)| *k == key), "no English pair for {key:?}");
+            assert!(crate::i18n::knows(key), "no English pair for {key:?}");
         }
     }
 

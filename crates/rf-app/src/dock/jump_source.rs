@@ -95,13 +95,13 @@ pub fn sections(app: &JumpApp) -> Vec<Section> {
             }
         }
     };
-    push(t!("Sabitlenenler").to_string(), &list.pinned);
+    push(t!("Pinned").to_string(), &list.pinned);
     for c in &list.custom {
         push(c.name.clone(), &c.items);
     }
-    let automatic = if list.which == Which::Frequent { t!("Sık kullanılanlar") } else { t!("Son kullanılanlar") };
+    let automatic = if list.which == Which::Frequent { t!("Frequent") } else { t!("Recent") };
     push(automatic.to_string(), list.automatic());
-    push(t!("Görevler").to_string(), &list.tasks);
+    push(t!("Tasks").to_string(), &list.tasks);
     out
 }
 

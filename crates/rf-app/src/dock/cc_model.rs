@@ -527,14 +527,14 @@ impl Quick {
 
     pub fn name(self, w: Words) -> &'static str {
         (w.tr)(match self {
-            Quick::Dark => "Koyu tema",
-            Quick::Awake => "Uyanık tut",
-            Quick::Power => "Güç modu",
-            Quick::NightLight => "Gece ışığı",
-            Quick::Focus => "Rahatsız etmeyin",
-            Quick::Airplane => "Uçak modu",
-            Quick::Project => "Yansıt",
-            Quick::Cast => "Yayınla",
+            Quick::Dark => "Dark mode",
+            Quick::Awake => "Keep awake",
+            Quick::Power => "Power mode",
+            Quick::NightLight => "Night light",
+            Quick::Focus => "Do not disturb",
+            Quick::Airplane => "Airplane mode",
+            Quick::Project => "Project",
+            Quick::Cast => "Cast",
         })
     }
 
@@ -580,9 +580,9 @@ impl Quick {
     /// What the button says under the pointer: its name, and for the power mode which one it is at.
     pub fn tip(self, s: &QuickState, w: Words) -> &'static str {
         match (self, s.power) {
-            (Quick::Power, Some(PowerMode::Efficiency)) => (w.tr)("Güç modu: en iyi verimlilik"),
-            (Quick::Power, Some(PowerMode::Performance)) => (w.tr)("Güç modu: en iyi performans"),
-            (Quick::Power, _) => (w.tr)("Güç modu: dengeli"),
+            (Quick::Power, Some(PowerMode::Efficiency)) => (w.tr)("Power mode: best power efficiency"),
+            (Quick::Power, Some(PowerMode::Performance)) => (w.tr)("Power mode: best performance"),
+            (Quick::Power, _) => (w.tr)("Power mode: balanced"),
             _ => self.name(w),
         }
     }
@@ -597,14 +597,14 @@ pub fn part_name(key: &str, w: Words) -> &'static str {
         // (the two that are names, the same in every language)
         "wifi" => return "Wi-Fi",
         "bluetooth" => return "Bluetooth",
-        "network" => "Ağ",
-        "battery" => "Pil",
-        "quick" => "Hızlı düğmeler",
-        "inuse" => "Mikrofon ve kamera kullanımı",
-        "media" => "Şimdi çalıyor",
-        "sound" => "Ses",
-        "mic" => "Mikrofon",
-        _ => "Parlaklık",
+        "network" => "Network",
+        "battery" => "Battery",
+        "quick" => "Quick buttons",
+        "inuse" => "Microphone and camera use",
+        "media" => "Now playing",
+        "sound" => "Sound",
+        "mic" => "Microphone",
+        _ => "Brightness",
     })
 }
 
@@ -632,7 +632,7 @@ pub fn with_hidden(list: &[String], key: &str, hide: bool) -> Vec<String> {
 /// The line that says who is using the microphone or the camera: "Mikrofon: chrome, Discord · Kamera: Zoom".
 pub fn in_use_text(u: &InUse, w: Words) -> String {
     let part = |label: &str, apps: &[String]| (!apps.is_empty()).then(|| format!("{label}: {}", apps.join(", ")));
-    [part((w.tr)("Mikrofon"), &u.microphone), part((w.tr)("Kamera"), &u.camera)].into_iter().flatten().collect::<Vec<_>>().join(" · ")
+    [part((w.tr)("Microphone"), &u.microphone), part((w.tr)("Camera"), &u.camera)].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 // ------------------------------------------------------------------ words
@@ -662,9 +662,9 @@ pub struct TileText {
 /// How strong a Wi-Fi signal is, in a word (Windows' 0 to 5 bars).
 pub fn signal_word(bars: u8, w: Words) -> &'static str {
     match bars {
-        0..=1 => (w.tr)("Zayıf"),
-        2..=3 => (w.tr)("Orta"),
-        _ => (w.tr)("Güçlü"),
+        0..=1 => (w.tr)("Weak"),
+        2..=3 => (w.tr)("Fair"),
+        _ => (w.tr)("Strong"),
     }
 }
 
@@ -740,10 +740,10 @@ pub fn bluetooth_tag(s: &BluetoothSnapshot) -> Option<String> {
 /// and says only that it is connected). The key of the text (`i18n::t`).
 pub fn bt_connected_key(voice: bool, music: bool) -> &'static str {
     match (voice, music) {
-        (true, true) => "Bağlı · ses, müzik",
-        (true, false) => "Bağlı · ses",
-        (false, true) => "Bağlı · müzik",
-        (false, false) => "Bağlı",
+        (true, true) => "Connected · voice, music",
+        (true, false) => "Connected · voice",
+        (false, true) => "Connected · music",
+        (false, false) => "Connected",
     }
 }
 
@@ -767,9 +767,9 @@ pub fn dns_text(servers: &[String], gateway: Option<&str>, w: Words) -> String {
     let mut out: Vec<String> = Vec::new();
     for s in servers {
         let name = match dns_owner(s, gateway) {
-            DnsOwner::Router => (w.tr)("Modem (İSS)").to_string(),
+            DnsOwner::Router => (w.tr)("Router (ISP)").to_string(),
             DnsOwner::Known(name) => name.to_string(),
-            DnsOwner::Local => (w.tr)("Yerel ağ").to_string(),
+            DnsOwner::Local => (w.tr)("Local network").to_string(),
             DnsOwner::Other => s.clone(),
         };
         if !out.contains(&name) {
@@ -784,9 +784,9 @@ pub fn speed_text(mbps: u64, w: Words) -> String {
     if mbps >= 1000 {
         let gb = mbps as f64 / 1000.0;
         let number = if (gb - gb.round()).abs() < 0.05 { format!("{}", gb.round() as u64) } else { format!("{gb:.1}") };
-        format!("{number} {}", (w.tr)("Gb/sn"))
+        format!("{number} {}", (w.tr)("Gbps"))
     } else {
-        format!("{mbps} {}", (w.tr)("Mb/sn"))
+        format!("{mbps} {}", (w.tr)("Mbps"))
     }
 }
 
@@ -800,21 +800,21 @@ pub fn network_rows(s: &NetworkSnapshot, w: Words) -> Vec<NetRow> {
         (_, Reach::Internet) => tr("Bağlı"),
         _ => tr("İnternet yok"),
     };
-    let mut rows = vec![row("Durum", state.to_string(), None)];
+    let mut rows = vec![row("Status", state.to_string(), None)];
     if let Some(a) = s.address.as_ref().filter(|a| !a.trim().is_empty()) {
-        rows.push(row("IP adresi", a.clone(), None));
+        rows.push(row("IP address", a.clone(), None));
     }
     if let Some(g) = s.gateway.as_ref().filter(|g| !g.trim().is_empty()) {
         match router_page(g) {
-            Some(page) => rows.push(row("Modem arayüzü", g.clone(), Some(page))),
-            None => rows.push(row("Ağ geçidi", g.clone(), None)),
+            Some(page) => rows.push(row("Router page", g.clone(), Some(page))),
+            None => rows.push(row("Gateway", g.clone(), None)),
         }
     }
     if !s.dns.is_empty() {
         rows.push(row("DNS", dns_text(&s.dns, s.gateway.as_deref(), w), None));
     }
     if let Some(speed) = s.speed_mbps {
-        rows.push(row("Hız", speed_text(speed, w), None));
+        rows.push(row("Speed", speed_text(speed, w), None));
     }
     rows
 }
@@ -856,13 +856,13 @@ pub fn battery_text(s: &BatterySnapshot, w: Words) -> TileText {
 
 /// The line under the sound slider: the default output device's name.
 pub fn sound_device_text(s: &AudioSnapshot, w: Words) -> String {
-    if s.device.trim().is_empty() { (w.tr)("Ses aygıtı").to_string() } else { s.device.clone() }
+    if s.device.trim().is_empty() { (w.tr)("Sound device").to_string() } else { s.device.clone() }
 }
 
 /// The three lines of the media card: the program, the title, the artist. A session without a title shows the program's name
 /// there and nothing under it.
 pub fn media_lines(s: &MediaSession, w: Words) -> (String, String, String) {
-    let app = if s.app.is_empty() { (w.tr)("Şimdi çalıyor").to_string() } else { s.app.clone() };
+    let app = if s.app.is_empty() { (w.tr)("Now playing").to_string() } else { s.app.clone() };
     if s.title.trim().is_empty() { (app.clone(), app, String::new()) } else { (app, s.title.clone(), s.artist.clone()) }
 }
 
@@ -1017,11 +1017,11 @@ mod tests {
     use rf_win::sysstatus::network::Reach;
 
     fn tr_tr(s: &'static str) -> &'static str {
-        s
+        crate::i18n::turkish(s)
     }
 
     fn tr_en(s: &'static str) -> &'static str {
-        crate::i18n_en::EN.iter().find(|(k, _)| *k == s).map(|(_, v)| *v).unwrap_or_else(|| panic!("no English pair for {s:?}"))
+        crate::i18n::english(s).unwrap_or_else(|| panic!("no English pair for {s:?}"))
     }
 
     const TR: Words = Words { tr: tr_tr, pct: |p| format!("%{p}") };
@@ -1270,10 +1270,10 @@ mod tests {
     #[test]
     fn a_connected_device_says_which_of_its_sound_can_be_used() {
         let keys = [(true, true), (true, false), (false, true), (false, false)].map(|(voice, music)| bt_connected_key(voice, music));
-        assert_eq!(keys, ["Bağlı · ses, müzik", "Bağlı · ses", "Bağlı · müzik", "Bağlı"]);
+        assert_eq!(keys.map(crate::i18n::turkish), ["Bağlı · ses, müzik", "Bağlı · ses", "Bağlı · müzik", "Bağlı"]);
         // each has its own English text
         for (key, english) in keys.iter().zip(["Connected · voice, music", "Connected · voice", "Connected · music", "Connected"]) {
-            assert!(crate::i18n_en::EN.iter().any(|(tr, en)| tr == key && *en == english), "{key}");
+            assert_eq!(crate::i18n::english(key), Some(english), "{key}");
         }
     }
 

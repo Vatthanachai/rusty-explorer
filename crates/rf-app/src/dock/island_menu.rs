@@ -739,11 +739,11 @@ pub fn mode_name(m: rf_win::inputlang::ImeMode) -> &'static str {
     use rf_win::inputlang::ImeMode as M;
     match m {
         M::Hiragana => t!("Hiragana"),
-        M::FullKatakana => t!("Tam genişlikte Katakana"),
-        M::FullAlpha => t!("Tam genişlikte alfanümerik"),
-        M::HalfKatakana => t!("Yarım genişlikte Katakana"),
-        M::HalfAlpha => t!("Yarım genişlikte alfanümerik"),
-        M::Direct => t!("Doğrudan giriş"),
+        M::FullKatakana => t!("Full-width Katakana"),
+        M::FullAlpha => t!("Full-width Alphanumeric"),
+        M::HalfKatakana => t!("Half-width Katakana"),
+        M::HalfAlpha => t!("Half-width Alphanumeric"),
+        M::Direct => t!("Direct Input"),
     }
 }
 
@@ -771,36 +771,36 @@ fn ticked(row: Row, cx: &App) -> Option<bool> {
 /// A row's glyph, its text and the shortcut written at its right end.
 fn label(row: Row) -> (Option<L>, String, Option<&'static str>) {
     match row {
-        Row::TaskManager => (Some(L::Activity), t!("Görev Yöneticisi").to_string(), None),
-        Row::ShowDesktop => (Some(L::Monitor), t!("Masaüstünü göster").to_string(), Some(t!("Çift tık"))),
+        Row::TaskManager => (Some(L::Activity), t!("Task Manager").to_string(), None),
+        Row::ShowDesktop => (Some(L::Monitor), t!("Show desktop").to_string(), Some(t!("Double-click"))),
         Row::Shown(s) => (None, super::status_card::name(s).to_string(), None),
-        Row::DesktopStrip => (None, t!("Masaüstünü göster şeridi").to_string(), None),
-        Row::TrayCompact => (None, t!("Sıkışık tepsi").to_string(), None),
-        Row::TrayTwoRows => (None, t!("Tepsi iki satırda").to_string(), None),
-        Row::AutoHide => (None, t!("Dock'u otomatik gizle").to_string(), None),
-        Row::LockIcons => (None, t!("Simgeleri kilitle").to_string(), None),
-        Row::Labels => (None, t!("İkonların altında adlar").to_string(), None),
-        Row::Magnify(DockMagnify::Off) => (None, t!("Kapalı").to_string(), None),
-        Row::Magnify(DockMagnify::Subtle) => (None, t!("Hafif").to_string(), None),
-        Row::Magnify(DockMagnify::Full) => (None, t!("Tam").to_string(), None),
-        Row::DockSettings => (Some(L::Settings), t!("Dock ayarları").to_string(), None),
-        Row::Page(Page::Language) => (Some(L::Languages), t!("Dil ve klavye ayarları").to_string(), None),
-        Row::Page(Page::Network) => (Some(L::Network), t!("Ağ ve İnternet ayarları").to_string(), None),
-        Row::Page(Page::Power) => (Some(L::BatteryFull), t!("Güç ve pil ayarları").to_string(), None),
-        Row::Page(Page::Security) => (Some(L::ShieldCheck), t!("Windows Güvenliği'ni aç").to_string(), None),
-        Row::Page(Page::DateTime) => (Some(L::Clock), t!("Tarih ve saat ayarları").to_string(), None),
-        Row::Page(Page::Notifications) => (Some(L::Bell), t!("Bildirim ayarları").to_string(), None),
-        Row::Hide(_) => (Some(L::EyeOff), t!("Bu simgeyi gizle").to_string(), None),
-        Row::Quit => (Some(L::LogOut), t!("Çıkış").to_string(), None),
-        Row::OpenBin => (Some(L::SquareArrowOutUpRight), t!("Aç").to_string(), None),
-        Row::RestoreLastDeleted => (Some(L::Undo2), t!("Son silineni geri yükle").to_string(), None),
-        Row::EmptyBin => (Some(L::Trash), t!("Geri Dönüşüm Kutusunu boşalt").to_string(), None),
+        Row::DesktopStrip => (None, t!("Show desktop strip").to_string(), None),
+        Row::TrayCompact => (None, t!("Compact tray").to_string(), None),
+        Row::TrayTwoRows => (None, t!("Tray in two rows").to_string(), None),
+        Row::AutoHide => (None, t!("Hide the dock automatically").to_string(), None),
+        Row::LockIcons => (None, t!("Lock the icons").to_string(), None),
+        Row::Labels => (None, t!("Names under the icons").to_string(), None),
+        Row::Magnify(DockMagnify::Off) => (None, t!("Off").to_string(), None),
+        Row::Magnify(DockMagnify::Subtle) => (None, t!("Subtle").to_string(), None),
+        Row::Magnify(DockMagnify::Full) => (None, t!("Full").to_string(), None),
+        Row::DockSettings => (Some(L::Settings), t!("Dock settings").to_string(), None),
+        Row::Page(Page::Language) => (Some(L::Languages), t!("Language and keyboard settings").to_string(), None),
+        Row::Page(Page::Network) => (Some(L::Network), t!("Network and internet settings").to_string(), None),
+        Row::Page(Page::Power) => (Some(L::BatteryFull), t!("Power and battery settings").to_string(), None),
+        Row::Page(Page::Security) => (Some(L::ShieldCheck), t!("Open Windows Security").to_string(), None),
+        Row::Page(Page::DateTime) => (Some(L::Clock), t!("Date and time settings").to_string(), None),
+        Row::Page(Page::Notifications) => (Some(L::Bell), t!("Notification settings").to_string(), None),
+        Row::Hide(_) => (Some(L::EyeOff), t!("Hide this icon").to_string(), None),
+        Row::Quit => (Some(L::LogOut), t!("Exit").to_string(), None),
+        Row::OpenBin => (Some(L::SquareArrowOutUpRight), t!("Open").to_string(), None),
+        Row::RestoreLastDeleted => (Some(L::Undo2), t!("Restore the last deleted item").to_string(), None),
+        Row::EmptyBin => (Some(L::Trash), t!("Empty the Recycle Bin").to_string(), None),
         Row::ImeMode(m) => (None, mode_name(m).to_string(), None),
         // (the IME's name goes in at drawing: `MenuView::ime`)
-        Row::ImeSettings(_) => (Some(L::Settings), t!("{ime} ayarları").to_string(), None),
+        Row::ImeSettings(_) => (Some(L::Settings), t!("{ime} settings").to_string(), None),
         // (drawn as a row of Windows' own list, with the input method's names: `MenuView::render`)
         Row::ImeSwitch(_) => (None, String::new(), None),
-        Row::MoreKeyboard => (None, t!("Diğer klavye ayarları").to_string(), None),
+        Row::MoreKeyboard => (None, t!("More keyboard settings").to_string(), None),
     }
 }
 
@@ -877,8 +877,8 @@ impl Render for MenuView {
                     .px(px(12.))
                     .gap(px(10.))
                     .items_center()
-                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(t!("Klavye düzeni")))
-                    .child(div().px(px(6.)).py(px(1.)).rounded(px(4.)).border_1().border_color(line).text_size(px(11.)).text_color(secondary).child(t!("Windows + Boşluk")))
+                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(t!("Keyboard layout")))
+                    .child(div().px(px(6.)).py(px(1.)).rounded(px(4.)).border_1().border_color(line).text_size(px(11.)).text_color(secondary).child(t!("Windows + Space")))
                     .into_any_element(),
                 Item::Row(row) => {
                     let (glyph, mut text_of, hint) = label(row);
@@ -923,9 +923,9 @@ impl Render for MenuView {
                     .text_color(secondary)
                     .child(match head {
                         Head::Dock => t!("Dock"),
-                        Head::Magnify => t!("Simge büyütme"),
-                        Head::Symbols => t!("Gösterilen simgeler"),
-                        Head::Methods => t!("Klavye düzeni"),
+                        Head::Magnify => t!("Icon magnification"),
+                        Head::Symbols => t!("Icons shown"),
+                        Head::Methods => t!("Keyboard layout"),
                     })
                     .into_any_element(),
                 Item::Separator => div()

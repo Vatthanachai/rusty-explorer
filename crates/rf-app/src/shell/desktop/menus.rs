@@ -66,12 +66,12 @@ fn icon(l: L) -> MenuIcon {
 /// The menu entry of an item command.
 fn item_of(me: &Me, cmd: ItemCmd, cx: &App) -> Item {
     match cmd {
-        ItemCmd::Open => Item::action(t!("Aç"), icon(L::SquareArrowOutUpRight), act(me, |v, w, cx| v.open_selection(w, cx))).hint(crate::keymap_editor::menu_keys("Enter", cx)),
-        ItemCmd::OpenWith => Item::action(t!("Birlikte aç…"), icon(L::AppWindow), act(me, |v, _, cx| v.open_with_selection(cx))),
-        ItemCmd::CreateShortcut => Item::action(t!("Kısayol oluştur"), icon(L::Link), act(me, |v, _, cx| v.create_shortcuts(cx))),
-        ItemCmd::EmptyBin => Item::action(t!("Geri Dönüşüm Kutusu'nu boşalt"), icon(L::Trash), act(me, |v, _, cx| v.empty_bin(cx))),
-        ItemCmd::CopyPath => Item::action(t!("Öğe yolunu kopyala"), icon(L::ClipboardCopy), act(me, |v, _, cx| v.copy_paths_as_text(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Shift+C", cx)),
-        ItemCmd::Properties => Item::action(t!("Özellikler"), icon(L::Wrench), act(me, |v, _, cx| v.properties(cx))).hint(crate::keymap_editor::menu_keys("Alt+Enter", cx)),
+        ItemCmd::Open => Item::action(t!("Open"), icon(L::SquareArrowOutUpRight), act(me, |v, w, cx| v.open_selection(w, cx))).hint(crate::keymap_editor::menu_keys("Enter", cx)),
+        ItemCmd::OpenWith => Item::action(t!("Open with…"), icon(L::AppWindow), act(me, |v, _, cx| v.open_with_selection(cx))),
+        ItemCmd::CreateShortcut => Item::action(t!("Create shortcut"), icon(L::Link), act(me, |v, _, cx| v.create_shortcuts(cx))),
+        ItemCmd::EmptyBin => Item::action(t!("Empty Recycle Bin #2"), icon(L::Trash), act(me, |v, _, cx| v.empty_bin(cx))),
+        ItemCmd::CopyPath => Item::action(t!("Copy item path"), icon(L::ClipboardCopy), act(me, |v, _, cx| v.copy_paths_as_text(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Shift+C", cx)),
+        ItemCmd::Properties => Item::action(t!("Properties"), icon(L::Wrench), act(me, |v, _, cx| v.properties(cx))).hint(crate::keymap_editor::menu_keys("Alt+Enter", cx)),
     }
 }
 
@@ -100,16 +100,16 @@ impl DesktopView {
             .into_iter()
             .map(|row| match row {
                 Row::Sep => Item::Separator,
-                Row::More => Item::Sub { hint: None, mnemonic: None, label: t!("Diğer seçenekleri göster").into(), icon: icon(L::Ellipsis), items: Sub::Pending { key: "more", fallback: None }, click: None },
+                Row::More => Item::Sub { hint: None, mnemonic: None, label: t!("Show more options").into(), icon: icon(L::Ellipsis), items: Sub::Pending { key: "more", fallback: None }, click: None },
                 Row::Cmd(cmd, enabled) => item_of(&me, cmd, cx).enabled(enabled),
             })
             .collect();
         let q = item_quick(&kinds, ctx);
         let quick = vec![
-            Quick::new(L::Scissors, t!("Kes  (Ctrl+X)"), q.cut, act(&me, |v, _, cx| v.copy_selection(Transfer::Move, cx))),
-            Quick::new(L::Copy, t!("Kopyala  (Ctrl+C)"), q.copy, act(&me, |v, _, cx| v.copy_selection(Transfer::Copy, cx))),
-            Quick::new(L::TextCursorInput, t!("Yeniden adlandır  (F2)"), q.rename, act(&me, |v, w, cx| v.begin_rename(w, cx))),
-            Quick::new(L::Trash, t!("Sil  (Del)"), q.delete, act(&me, |v, w, cx| v.delete_selection(false, w, cx))),
+            Quick::new(L::Scissors, t!("Cut  (Ctrl+X)"), q.cut, act(&me, |v, _, cx| v.copy_selection(Transfer::Move, cx))),
+            Quick::new(L::Copy, t!("Copy  (Ctrl+C)"), q.copy, act(&me, |v, _, cx| v.copy_selection(Transfer::Copy, cx))),
+            Quick::new(L::TextCursorInput, t!("Rename  (F2)"), q.rename, act(&me, |v, w, cx| v.begin_rename(w, cx))),
+            Quick::new(L::Trash, t!("Delete  (Del)"), q.delete, act(&me, |v, w, cx| v.delete_selection(false, w, cx))),
         ];
         let view = fluent_menu::show_on_glass(Menu { quick, items }, window.mouse_position(), window, cx);
 
@@ -141,7 +141,7 @@ impl DesktopView {
     /// What "Show more options" holds when the shell's own commands are not offered: one line that says why (not "could not be loaded",
     /// which would read as a fault).
     fn shell_items_off(&self) -> Pending {
-        let why = if self.read_only() { t!("Salt okunur önizlemede kapalı") } else { t!("Bu öğeler için kullanılamıyor") };
+        let why = if self.read_only() { t!("Off in the read-only preview") } else { t!("Not available for these items") };
         Pending::Ready(Rc::new(vec![Item::action(why, MenuIcon::None, |_, _| {}).enabled(false)]))
     }
 
@@ -175,9 +175,9 @@ impl DesktopView {
                 Row::Sep | Row::More => Item::Separator,
                 Row::Cmd(cmd, enabled) => match cmd {
                     ViewCmd::Size(s) => Item::action(size_label(s), dot(size == s), act(&me, move |v, _, cx| v.set_icon_size(s, cx))).hint(size_hint(s)),
-                    ViewCmd::AutoArrange => Item::action(t!("Simgeleri otomatik düzenle"), MenuIcon::None, act(&me, move |v, _, cx| v.set_auto_arrange_mode(!auto, cx))).checked(auto),
-                    ViewCmd::AlignToGrid => Item::action(t!("Simgeleri kılavuz çizgisine hizala"), MenuIcon::None, act(&me, move |v, _, cx| v.set_align(!align, cx))).checked(align),
-                    ViewCmd::ShowIcons => Item::action(t!("Masaüstü öğelerini göster"), MenuIcon::None, act(&me, move |v, _, cx| v.set_show_icons(!shown, cx))).checked(shown && enabled),
+                    ViewCmd::AutoArrange => Item::action(t!("Auto arrange icons"), MenuIcon::None, act(&me, move |v, _, cx| v.set_auto_arrange_mode(!auto, cx))).checked(auto),
+                    ViewCmd::AlignToGrid => Item::action(t!("Align icons to grid"), MenuIcon::None, act(&me, move |v, _, cx| v.set_align(!align, cx))).checked(align),
+                    ViewCmd::ShowIcons => Item::action(t!("Show desktop icons #2"), MenuIcon::None, act(&me, move |v, _, cx| v.set_show_icons(!shown, cx))).checked(shown && enabled),
                 }
                 .enabled(enabled),
             })
@@ -206,23 +206,23 @@ impl DesktopView {
             .into_iter()
             .map(|row| match row {
                 Row::Sep => Item::Separator,
-                Row::More => Item::Sub { hint: None, mnemonic: None, label: t!("Daha fazla seçenek göster").into(), icon: icon(L::Ellipsis), items: Sub::Pending { key: "more", fallback: None }, click: None },
+                Row::More => Item::Sub { hint: None, mnemonic: None, label: t!("Show more options #2").into(), icon: icon(L::Ellipsis), items: Sub::Pending { key: "more", fallback: None }, click: None },
                 Row::Cmd(cmd, enabled) => match cmd {
                     BgCmd::View => Item::sub(crate::i18n::tx("Görünüm", "View"), icon(L::LayoutGrid), view_items.clone()),
-                    BgCmd::SortBy => Item::sub(t!("Sıralama ölçütü"), icon(L::ArrowUpDown), sort_items.clone()),
-                    BgCmd::Refresh => Item::action(t!("Yenile"), icon(L::RotateCw), act(&me, |v, _, cx| v.refresh(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+R", cx)),
+                    BgCmd::SortBy => Item::sub(t!("Sort by"), icon(L::ArrowUpDown), sort_items.clone()),
+                    BgCmd::Refresh => Item::action(t!("Refresh"), icon(L::RotateCw), act(&me, |v, _, cx| v.refresh(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+R", cx)),
                     // the read-only preview creates nothing: "New" is there but off, and the shell's own commands (which can write to the
                     // Desktop: archive, send to, templates) are not offered at all
-                    BgCmd::New if read_only => Item::action(t!("Yeni"), icon(L::CirclePlus), |_, _| {}).enabled(false),
-                    BgCmd::New => Item::Sub { hint: None, mnemonic: None, label: t!("Yeni").into(), icon: icon(L::CirclePlus), items: Sub::Pending { key: "new", fallback: Some(Rc::new(own_new_items(&me))) }, click: None },
-                    BgCmd::Paste => Item::action(t!("Yapıştır"), icon(L::ClipboardPaste), act(&me, |v, w, cx| v.paste(Via::Menu, w, cx))).hint(crate::keymap_editor::menu_keys("Ctrl+V", cx)),
-                    BgCmd::PasteShortcut => Item::action(t!("Kısayol yapıştır"), icon(L::Link), act(&me, |v, _, cx| v.paste_shortcuts(cx))),
-                    BgCmd::Undo(what) => Item::action(format!("{}: {what}", t!("Geri al")), icon(L::Undo2), act(&me, |_, _, cx| crate::undo::undo(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Z", cx)),
-                    BgCmd::Redo(what) => Item::action(format!("{}: {what}", t!("Yinele")), icon(L::Redo2), act(&me, |_, _, cx| crate::undo::redo(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Y", cx)),
-                    BgCmd::OpenTerminal => Item::action(t!("Terminalde Aç"), icon(L::SquareTerminal), act(&me, |v, _, _| v.open_terminal_here())),
-                    BgCmd::DisplaySettings => Item::action(t!("Görüntü ayarları"), icon(L::Monitor), act(&me, |v, _, _| v.open_settings_page("ms-settings:display"))),
-                    BgCmd::NextBackground => Item::action(t!("Sonraki masaüstü arka planı"), icon(L::SkipForward), act(&me, |v, _, _| v.next_background())),
-                    BgCmd::Personalize => Item::action(t!("Kişiselleştir"), icon(L::Palette), act(&me, |v, _, _| v.open_settings_page("ms-settings:personalization"))),
+                    BgCmd::New if read_only => Item::action(t!("New"), icon(L::CirclePlus), |_, _| {}).enabled(false),
+                    BgCmd::New => Item::Sub { hint: None, mnemonic: None, label: t!("New").into(), icon: icon(L::CirclePlus), items: Sub::Pending { key: "new", fallback: Some(Rc::new(own_new_items(&me))) }, click: None },
+                    BgCmd::Paste => Item::action(t!("Paste"), icon(L::ClipboardPaste), act(&me, |v, w, cx| v.paste(Via::Menu, w, cx))).hint(crate::keymap_editor::menu_keys("Ctrl+V", cx)),
+                    BgCmd::PasteShortcut => Item::action(t!("Paste shortcut"), icon(L::Link), act(&me, |v, _, cx| v.paste_shortcuts(cx))),
+                    BgCmd::Undo(what) => Item::action(format!("{}: {what}", t!("Undo")), icon(L::Undo2), act(&me, |_, _, cx| crate::undo::undo(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Z", cx)),
+                    BgCmd::Redo(what) => Item::action(format!("{}: {what}", t!("Redo")), icon(L::Redo2), act(&me, |_, _, cx| crate::undo::redo(cx))).hint(crate::keymap_editor::menu_keys("Ctrl+Y", cx)),
+                    BgCmd::OpenTerminal => Item::action(t!("Open in Terminal"), icon(L::SquareTerminal), act(&me, |v, _, _| v.open_terminal_here())),
+                    BgCmd::DisplaySettings => Item::action(t!("Display settings"), icon(L::Monitor), act(&me, |v, _, _| v.open_settings_page("ms-settings:display"))),
+                    BgCmd::NextBackground => Item::action(t!("Next desktop background"), icon(L::SkipForward), act(&me, |v, _, _| v.next_background())),
+                    BgCmd::Personalize => Item::action(t!("Personalize"), icon(L::Palette), act(&me, |v, _, _| v.open_settings_page("ms-settings:personalization"))),
                     // (not at the top level: see `more_prefix`)
                     BgCmd::OpenInRustyfiles => own_more_item(&me, BgCmd::OpenInRustyfiles),
                 }
@@ -281,26 +281,26 @@ impl DesktopView {
 /// The wording of the three sizes, as Windows 11's menu has it.
 fn size_label(s: IconSize) -> &'static str {
     match s {
-        IconSize::Large => t!("Büyük simgeler"),
-        IconSize::Medium => t!("Orta boyutlu simgeler"),
-        IconSize::Small => t!("Küçük simgeler"),
+        IconSize::Large => t!("Large icons"),
+        IconSize::Medium => t!("Medium icons"),
+        IconSize::Small => t!("Small icons"),
     }
 }
 
 /// The wording of the sort keys.
 fn sort_label(k: SortName) -> &'static str {
     match k {
-        SortName::Name => t!("Ad"),
-        SortName::Size => t!("Boyut"),
-        SortName::Type => t!("Öğe türü"),
-        SortName::Modified => t!("Değiştirme tarihi"),
+        SortName::Name => t!("Name"),
+        SortName::Size => t!("Size"),
+        SortName::Type => t!("Item type"),
+        SortName::Modified => t!("Date modified"),
     }
 }
 
 /// A command of ours that lives inside "more options" (not at the top level of the empty desktop's menu).
 fn own_more_item(me: &Me, cmd: BgCmd) -> Item {
     match cmd {
-        BgCmd::OpenInRustyfiles => Item::action(t!("rustyfiles'ta aç"), icon(L::FolderOpen), act(me, |v, _, cx| v.open_desktop_folder(cx))),
+        BgCmd::OpenInRustyfiles => Item::action(t!("Open in rustyfiles"), icon(L::FolderOpen), act(me, |v, _, cx| v.open_desktop_folder(cx))),
         // (only the command above is ever put there: `menu_plan::more_prefix`)
         _ => Item::action("", MenuIcon::None, |_, _| {}).enabled(false),
     }
@@ -322,7 +322,7 @@ fn with_own(own: Vec<Item>, shell: Pending) -> Pending {
         }
         Pending::Failed => {
             items.push(Item::Separator);
-            items.push(Item::action(t!("Seçenekler yüklenemedi"), MenuIcon::None, |_, _| {}).enabled(false));
+            items.push(Item::action(t!("Couldn't load options"), MenuIcon::None, |_, _| {}).enabled(false));
         }
     }
     Pending::Ready(Rc::new(items))
@@ -330,8 +330,8 @@ fn with_own(own: Vec<Item>, shell: Pending) -> Pending {
 
 fn own_new_items(me: &Me) -> Vec<Item> {
     vec![
-        Item::action(t!("Klasör"), MenuIcon::Tinted(L::Folder, crate::theme::kind_color(crate::icons::Category::Folder, true)), act(me, |v, _, cx| v.new_item(true, Via::Menu, cx))).hint("Ctrl+Shift+N"),
-        Item::action(t!("Metin belgesi"), icon(L::FileText), act(me, |v, _, cx| v.new_item(false, Via::Menu, cx))),
+        Item::action(t!("Folder"), MenuIcon::Tinted(L::Folder, crate::theme::kind_color(crate::icons::Category::Folder, true)), act(me, |v, _, cx| v.new_item(true, Via::Menu, cx))).hint("Ctrl+Shift+N"),
+        Item::action(t!("Text document"), icon(L::FileText), act(me, |v, _, cx| v.new_item(false, Via::Menu, cx))),
     ]
 }
 

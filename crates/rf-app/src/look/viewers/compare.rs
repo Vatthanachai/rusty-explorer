@@ -311,11 +311,11 @@ fn kind_of(probe: &Probe) -> Kind {
 fn load(left: &Path, right: &Path, cancelled: &AtomicBool) -> Option<Loaded> {
     let (pl, pr) = (Probe::read(left), Probe::read(right));
     if pl.is_dir || pr.is_dir {
-        return Some(Loaded::Failed(t!("Klasörler burada karşılaştırılmaz").into()));
+        return Some(Loaded::Failed(t!("Folders are not compared here").into()));
     }
     for p in [&pl, &pr] {
         if !p.exists {
-            return Some(Loaded::Failed(format!("{}: {}", super::file_name(&p.path), t!("dosya yok"))));
+            return Some(Loaded::Failed(format!("{}: {}", super::file_name(&p.path), t!("file not found"))));
         }
     }
     let r = match (kind_of(&pl), kind_of(&pr)) {
@@ -326,7 +326,7 @@ fn load(left: &Path, right: &Path, cancelled: &AtomicBool) -> Option<Loaded> {
 }
 
 fn failed(e: impl std::fmt::Display) -> Loaded {
-    Loaded::Failed(format!("{}: {e}", t!("Bu dosyalar karşılaştırılamadı")))
+    Loaded::Failed(format!("{}: {e}", t!("These files could not be compared")))
 }
 
 fn load_text(left: &Path, right: &Path, cancelled: &AtomicBool) -> Option<Loaded> {
@@ -493,11 +493,11 @@ impl CompareView {
         self.hoff = self.hoff.clamp(0.0, max_off);
         let hunks = t.diff.hunks.len();
         let summary = if t.identical {
-            t!("Dosyalar aynı").to_string()
+            t!("The files are identical").to_string()
         } else if t.diff.is_same() {
-            t!("Metin aynı; dosyalar yalnız satır sonlarında ya da kodlamada ayrılıyor").to_string()
+            t!("Same text; the files differ only in line endings or encoding").to_string()
         } else {
-            t!("{n} değişiklik · +{added} −{removed} satır")
+            t!("{n} changes · +{added} −{removed} lines")
                 .replace("{n}", &hunks.to_string())
                 .replace("{added}", &t.diff.added.to_string())
                 .replace("{removed}", &t.diff.removed.to_string())
@@ -532,14 +532,14 @@ impl CompareView {
                         .flex_shrink_0()
                         .text_xs()
                         .text_color(p.text_tertiary)
-                        .child(t!("Çok fazla fark var: ortadaki bölüm satır satır eşlenmedi")),
+                        .child(t!("Too many differences: the middle is not matched line by line")),
                 )
             })
             .when_some(at, |d, at| d.child(div().flex_shrink_0().text_xs().text_color(p.text_tertiary).child(at)))
-            .child(tool_button("cmp-prev", L::ChevronUp, t!("Önceki değişiklik (↑)").into(), hunks > 0, p).on_click(cx.listener(|v, _, _, cx| {
+            .child(tool_button("cmp-prev", L::ChevronUp, t!("Previous change (↑)").into(), hunks > 0, p).on_click(cx.listener(|v, _, _, cx| {
                 v.key("up", cx);
             })))
-            .child(tool_button("cmp-next", L::ChevronDown, t!("Sonraki değişiklik (↓)").into(), hunks > 0, p).on_click(cx.listener(|v, _, _, cx| {
+            .child(tool_button("cmp-next", L::ChevronDown, t!("Next change (↓)").into(), hunks > 0, p).on_click(cx.listener(|v, _, _, cx| {
                 v.key("down", cx);
             })));
         let rows = t.diff.rows.len();
@@ -649,17 +649,17 @@ impl CompareView {
         let State::Bytes(b) = &self.state else { return div().into_any_element() };
         let sizes = format!("{}  ↔  {}", rf_core::format::size(b.sizes.0), rf_core::format::size(b.sizes.1));
         let status = match b.at {
-            None => format!("{} · {}", t!("Dosyalar aynı"), rf_core::format::size(b.sizes.0)),
-            Some(at) => format!("{} · {sizes}", t!("Fark: {at}. bayt (0x{hex})").replace("{at}", &at.to_string()).replace("{hex}", &format!("{at:X}"))),
+            None => format!("{} · {}", t!("The files are identical"), rf_core::format::size(b.sizes.0)),
+            Some(at) => format!("{} · {sizes}", t!("Difference at byte {at} (0x{hex})").replace("{at}", &at.to_string()).replace("{hex}", &format!("{at:X}"))),
         };
         let has = b.at.is_some();
         let top = bar(p)
             .child(div().flex_1().min_w_0().truncate().text_color(p.text_secondary).child(status))
             .when(b.busy, |d| d.child(Icon::new(L::LoaderCircle).size(px(14.)).text_color(p.text_tertiary)))
-            .when(b.last, |d| d.child(div().flex_shrink_0().text_xs().text_color(p.text_tertiary).child(t!("Başka fark yok"))))
-            .child(tool_button("cmp-first", L::ChevronsUp, t!("İlk fark (↑)").into(), has, p).on_click(cx.listener(|v, _, _, cx| v.first_difference(cx))))
+            .when(b.last, |d| d.child(div().flex_shrink_0().text_xs().text_color(p.text_tertiary).child(t!("No other difference"))))
+            .child(tool_button("cmp-first", L::ChevronsUp, t!("First difference (↑)").into(), has, p).on_click(cx.listener(|v, _, _, cx| v.first_difference(cx))))
             .child(
-                tool_button("cmp-next-byte", L::ChevronDown, t!("Sonraki fark (↓)").into(), has && !b.last, p)
+                tool_button("cmp-next-byte", L::ChevronDown, t!("Next difference (↓)").into(), has && !b.last, p)
                     .on_click(cx.listener(|v, _, _, cx| v.next_difference(cx))),
             );
         let mono = || div().font_family("Cascadia Mono").text_size(px(13.));
@@ -675,7 +675,7 @@ impl CompareView {
             .border_color(p.divider)
             .text_xs()
             .text_color(dim_c)
-            .child(mono().w(px(76.)).text_color(faint_c).child(t!("Ofset")))
+            .child(mono().w(px(76.)).text_color(faint_c).child(t!("Offset")))
             .child(div().w(px(540.)).truncate().child(super::file_name(&self.left)))
             .child(div().flex_1().min_w_0().truncate().child(super::file_name(&self.right)));
         let rows = b.left.len().max(b.right.len()).div_ceil(ROW);
@@ -723,7 +723,7 @@ impl Render for CompareView {
                 .gap_2()
                 .bg(p.content_bg)
                 .child(Icon::new(L::LoaderCircle).size(px(20.)).text_color(p.text_secondary))
-                .child(div().text_sm().text_color(p.text_secondary).child(t!("Karşılaştırılıyor…")))
+                .child(div().text_sm().text_color(p.text_secondary).child(t!("Comparing…")))
                 .into_any_element(),
             State::Failed(e) => div().size_full().p_4().bg(p.content_bg).text_color(p.danger).child(e.clone()).into_any_element(),
             State::Text(_) => self.render_text(&p, cx),

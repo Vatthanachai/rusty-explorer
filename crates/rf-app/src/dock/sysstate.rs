@@ -117,10 +117,10 @@ pub fn battery_icon(cx: &App) -> L {
 
 /// The battery button's tooltip: the level and what it is doing, and the time left when Windows says.
 pub fn battery_tip(cx: &App) -> String {
-    let Some(b) = cx.try_global::<SysState>().map(|s| s.battery) else { return crate::t!("Pil").to_string() };
+    let Some(b) = cx.try_global::<SysState>().map(|s| s.battery) else { return crate::t!("Battery").to_string() };
     let t = cc_model::battery_text(&b, cc_model::Words::current());
     match b.minutes_left.filter(|_| !b.on_ac && !b.charging) {
-        Some(m) => format!("{} · {}", t.subtitle, crate::t!("{h} sa {m} dk kaldı").replace("{h}", &(m / 60).to_string()).replace("{m}", &(m % 60).to_string())),
+        Some(m) => format!("{} · {}", t.subtitle, crate::t!("{h} h {m} min left").replace("{h}", &(m / 60).to_string()).replace("{m}", &(m % 60).to_string())),
         None => t.subtitle.to_string(),
     }
 }

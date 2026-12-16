@@ -102,8 +102,8 @@ pub enum PasswordError {
 impl std::fmt::Display for PasswordError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            PasswordError::Required => crate::tr::tr("Bu arşiv parolalı"),
-            PasswordError::Wrong => crate::tr::tr("Parola yanlış"),
+            PasswordError::Required => crate::tr::tr("This archive is password protected"),
+            PasswordError::Wrong => crate::tr::tr("Wrong password"),
         })
     }
 }
@@ -130,7 +130,7 @@ thread_local! {
 
 /// The error an extraction stops with when it writes more than [`Options::max_bytes`].
 fn too_big() -> anyhow::Error {
-    anyhow::anyhow!(crate::tr::tr("Arşiv girdisi bildirdiğinden çok daha büyük açılıyor; durduruldu"))
+    anyhow::anyhow!(crate::tr::tr("An archive entry unpacks much larger than it declared; stopped"))
 }
 
 /// The most bytes [`list_with`] decodes to tell the size of a single compressed file (`.xz`, `.bz2`, `.zst`): a small crafted file
@@ -496,7 +496,7 @@ fn windows_safe(comp: &str) -> String {
 fn sanitize(name: &str) -> Result<Option<PathBuf>> {
     let n = name.replace('\\', "/");
     if n.starts_with('/') {
-        bail!(crate::tr::tr("Güvensiz arşiv girdisi (mutlak yol): {name}").replace("{name}", &name));
+        bail!(crate::tr::tr("Unsafe archive entry (absolute path): {name}").replace("{name}", &name));
     }
     let mut out = PathBuf::new();
     for comp in n.split('/') {
@@ -504,11 +504,11 @@ fn sanitize(name: &str) -> Result<Option<PathBuf>> {
             continue;
         }
         if comp == ".." || comp.contains(':') || comp.contains('\0') {
-            bail!(crate::tr::tr("Güvensiz arşiv girdisi (yol geçişi): {name}").replace("{name}", &name));
+            bail!(crate::tr::tr("Unsafe archive entry (path traversal): {name}").replace("{name}", &name));
         }
         // Win32 strips trailing dots/spaces, so ".. " would resolve to "..".
         if comp.trim_end_matches(['.', ' ']).is_empty() {
-            bail!(crate::tr::tr("Güvensiz arşiv girdisi (geçersiz ad): {name}").replace("{name}", &name));
+            bail!(crate::tr::tr("Unsafe archive entry (invalid name): {name}").replace("{name}", &name));
         }
         out.push(windows_safe(comp));
     }
@@ -532,7 +532,7 @@ impl<R: Read> Read for Counting<R> {
 
 /// Opens the (decompressed) byte stream of a tar / single-file archive.
 fn open_stream(kind: Kind, path: &Path, counter: Rc<Cell<u64>>) -> Result<Box<dyn Read>> {
-    let f = open_source(path).with_context(|| crate::tr::tr("Arşiv açılamadı: {path}").replace("{path}", &path.display().to_string()))?;
+    let f = open_source(path).with_context(|| crate::tr::tr("Could not open the archive: {path}").replace("{path}", &path.display().to_string()))?;
     let raw = BufReader::with_capacity(CHUNK, Counting { inner: f, n: counter });
     Ok(match kind {
         Kind::Tar => Box::new(raw),
@@ -578,7 +578,7 @@ fn sz_password(opts: &Options) -> sevenz_rust2::Password {
 
 /// Reads the 7z header. Header-encrypted archives need the password already here.
 fn open_7z_archive(path: &Path, opts: &Options) -> Result<sevenz_rust2::Archive> {
-    let mut src = BufReader::new(open_source(path).with_context(|| crate::tr::tr("Arşiv açılamadı: {path}").replace("{path}", &path.display().to_string()))?);
+    let mut src = BufReader::new(open_source(path).with_context(|| crate::tr::tr("Could not open the archive: {path}").replace("{path}", &path.display().to_string()))?);
     sevenz_rust2::Archive::read(&mut src, &sz_password(opts)).map_err(|e| map_7z_pw(e, opts))
 }
 
@@ -610,7 +610,7 @@ pub fn list(path: &Path) -> Result<Vec<ArchiveEntry>> {
 /// [`list`] with options (password). Zip names are never encrypted, so a zip lists without a
 /// password; a 7z with encrypted headers fails with [`PasswordError`] when none / a wrong one is given.
 pub fn list_with(path: &Path, opts: &Options) -> Result<Vec<ArchiveEntry>> {
-    let kind = kind_of(path).with_context(|| crate::tr::tr("Desteklenmeyen arşiv türü: {path}").replace("{path}", &path.display().to_string()))?;
+    let kind = kind_of(path).with_context(|| crate::tr::tr("Unsupported archive type: {path}").replace("{path}", &path.display().to_string()))?;
     match kind {
         Kind::Zip if rarchive::Archive::open(path).is_ok() => {
             // our own reader lists anything with a readable directory (split sets too)
@@ -628,10 +628,10 @@ pub fn list_with(path: &Path, opts: &Options) -> Result<Vec<ArchiveEntry>> {
                 .collect())
         }
         Kind::Zip => {
-            let mut za = zip::ZipArchive::new(BufReader::new(open_source(path)?)).context(crate::tr::tr("Zip dosyası okunamadı"))?;
+            let mut za = zip::ZipArchive::new(BufReader::new(open_source(path)?)).context(crate::tr::tr("Could not read the zip file"))?;
             let mut out = Vec::with_capacity(za.len());
             for i in 0..za.len() {
-                let f = za.by_index_raw(i).context(crate::tr::tr("Zip girdisi okunamadı"))?;
+                let f = za.by_index_raw(i).context(crate::tr::tr("Could not read a zip entry"))?;
                 out.push(ArchiveEntry {
                     path: f.name().map(|n| names::entry_name(f.name_raw(), n).into_owned()).unwrap_or_default(),
                     size: f.size(),
@@ -667,9 +667,9 @@ pub fn list_with(path: &Path, opts: &Options) -> Result<Vec<ArchiveEntry>> {
             let counter = Rc::new(Cell::new(0));
             let stream = open_stream(k, path, counter)?;
             let mut ar = tar::Archive::new(stream);
-            for e in ar.entries().context(crate::tr::tr("Tar okunamadı"))? {
-                let e = e.context(crate::tr::tr("Tar girdisi okunamadı"))?;
-                anyhow::ensure!(out.len() < LIST_TAR_MAX, crate::tr::tr("Tar arşivinde çok fazla girdi var"));
+            for e in ar.entries().context(crate::tr::tr("Could not read the tar"))? {
+                let e = e.context(crate::tr::tr("Could not read a tar entry"))?;
+                anyhow::ensure!(out.len() < LIST_TAR_MAX, crate::tr::tr("The tar archive has too many entries"));
                 let h = e.header();
                 let t = h.entry_type();
                 if !(t.is_file() || t.is_dir() || t.is_contiguous()) {
@@ -701,7 +701,7 @@ pub fn list_with(path: &Path, opts: &Options) -> Result<Vec<ArchiveEntry>> {
                 Kind::Gz => gzip_isize(path).unwrap_or(0),
                 _ => {
                     let s = open_stream(k, path, Rc::new(Cell::new(0)))?;
-                    let n = io::copy(&mut s.take(LIST_DECODE_MAX + 1), &mut io::sink()).context(crate::tr::tr("Sıkıştırılmış dosya okunamadı"))?;
+                    let n = io::copy(&mut s.take(LIST_DECODE_MAX + 1), &mut io::sink()).context(crate::tr::tr("Could not read the compressed file"))?;
                     if n > LIST_DECODE_MAX { 0 } else { n }
                 }
             };
@@ -720,13 +720,13 @@ pub fn list_with(path: &Path, opts: &Options) -> Result<Vec<ArchiveEntry>> {
 /// Cheap probe: does reading this archive's content need a password? Zip: any encrypted entry
 /// (central directory only); 7z: encrypted header or an AES coder. Other formats: `false`.
 pub fn needs_password(path: &Path) -> Result<bool> {
-    let kind = kind_of(path).with_context(|| crate::tr::tr("Desteklenmeyen arşiv türü: {path}").replace("{path}", &path.display().to_string()))?;
+    let kind = kind_of(path).with_context(|| crate::tr::tr("Unsupported archive type: {path}").replace("{path}", &path.display().to_string()))?;
     match kind {
         Kind::Zip if own_zip(path, &Options::default()).is_some() => Ok(own_zip(path, &Options::default()).unwrap().needs_password()),
         Kind::Zip => {
-            let mut za = zip::ZipArchive::new(BufReader::new(open_source(path)?)).context(crate::tr::tr("Zip dosyası okunamadı"))?;
+            let mut za = zip::ZipArchive::new(BufReader::new(open_source(path)?)).context(crate::tr::tr("Could not read the zip file"))?;
             for i in 0..za.len() {
-                if za.by_index_raw(i).context(crate::tr::tr("Zip girdisi okunamadı"))?.encrypted() {
+                if za.by_index_raw(i).context(crate::tr::tr("Could not read a zip entry"))?.encrypted() {
                     return Ok(true);
                 }
             }
@@ -751,22 +751,22 @@ pub fn needs_password(path: &Path) -> Result<bool> {
 /// decrypts the start of the first protected entry instead (AES has a verifier, ZipCrypto a
 /// check byte — the rare false positive surfaces later as a CRC error mapped to `Wrong`).
 pub fn check_password(path: &Path, opts: &Options) -> Result<()> {
-    let kind = kind_of(path).with_context(|| crate::tr::tr("Desteklenmeyen arşiv türü: {path}").replace("{path}", &path.display().to_string()))?;
+    let kind = kind_of(path).with_context(|| crate::tr::tr("Unsupported archive type: {path}").replace("{path}", &path.display().to_string()))?;
     match kind {
         Kind::Zip if own_zip(path, opts).is_some() => {
             own_zip(path, opts).unwrap().verify_password().map_err(own::map_err)
         }
         Kind::Zip => {
             let Some(pw) = opts.password.as_deref() else { return Err(PasswordError::Required.into()) };
-            let mut za = zip::ZipArchive::new(BufReader::new(open_source(path)?)).context(crate::tr::tr("Zip dosyası okunamadı"))?;
+            let mut za = zip::ZipArchive::new(BufReader::new(open_source(path)?)).context(crate::tr::tr("Could not read the zip file"))?;
             for i in 0..za.len() {
-                if !za.by_index_raw(i).context(crate::tr::tr("Zip girdisi okunamadı"))?.encrypted() {
+                if !za.by_index_raw(i).context(crate::tr::tr("Could not read a zip entry"))?.encrypted() {
                     continue;
                 }
                 let mut f = match za.by_index_decrypt(i, pw.as_bytes()) {
                     Ok(f) => f,
                     Err(zip::result::ZipError::InvalidPassword) => return Err(PasswordError::Wrong.into()),
-                    Err(e) => return Err(e).context(crate::tr::tr("Zip girdisi okunamadı")),
+                    Err(e) => return Err(e).context(crate::tr::tr("Could not read a zip entry")),
                 };
                 let mut buf = [0u8; 4096];
                 return match f.read(&mut buf) {
@@ -797,7 +797,7 @@ fn single_name(path: &Path) -> String {
 }
 
 fn map_7z(e: sevenz_rust2::Error) -> anyhow::Error {
-    anyhow::Error::new(e).context(crate::tr::tr("7z arşivi okunamadı"))
+    anyhow::Error::new(e).context(crate::tr::tr("Could not read the 7z archive"))
 }
 
 // ---------------------------------------------------------------- extract
@@ -869,7 +869,7 @@ impl<'a> Extractor<'a> {
             return Ok(());
         }
         let target = self.dest.join(rel);
-        fs::create_dir_all(&target).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &target.display().to_string()))?;
+        fs::create_dir_all(&target).with_context(|| crate::tr::tr("Could not create the folder: {path}").replace("{path}", &target.display().to_string()))?;
         self.stats.dirs += 1;
         self.emit(display, false);
         Ok(())
@@ -879,12 +879,12 @@ impl<'a> Extractor<'a> {
         self.check_cancel()?;
         if !self.only.wants(rel) {
             // read past it: some readers (solid 7z) expect each member to be consumed
-            io::copy(r, &mut io::sink()).with_context(|| crate::tr::tr("Arşiv girdisi okunamadı: {display}").replace("{display}", &display.to_string()))?;
+            io::copy(r, &mut io::sink()).with_context(|| crate::tr::tr("Could not read an archive entry: {display}").replace("{display}", &display.to_string()))?;
             return Ok(());
         }
         let wanted = self.dest.join(rel);
         if let Some(parent) = wanted.parent() {
-            fs::create_dir_all(parent).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &parent.display().to_string()))?;
+            fs::create_dir_all(parent).with_context(|| crate::tr::tr("Could not create the folder: {path}").replace("{path}", &parent.display().to_string()))?;
         }
         // Never overwrite: pick a free name; create_new closes the race window.
         let mut target = unique_path(&wanted, true);
@@ -895,11 +895,11 @@ impl<'a> Extractor<'a> {
                     // (every free name taken: the same one again would loop for ever, a private security report)
                     let next = unique_path(&wanted, true);
                     if next == target {
-                        return Err(e).with_context(|| crate::tr::tr("Dosya oluşturulamadı: {path}").replace("{path}", &target.display().to_string()));
+                        return Err(e).with_context(|| crate::tr::tr("Could not create the file: {path}").replace("{path}", &target.display().to_string()));
                     }
                     target = next;
                 }
-                Err(e) => return Err(e).with_context(|| crate::tr::tr("Dosya oluşturulamadı: {path}").replace("{path}", &target.display().to_string())),
+                Err(e) => return Err(e).with_context(|| crate::tr::tr("Could not create the file: {path}").replace("{path}", &target.display().to_string())),
             }
         };
         if target != wanted {
@@ -915,13 +915,13 @@ impl<'a> Extractor<'a> {
                     Ok(k) => k,
                     Err(e) => {
                         self.read_failed = true;
-                        return Err(anyhow::Error::new(e).context(crate::tr::tr("Arşiv girdisi okunamadı: {display}").replace("{display}", &display.to_string())));
+                        return Err(anyhow::Error::new(e).context(crate::tr::tr("Could not read an archive entry: {display}").replace("{display}", &display.to_string())));
                     }
                 };
                 if k == 0 {
                     break;
                 }
-                w.write_all(&self.buf[..k]).with_context(|| crate::tr::tr("Yazılamadı: {path}").replace("{path}", &target.display().to_string()))?;
+                w.write_all(&self.buf[..k]).with_context(|| crate::tr::tr("Could not write: {path}").replace("{path}", &target.display().to_string()))?;
                 n += k as u64;
                 self.done += k as u64;
                 if self.written_all.saturating_add(n) > self.max {
@@ -975,8 +975,8 @@ pub fn extract_with(
     progress: &mut dyn FnMut(Progress),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<ExtractStats> {
-    let kind = kind_of(archive).with_context(|| crate::tr::tr("Desteklenmeyen arşiv türü: {path}").replace("{path}", &archive.display().to_string()))?;
-    fs::create_dir_all(dest_dir).with_context(|| crate::tr::tr("Klasör oluşturulamadı: {path}").replace("{path}", &dest_dir.display().to_string()))?;
+    let kind = kind_of(archive).with_context(|| crate::tr::tr("Unsupported archive type: {path}").replace("{path}", &archive.display().to_string()))?;
+    fs::create_dir_all(dest_dir).with_context(|| crate::tr::tr("Could not create the folder: {path}").replace("{path}", &dest_dir.display().to_string()))?;
     // the limit for this extraction's writers, put back however it ends
     struct Limit(u64);
     impl Drop for Limit {
@@ -1009,13 +1009,13 @@ fn extract_zip(
         }
         return own::extract(a, dest, &Only::new(&opts.only), progress, cancelled);
     }
-    let mut za = zip::ZipArchive::new(BufReader::new(open_source(archive)?)).context(crate::tr::tr("Zip dosyası okunamadı"))?;
+    let mut za = zip::ZipArchive::new(BufReader::new(open_source(archive)?)).context(crate::tr::tr("Could not read the zip file"))?;
     // Validate every name first so a hostile archive writes nothing at all.
     let mut total = 0u64;
     let mut first_encrypted = None;
     for i in 0..za.len() {
-        let f = za.by_index_raw(i).context(crate::tr::tr("Zip girdisi okunamadı"))?;
-        sanitize(&names::entry_name(f.name_raw(), f.name().context(crate::tr::tr("Zip girdi adı çözülemedi"))?))?;
+        let f = za.by_index_raw(i).context(crate::tr::tr("Could not read a zip entry"))?;
+        sanitize(&names::entry_name(f.name_raw(), f.name().context(crate::tr::tr("Could not decode a zip entry name"))?))?;
         if f.encrypted() && !f.is_dir() && first_encrypted.is_none() {
             first_encrypted = Some(i);
         }
@@ -1030,7 +1030,7 @@ fn extract_zip(
     let mut ex = Extractor::new(dest, total, None, progress, cancelled).only(Only::new(&opts.only));
     for i in 0..za.len() {
         let mut f = zip_open(&mut za, i, pw)?;
-        let name = names::entry_name(f.name_raw(), f.name().context(crate::tr::tr("Zip girdi adı çözülemedi"))?).into_owned();
+        let name = names::entry_name(f.name_raw(), f.name().context(crate::tr::tr("Could not decode a zip entry name"))?).into_owned();
         let Some(rel) = sanitize(&name)? else { continue };
         let encrypted = f.encrypted();
         let r = if f.is_symlink() {
@@ -1097,7 +1097,7 @@ fn zip_open<'a, R: Read + Seek>(
         zip::result::ZipError::UnsupportedArchive(m) if m == zip::result::ZipError::PASSWORD_REQUIRED => {
             PasswordError::Required.into()
         }
-        e => anyhow::Error::new(e).context(crate::tr::tr("Zip girdisi okunamadı")),
+        e => anyhow::Error::new(e).context(crate::tr::tr("Could not read a zip entry")),
     })
 }
 
@@ -1177,8 +1177,8 @@ fn extract_tar(
     // bytes of the small members already handed to the pool (those writers never see `Options`)
     let mut pooled = 0u64;
     let res = (|| -> Result<()> {
-        for e in ar.entries().context(crate::tr::tr("Tar okunamadı"))? {
-            let mut e = e.context(crate::tr::tr("Tar girdisi okunamadı"))?;
+        for e in ar.entries().context(crate::tr::tr("Could not read the tar"))? {
+            let mut e = e.context(crate::tr::tr("Could not read a tar entry"))?;
             pw.check()?;
             let name = String::from_utf8_lossy(&e.path_bytes()).into_owned();
             let t = e.header().entry_type();
@@ -1199,7 +1199,7 @@ fn extract_tar(
                     let mut data = Vec::with_capacity(size as usize);
                     if let Err(err) = e.read_to_end(&mut data) {
                         ex.read_failed = true;
-                        return Err(anyhow::Error::new(err).context(crate::tr::tr("Arşiv girdisi okunamadı: {name}").replace("{name}", &name.to_string())));
+                        return Err(anyhow::Error::new(err).context(crate::tr::tr("Could not read an archive entry: {name}").replace("{name}", &name.to_string())));
                     }
                     // the pool writes on other threads, so `max_bytes` (what keeps a crafted archive from filling TEMP for
                     // the preview) has to count these bytes here, together with the big members `Extractor` wrote itself
@@ -1245,7 +1245,7 @@ fn extract_single(
     let mut ex = Extractor::new(dest, source_len(archive)?, Some(counter.clone()), progress, cancelled);
     let mut s = open_stream(kind, archive, counter)?;
     let name = single_name(archive);
-    let rel = sanitize(&name)?.context(crate::tr::tr("Geçersiz dosya adı"))?;
+    let rel = sanitize(&name)?.context(crate::tr::tr("Invalid file name"))?;
     ex.file(&rel, &name, &mut s, meta.modified().ok())?;
     ex.emit("", true);
     Ok(ex.stats)
@@ -1290,7 +1290,7 @@ fn collect(sources: &[PathBuf], skip: &[PathBuf]) -> Result<Vec<Item>> {
 
     fn walk(dir: &Path, prefix: &str, items: &mut Vec<Item>, is_skipped: &dyn Fn(&Path) -> bool) -> Result<()> {
         let mut children: Vec<_> = fs::read_dir(dir)
-            .with_context(|| crate::tr::tr("Klasör okunamadı: {path}").replace("{path}", &dir.display().to_string()))?
+            .with_context(|| crate::tr::tr("Could not read the folder: {path}").replace("{path}", &dir.display().to_string()))?
             .filter_map(|e| e.ok())
             .collect();
         children.sort_by_key(|e| e.file_name());
@@ -1312,11 +1312,11 @@ fn collect(sources: &[PathBuf], skip: &[PathBuf]) -> Result<Vec<Item>> {
     }
 
     for src in sources {
-        let m = fs::symlink_metadata(src).with_context(|| crate::tr::tr("Kaynak bulunamadı: {path}").replace("{path}", &src.display().to_string()))?;
+        let m = fs::symlink_metadata(src).with_context(|| crate::tr::tr("Source not found: {path}").replace("{path}", &src.display().to_string()))?;
         if is_reparse(&m) || is_skipped(src) {
             continue;
         }
-        let base = src.file_name().map(|n| n.to_string_lossy().into_owned()).context(crate::tr::tr("Geçersiz kaynak yolu"))?;
+        let base = src.file_name().map(|n| n.to_string_lossy().into_owned()).context(crate::tr::tr("Invalid source path"))?;
         // Unique top-level names so two sources called "a" do not collide inside the archive.
         let mut name = base.clone();
         let mut n = 2;
@@ -1441,11 +1441,11 @@ pub fn compress_with(
     cancelled: &dyn Fn() -> bool,
 ) -> Result<CompressStats> {
     if sources.is_empty() {
-        bail!(crate::tr::tr("Sıkıştırılacak öğe yok"));
+        bail!(crate::tr::tr("Nothing to compress"));
     }
     let password = opts.password.as_deref().filter(|p| !p.is_empty());
     if password.is_some() && !format.encrypts() {
-        bail!(crate::tr::tr("Bu biçim parolayı desteklemiyor"));
+        bail!(crate::tr::tr("This format doesn't support passwords"));
     }
     let level = level.min(9);
     let volume = opts.volume_size.filter(|v| *v > 0);
@@ -1484,7 +1484,7 @@ pub fn compress_with(
                     }
                 },
                 _ => {
-                    fs::rename(&part, &final_path).with_context(|| crate::tr::tr("Arşiv kaydedilemedi: {path}").replace("{path}", &final_path.display().to_string()))?;
+                    fs::rename(&part, &final_path).with_context(|| crate::tr::tr("Could not save the archive: {path}").replace("{path}", &final_path.display().to_string()))?;
                     final_path.clone()
                 }
             };
@@ -1541,7 +1541,7 @@ fn split_into_volumes(part: &Path, final_path: &Path, size: u64, cancelled: &dyn
         while done < total {
             let path = name(n);
             // (a name picked as free a moment ago: made new, never opened through something put there since, as `create_part`)
-            let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&path).with_context(|| crate::tr::tr("Arşiv kaydedilemedi: {path}").replace("{path}", &path.display().to_string()))?;
+            let mut out = fs::OpenOptions::new().write(true).create_new(true).open(&path).with_context(|| crate::tr::tr("Could not save the archive: {path}").replace("{path}", &path.display().to_string()))?;
             written.push(path);
             let mut left = size.min(total - done);
             while left > 0 {
@@ -1576,7 +1576,7 @@ fn split_into_volumes(part: &Path, final_path: &Path, size: u64, cancelled: &dyn
 fn feed<'a, 'b>(item: &Item, ctx: &'a mut CompressCtx<'b>) -> Result<Feed<'a, 'b>> {
     ctx.current = item.name.clone();
     ctx.emit(true);
-    let file = File::open(&item.path).with_context(|| crate::tr::tr("Dosya açılamadı: {path}").replace("{path}", &item.path.display().to_string()))?;
+    let file = File::open(&item.path).with_context(|| crate::tr::tr("Could not open the file: {path}").replace("{path}", &item.path.display().to_string()))?;
     Ok(Feed { file, ctx })
 }
 
@@ -1700,7 +1700,7 @@ impl Read for LazySource<'_, '_> {
             }
         }
         if self.file.is_none() {
-            let f = File::open(&self.path).map_err(|e| io::Error::new(e.kind(), crate::tr::tr("Dosya açılamadı: {path}: {error}").replace("{path}", &self.path.display().to_string()).replace("{error}", &e.to_string())))?;
+            let f = File::open(&self.path).map_err(|e| io::Error::new(e.kind(), crate::tr::tr("Could not open the file: {path}: {error}").replace("{path}", &self.path.display().to_string()).replace("{error}", &e.to_string())))?;
             self.file = Some(f);
             self.ctx.borrow_mut().current = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         }
@@ -1748,8 +1748,8 @@ pub(crate) fn create_part(part: &Path) -> std::io::Result<File> {
 
 fn write_7z(items: &[Item], part: &Path, level: u32, password: Option<&str>, dict: Option<u64>, ctx: &mut CompressCtx) -> Result<()> {
     use sevenz_rust2::{ArchiveEntry, SourceReader};
-    let file = create_part(part).with_context(|| crate::tr::tr("7z oluşturulamadı"))?;
-    let mut sw = sevenz_rust2::ArchiveWriter::new(file).map_err(|e| anyhow::Error::new(e).context(crate::tr::tr("7z oluşturulamadı")))?;
+    let file = create_part(part).with_context(|| crate::tr::tr("Could not create the 7z"))?;
+    let mut sw = sevenz_rust2::ArchiveWriter::new(file).map_err(|e| anyhow::Error::new(e).context(crate::tr::tr("Could not create the 7z")))?;
     sw.set_content_methods(sz_content_methods_mt(level, password, true, dict));
     // folders and empty files carry no data
     for item in items.iter().filter(|i| i.is_dir || i.size == 0) {
@@ -1791,7 +1791,7 @@ fn tar_put<W: Write>(tb: &mut tar::Builder<W>, item: &Item, ctx: &mut CompressCt
         ctx.was_cancelled = true;
         bail!("iptal");
     }
-    let meta = fs::metadata(&item.path).with_context(|| crate::tr::tr("Okunamadı: {path}").replace("{path}", &item.path.display().to_string()))?;
+    let meta = fs::metadata(&item.path).with_context(|| crate::tr::tr("Could not read: {path}").replace("{path}", &item.path.display().to_string()))?;
     let mut h = tar::Header::new_gnu();
     h.set_metadata(&meta);
     if item.is_dir {
@@ -2130,7 +2130,7 @@ mod tests {
         let dest = out.join("capped");
         let opts = Options { max_bytes: Some(4 << 20), ..Default::default() };
         let err = extract_with(&arch, &dest, &opts, &mut |_| {}, &|| false).unwrap_err();
-        assert!(format!("{err:#}").contains("büyük"), "{err:#}");
+        assert!(format!("{err:#}").contains("larger"), "{err:#}");
         let free = out.join("free");
         let st = extract_with(&arch, &free, &Options::default(), &mut |_| {}, &|| false).unwrap();
         assert_eq!((st.files, st.bytes), (2, 6 << 20));
@@ -2153,7 +2153,7 @@ mod tests {
         let dest = out.join("capped");
         let opts = Options { max_bytes: Some(1 << 20), ..Default::default() };
         let err = extract_with(&arch, &dest, &opts, &mut |_| {}, &|| false).unwrap_err();
-        assert!(format!("{err:#}").contains("büyük"), "{err:#}");
+        assert!(format!("{err:#}").contains("larger"), "{err:#}");
         assert!(!dest.join("big.bin").exists(), "no half file");
         let free = out.join("free");
         extract_with(&arch, &free, &Options::default(), &mut |_| {}, &|| false).unwrap();
@@ -2176,7 +2176,7 @@ mod tests {
         }
         let dest = out.join("hedef");
         let err = extract(&arch, &dest, &mut |_| {}, &|| false).unwrap_err();
-        assert!(err.to_string().contains("Güvensiz"), "{err}");
+        assert!(err.to_string().contains("Unsafe"), "{err}");
         assert!(!out.join("evil.txt").exists());
         assert!(!dest.join("iyi.txt").exists(), "doğrulama yazmadan önce yapılmalı");
         let _ = fs::remove_dir_all(&out);
@@ -2534,7 +2534,7 @@ mod tests {
         let out = tmp("pwz");
         let co = CompressOptions { password: Some("x".into()), ..Default::default() };
         let e = compress_with(&[root.clone()], &out.join("a.tar.zst"), Format::TarZst, 5, &co, &mut |_| {}, &|| false).unwrap_err();
-        assert!(e.to_string().contains("parolayı desteklemiyor"));
+        assert!(e.to_string().contains("doesn't support passwords"));
         assert!(!out.join("a.tar.zst").exists());
         compress(&[root.clone()], &out.join("a.7z"), Format::SevenZ, 3, &mut |_| {}, &|| false).unwrap();
         compress(&[root.clone()], &out.join("a.zip"), Format::Zip, 3, &mut |_| {}, &|| false).unwrap();
@@ -2822,7 +2822,7 @@ mod tests {
         fs::write(out.join("kotu.rar"), b"bu bir rar degil").unwrap();
         assert!(list(&out.join("kotu.rar")).is_err());
         let e = extract(&out.join("kotu.rar"), &out.join("d"), &mut |_| {}, &|| false).unwrap_err();
-        assert!(e.to_string().contains("arşiv değil"), "{e}");
+        assert!(e.to_string().contains("not an archive"), "{e}");
         let _ = fs::remove_dir_all(&out);
     }
 
@@ -2837,7 +2837,7 @@ mod tests {
         }
         let dest = out.join("d");
         let e = extract(&out.join("vol.part1.rar"), &dest, &mut |_| {}, &|| false).unwrap_err();
-        assert!(e.to_string().contains("parçası eksik"), "{e}");
+        assert!(e.to_string().contains("part of the multi-part archive is missing"), "{e}");
         assert!(!dest.exists() || fs::read_dir(&dest).unwrap().next().is_none(), "nothing written");
         // the names still list
         assert!(!list(&out.join("vol.part1.rar")).unwrap().is_empty());
@@ -3211,9 +3211,9 @@ mod tests {
             let p = out.join(f);
             assert!(!is_editable(&p), "{f}");
             let e = add(&p, &[src.clone()], "", &Options::default(), &mut |_| {}, &|| false).unwrap_err();
-            assert!(e.to_string().contains("düzenlenemez"), "{f}: {e}");
+            assert!(e.to_string().contains("can't be edited"), "{f}: {e}");
             let e = delete(&p, &["a".into()], &Options::default(), &mut |_| {}, &|| false).unwrap_err();
-            assert!(e.to_string().contains("düzenlenemez"), "{f}: {e}");
+            assert!(e.to_string().contains("can't be edited"), "{f}: {e}");
         }
         assert!(is_editable(Path::new("x.zip")) && is_editable(Path::new("x.TAR.XZ")) && is_editable(Path::new("x.7z")));
         let _ = fs::remove_dir_all(&out);
