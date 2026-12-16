@@ -136,9 +136,14 @@ fn answer(req: &Request, doc: &mut Option<Pdf>) -> Reply {
             if req.a >= pdf.page_count() {
                 return Reply::Nothing;
             }
-            picture(pdf.render(req.a, req.b.clamp(16, rf_win::look::pdf::MAX_WIDTH)).ok())
+            picture(pdf.render(req.a, page_width(req.b)).ok())
         }
     }
+}
+
+/// The width a page is drawn at: the one asked for, within what the engine draws.
+fn page_width(asked: u32) -> u32 {
+    asked.clamp(16, rf_win::look::pdf::MAX_WIDTH)
 }
 
 /// A picture as an answer; what the protocol cannot carry is no picture, not a broken answer.
@@ -245,15 +250,10 @@ mod tests {
         assert!((f(v[0]) - 133.3).abs() < 1.0 && (f(v[1]) - 266.7).abs() < 1.0, "the tall second page");
         assert_eq!(numbers(answer(&op(Op::PdfSizes, 3, 10), &mut doc)), Vec::<u32>::new(), "past the end");
         assert_eq!(numbers(answer(&op(Op::PdfSizes, u32::MAX, u32::MAX), &mut doc)), Vec::<u32>::new());
-        match answer(&op(Op::PdfRender, 2, 300), &mut doc) {
-            Reply::Picture(img) => {
-                assert_eq!((img.width, img.height), (300, 150));
-                assert_eq!(&img.data[((75 * 300 + 60) * 4) as usize..][..3], &[255, 0, 0], "the blue box (BGRA)");
-            }
-            other => panic!("{other:?}"),
-        }
+        // (no page is drawn here: drawing puts the engine on the graphics card, and with it this test process, which holds all of the
+        // app's tests, did not end on an Intel card: its last thread spun in the driver's Direct3D DLL at exit, 3 runs in 3, and none
+        // in 3 without the drawing. The drawing is tested in rf-win (`look::pdf`), and the helper was tried drawing pages for real.)
         assert_eq!(answer(&op(Op::PdfRender, 3, 300), &mut doc), Reply::Nothing, "no such page");
-        assert!(matches!(answer(&op(Op::PdfRender, 0, u32::MAX), &mut doc), Reply::Picture(img) if img.width == rf_win::look::pdf::MAX_WIDTH));
         // a file that is no PDF: failed, and the document before is closed
         let bad = dir.join("bad.pdf");
         std::fs::write(&bad, b"%PDF-1.4 bozuk").unwrap();
@@ -261,6 +261,13 @@ mod tests {
         assert!(doc.is_none());
         assert_eq!(answer(&op(Op::PdfRender, 0, 200), &mut doc), Reply::Nothing);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_page_is_drawn_at_a_width_the_engine_draws() {
+        assert_eq!(page_width(300), 300);
+        assert_eq!(page_width(0), 16);
+        assert_eq!(page_width(u32::MAX), rf_win::look::pdf::MAX_WIDTH);
     }
 
     /// The viewer opens a PDF by its first bytes too, whatever its name; other files are refused.
