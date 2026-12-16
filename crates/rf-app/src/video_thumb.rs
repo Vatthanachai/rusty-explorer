@@ -273,7 +273,15 @@ impl Pool {
         if !handles(path) || self.off() || self.bad_files.lock().unwrap_or_else(|e| e.into_inner()).contains(path) {
             return None;
         }
-        let mut conn = match self.take()? {
+        let taken = self.take()?;
+        // again now that it is this request's turn: the ones that waited behind the failure that switched the video path off must
+        // not start a helper each (with eight requests waiting on videos that crash the engine, seven or eight helpers were
+        // started, not three; the same fix as look_proc's)
+        if self.off() {
+            self.give_back(taken);
+            return None;
+        }
+        let mut conn = match taken {
             Some(c) if c.last_used.elapsed() < self.recycle_after => Some(c),
             Some(c) => {
                 c.end();
@@ -577,6 +585,10 @@ mod tests {
     }
 
     fn rig(limit_ms: u64, recycle_ms: u64) -> Rig {
+        rig_of(2, limit_ms, recycle_ms)
+    }
+
+    fn rig_of(permits: usize, limit_ms: u64, recycle_ms: u64) -> Rig {
         let does = Arc::new(Mutex::new(Does::Picture));
         let (spawned, killed) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
         let cannot_start = Arc::new(Mutex::new(false));
@@ -597,7 +609,7 @@ mod tests {
                 last_used: Instant::now(),
             })
         };
-        Rig { pool: Pool::new(Box::new(spawn), 2, Duration::from_millis(limit_ms), Duration::from_millis(recycle_ms)), does, spawned, killed, cannot_start }
+        Rig { pool: Pool::new(Box::new(spawn), permits, Duration::from_millis(limit_ms), Duration::from_millis(recycle_ms)), does, spawned, killed, cannot_start }
     }
 
     fn set(r: &Rig, d: Does) {
@@ -666,6 +678,25 @@ mod tests {
         set(&r, Does::Picture);
         assert!(r.pool.make(Path::new("C:\\v\\7.mp4"), 256).is_none(), "off for the run");
         assert_eq!(r.spawned.load(Ordering::Relaxed), spawned, "and no helper is started for it");
+    }
+
+    /// Requests already waiting for their turn when the video path is switched off start no helper of their own. (One helper at a
+    /// time, as the program has: with two, two requests in flight at once both fail before either can switch the path off.)
+    #[test]
+    fn requests_waiting_behind_the_last_failure_start_no_helper() {
+        let r = Arc::new(rig_of(PERMITS, 2000, 60_000));
+        set(&r, Does::Die);
+        let hs: Vec<_> = (0..8)
+            .map(|i| {
+                let r = r.clone();
+                std::thread::spawn(move || r.pool.make(Path::new(&format!("C:\\v\\{i}.mp4")), 256).is_none())
+            })
+            .collect();
+        for h in hs {
+            assert!(h.join().unwrap());
+        }
+        assert!(r.pool.off());
+        assert_eq!(r.spawned.load(Ordering::Relaxed), GIVE_UP_AFTER as usize);
     }
 
     #[test]
