@@ -44,7 +44,7 @@ The English and Thai pages document this fork. The other translations describe t
 </p>
 
 > [!IMPORTANT]
-> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. The `.sha256` is also signed with the project's key, and from 1.2.4 on each Setup.exe and Portable.zip has a build provenance attestation that names the release workflow which built it: [SECURITY.md](SECURITY.md#checking-a-download) shows how to check both. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
+> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. The `.sha256` is also signed with the project's key, and from 1.2.4 on each Setup.exe and Portable.zip (from 1.2.5 also the Mac .dmg and .zip) has a build provenance attestation that names the release workflow which built it: [SECURITY.md](SECURITY.md#checking-a-download) shows how to check both. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
 
 Rusty Explorer is a fork of gelenmedya/rustyfiles, renamed, that documents a local Windows 11 x64
 build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to
@@ -384,6 +384,13 @@ On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from t
 Windows SmartScreen may warn before it starts. Updates are not installed by themselves: Settings › About › **Check for updates** looks at
 this repository's releases, downloads the new `Setup.exe` and checks it against the SHA-256 the release publishes before you run it.
 
+### Install on macOS
+
+From 1.2.5 each release has a Mac app for macOS 26 or later, one build for Apple silicon and Intel:
+`rusty-explorer-vX.Y.Z-mac-universal.dmg` (open it and drag the app to Applications) or the same app as a `.zip`. It is ad-hoc
+signed and not notarized, so macOS refuses it the first time: right-click it and choose **Open**, or allow it in System Settings ›
+Privacy & Security › **Open Anyway**. It does not update itself; download the next release the same way.
+
 #### Moving from rustyfiles
 
 Rusty Explorer 1.2.0 is the first version under the new name, and it installs beside rustyfiles instead of over it.
@@ -546,7 +553,8 @@ Explorer and changes nothing of Windows on disk.
 
 ## Status
 
-This fork focuses on the local Windows x64 build. Linux is on the upstream roadmap.
+This fork builds Windows x64 and ARM64 installers and, from 1.2.5, the Mac app (Apple silicon and Intel). Linux support is in
+progress: the shared crates are tested on Linux in CI, and the plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
 
 ## Where the upstream project is listed
 

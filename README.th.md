@@ -78,6 +78,14 @@ Windows เก็บไอคอนที่เคยแสดงไว้ใน
 
 <a id="build-windows"></a>
 
+## ติดตั้งบน macOS
+
+ตั้งแต่ 1.2.5 ทุก release มีแอป Mac สำหรับ macOS 26 ขึ้นไป ไฟล์เดียวใช้ได้ทั้ง Apple silicon และ Intel ดาวน์โหลด `rusty-explorer-vX.Y.Z-mac-universal.dmg` แล้วลากแอปไปไว้ใน Applications หรือใช้ไฟล์ `.zip` ที่เป็นแอปตัวเดียวกัน แอปเซ็นแบบ ad-hoc และไม่ได้ notarize ครั้งแรก macOS จะไม่ยอมเปิด ให้คลิกขวาที่แอปแล้วเลือก **Open** หรืออนุญาตที่ System Settings › Privacy & Security › **Open Anyway** แอปไม่อัปเดตตัวเอง รุ่นใหม่ให้ดาวน์โหลดแบบเดียวกัน
+
+## รองรับ Linux
+
+กำลังทำอยู่ crate ที่ใช้ร่วมกันผ่านเทสต์บน Linux ใน CI แล้ว แผนและสถานะอยู่ใน [docs/linux-plan.th.md](docs/linux-plan.th.md)
+
 ## Build จากซอร์สบน Windows
 
 หากต้องการ build เอง ให้ใช้ Windows 11 x64, [Rust](https://rustup.rs) 1.95 ขึ้นไป, Visual Studio Build Tools ที่ติดตั้ง **Desktop development with C++** และ Windows SDK
@@ -109,7 +117,7 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-Workflow **Windows Setup Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น พร้อมไฟล์ SHA-256 ของแต่ละรุ่นบนหน้า Releases ของ fork
+Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น และแอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
 ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.2.0-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา

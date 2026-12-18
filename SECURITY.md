@@ -12,14 +12,14 @@ latest version is one click or one restart away; WinGet and Scoop follow within 
 
 ## Checking a download
 
-Each release's installers and portable zips can be checked two ways, both with tools of your own:
+Each release's installers, portable zips and (from 1.2.5) the Mac disk image and zip can be checked two ways, both with tools of your own:
 
 - **Built by this repository's release workflow:** GitHub keeps a signed build provenance attestation
   of each file, naming the workflow and the commit it was built from. With the
   [GitHub CLI](https://cli.github.com):
 
   ```
-  gh attestation verify rusty-explorer-v1.2.4-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
+  gh attestation verify rusty-explorer-v1.2.5-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
     --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml
   ```
 

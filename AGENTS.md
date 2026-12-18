@@ -30,7 +30,10 @@ Short rules for a tool that writes code here (and for the person driving it). Th
 - **Layout.** `crates/rf-app` is the interface (GPUI), `rf-win` everything that talks to Windows,
   `rf-core`, `rf-archive` and `rf-nearby` are shared with the macOS app, `rf-dialog` is the DLL that
   runs inside other programs for Open/Save, `rf-shellguard` watches the Explorer replacement,
-  `rf-convert` is the converter's core (pure Rust: what turns into what, and the writing). The
+  `rf-convert` is the converter's core (pure Rust: what turns into what, and the writing),
+  `rf-linux` is Linux's counterpart of `rf-win`, which `rf-app` takes under the name `rf_win` on Linux (work in progress,
+  [docs/linux-plan.th.md](docs/linux-plan.th.md)): a module of `rf-win` that never touches Windows is shared with it through
+  `#[path]`, so keep such a module free of Windows calls. The
   macOS app (`macos/`, `crates/rf-mac`) is outside the Windows workspace and builds on a Mac only:
   if you change a public type in a shared crate, search `crates/rf-mac` for its uses.
 - **Nothing waits on the interface thread.** Disk, shell and network calls run on a background
@@ -62,7 +65,11 @@ cargo run -p rf-app --bin rusty-explorer -- C:\some\folder
 - **What CI runs on a pull request:** `cargo test --workspace`, a release build
   (`cargo build --release -p rf-app -p rf-dialog`), and a release build for Windows on ARM with
   `--locked` (`--target aarch64-pc-windows-msvc`). So the code has to compile for ARM64 too (no
-  x86-only code without a `cfg`), and `Cargo.lock` has to be committed whenever a dependency changed.
+  x86-only code without a `cfg`), and `Cargo.lock` has to be committed whenever a dependency changed. CI also tests the shared
+  crates, `rf-player`'s library and `rf-linux` on Linux, and on macOS builds and tests `crates/rf-mac` with `--locked`, builds the
+  Mac app and starts it once: a change to a shared crate must build there too, and a version change needs `crates/rf-mac/Cargo.lock`
+  updated as well (`cargo metadata` in that folder). A macOS job that GitHub never started ("not acquired") is not a failure of the
+  change: run it again.
 
 ## Commits and the pull request's text
 
