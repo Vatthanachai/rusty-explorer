@@ -17,7 +17,6 @@ yanked = "warn"
 ignore = [
     # Each entry: why it cannot be replaced now, since when, and the plan's task that replaces it. Unmaintained, not vulnerable:
     # a vulnerability found in one later is a new advisory, and that one fails.
-    { id = "RUSTSEC-2026-0543", reason = "chrono: dates in rf-core, rf-win, rf-archive and rf-app; replacing it (jiff or time) is its own change. 2026-12-14, plan item 13" },
 ]
 
 [sources]

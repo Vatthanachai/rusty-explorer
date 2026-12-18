@@ -185,21 +185,25 @@ pub(crate) fn item_tip_card(
 ///
 /// (Discussion 1095: "when grouping by date, there are no these groups: in the future, last week, last month, last year", as
 /// Directory Opus has them; File Explorer has last week and last month too.)
-fn relative_day(ms: i64, now: chrono::DateTime<chrono::Local>) -> (u32, String) {
-    use chrono::{Datelike, TimeZone};
-    let Some(t) = chrono::Local.timestamp_millis_opt(ms).single().filter(|_| ms > 0) else {
+fn relative_day(ms: i64, now: &jiff::Zoned) -> (u32, String) {
+    use jiff::ToSpan;
+    let Some(t) = rf_core::localtime::local(ms).filter(|_| ms > 0) else {
         return (10, "Bilinmiyor".into());
     };
-    let (day, today) = (t.date_naive(), now.date_naive());
-    let days = (today - day).num_days();
-    let last_week = (today - chrono::Duration::days(7)).iso_week();
+    let (day, today) = (t.date(), now.date());
+    let Ok(days) = day.until(today).map(|s| i64::from(s.get_days())) else {
+        return (10, "Bilinmiyor".into());
+    };
+    // (an ISO week is the year it belongs to and its number: week 1 of 2027 is not week 1 of 2026)
+    let week = |d: jiff::civil::Date| (d.iso_week_date().year(), d.iso_week_date().week());
+    let last_week = week(today.saturating_sub(7.days()));
     let (last_month_year, last_month) = if now.month() == 1 { (now.year() - 1, 12) } else { (now.year(), now.month() - 1) };
     match days {
         d if d < 0 => (0, "Gelecekte".into()),
         0 => (1, "Bugün".into()),
         1 => (2, "Dün".into()),
-        d if d < 7 && day.iso_week() == today.iso_week() => (3, "Bu hafta".into()),
-        d if d < 14 && day.iso_week() == last_week => (4, "Geçen hafta".into()),
+        d if d < 7 && week(day) == week(today) => (3, "Bu hafta".into()),
+        d if d < 14 && week(day) == last_week => (4, "Geçen hafta".into()),
         _ if t.year() == now.year() && t.month() == now.month() => (5, "Bu ay".into()),
         _ if t.year() == last_month_year && t.month() == last_month => (6, "Geçen ay".into()),
         _ if t.year() == now.year() => (7, "Bu yıl".into()),
@@ -210,11 +214,10 @@ fn relative_day(ms: i64, now: chrono::DateTime<chrono::Local>) -> (u32, String) 
 
 /// The calendar year, month or day of a time; the order puts the newest first.
 fn calendar_key(g: GroupBy, ms: i64) -> (u32, String) {
-    use chrono::{Datelike, TimeZone};
-    let Some(t) = chrono::Local.timestamp_millis_opt(ms).single().filter(|_| ms > 0) else {
+    let Some(t) = rf_core::localtime::local(ms).filter(|_| ms > 0) else {
         return (u32::MAX, "Bilinmiyor".into());
     };
-    let (y, m, d) = (t.year().clamp(0, 9999) as u32, t.month(), t.day());
+    let (y, m, d) = (t.year().clamp(0, 9999) as u32, t.month() as u32, t.day() as u32);
     match g {
         GroupBy::Year => (10_000 - y, y.to_string()),
         GroupBy::Month => ((10_000 - y) * 12 + (12 - m), format!("{} {y}", crate::i18n::t(MONTHS[(m as usize - 1).min(11)]))),
@@ -378,7 +381,7 @@ fn size_group(size: u64) -> (u32, &'static str) {
     }
 }
 
-fn group_key(g: GroupBy, e: &Entry, now: chrono::DateTime<chrono::Local>) -> (u32, String) {
+fn group_key(g: GroupBy, e: &Entry, now: &jiff::Zoned) -> (u32, String) {
     match g {
         GroupBy::None | GroupBy::Tag | GroupBy::Folder | GroupBy::Property => (0, String::new()),
         GroupBy::Created => relative_day(e.created_ms, now),
@@ -692,12 +695,13 @@ fn view_from_sorted(entries: &[Entry], sorted: Arc<Vec<u32>>, filter: &Filter, s
     let mut rows = Vec::new();
     let mut row_of_vi = Vec::new();
     if group != GroupBy::None {
-        let now = chrono::Local::now();
+        // (the PC's zone could not be read: "today" is UTC's, and the entries' own dates are Unknown anyway)
+        let now = rf_core::localtime::local(rf_core::localtime::now_ms()).unwrap_or_else(|| jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC));
         let keys: std::collections::HashMap<u32, (u32, String)> = v
             .iter()
             .map(|&i| match extra {
                 Some(f) if group.needs_extra() => (i, f(i)),
-                _ => (i, group_key(group, &entries[i as usize], now)),
+                _ => (i, group_key(group, &entries[i as usize], &now)),
             })
             .collect();
         // stable: keeps the sort order inside each group
@@ -9244,9 +9248,8 @@ mod tile_tests {
     #[test]
     fn calendar_and_extra_groups() {
         use super::{GroupBy, Row, compute_view};
-        use chrono::TimeZone;
         use rf_core::{Entry, EntryKind, entry::Filter, sort::SortSpec};
-        let at = |y: i32, m: u32, d: u32| chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap().timestamp_millis();
+        let at = super::date_group_tests::noon_ms;
         let entries = vec![
             Entry::new("eski.txt", EntryKind::File, 1, at(2024, 3, 5), 0, 0),
             Entry::new("yeni.txt", EntryKind::File, 1, at(2026, 11, 11), 0, 0),
@@ -9309,10 +9312,9 @@ mod tile_tests {
     #[test]
     fn shell_entries_sort_group_and_filter_with_creation_dates() {
         use super::{GroupBy, Row, compute_view};
-        use chrono::TimeZone;
         use rf_core::{Entry, EntryKind, entry::Filter, sort::{SortDir, SortKey, SortSpec}};
-        let at = |y: i32, m: u32, d: u32| chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap().timestamp_millis();
-        let today = chrono::Local::now().timestamp_millis();
+        let at = super::date_group_tests::noon_ms;
+        let today = rf_core::localtime::now_ms();
         let entries = vec![
             Entry::new("Camera", EntryKind::Dir, 0, at(2025, 1, 10), 0, 0),
             Entry::new("IMG_0002.jpg", EntryKind::File, 4_200_000, at(2026, 5, 2), today, 0),
@@ -11307,10 +11309,15 @@ mod autoscroll_tests {
 
 #[cfg(test)]
 mod date_group_tests {
-    use chrono::TimeZone;
+    /// Local noon of a day, in milliseconds since 1970: UTC noon moved back by the PC's offset (noon is hours away from any
+    /// daylight-saving change, so the offset of the UTC noon is the local noon's).
+    pub(super) fn noon_ms(y: i32, m: u32, d: u32) -> i64 {
+        let utc = jiff::civil::date(y as i16, m as i8, d as i8).at(12, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp().as_millisecond();
+        utc - i64::from(rf_core::localtime::offset_seconds(utc).unwrap()) * 1000
+    }
 
-    fn at(y: i32, m: u32, d: u32) -> chrono::DateTime<chrono::Local> {
-        chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).single().unwrap()
+    fn at(y: i32, m: u32, d: u32) -> jiff::Zoned {
+        rf_core::localtime::local(noon_ms(y, m, d)).unwrap()
     }
 
     /// Discussion 1095: the future, last week, last month and last year have groups of their own, in time order.
@@ -11318,7 +11325,7 @@ mod date_group_tests {
     fn dates_fall_into_their_groups_newest_first() {
         // Saturday 5 December 2026
         let now = at(2026, 12, 5);
-        let group = |t: chrono::DateTime<chrono::Local>| super::relative_day(t.timestamp_millis(), now).1;
+        let group = |t: jiff::Zoned| super::relative_day(t.timestamp().as_millisecond(), &now).1;
         assert_eq!(group(at(2026, 12, 9)), "Gelecekte");
         assert_eq!(group(at(2026, 12, 5)), "Bugün");
         assert_eq!(group(at(2026, 12, 4)), "Dün");
@@ -11329,10 +11336,13 @@ mod date_group_tests {
         assert_eq!(group(at(2025, 3, 1)), "Geçen yıl");
         assert_eq!(group(at(2020, 3, 1)), "Daha eski");
         // a January: last month is December of the year before
-        assert_eq!(super::relative_day(at(2026, 12, 20).timestamp_millis(), at(2027, 1, 20)).1, "Geçen ay");
+        assert_eq!(super::relative_day(at(2026, 12, 20).timestamp().as_millisecond(), &at(2027, 1, 20)).1, "Geçen ay");
+        // Friday 1 January 2027 is in ISO week 53 of 2026: that Monday is this week, the Monday before is last week
+        assert_eq!(super::relative_day(at(2026, 12, 28).timestamp().as_millisecond(), &at(2027, 1, 1)).1, "Bu hafta");
+        assert_eq!(super::relative_day(at(2026, 12, 21).timestamp().as_millisecond(), &at(2027, 1, 1)).1, "Geçen hafta");
         let order: Vec<u32> = [at(2026, 12, 9), at(2026, 12, 5), at(2026, 12, 4), at(2026, 12, 1), at(2026, 11, 26), at(2026, 11, 20), at(2026, 6, 1), at(2025, 3, 1), at(2020, 3, 1)]
             .iter()
-            .map(|t| super::relative_day(t.timestamp_millis(), now).0)
+            .map(|t| super::relative_day(t.timestamp().as_millisecond(), &now).0)
             .collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
     }

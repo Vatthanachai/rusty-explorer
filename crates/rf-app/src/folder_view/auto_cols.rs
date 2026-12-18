@@ -145,7 +145,7 @@ impl FolderView {
     pub(super) fn refresh_auto_cols(&mut self, window: &Window, cx: &App) {
         let prefs = cx.global::<crate::settings::Settings>();
         let explorer_look = prefs.windows_file_explorer_theme;
-        let now = chrono::Local::now().timestamp_millis();
+        let now = rf_core::localtime::now_ms();
         let style = window.text_style();
         let rem = f32::from(window.rem_size());
         let dir = if self.is_search() { None } else { self.location().path().map(|p| p.to_path_buf()) };
