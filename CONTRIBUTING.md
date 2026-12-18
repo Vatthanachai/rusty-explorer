@@ -28,7 +28,8 @@ cargo run -p rf-app --bin rusty-explorer -- C:\some\folder
 ```
 
 The macOS app (`macos/`, `crates/rf-mac`) is built on a Mac only; it is not part of the Windows
-workspace.
+workspace. CI builds and starts it on macOS, so a pull request shows whether it still builds. Linux support is in progress
+([docs/linux-plan.th.md](docs/linux-plan.th.md)): `rf-app` does not build on Linux yet, and CI tests the shared crates there.
 
 ## Pull requests
 
