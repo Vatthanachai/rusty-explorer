@@ -7,27 +7,31 @@
 //! occurrence; STATUS:CANCELLED. Not read (yet): time zones by name (a TZID time is taken as the PC's own local time, which is right
 //! for most people's own calendars), BYDAY of a month ("the second Monday"), BYMONTHDAY, BYSETPOS.
 
-use chrono::{Datelike, Duration, NaiveDate, NaiveDateTime, NaiveTime, Weekday};
+// (jiff's civil types, not chrono's: chrono is no longer maintained, RUSTSEC-2026-0543, plan item 13. Day arithmetic is checked:
+// a date past jiff's years, -9999 to 9999, is no date rather than a panic.)
+use jiff::civil::{Date, DateTime, Time, Weekday};
+use jiff::{SignedDuration, Span};
 
 /// When an event starts (or ends).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
     /// A whole day (`VALUE=DATE`).
-    Day(NaiveDate),
+    Day(Date),
     /// A time of the PC's own clock (a floating time, or one with a TZID: see the module's notes).
-    Local(NaiveDateTime),
+    Local(DateTime),
     /// A UTC time (`...Z`).
-    Utc(NaiveDateTime),
+    Utc(DateTime),
 }
 
 impl When {
     /// The local date and time, with `offset_minutes` the PC's offset from UTC; `None` for the time of a whole day.
-    fn local(self, offset_minutes: i32) -> (NaiveDate, Option<NaiveTime>) {
+    fn local(self, offset_minutes: i32) -> (Date, Option<Time>) {
         match self {
             When::Day(d) => (d, None),
             When::Local(t) => (t.date(), Some(t.time())),
             When::Utc(t) => {
-                let l = t + Duration::minutes(i64::from(offset_minutes));
+                // (a UTC time at the very edge of the years keeps its own clock)
+                let l = t.checked_add(SignedDuration::from_mins(i64::from(offset_minutes))).unwrap_or(t);
                 (l.date(), Some(l.time()))
             }
         }
@@ -48,7 +52,7 @@ pub struct Rule {
     pub interval: u32,
     pub count: Option<u32>,
     /// The last day an occurrence may fall on (UNTIL, as a date).
-    pub until: Option<NaiveDate>,
+    pub until: Option<Date>,
     /// WEEKLY: the days of the week (empty: the start's own).
     pub by_day: Vec<Weekday>,
 }
@@ -60,18 +64,18 @@ pub struct Event {
     pub location: String,
     pub start: When,
     /// For a whole-day event: the day after its last (as DTEND says it); `None`: one day, or a timed event's own day.
-    pub end_day: Option<NaiveDate>,
+    pub end_day: Option<Date>,
     pub rule: Option<Rule>,
     /// Days whose occurrence is left out (EXDATE, and the days a RECURRENCE-ID moved away).
-    pub except: Vec<NaiveDate>,
+    pub except: Vec<Date>,
 }
 
 /// One day of an event in a range ([`occurrences`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Occurrence {
-    pub day: NaiveDate,
+    pub day: Date,
     /// The local start time; `None` for a whole-day event.
-    pub time: Option<NaiveTime>,
+    pub time: Option<Time>,
     pub summary: String,
     pub location: String,
 }
@@ -84,7 +88,7 @@ const MAX_STEPS: u32 = 50_000;
 /// The events of an iCalendar text. Lines that can't be read are skipped; an event without a start is left out.
 pub fn parse(text: &str) -> Vec<Event> {
     let mut events = Vec::new();
-    let mut moved: Vec<(String, NaiveDate)> = Vec::new();
+    let mut moved: Vec<(String, Date)> = Vec::new();
     let mut cur: Option<Draft> = None;
     for line in unfold(text) {
         let Some((name, params, value)) = split_property(&line) else { continue };
@@ -136,11 +140,11 @@ struct Draft {
     summary: String,
     location: String,
     start: Option<When>,
-    end_day: Option<NaiveDate>,
+    end_day: Option<Date>,
     duration_days: Option<i64>,
     rule: Option<Rule>,
-    except: Vec<NaiveDate>,
-    recurrence_id: Option<NaiveDate>,
+    except: Vec<Date>,
+    recurrence_id: Option<Date>,
     cancelled: bool,
 }
 
@@ -179,25 +183,25 @@ impl Draft {
 
     fn apply_duration(&mut self) {
         if let (Some(When::Day(d)), Some(n)) = (self.start, self.duration_days) {
-            self.end_day = Some(d + Duration::days(n));
+            self.end_day = add_days(d, n);
         }
     }
 }
 
 /// The days in `from..=to` that the events fall on, in order of day and then time (whole-day events first). `offset_minutes`: the
 /// PC's offset from UTC, for the times written in UTC.
-pub fn occurrences(events: &[Event], from: NaiveDate, to: NaiveDate, offset_minutes: i32) -> Vec<Occurrence> {
+pub fn occurrences(events: &[Event], from: Date, to: Date, offset_minutes: i32) -> Vec<Occurrence> {
     let mut out = Vec::new();
     for e in events {
         let (first_day, time) = e.start.local(offset_minutes);
         // how many days one occurrence covers (a whole-day event over several days)
         let span = match (e.start, e.end_day) {
-            (When::Day(s), Some(end)) => (end - s).num_days().clamp(1, MAX_SPAN_DAYS),
+            (When::Day(s), Some(end)) => s.until(end).map_or(1, |d| i64::from(d.get_days())).clamp(1, MAX_SPAN_DAYS),
             _ => 1,
         };
-        let mut push = |start: NaiveDate| {
+        let mut push = |start: Date| {
             for k in 0..span {
-                let day = start + Duration::days(k);
+                let Some(day) = add_days(start, k) else { break };
                 if day >= from && day <= to {
                     out.push(Occurrence { day, time, summary: e.summary.clone(), location: e.location.clone() });
                 }
@@ -207,7 +211,7 @@ pub fn occurrences(events: &[Event], from: NaiveDate, to: NaiveDate, offset_minu
             None => push(first_day),
             Some(r) => {
                 for start in starts(first_day, r, to) {
-                    if !e.except.contains(&start) && start + Duration::days(span - 1) >= from {
+                    if !e.except.contains(&start) && add_days(start, span - 1).is_some_and(|last| last >= from) {
                         push(start);
                     }
                 }
@@ -219,7 +223,7 @@ pub fn occurrences(events: &[Event], from: NaiveDate, to: NaiveDate, offset_minu
 }
 
 /// The starts of a rule's occurrences from `first`, up to `to` (or its UNTIL / COUNT).
-fn starts(first: NaiveDate, r: &Rule, to: NaiveDate) -> Vec<NaiveDate> {
+fn starts(first: Date, r: &Rule, to: Date) -> Vec<Date> {
     let mut out = Vec::new();
     let interval = r.interval.max(1);
     let last = r.until.map_or(to, |u| u.min(to));
@@ -228,17 +232,17 @@ fn starts(first: NaiveDate, r: &Rule, to: NaiveDate) -> Vec<NaiveDate> {
     match r.freq {
         Freq::Weekly if !r.by_day.is_empty() => {
             // week by week from the start's own week (Monday first), each listed day in it
-            let week0 = first - Duration::days(i64::from(first.weekday().num_days_from_monday()));
-            let mut days: Vec<u32> = r.by_day.iter().map(|d| d.num_days_from_monday()).collect();
+            let Some(week0) = add_days(first, -i64::from(first.weekday().to_monday_zero_offset())) else { return out };
+            let mut days: Vec<i8> = r.by_day.iter().map(|d| d.to_monday_zero_offset()).collect();
             days.sort_unstable();
             days.dedup();
             for step in 0..MAX_STEPS {
-                let week = week0 + Duration::weeks(i64::from(step) * i64::from(interval));
+                let Some(week) = add_days(week0, i64::from(step) * i64::from(interval) * 7) else { break };
                 if week > last {
                     break;
                 }
                 for &d in &days {
-                    let day = week + Duration::days(i64::from(d));
+                    let Some(day) = add_days(week, i64::from(d)) else { return out };
                     if day < first {
                         continue;
                     }
@@ -254,8 +258,8 @@ fn starts(first: NaiveDate, r: &Rule, to: NaiveDate) -> Vec<NaiveDate> {
             for step in 0..MAX_STEPS {
                 let n = step * interval;
                 let day = match r.freq {
-                    Freq::Daily => Some(first + Duration::days(i64::from(n))),
-                    Freq::Weekly => Some(first + Duration::weeks(i64::from(n))),
+                    Freq::Daily => add_days(first, i64::from(n)),
+                    Freq::Weekly => add_days(first, i64::from(n) * 7),
                     Freq::Monthly => add_months(first, n),
                     Freq::Yearly => add_months(first, n * 12),
                 };
@@ -273,9 +277,42 @@ fn starts(first: NaiveDate, r: &Rule, to: NaiveDate) -> Vec<NaiveDate> {
 }
 
 /// The same day of the month `n` months later; `None` when that month has no such day.
-fn add_months(d: NaiveDate, n: u32) -> Option<NaiveDate> {
-    let total = d.year() * 12 + d.month0() as i32 + n as i32;
-    NaiveDate::from_ymd_opt(total.div_euclid(12), total.rem_euclid(12) as u32 + 1, d.day())
+fn add_months(d: Date, n: u32) -> Option<Date> {
+    let total = i32::from(d.year()) * 12 + i32::from(d.month()) - 1 + n as i32;
+    Date::new(i16::try_from(total.div_euclid(12)).ok()?, total.rem_euclid(12) as i8 + 1, d.day()).ok()
+}
+
+/// `n` days after `d` (before, when negative); `None` past jiff's years.
+fn add_days(d: Date, n: i64) -> Option<Date> {
+    d.checked_add(Span::new().try_days(n).ok()?).ok()
+}
+
+/// The ASCII digits of `s` as a number, `None` when there is anything else (a sign, a space).
+fn digits(s: &str) -> Option<i32> {
+    if s.is_empty() || !s.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    s.parse().ok()
+}
+
+/// `YYYYMMDD`, exactly (chrono's reader also took spaces and shorter fields; RFC 5545 writes eight digits).
+fn date8(s: &str) -> Option<Date> {
+    if s.len() != 8 {
+        return None;
+    }
+    let (y, m, d) = (digits(s.get(..4)?)?, digits(s.get(4..6)?)?, digits(s.get(6..8)?)?);
+    Date::new(i16::try_from(y).ok()?, i8::try_from(m).ok()?, i8::try_from(d).ok()?).ok()
+}
+
+/// `YYYYMMDDTHHMMSS`. A leap second (60) is read as 59, the minute it belongs to.
+fn date_time15(s: &str) -> Option<DateTime> {
+    if s.len() != 15 || s.as_bytes()[8] != b'T' {
+        return None;
+    }
+    let (h, mi, sec) = (digits(s.get(9..11)?)?, digits(s.get(11..13)?)?, digits(s.get(13..15)?)?);
+    let sec = if sec == 60 { 59 } else { sec };
+    let time = Time::new(i8::try_from(h).ok()?, i8::try_from(mi).ok()?, i8::try_from(sec).ok()?, 0).ok()?;
+    Some(date8(s.get(..8)?)?.to_datetime(time))
 }
 
 /// Lines joined where the text folded them (a line that begins with a space or a tab goes on the one before).
@@ -327,13 +364,13 @@ fn when(params: &str, value: &str) -> Option<When> {
     let v = value.trim();
     let date_only = params.to_ascii_uppercase().contains("VALUE=DATE") && !params.to_ascii_uppercase().contains("VALUE=DATE-TIME");
     if date_only || v.len() == 8 {
-        return NaiveDate::parse_from_str(&v[..8.min(v.len())], "%Y%m%d").ok().map(When::Day);
+        return v.get(..8).and_then(date8).map(When::Day);
     }
     let (body, utc) = match v.strip_suffix(['Z', 'z']) {
         Some(b) => (b, true),
         None => (v, false),
     };
-    let t = NaiveDateTime::parse_from_str(body, "%Y%m%dT%H%M%S").ok()?;
+    let t = date_time15(body)?;
     Some(if utc { When::Utc(t) } else { When::Local(t) })
 }
 
@@ -375,13 +412,13 @@ fn rule(v: &str) -> Option<Rule> {
                     // ("2MO", the second Monday, is a month's rule: not read, see the module's notes)
                     .filter(|d| d.trim().len() == 2)
                     .filter_map(|d| match d.trim().to_ascii_uppercase().as_str() {
-                        "MO" => Some(Weekday::Mon),
-                        "TU" => Some(Weekday::Tue),
-                        "WE" => Some(Weekday::Wed),
-                        "TH" => Some(Weekday::Thu),
-                        "FR" => Some(Weekday::Fri),
-                        "SA" => Some(Weekday::Sat),
-                        "SU" => Some(Weekday::Sun),
+                        "MO" => Some(Weekday::Monday),
+                        "TU" => Some(Weekday::Tuesday),
+                        "WE" => Some(Weekday::Wednesday),
+                        "TH" => Some(Weekday::Thursday),
+                        "FR" => Some(Weekday::Friday),
+                        "SA" => Some(Weekday::Saturday),
+                        "SU" => Some(Weekday::Sunday),
                         _ => None,
                     })
                     .collect()
@@ -396,11 +433,11 @@ fn rule(v: &str) -> Option<Rule> {
 mod tests {
     use super::*;
 
-    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    fn d(y: i16, m: i8, day: i8) -> Date {
+        Date::new(y, m, day).unwrap()
     }
 
-    fn days(occ: &[Occurrence]) -> Vec<NaiveDate> {
+    fn days(occ: &[Occurrence]) -> Vec<Date> {
         occ.iter().map(|o| o.day).collect()
     }
 
@@ -421,7 +458,7 @@ END:VCALENDAR\r\n";
         let of = |name: &str| dec.iter().filter(|o| o.summary == name).map(|o| o.day).collect::<Vec<_>>();
         // UTC 09:00 is 12:00 at UTC+3, on the same day
         let dentist = dec.iter().find(|o| o.summary == "Dentist, Dr. Ay").unwrap();
-        assert_eq!((dentist.day, dentist.time), (d(2026, 12, 7), NaiveTime::from_hms_opt(12, 0, 0)));
+        assert_eq!((dentist.day, dentist.time), (d(2026, 12, 7), Time::new(12, 0, 0, 0).ok()));
         assert_eq!(dentist.location, "Erzincan");
         // a whole-day event over three days (DTEND is the day after), its folded name joined
         assert_eq!(of("Holiday trip that has a long name folded"), [d(2026, 12, 10), d(2026, 12, 11), d(2026, 12, 12)]);

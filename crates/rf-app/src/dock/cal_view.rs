@@ -369,7 +369,7 @@ impl CalView {
         let marked: std::collections::HashSet<Date> = match (grid.first().and_then(|r| r.first()), grid.last().and_then(|r| r.last())) {
             (Some(a), Some(b)) if super::cal_feed::has_feed() => super::cal_feed::events(a.date, b.date)
                 .into_iter()
-                .filter_map(|o| Date::new(chrono::Datelike::year(&o.day), chrono::Datelike::month(&o.day) as u8, chrono::Datelike::day(&o.day) as u8))
+                .filter_map(|o| Date::new(i32::from(o.day.year()), o.day.month() as u8, o.day.day() as u8))
                 .collect(),
             _ => Default::default(),
         };
@@ -447,7 +447,7 @@ impl CalView {
             col = col.child(div().h(px(AGENDA_LINE_H)).flex().items_center().text_color(secondary).child(t!("No events")));
         }
         for o in day.iter().take(AGENDA_LINES) {
-            let when = o.time.map_or_else(|| t!("All day").to_string(), |t| t.format("%H:%M").to_string());
+            let when = o.time.map_or_else(|| t!("All day").to_string(), |t| t.strftime("%H:%M").to_string());
             col = col.child(
                 h_flex()
                     .h(px(AGENDA_LINE_H))

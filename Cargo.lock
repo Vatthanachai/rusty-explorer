@@ -4248,6 +4248,7 @@ dependencies = [
  "defmt",
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb",
  "log",
  "portable-atomic",
  "portable-atomic-util",
@@ -4276,6 +4277,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "jiff-tzdb"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jni"
@@ -6807,6 +6814,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre-windows",
  "image",
+ "jiff",
  "log",
  "mail-parser",
  "memchr",
@@ -6895,8 +6903,8 @@ version = "1.2.4"
 dependencies = [
  "anyhow",
  "chardetng",
- "chrono",
  "encoding_rs",
+ "jiff",
  "log",
  "memchr",
  "parking_lot",
@@ -6905,6 +6913,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -6996,12 +7005,12 @@ dependencies = [
  "anyhow",
  "blake3",
  "cfb 0.14.0",
- "chrono",
  "crc32fast",
  "crossbeam-channel",
  "encoding_rs",
  "fast_image_resize",
  "image",
+ "jiff",
  "kamadak-exif",
  "log",
  "md-5",
