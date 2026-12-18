@@ -6826,6 +6826,7 @@ dependencies = [
  "rf-core",
  "rf-dialog",
  "rf-elevate",
+ "rf-linux",
  "rf-nearby",
  "rf-player",
  "rf-win",
@@ -6951,6 +6952,21 @@ version = "1.2.5"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
+]
+
+[[package]]
+name = "rf-linux"
+version = "1.2.5"
+dependencies = [
+ "anyhow",
+ "crc32fast",
+ "image",
+ "md-5",
+ "rayon",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
+ "zip",
 ]
 
 [[package]]

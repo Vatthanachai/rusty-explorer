@@ -121,7 +121,7 @@ jobs:
         with:
           toolchain: stable
       - name: Test the shared crates
-        run: cargo test --locked -p rf-core -p rf-archive -p rf-nearby -p rf-convert -p rf-jxl
+        run: cargo test --locked -p rf-core -p rf-archive -p rf-nearby -p rf-convert -p rf-jxl -p rf-linux
       - name: Test the player's library
         # (its tests and examples draw with Direct3D and play through WASAPI: Windows only)
         run: cargo test --locked -p rf-player --lib
