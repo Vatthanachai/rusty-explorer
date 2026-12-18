@@ -540,9 +540,11 @@ mod tests {
 
     #[test]
     fn the_target_name_is_the_sources_name_with_the_new_extension() {
-        assert_eq!(target_name(Path::new(r"C:\p\IMG_0001.HEIC"), "jpg"), "IMG_0001.jpg");
+        // (a path in a folder built with join: a Windows path such as C:\p\x is one file name on Linux and macOS)
+        let in_folder = Path::new("p").join("IMG_0001.HEIC");
+        assert_eq!(target_name(&in_folder, "jpg"), "IMG_0001.jpg");
         assert_eq!(target_name(Path::new("a.b.png"), "webp"), "a.b.webp");
-        assert_eq!(ext_of(Path::new(r"C:\p\IMG_0001.HEIC")), "heic");
+        assert_eq!(ext_of(&in_folder), "heic");
         assert_eq!(ext_of(Path::new("noext")), "");
     }
 }
