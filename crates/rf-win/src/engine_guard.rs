@@ -303,13 +303,14 @@ mod tests {
 
     #[test]
     fn a_job_that_answers_is_not_hurried() {
-        let r = supervise_with(Op::Rename, Life::new(), Duration::from_millis(50), Duration::from_millis(5), || Ok(7));
+        // (no limit of a few ms here and no sign of life left to the job's thread: on a busy CI runner the thread did not run within
+        // 50 ms, and an answer that never had the chance to come was "did not start within 0 s", 2026-12-16 and 2026-12-18)
+        let r = supervise_with(Op::Rename, Life::new(), Duration::from_secs(10), Duration::from_millis(5), || Ok(7));
         assert_eq!(r.unwrap(), 7);
-        // alive: a long job after its first sign of life is waited for
+        // alive: a long job after its first sign of life is waited for, well past the limit
         let life = Life::new();
-        let l2 = life.clone();
+        life.signal();
         let r = supervise_with(Op::Copy, life, Duration::from_millis(50), Duration::from_millis(5), move || {
-            l2.signal();
             std::thread::sleep(Duration::from_millis(300));
             Ok("done")
         });
@@ -334,9 +335,11 @@ mod tests {
         // (issue 903: a phone's thousands of items took longer than the limit to look up, before the engine had anything to start)
         let life = Life::new();
         let beating = life.clone();
-        let r = supervise_with(Op::PermanentDelete, life, Duration::from_millis(100), Duration::from_millis(5), move || {
-            for _ in 0..10 {
-                std::thread::sleep(Duration::from_millis(40));
+        // (the job takes twice the limit and beats every 25 ms: a gap of a whole limit, 400 ms, is what a stall takes; 40 ms beats
+        // under a 100 ms limit were given up on once on a busy CI runner, 2026-12-18)
+        let r = supervise_with(Op::PermanentDelete, life, Duration::from_millis(400), Duration::from_millis(5), move || {
+            for _ in 0..32 {
+                std::thread::sleep(Duration::from_millis(25));
                 beating.beat();
             }
             Ok(7)
