@@ -325,7 +325,12 @@ const MONO: usize = 4;
 const SYM: usize = 5;
 
 struct Slot<'a> {
-    face: ttf_parser::Face<'a>,
+    // skrifa, not ttf-parser: ttf-parser is no longer maintained (RUSTSEC-2026-0192, plan item 13)
+    face: skrifa::FontRef<'a>,
+    charmap: skrifa::charmap::Charmap<'a>,
+    advances: skrifa::metrics::GlyphMetrics<'a>,
+    /// the font's own sizes, in font units
+    metrics: skrifa::metrics::Metrics,
     data: &'a [u8],
     upem: f32,
     asc: f32,
@@ -336,7 +341,12 @@ struct Slot<'a> {
 
 impl Slot<'_> {
     fn adv(&self, gid: u16) -> f32 {
-        self.face.glyph_hor_advance(ttf_parser::GlyphId(gid)).map_or(self.upem * 0.5, f32::from) / self.upem
+        self.advances.advance_width(skrifa::GlyphId::from(gid)).unwrap_or(self.upem * 0.5) / self.upem
+    }
+
+    /// The glyph of `ch`, none for one the font maps to .notdef (glyph 0) or past the 16-bit glyph ids a PDF font has.
+    fn glyph_index(&self, ch: char) -> Option<u16> {
+        self.charmap.map(ch).and_then(|g| u16::try_from(g.to_u32()).ok()).filter(|g| *g != 0)
     }
 }
 
@@ -396,12 +406,26 @@ struct Gen<'a> {
 impl<'a> Gen<'a> {
     fn new(fonts: &'a FontFiles) -> anyhow::Result<Gen<'a>> {
         let load = |d: &'a [u8]| -> Option<Slot<'a>> {
-            let face = ttf_parser::Face::parse(d, 0).ok()?;
-            let upem = face.units_per_em() as f32;
-            if upem <= 0.0 || face.tables().glyf.is_none() {
+            use skrifa::instance::{LocationRef, Size};
+            use skrifa::raw::TableProvider;
+            use skrifa::MetadataProvider;
+            let face = skrifa::FontRef::from_index(d, 0).ok()?;
+            let metrics = face.metrics(Size::unscaled(), LocationRef::default());
+            let upem = f32::from(metrics.units_per_em);
+            if upem <= 0.0 || face.glyf().is_err() {
                 return None;
             }
-            Some(Slot { upem, asc: face.ascender() as f32 / upem, desc: -(face.descender() as f32) / upem, face, data: d, used: BTreeMap::new() })
+            Some(Slot {
+                upem,
+                asc: metrics.ascent / upem,
+                desc: -metrics.descent / upem,
+                charmap: face.charmap(),
+                advances: face.glyph_metrics(Size::unscaled(), LocationRef::default()),
+                metrics,
+                face,
+                data: d,
+                used: BTreeMap::new(),
+            })
         };
         let slots = vec![
             load(&fonts.regular),
@@ -430,9 +454,9 @@ impl<'a> Gen<'a> {
         }
         for s in [slot, R, SYM, MONO] {
             if let Some(sl) = &mut self.slots[s] {
-                if let Some(g) = sl.face.glyph_index(ch) {
-                    sl.used.entry(g.0).or_insert(ch);
-                    return (s, g.0);
+                if let Some(g) = sl.glyph_index(ch) {
+                    sl.used.entry(g).or_insert(ch);
+                    return (s, g);
                 }
             }
         }
@@ -442,7 +466,7 @@ impl<'a> Gen<'a> {
 
     fn space_width(&self, slot: usize, size: f32) -> f32 {
         let sl = self.slots[slot].as_ref().unwrap();
-        sl.face.glyph_index(' ').map_or(0.3, |g| sl.adv(g.0)) * size
+        sl.glyph_index(' ').map_or(0.3, |g| sl.adv(g)) * size
     }
 
     /// The words and spaces of spans, each character in the look its span has (`look` is the paragraph's own).
@@ -1027,18 +1051,13 @@ impl<'a> Gen<'a> {
             let keep: BTreeSet<u16> = slot.used.keys().copied().collect();
             let subset = subset_truetype(slot.data, &keep).context("a font could not be cut down for the PDF")?;
             let tag: String = (0..6).map(|i| (b'A' + ((s * 7 + i * 3 + keep.len()) % 26) as u8) as char).collect();
-            let base = slot
-                .face
-                .names()
-                .into_iter()
-                .find(|nm| nm.name_id == 6 && nm.is_unicode())
-                .and_then(|nm| nm.to_string())
-                .map(|st| st.chars().filter(char::is_ascii_alphanumeric).collect::<String>())
-                .filter(|st| !st.is_empty())
+            let base = skrifa::MetadataProvider::localized_strings(&slot.face, skrifa::string::StringId::POSTSCRIPT_NAME)
+                .map(|nm| nm.chars().filter(char::is_ascii_alphanumeric).collect::<String>())
+                .find(|st| !st.is_empty())
                 .unwrap_or_else(|| format!("Font{s}"));
             let font_name = format!("{tag}+{base}");
             let file = pdf.stream(&format!("/Length1 {}", subset.len()), &subset, None)?;
-            let bb = slot.face.global_bounding_box();
+            let bb = slot.metrics.bounds.unwrap_or_default();
             let k = 1000.0 / slot.upem;
             let desc = pdf.add(
                 format!(
@@ -1047,10 +1066,10 @@ impl<'a> Gen<'a> {
                     (bb.y_min as f32 * k) as i32,
                     (bb.x_max as f32 * k) as i32,
                     (bb.y_max as f32 * k) as i32,
-                    slot.face.italic_angle(),
+                    slot.metrics.italic_angle,
                     (slot.asc * 1000.0) as i32,
                     -((slot.desc * 1000.0) as i32),
-                    (slot.face.capital_height().map_or(slot.asc, |c| c as f32 / slot.upem) * 1000.0) as i32
+                    (slot.metrics.cap_height.map_or(slot.asc, |c| c / slot.upem) * 1000.0) as i32
                 )
                 .into_bytes(),
             );
@@ -1298,22 +1317,34 @@ mod tests {
     #[test]
     fn the_cut_down_font_still_has_its_glyphs() {
         let Some(f) = fonts() else { return };
-        let face = ttf_parser::Face::parse(&f.regular, 0).unwrap();
-        let keep: BTreeSet<u16> = "Aİğş".chars().map(|c| face.glyph_index(c).unwrap().0).collect();
+        use skrifa::instance::{LocationRef, Size};
+        use skrifa::outline::DrawSettings;
+        use skrifa::MetadataProvider;
+        let face = skrifa::FontRef::from_index(&f.regular, 0).unwrap();
+        let glyph = |c: char| face.charmap().map(c).unwrap();
+        let keep: BTreeSet<u16> = "Aİğş".chars().map(|c| u16::try_from(glyph(c).to_u32()).unwrap()).collect();
         let small = subset_truetype(&f.regular, &keep).unwrap();
         assert!(small.len() < f.regular.len() / 4, "{} of {}", small.len(), f.regular.len());
-        let cut = ttf_parser::Face::parse(&small, 0).unwrap();
+        let cut = skrifa::FontRef::from_index(&small, 0).unwrap();
+        let advance = |font: &skrifa::FontRef, g| font.glyph_metrics(Size::unscaled(), LocationRef::default()).advance_width(g);
+        // the moves of the glyph's outline (an empty glyph has none)
+        let moves = |g| {
+            let mut n = Counter(0);
+            if let Some(outline) = cut.outline_glyphs().get(g) {
+                outline.draw(DrawSettings::unhinted(Size::unscaled(), LocationRef::default()), &mut n).unwrap();
+            }
+            n.0
+        };
         for c in "Aİğş".chars() {
-            let g = face.glyph_index(c).unwrap();
-            assert_eq!(cut.glyph_hor_advance(g), face.glyph_hor_advance(g));
-            assert!(cut.outline_glyph(g, &mut Counter(0)).is_some(), "{c} has an outline");
+            let g = glyph(c);
+            assert_eq!(advance(&cut, g), advance(&face, g));
+            assert!(moves(g) > 0, "{c} has an outline");
         }
-        let other = face.glyph_index('Z').unwrap();
-        assert!(cut.outline_glyph(other, &mut Counter(0)).is_none(), "a glyph not kept is empty");
+        assert_eq!(moves(glyph('Z')), 0, "a glyph not kept is empty");
     }
 
     struct Counter(usize);
-    impl ttf_parser::OutlineBuilder for Counter {
+    impl skrifa::outline::OutlinePen for Counter {
         fn move_to(&mut self, _: f32, _: f32) {
             self.0 += 1;
         }

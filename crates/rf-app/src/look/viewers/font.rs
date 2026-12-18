@@ -48,24 +48,23 @@ struct FontInfo {
 
 /// Family and style names (English where the font has several), and the glyph count.
 fn read_info(data: &[u8]) -> Option<FontInfo> {
-    // ttf-parser 0.25 walks the table directory with a 16-bit index that it steps past the last entry (`LazyArrayIter16`,
-    // "TODO: check"): a font that says it has 65 535 tables, and is long enough to hold them (a 1 MB font is), panicked in a
-    // debug build (the fuzz test below). No real font has more than a few dozen tables.
-    let font = if data.starts_with(b"ttcf") { u32::from_be_bytes(data.get(12..16)?.try_into().ok()?) as usize } else { 0 };
-    if data.get(font + 4..font + 6)? == [0xFF, 0xFF] {
-        return None;
-    }
-    let face = ttf_parser::Face::parse(data, 0).ok()?;
-    let name = |ids: &[u16]| {
+    // skrifa, not ttf-parser: ttf-parser is no longer maintained (RUSTSEC-2026-0192, plan item 13), and it panicked on a font
+    // that says it has 65 535 tables, which needed a check of our own here (the fuzz test below). skrifa checks every offset.
+    use skrifa::string::StringId;
+    use skrifa::MetadataProvider;
+    let font = skrifa::FontRef::from_index(data, 0).ok()?;
+    let name = |ids: &[StringId]| {
         for id in ids {
             let mut fallback = None;
-            for n in face.names().into_iter().filter(|n| n.name_id == *id) {
-                if let Some(s) = n.to_string() {
-                    if n.language_id == 0x0409 {
-                        return Some(s);
-                    }
-                    fallback.get_or_insert(s);
+            for n in font.localized_strings(*id) {
+                let s: String = n.chars().collect();
+                if s.is_empty() {
+                    continue;
                 }
+                if n.language() == Some("en-US") {
+                    return Some(s);
+                }
+                fallback.get_or_insert(s);
             }
             if fallback.is_some() {
                 return fallback;
@@ -73,9 +72,10 @@ fn read_info(data: &[u8]) -> Option<FontInfo> {
         }
         None
     };
-    let family = name(&[ttf_parser::name_id::TYPOGRAPHIC_FAMILY, ttf_parser::name_id::FAMILY])?;
-    let style = name(&[ttf_parser::name_id::TYPOGRAPHIC_SUBFAMILY, ttf_parser::name_id::SUBFAMILY]).unwrap_or_default();
-    Some(FontInfo { family: family.into(), style, glyphs: face.number_of_glyphs() })
+    let family = name(&[StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME])?;
+    let style = name(&[StringId::TYPOGRAPHIC_SUBFAMILY_NAME, StringId::SUBFAMILY_NAME]).unwrap_or_default();
+    let glyphs = font.metrics(skrifa::instance::Size::unscaled(), skrifa::instance::LocationRef::default()).glyph_count;
+    Some(FontInfo { family: family.into(), style, glyphs })
 }
 
 impl Viewer for FontViewer {
