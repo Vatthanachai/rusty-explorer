@@ -218,6 +218,15 @@ thread_local! {
     static TEST_ACTIVE: std::cell::Cell<Option<u16>> = const { std::cell::Cell::new(None) };
 }
 
+/// Held by a test that switches the language and by a test that compares what rf-core formats (sizes, decimal marks): those words
+/// are still the process's, and the test that walks every language made a speed on another thread "44,0 МБ/sn" (Russian's units,
+/// Turkish's word) where "MB" was looked for. (A test that failed while holding it leaves the lock usable for the rest.)
+#[cfg(test)]
+pub(crate) fn hold_language() -> std::sync::MutexGuard<'static, ()> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// Sets the UI language (resolving `System`) and the number-format words in rf-core.
 pub fn set(lang: Lang) {
     // the shared crates' own texts (errors of file operations and archives) go through the same translations (issue 1225)
@@ -674,6 +683,7 @@ mod tests {
     #[test]
     fn turkish_is_identity_and_english_translates() {
         // One test mutates the global language; keep everything in it.
+        let _language = hold_language();
         set(Lang::Tr);
         for (tr, _) in crate::i18n_en::EN {
             assert_eq!(t(tr), renamed(tr), "a Turkish key shows itself, with the new name");

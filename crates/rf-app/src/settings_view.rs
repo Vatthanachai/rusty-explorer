@@ -6309,6 +6309,7 @@ mod search_tests {
     #[test]
     fn the_move_to_a_folder_switch_is_off_by_default_and_found_by_its_name() {
         assert!(!Settings::default().menu.move_to);
+        let _language = crate::i18n::hold_language();
         let both: &[&str] = &["klasöre taşı", "move to a folder", "move"];
         for (lang, queries) in [(crate::i18n::Lang::Tr, both), (crate::i18n::Lang::En, &both[1..])] {
             crate::i18n::set(lang);
@@ -6322,6 +6323,7 @@ mod search_tests {
 
     #[test]
     fn sidebar_rail_setting_is_searchable_by_rail_and_sidebar() {
+        let _language = crate::i18n::hold_language();
         for lang in [crate::i18n::Lang::Tr, crate::i18n::Lang::En] {
             crate::i18n::set(lang);
             let entry = Found {

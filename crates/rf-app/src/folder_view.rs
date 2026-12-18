@@ -837,6 +837,8 @@ mod folder_tooltip_size_tests {
 
     #[test]
     fn folder_tooltip_uses_completed_sizes_only() {
+        // (two sizes formatted a moment apart: no language switch between them)
+        let _language = crate::i18n::hold_language();
         assert_eq!(DirSize::Partial(1024).measured_text(false), None);
         let known = DirSize::Done(rf_win::foldersize::FolderSize { bytes: 1000, allocated: Some(4096), ..Default::default() });
         assert_eq!(known.measured_text(false), Some(format::size(1000)));

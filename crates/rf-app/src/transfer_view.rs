@@ -748,8 +748,9 @@ mod tests {
 
     #[test]
     fn speeds_are_in_the_apps_own_sizes() {
-        // (the word for "a second" is not looked at: another test walks through every interface language at the same time,
-        // and the ending is that language's: "/sn", "/s", "/วินาที")
+        // (the word for "a second" is not looked at: it is this thread's language's, "/sn", "/s", "/วินาที"; the size's units
+        // are the process's, which a test switching languages changes: held off by the lock)
+        let _language = crate::i18n::hold_language();
         let s = speed_text(46_137_344.0);
         assert!(s.contains("MB") && s.contains('/') && !s.ends_with('/'), "{s}");
         assert_eq!(bytes_text((0, 1024)), format!("{} / {}", format::size(0), format::size(1024)));
