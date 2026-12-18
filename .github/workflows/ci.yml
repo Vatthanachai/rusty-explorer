@@ -132,3 +132,33 @@ jobs:
       - name: Build the app
         # the Rust core in release, its Swift bindings, the Swift app and the bundle, ad-hoc signed (not notarized)
         run: macos/build.sh release
+      - name: Start the app
+        # Opened as a person would, left a while, then looked at: an app that quits or crashes on the way up fails the job. The
+        # picture shows the window to people with no Mac (the job's artifacts); it is only a look, so a picture macOS refuses to
+        # take (screen recording permission) does not fail the job.
+        run: |
+          app=macos/build/rustyfiles.app/Contents/MacOS/RustyFiles
+          "$app" > "$RUNNER_TEMP/mac-app.log" 2>&1 &
+          pid=$!
+          sleep 20
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "::error::the app ended within 20 seconds of starting"
+            cat "$RUNNER_TEMP/mac-app.log"
+            exit 1
+          fi
+          screencapture -x "$RUNNER_TEMP/mac-window.png" || echo "::warning::no picture of the screen (screencapture failed)"
+          kill "$pid"
+      - name: Pack the app
+        # ditto keeps what a plain zip loses in an app bundle (the executable bit, symbolic links)
+        if: success()
+        run: ditto -c -k --keepParent macos/build/rustyfiles.app "$RUNNER_TEMP/rustyfiles-mac.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rustyfiles-mac
+          # (ad-hoc signed, not notarized: the first start needs right-click > Open, or xattr -dr com.apple.quarantine)
+          path: |
+            ${{ runner.temp }}/rustyfiles-mac.zip
+            ${{ runner.temp }}/mac-window.png
+            ${{ runner.temp }}/mac-app.log
+          if-no-files-found: warn
