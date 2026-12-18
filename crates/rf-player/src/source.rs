@@ -62,6 +62,7 @@ pub struct Media {
 
 /// Opens the file: only its index is read, the frames come as needed.
 pub fn open(path: &Path) -> anyhow::Result<Media> {
+    #[cfg(windows)]
     crate::png::register();
     let reader = FileReader::open(path).with_context(|| path.display().to_string())?;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
