@@ -1,4 +1,4 @@
-name: Windows Setup Release
+name: Release
 
 on:
   push:
@@ -111,8 +111,72 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  mac:
+    # The Mac app for Apple silicon and Intel in one bundle, as macos/tools/release.sh builds it, but without what needs a Mac
+    # of the owner's: no Developer ID signature, no notarization (the app is ad-hoc signed: macOS asks once before it opens it)
+    # and no Velopack package, so a copy from here never updates itself, like the Windows build (no-app-updates). The tests
+    # ran in CI on the same commit (ci.yml's mac job).
+    name: Build Mac app
+    if: github.repository == 'Vatthanachai/rusty-explorer' && !github.event.deleted
+    # (macOS 26: the app and the Rust core's C parts are built for macOS 26 and later, which needs its SDK, Xcode 26)
+    runs-on: macos-26
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
+      - name: Validate release tag
+        id: version
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match the workspace version $version" >&2
+            exit 1
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Build the app
+        env:
+          RF_UNIVERSAL: '1'
+        run: macos/build.sh release
+      - name: Package
+        run: |
+          # make-dmg.sh: the app and a link to Applications on a disk image (no Developer ID here, so it signs nothing)
+          macos/tools/make-dmg.sh
+          mkdir release-assets
+          base="rusty-explorer-${GITHUB_REF_NAME}-mac-universal"
+          cp macos/build/rustyfiles-mac.dmg "release-assets/$base.dmg"
+          # ditto keeps what a plain zip loses in an app bundle (the executable bit, symbolic links)
+          ditto -c -k --keepParent macos/build/rustyfiles.app "release-assets/$base.zip"
+          cd release-assets
+          for asset in "$base.dmg" "$base.zip"; do
+            printf '%s  %s\n' "$(shasum -a 256 "$asset" | cut -d' ' -f1)" "$asset" > "$asset.sha256"
+          done
+      - name: Attest the app
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/*.dmg
+            release-assets/*.zip
+      - name: Upload release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: mac-universal-release
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
-    needs: build
+    needs: [build, mac]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -126,7 +190,7 @@ jobs:
       - name: Download release assets
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          pattern: windows-*-release
+          pattern: '*-release'
           path: release-assets/
           merge-multiple: true
       # The app downloads an update only when its .sha256 carries this signature (crates/rf-app/src/release_check.rs). The private key
@@ -156,6 +220,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILT_COMMIT: ${{ needs.build.outputs.commit }}
+          MAC_BUILT_COMMIT: ${{ needs.mac.outputs.commit }}
         run: |
           assets=()
           for arch in x64 arm64; do
@@ -165,6 +230,15 @@ jobs:
               assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
             done
           done
+          for kind in dmg zip; do
+            asset="rusty-explorer-${GITHUB_REF_NAME}-mac-universal.$kind"
+            sha256sum --check --strict "$asset.sha256"
+            assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
+          done
+          if [[ "$MAC_BUILT_COMMIT" != "$BUILT_COMMIT" ]]; then
+            echo "The Mac app and the Windows installers were built from different commits." >&2
+            exit 1
+          fi
           tagged_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)
           if [[ "$tagged_commit" != "$BUILT_COMMIT" ]]; then
             echo "Tag $GITHUB_REF_NAME no longer points to the built commit." >&2
@@ -176,5 +250,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
-            --notes 'Run the Setup.exe for your Windows architecture (x64 or ARM64), or unzip the Portable.zip anywhere. These installers are unsigned and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer and zip has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
+            --notes 'Windows: run the Setup.exe for your architecture (x64 or ARM64), or unzip the Portable.zip anywhere. Mac (macOS 26 or later, Apple silicon and Intel): open the .dmg and drag the app to Applications, or unzip the .zip. The installers are unsigned (the Mac app is ad-hoc signed and not notarized: the first time, right-click it and choose Open, or allow it in System Settings > Privacy & Security) and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer, disk image and zip has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
             --generate-notes "${release_options[@]}"
