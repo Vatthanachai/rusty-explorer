@@ -5791,7 +5791,8 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                     ("Lucide icons", "ISC"),
                     ("zip, sevenz-rust2, tar, flate2, zstd", "MIT / Apache-2.0"),
                     ("notify", "CC0 / Artistic-2.0"),
-                    ("chrono, serde, toml", "MIT / Apache-2.0"),
+                    ("jiff", "MIT / Unlicense"),
+                    ("serde, toml", "MIT / Apache-2.0"),
                 ]
                 .iter()
                 .map(|(n, l)| sub(&pp, n, Some(l), div().into_any_element()))

@@ -202,7 +202,7 @@ pub(crate) fn install_panic_log() {
             let bt = std::backtrace::Backtrace::force_capture();
             let line = format!(
                 "[{}] {info}\n{bt}\n\n",
-                chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+                rf_core::localtime::local(rf_core::localtime::now_ms()).map(|t| t.strftime("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default()
             );
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("crash.log")) {

@@ -1453,8 +1453,8 @@ type Pasted = rf_win::clipboard::Content;
 
 /// "Yapıştırılan resim 2026-12-08 143005": the base name of a pasted file, with the time it was pasted (so two pastes do not meet in
 /// one name; `fileops::unique_name` adds " (2)" when even that is taken).
-fn pasted_stem(what: &str, now: chrono::NaiveDateTime) -> String {
-    format!("{what} {}", now.format("%Y-%m-%d %H%M%S"))
+fn pasted_stem(what: &str, now: jiff::civil::DateTime) -> String {
+    format!("{what} {}", now.strftime("%Y-%m-%d %H%M%S"))
 }
 
 /// Writes the clipboard's text or picture into `dir` as a new file ("Yapıştırılan metin ....txt", "Yapıştırılan resim ....png"; a
@@ -1471,7 +1471,9 @@ fn paste_as_file(what: Pasted, dir: PathBuf, view: WeakEntity<FolderView>, cx: &
                 (t!("Pasted image"), ".png", png)
             }
         };
-        let stem = pasted_stem(label, chrono::Local::now().naive_local());
+        // (the PC's zone could not be read: UTC's clock still keeps two pastes apart)
+        let now = rf_core::localtime::local(rf_core::localtime::now_ms()).unwrap_or_else(|| jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC));
+        let stem = pasted_stem(label, now.datetime());
         let path = fileops::unique_name(&dir, &stem, ext);
         std::fs::OpenOptions::new().write(true).create_new(true).open(&path).and_then(|mut f| std::io::Write::write_all(&mut f, &bytes))?;
         anyhow::Ok(path)
@@ -1680,7 +1682,7 @@ mod tests {
     /// Issue 151: a pasted file is named after the moment it was pasted, and a second one in the same second gets " (2)".
     #[test]
     fn a_pasted_file_is_named_by_the_time_and_a_clash_gets_a_number() {
-        let at = chrono::NaiveDate::from_ymd_opt(2026, 12, 8).unwrap().and_hms_opt(14, 30, 5).unwrap();
+        let at = jiff::civil::date(2026, 12, 8).at(14, 30, 5, 0);
         let stem = pasted_stem("Pasted image", at);
         assert_eq!(stem, "Pasted image 2026-12-08 143005");
         let dir = std::env::temp_dir().join(format!("rf_pasted_name_{}", std::process::id()));

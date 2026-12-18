@@ -218,7 +218,7 @@ pub struct DesktopView {
 }
 
 fn now_ms() -> i64 {
-    chrono::Utc::now().timestamp_millis()
+    rf_core::localtime::now_ms()
 }
 
 fn rgb_of(c: Rgb) -> Hsla {

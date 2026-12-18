@@ -517,7 +517,7 @@ pub fn strip(p: &Palette, busy: bool, cx: &mut App) -> Option<AnyElement> {
     }
     let s = cx.global::<Settings>();
     let facts = Facts {
-        now_ms: chrono::Utc::now().timestamp_millis(),
+        now_ms: rf_core::localtime::now_ms(),
         file_manager: crate::DEFAULT_FM.load(Relaxed),
         admin: crate::admin_helper::ON.load(Relaxed),
         busy,
@@ -540,7 +540,7 @@ pub fn strip(p: &Palette, busy: bool, cx: &mut App) -> Option<AnyElement> {
                 if take {
                     tip.take(cx);
                 }
-                let now = chrono::Utc::now().timestamp_millis();
+                let now = rf_core::localtime::now_ms();
                 settings::update(cx, |s| answered(tip, s, now));
             })
     };

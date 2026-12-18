@@ -270,8 +270,8 @@ fn manager() -> Option<UpdateManager> {
 /// This build's version (Velopack's when installed, else the crate's). Read once.
 /// "0.1.0 · b241ace · 08.11.2026 02:40": the version, the commit and when it was built.
 pub fn version_full() -> String {
-    let built = env!("RUSTY_EXPLORER_BUILT").parse::<i64>().ok().and_then(|s| chrono::DateTime::from_timestamp(s, 0));
-    let when = built.map(|t| t.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string()).unwrap_or_default();
+    let built = env!("RUSTY_EXPLORER_BUILT").parse::<i64>().ok().and_then(|s| s.checked_mul(1000)).and_then(rf_core::localtime::local);
+    let when = built.map(|t| t.strftime("%d.%m.%Y %H:%M").to_string()).unwrap_or_default();
     format!("{} · {} · {when}", version(), env!("RUSTY_EXPLORER_COMMIT"))
 }
 
@@ -564,7 +564,7 @@ pub fn restart_to_update() {
 
 /// The one-time "star it on GitHub" strip: after a week and 30 starts, until answered.
 pub fn star_due(s: &crate::settings::Settings) -> bool {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = rf_core::localtime::now_ms();
     !s.star_asked && s.first_start_ms > 0 && s.starts >= 30 && now - s.first_start_ms >= 7 * 24 * 3600 * 1000
 }
 
@@ -581,7 +581,7 @@ const DAY_MS: i64 = 24 * 3600 * 1000;
 /// The "buy me a coffee" strip: after two weeks and 40 starts, then again some weeks after each
 /// answer, until turned off. Never on the same day as the star strip.
 pub fn donate_due(s: &crate::settings::Settings) -> bool {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = rf_core::localtime::now_ms();
     if s.donate_never || star_due(s) || s.first_start_ms == 0 || s.starts < 40 {
         return false;
     }
@@ -591,7 +591,7 @@ pub fn donate_due(s: &crate::settings::Settings) -> bool {
 
 /// How long the strip stays away after an answer: longer after a coffee than after "later".
 pub fn donate_answered(s: &mut crate::settings::Settings, donated: bool) {
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = rf_core::localtime::now_ms();
     s.donate_next_ms = now + if donated { 120 } else { 30 } * DAY_MS;
     s.donate_seen = s.donate_seen.saturating_add(1);
 }
@@ -602,7 +602,7 @@ pub fn count_start(cx: &mut gpui_kit::App) {
     if std::env::var_os("RUSTY_EXPLORER_CONFIG_DIR").is_some() {
         return;
     }
-    let now = chrono::Utc::now().timestamp_millis();
+    let now = rf_core::localtime::now_ms();
     let first = cx.global::<crate::settings::Settings>().first_start_ms == 0;
     crate::settings::update(cx, |s| {
         if s.first_start_ms == 0 {
@@ -728,7 +728,7 @@ mod tests {
 
     #[test]
     fn coffee_strip_now_and_then() {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = rf_core::localtime::now_ms();
         let mut s = crate::settings::Settings::default();
         s.star_asked = true;
         s.first_start_ms = now - 15 * DAY_MS;
@@ -757,7 +757,7 @@ mod tests {
 
     #[test]
     fn star_strip_waits_a_week_and_30_starts() {
-        let now = chrono::Utc::now().timestamp_millis();
+        let now = rf_core::localtime::now_ms();
         let week = 7 * 24 * 3600 * 1000;
         let mut s = crate::settings::Settings::default();
         assert!(!star_due(&s)); // never started
