@@ -107,3 +107,24 @@ jobs:
             target/aarch64-pc-windows-msvc/release/rusty_explorer_dialog.dll
             LICENSE
           if-no-files-found: error
+
+  mac:
+    # The Mac app's Rust side and the shared crates on macOS. rf-mac is a workspace of its own that the Windows builds leave out, so
+    # nothing built it: its Cargo.lock still named the shared crates 1.1.6 when they were 1.2.4 (and held chrono after the
+    # Windows side had dropped it), and no one saw. --locked fails a lock that no longer matches the manifests. The Swift app
+    # (macos/build.sh) is not built here yet. No build cache: cache.yml makes the Windows ones only.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # the stable branch
+        with:
+          toolchain: stable
+      - name: Build rf-mac
+        run: cargo build --locked --manifest-path crates/rf-mac/Cargo.toml
+      - name: Test rf-mac
+        run: cargo test --locked --manifest-path crates/rf-mac/Cargo.toml
+      - name: Test the shared crates
+        # (in the main workspace, with its Cargo.lock: the versions the Windows app is built with)
+        run: cargo test --locked -p rf-core -p rf-archive -p rf-nearby
