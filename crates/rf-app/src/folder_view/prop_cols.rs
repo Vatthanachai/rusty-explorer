@@ -789,7 +789,7 @@ impl FolderView {
 
     /// The group of an entry for a grouping by a property (see `rebuild_visible`).
     pub(super) fn props_group_key(&self, i: u32) -> (u32, String) {
-        let none = || (u32::MAX, pc::UNSPECIFIED.to_string());
+        let none = || (u32::MAX, crate::i18n::t(pc::UNSPECIFIED).to_string());
         match &self.props.group {
             Some(PropGroup { keys: Some((generation, keys)), .. }) if *generation == self.entries_gen => {
                 keys.get(i as usize).cloned().unwrap_or_else(none)

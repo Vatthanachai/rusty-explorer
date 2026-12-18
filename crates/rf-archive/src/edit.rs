@@ -295,7 +295,7 @@ struct Info {
 fn check(ctx: &mut CompressCtx) -> Result<()> {
     if (ctx.cancelled)() {
         ctx.was_cancelled = true;
-        bail!("iptal");
+        bail!(crate::tr::tr("cancelled"));
     }
     Ok(())
 }
@@ -415,7 +415,7 @@ impl Read for Pump<'_, '_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if (self.ctx.cancelled)() {
             self.ctx.was_cancelled = true;
-            return Err(io::Error::other("iptal"));
+            return Err(io::Error::other(crate::tr::tr("cancelled")));
         }
         let n = self.r.read(buf)?;
         self.ctx.done += n as u64;

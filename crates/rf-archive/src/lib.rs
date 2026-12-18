@@ -84,7 +84,7 @@ pub struct Cancelled;
 
 impl std::fmt::Display for Cancelled {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("İptal edildi")
+        f.write_str(crate::tr::tr("Cancelled"))
     }
 }
 impl std::error::Error for Cancelled {}
@@ -419,7 +419,7 @@ fn unique_path(p: &Path, keep_ext: bool) -> PathBuf {
 pub fn smart_extract_dir(archive: &Path) -> PathBuf {
     let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, _) = split_name(&name);
-    let stem = if stem.is_empty() { "Arşiv" } else { stem };
+    let stem = if stem.is_empty() { crate::tr::tr("Archive") } else { stem };
     let dir = archive.parent().unwrap_or(Path::new("")).join(stem);
     unique_path(&dir, false)
 }
@@ -469,7 +469,7 @@ pub fn smart_dest(archive: &Path, into: &Path, entries: &[ArchiveEntry]) -> (Pat
 pub fn named_dir(archive: &Path, into: &Path) -> PathBuf {
     let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, _) = split_name(&name);
-    let stem = if stem.is_empty() { "Arşiv" } else { stem };
+    let stem = if stem.is_empty() { crate::tr::tr("Archive") } else { stem };
     unique_path(&into.join(stem), false)
 }
 
@@ -793,7 +793,7 @@ fn gzip_isize(path: &Path) -> Option<u64> {
 fn single_name(path: &Path) -> String {
     let n = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, _) = split_name(&n);
-    if stem.is_empty() { "çıktı".to_string() } else { stem.to_string() }
+    if stem.is_empty() { crate::tr::tr("output").to_string() } else { stem.to_string() }
 }
 
 fn map_7z(e: sevenz_rust2::Error) -> anyhow::Error {
@@ -1364,7 +1364,7 @@ impl Read for Feed<'_, '_> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if (self.ctx.cancelled)() {
             self.ctx.was_cancelled = true;
-            return Err(io::Error::other("iptal"));
+            return Err(io::Error::other(crate::tr::tr("cancelled")));
         }
         let n = self.file.read(buf)?;
         self.ctx.done += n as u64;
@@ -1422,7 +1422,7 @@ pub fn convert(
     let sources: Vec<PathBuf> = fs::read_dir(&work.0)?.flatten().map(|e| e.path()).collect();
     let name = archive.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let (stem, _) = split_name(&name);
-    let stem = if stem.is_empty() { "Arşiv" } else { stem };
+    let stem = if stem.is_empty() { crate::tr::tr("Archive") } else { stem };
     let dest = unique_path(&dir.join(format!("{stem}.{}", format.extension())), true);
     compress_with(&sources, &dest, format, level, &CompressOptions::default(), &mut |p| half(p, true), cancelled)?;
     Ok(dest)
@@ -1546,7 +1546,7 @@ fn split_into_volumes(part: &Path, final_path: &Path, size: u64, cancelled: &dyn
             let mut left = size.min(total - done);
             while left > 0 {
                 if cancelled() {
-                    bail!("iptal");
+                    bail!(crate::tr::tr("cancelled"));
                 }
                 let want = (buf.len() as u64).min(left) as usize;
                 src.read_exact(&mut buf[..want])?;
@@ -1590,7 +1590,7 @@ fn zip_put<W: Write + Seek>(
     use zip::write::SimpleFileOptions;
     if (ctx.cancelled)() {
         ctx.was_cancelled = true;
-        bail!("iptal");
+        bail!(crate::tr::tr("cancelled"));
     }
     let method = if level == 0 { zip::CompressionMethod::Stored } else { zip::CompressionMethod::Deflated };
     let mut opts = SimpleFileOptions::default().compression_method(method);
@@ -1664,7 +1664,7 @@ fn sz_put<W: Write + Seek>(sw: &mut sevenz_rust2::ArchiveWriter<W>, item: &Item,
     use sevenz_rust2::ArchiveEntry;
     if (ctx.cancelled)() {
         ctx.was_cancelled = true;
-        bail!("iptal");
+        bail!(crate::tr::tr("cancelled"));
     }
     let entry = ArchiveEntry::from_path(&item.path, item.name.clone());
     if item.is_dir {
@@ -1696,7 +1696,7 @@ impl Read for LazySource<'_, '_> {
             let mut c = self.ctx.borrow_mut();
             if (c.cancelled)() {
                 c.was_cancelled = true;
-                return Err(io::Error::new(io::ErrorKind::Interrupted, "iptal"));
+                return Err(io::Error::new(io::ErrorKind::Interrupted, crate::tr::tr("cancelled")));
             }
         }
         if self.file.is_none() {
@@ -1755,7 +1755,7 @@ fn write_7z(items: &[Item], part: &Path, level: u32, password: Option<&str>, dic
     for item in items.iter().filter(|i| i.is_dir || i.size == 0) {
         if (ctx.cancelled)() {
             ctx.was_cancelled = true;
-            bail!("iptal");
+            bail!(crate::tr::tr("cancelled"));
         }
         let entry = ArchiveEntry::from_path(&item.path, item.name.clone());
         sw.push_archive_entry::<&[u8]>(entry, None).map_err(|e| anyhow::Error::new(e).context("7z'ye eklenemedi"))?;
@@ -1777,7 +1777,7 @@ fn write_7z(items: &[Item], part: &Path, level: u32, password: Option<&str>, dic
             block.iter().map(|i| SourceReader::new(LazySource { path: i.path.clone(), file: None, finished: false, ctx: &cell })).collect();
         let r = sw.push_archive_entries(entries, readers);
         if cell.borrow().was_cancelled {
-            bail!("iptal");
+            bail!(crate::tr::tr("cancelled"));
         }
         r.map_err(|e| anyhow::Error::new(e).context("7z'ye eklenemedi"))?;
         start = end;
@@ -1789,7 +1789,7 @@ fn write_7z(items: &[Item], part: &Path, level: u32, password: Option<&str>, dic
 fn tar_put<W: Write>(tb: &mut tar::Builder<W>, item: &Item, ctx: &mut CompressCtx) -> Result<()> {
     if (ctx.cancelled)() {
         ctx.was_cancelled = true;
-        bail!("iptal");
+        bail!(crate::tr::tr("cancelled"));
     }
     let meta = fs::metadata(&item.path).with_context(|| crate::tr::tr("Could not read: {path}").replace("{path}", &item.path.display().to_string()))?;
     let mut h = tar::Header::new_gnu();

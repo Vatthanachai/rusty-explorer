@@ -102,10 +102,10 @@ fn list(groups: usize, items: usize) -> f32 {
 pub fn time_text(ago: Ago, date: &str, w: Words) -> String {
     let tr = w.tr;
     match ago {
-        Ago::Now => tr("şimdi").to_string(),
-        Ago::Minutes(n) => format!("{n} {}", tr("dk")),
-        Ago::Hours(n) => format!("{n} {}", tr("sa")),
-        Ago::Yesterday => tr("dün").to_string(),
+        Ago::Now => tr("now").to_string(),
+        Ago::Minutes(n) => format!("{n} {}", tr("min")),
+        Ago::Hours(n) => format!("{n} {}", tr("h")),
+        Ago::Yesterday => tr("yesterday").to_string(),
         Ago::Date => date.to_string(),
     }
 }
@@ -114,8 +114,8 @@ pub fn time_text(ago: Ago, date: &str, w: Words) -> String {
 pub fn access_line(a: Access, w: Words) -> &'static str {
     let tr = w.tr;
     match a {
-        Access::Unavailable => tr("Bildirimler okunamadı."),
-        _ => tr("Bildirimlere erişim kapalı. Windows'ta izin verin."),
+        Access::Unavailable => tr("Notifications could not be read."),
+        _ => tr("Notification access is off. Allow it in Windows."),
     }
 }
 

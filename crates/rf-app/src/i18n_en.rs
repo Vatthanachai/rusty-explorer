@@ -3095,6 +3095,9 @@ pub const EN: &[(&str, &str)] = &[
     ("Başka fark yok", "No other difference"),
     ("İlk fark (↑)", "First difference (↑)"),
     ("Sonraki fark (↓)", "Next difference (↓)"),
+    ("Çıkarılabilir Disk", "Removable Disk"),
+    ("Optik Sürücü (CD/DVD)", "Optical Drive (CD/DVD)"),
+    ("çıktı", "output"),
 ];
 
 /// The key of a Turkish text whose English another Turkish text has too: the first keeps the English as its key, the others

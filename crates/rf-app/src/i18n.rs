@@ -655,6 +655,47 @@ mod tests {
         assert_eq!(format!("{:08x}", key_id("Aranacak metin")), "29b4f21c");
     }
 
+    /// The shared crates name their texts in English and translate them where they make them (`tr("...")`): every such text has
+    /// its Turkish in the table, or a Turkish user reads it in English.
+    #[test]
+    fn the_shared_crates_texts_have_their_turkish() {
+        let sources = [
+            include_str!("../../rf-win/src/listing.rs"),
+            include_str!("../../rf-win/src/hash.rs"),
+            include_str!("../../rf-win/src/drives.rs"),
+            include_str!("../../rf-win/src/volume.rs"),
+            include_str!("../../rf-win/src/git.rs"),
+            include_str!("../../rf-win/src/known.rs"),
+            include_str!("../../rf-win/src/fastcopy.rs"),
+            include_str!("../../rf-win/src/props.rs"),
+            include_str!("../../rf-core/src/history.rs"),
+            include_str!("../../rf-core/src/propcols.rs"),
+            include_str!("../../rf-archive/src/lib.rs"),
+            include_str!("../../rf-archive/src/edit.rs"),
+            include_str!("../../rf-archive/src/zipwrite.rs"),
+            include_str!("../../rf-archive/src/winrar.rs"),
+        ];
+        let mut checked = 0;
+        for src in sources {
+            let code = src.split("#[cfg(test)]").next().unwrap();
+            for marker in ["tr::tr(\"", "tr(\""] {
+                let mut rest = code;
+                while let Some(i) = rest.find(marker) {
+                    let after = &rest[i + marker.len()..];
+                    let end = after.find('"').unwrap();
+                    assert!(knows(&after[..end]), "no Turkish for {:?}", &after[..end]);
+                    checked += 1;
+                    rest = &after[end..];
+                }
+            }
+        }
+        // the constants the crates translate where they use them, and the property labels the app translates when it shows them
+        for key in [rf_core::propcols::UNSPECIFIED, rf_win::fastcopy::NOT_VERIFIED, rf_win::fastcopy::VERIFYING] {
+            assert!(knows(key), "no Turkish for {key:?}");
+        }
+        assert!(checked > 40, "only {checked} texts found: the markers moved?");
+    }
+
     #[test]
     fn codes_round_trip_and_windows_tags_match() {
         assert_eq!(Lang::from_code("tr"), Lang::Tr);

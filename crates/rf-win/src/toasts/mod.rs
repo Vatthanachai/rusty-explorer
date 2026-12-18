@@ -164,11 +164,11 @@ pub fn removal_enabled(fake: Option<Fake>, env: Option<&str>) -> bool {
 pub fn fake_toasts(now: i64) -> Vec<Toast> {
     let t = |id: u32, app: &str, title: &str, body: &str, age: i64| Toast { id, app_id: String::new(), app: app.into(), title: title.into(), body: body.into(), created: now - age };
     vec![
-        t(1001, "Deneme Posta", "Yeni ileti", "Toplantı yarın saat ikide.\nGündem ekte.", 20),
-        t(1002, "Deneme Posta", "Başka bir ileti", "", 5 * 60 + 10),
-        t(1003, "Deneme Sohbet", "Bir başlık, ekrana sığmayacak kadar uzun bir başlık olsun diye uzatılmış", "Birinci satır\nİkinci satır\nÜçüncü satır\nDördüncü satır\nBeşinci satır", 2 * 3_600 + 30),
-        t(1004, "Deneme Sohbet", "Kısa", "Tek satırlık bir metin.", 26 * 3_600),
-        t(1005, "Deneme Takvim", "Etkinlik", "Bu bir deneme bildirimidir; gerçek bir bildirim değildir.", 3 * 86_400),
+        t(1001, "Test Mail", "New message", "The meeting is tomorrow at two.\nThe agenda is attached.", 20),
+        t(1002, "Test Mail", "Another message", "", 5 * 60 + 10),
+        t(1003, "Test Chat", "A title made long enough on purpose that it does not fit on the screen in one line", "First line\nSecond line\nThird line\nFourth line\nFifth line", 2 * 3_600 + 30),
+        t(1004, "Test Chat", "Short", "A text of one line.", 26 * 3_600),
+        t(1005, "Test Calendar", "Event", "This is a test notification, not a real one.", 3 * 86_400),
     ]
 }
 

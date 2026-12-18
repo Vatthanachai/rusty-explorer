@@ -178,7 +178,7 @@ fn run_rar(
         bail!(crate::tr::tr("Nothing to add"));
     }
     if dest.exists() {
-        bail!("Dosya zaten var");
+        bail!(crate::tr::tr("The file already exists"));
     }
     // Used for the statistics and the progress total; also validates the sources.
     let items = collect(sources, &[dest.to_path_buf()])?;
@@ -279,7 +279,7 @@ mod tests {
         let src = d.join("s.txt");
         std::fs::write(&src, b"s").unwrap();
         let e = run_rar(Path::new("nonexistent-rar.exe"), &[src], &dest, 3, None, &mut |_| {}, &|| false).unwrap_err();
-        assert!(format!("{e:#}").contains("Dosya zaten var"));
+        assert!(format!("{e:#}").contains("The file already exists"));
         assert_eq!(std::fs::read(&dest).unwrap(), b"x");
         let _ = std::fs::remove_dir_all(&d);
     }

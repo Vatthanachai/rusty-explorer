@@ -115,7 +115,7 @@ impl GroupBy {
     }
 }
 
-const MONTHS: [&str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 type HoverMedia = Vec<(&'static str, String)>;
 
@@ -188,34 +188,34 @@ pub(crate) fn item_tip_card(
 fn relative_day(ms: i64, now: &jiff::Zoned) -> (u32, String) {
     use jiff::ToSpan;
     let Some(t) = rf_core::localtime::local(ms).filter(|_| ms > 0) else {
-        return (10, "Bilinmiyor".into());
+        return (10, t!("Unknown").into());
     };
     let (day, today) = (t.date(), now.date());
     let Ok(days) = day.until(today).map(|s| i64::from(s.get_days())) else {
-        return (10, "Bilinmiyor".into());
+        return (10, t!("Unknown").into());
     };
     // (an ISO week is the year it belongs to and its number: week 1 of 2027 is not week 1 of 2026)
     let week = |d: jiff::civil::Date| (d.iso_week_date().year(), d.iso_week_date().week());
     let last_week = week(today.saturating_sub(7.days()));
     let (last_month_year, last_month) = if now.month() == 1 { (now.year() - 1, 12) } else { (now.year(), now.month() - 1) };
     match days {
-        d if d < 0 => (0, "Gelecekte".into()),
-        0 => (1, "Bugün".into()),
-        1 => (2, "Dün".into()),
-        d if d < 7 && week(day) == week(today) => (3, "Bu hafta".into()),
-        d if d < 14 && week(day) == last_week => (4, "Geçen hafta".into()),
-        _ if t.year() == now.year() && t.month() == now.month() => (5, "Bu ay".into()),
-        _ if t.year() == last_month_year && t.month() == last_month => (6, "Geçen ay".into()),
-        _ if t.year() == now.year() => (7, "Bu yıl".into()),
-        _ if t.year() == now.year() - 1 => (8, "Geçen yıl".into()),
-        _ => (9, "Daha eski".into()),
+        d if d < 0 => (0, t!("In the future").into()),
+        0 => (1, t!("Today").into()),
+        1 => (2, t!("Yesterday").into()),
+        d if d < 7 && week(day) == week(today) => (3, t!("This week").into()),
+        d if d < 14 && week(day) == last_week => (4, t!("Last week").into()),
+        _ if t.year() == now.year() && t.month() == now.month() => (5, t!("This month").into()),
+        _ if t.year() == last_month_year && t.month() == last_month => (6, t!("Last month").into()),
+        _ if t.year() == now.year() => (7, t!("This year").into()),
+        _ if t.year() == now.year() - 1 => (8, t!("Last year").into()),
+        _ => (9, t!("Older").into()),
     }
 }
 
 /// The calendar year, month or day of a time; the order puts the newest first.
 fn calendar_key(g: GroupBy, ms: i64) -> (u32, String) {
     let Some(t) = rf_core::localtime::local(ms).filter(|_| ms > 0) else {
-        return (u32::MAX, "Bilinmiyor".into());
+        return (u32::MAX, t!("Unknown").into());
     };
     let (y, m, d) = (t.year().clamp(0, 9999) as u32, t.month() as u32, t.day() as u32);
     match g {
@@ -371,13 +371,13 @@ fn name_initial(c: char, turkish: bool) -> String {
 /// own (issue 1372).
 fn size_group(size: u64) -> (u32, &'static str) {
     match size {
-        0 => (1, "Boş"),
-        s if s < 16 * 1024 => (2, "Çok küçük (< 16 KB)"),
-        s if s <= 1024 * 1024 => (3, "Küçük (≤ 1 MB)"),
-        s if s <= 128 * 1024 * 1024 => (4, "Orta (≤ 128 MB)"),
-        s if s <= 1024 * 1024 * 1024 => (5, "Büyük (≤ 1 GB)"),
-        s if s <= 4 * 1024 * 1024 * 1024 => (6, "Çok büyük (≤ 4 GB)"),
-        _ => (7, "Devasa (> 4 GB)"),
+        0 => (1, t!("Empty")),
+        s if s < 16 * 1024 => (2, t!("Tiny (< 16 KB)")),
+        s if s <= 1024 * 1024 => (3, t!("Small (≤ 1 MB)")),
+        s if s <= 128 * 1024 * 1024 => (4, t!("Medium (≤ 128 MB)")),
+        s if s <= 1024 * 1024 * 1024 => (5, t!("Large (≤ 1 GB)")),
+        s if s <= 4 * 1024 * 1024 * 1024 => (6, t!("Huge (≤ 4 GB)")),
+        _ => (7, t!("Gigantic (> 4 GB)")),
     }
 }
 
@@ -387,12 +387,12 @@ fn group_key(g: GroupBy, e: &Entry, now: &jiff::Zoned) -> (u32, String) {
         GroupBy::Created => relative_day(e.created_ms, now),
         GroupBy::Year | GroupBy::Month | GroupBy::Day => calendar_key(g, e.modified_ms),
         GroupBy::Type => {
-            if e.is_dir() { (0, "Klasörler".into()) } else { (1, icons::type_label(e)) }
+            if e.is_dir() { (0, t!("Folders").into()) } else { (1, icons::type_label(e)) }
         }
         GroupBy::Modified => relative_day(e.modified_ms, now),
         GroupBy::Size => {
             if e.is_dir() {
-                return (0, "Klasörler".into());
+                return (0, t!("Folders").into());
             }
             let (rank, label) = size_group(e.size);
             (rank, label.into())
@@ -1251,12 +1251,18 @@ impl FolderView {
             let s = cx.global::<crate::settings::Settings>();
             (s.default_row_size, s.default_grid_size)
         };
+        let mut language = cx.global::<crate::settings::Settings>().language;
         cx.observe_global::<crate::settings::Settings>(move |this, cx| {
             let s = cx.global::<crate::settings::Settings>();
             let sizes = (s.default_row_size, s.default_grid_size);
+            let now_language = s.language;
             let before = std::mem::replace(&mut default_sizes, sizes);
             if sizes != before {
                 this.default_sizes_changed(before, sizes, cx);
+            }
+            // the group headers are written in the language when the groups are made ("Today", "No tag"): made again in the new one
+            if std::mem::replace(&mut language, now_language) != now_language && this.group != GroupBy::None {
+                this.rebuild_visible();
             }
             let s = cx.global::<crate::settings::Settings>();
             let (hidden, system, dot) = (s.show_hidden, s.show_system_files, !s.show_dot_files);
@@ -3018,7 +3024,7 @@ impl FolderView {
                             let archive = PathBuf::from(&rest[1..]);
                             self.error = Some(t!("This archive is password protected").to_string());
                             cx.emit(FolderEvent::NeedPassword(archive, wrong));
-                        } else if e != "İptal edildi" {
+                        } else if e != t!("Cancelled") {
                             self.error = Some(e);
                             self.offer_bitlocker_unlock(cx);
                         }
@@ -3333,7 +3339,7 @@ impl FolderView {
                     GroupBy::Tag => self
                         .path_of(i)
                         .and_then(|p| tags.get(&p).cloned().or_else(|| win.get(&p).map(|t| (u32::MAX - 1, t.clone()))))
-                        .unwrap_or((u32::MAX, "Etiketsiz".into())),
+                        .unwrap_or((u32::MAX, t!("No tag").into())),
                     GroupBy::Property => self.props_group_key(i),
                     _ => (
                         0,

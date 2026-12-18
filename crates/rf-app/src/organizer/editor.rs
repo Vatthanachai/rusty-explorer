@@ -403,7 +403,7 @@ impl EditorView {
             Some(f) => (f.clone(), t!("Example:")),
             None => match self.samples.first() {
                 Some(f) => (f.clone(), t!("Example (ignores conditions):")),
-                None => (FileFact::new(rule.folder.join("örnek.jpg"), 2 << 20, now, now, FileKind::Image), t!("Example (made-up file):")),
+                None => (FileFact::new(rule.folder.join("example.jpg"), 2 << 20, now, now, FileKind::Image), t!("Example (made-up file):")),
             },
         };
         let text = if matches!(rule.action, Action::Recycle) {

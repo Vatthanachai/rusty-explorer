@@ -281,8 +281,8 @@ pub fn sort_order(entries: &[Entry], values: &[PropValue], spec: &SortSpec) -> V
     idx
 }
 
-/// The group of files that have no value.
-pub const UNSPECIFIED: &str = "Belirtilmemiş";
+/// The group of files that have no value (an English key: shown through the translator).
+pub const UNSPECIFIED: &str = "Not specified";
 
 /// The group (order, label) of every entry for a grouping by a property. `cells` is aligned with the
 /// entries. Dates group by calendar month (newest first; `month_name` gives a month's name, 1 to 12);
@@ -291,7 +291,7 @@ pub const UNSPECIFIED: &str = "Belirtilmemiş";
 pub fn group_keys(cells: &[PropCell], kind: PropKind, month_name: &dyn Fn(u32) -> String) -> Vec<(u32, String)> {
     const MANY: usize = 30;
     const MANY_TEXT: usize = 200;
-    let none = (u32::MAX, UNSPECIFIED.to_string());
+    let none = (u32::MAX, crate::tr::tr(UNSPECIFIED).to_string());
     if kind == PropKind::DateTime {
         return cells
             .iter()
