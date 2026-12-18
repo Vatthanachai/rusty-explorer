@@ -12,8 +12,6 @@
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
-use chrono::{Datelike, FixedOffset, Local};
-
 use super::rule::{Action, FileFact, FileKind, Rule, RuleProblem, clean_value, ext_of, stem_of, trim_name};
 use super::safety::{ProtectedPaths, Refusal, is_inside, is_partial_download, norm};
 use crate::rename;
@@ -153,12 +151,14 @@ pub fn numbered_name(name: &str, n: u32) -> String {
 
 /// The date parts of `ms` in the wanted time zone.
 fn ymd(ms: i64, offset: Option<i32>) -> Option<(i32, u32, u32)> {
-    let utc = chrono::DateTime::from_timestamp_millis(ms)?;
     let d = match offset {
-        Some(s) => utc.with_timezone(&FixedOffset::east_opt(s)?).date_naive(),
-        None => utc.with_timezone(&Local).date_naive(),
+        Some(s) => {
+            let fixed = jiff::tz::TimeZone::fixed(jiff::tz::Offset::from_seconds(s).ok()?);
+            jiff::Timestamp::from_millisecond(ms).ok()?.to_zoned(fixed)
+        }
+        None => crate::localtime::local(ms)?,
     };
-    Some((d.year(), d.month(), d.day()))
+    Some((i32::from(d.year()), d.month() as u32, d.day() as u32))
 }
 
 struct Vars<'a> {

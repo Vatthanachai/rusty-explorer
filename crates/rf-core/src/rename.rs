@@ -124,10 +124,7 @@ fn title_case(s: &str) -> String {
 }
 
 fn format_date(ms: i64) -> String {
-    use chrono::{DateTime, Local};
-    DateTime::from_timestamp_millis(ms)
-        .map(|d| d.with_timezone(&Local).format("%Y-%m-%d").to_string())
-        .unwrap_or_default()
+    crate::localtime::local(ms).map(|d| d.strftime("%Y-%m-%d").to_string()).unwrap_or_default()
 }
 
 /// Expands `{token}` placeholders in `pattern`: `lookup` gives the text for a token, or `None`
@@ -266,7 +263,7 @@ fn transform(item: &RenameItem, idx: usize, spec: &RenameSpec, re: Option<&Resul
             let dates = Dates {
                 modified: when("{date", item.modified_ms),
                 created: when("{created", item.created_ms),
-                today: when("{today", chrono::Local::now().timestamp_millis()),
+                today: when("{today", crate::localtime::now_ms()),
             };
             expand_pattern(pattern, n, name_tok, ext, &dates)
         }
@@ -443,7 +440,7 @@ pub fn apply_edit(name: &str, edit: &Edit) -> String {
 /// The tokens the in-place rename can insert ({n:02}, {today}, {created}, {date}), filled in for one item: `n` is its place in the
 /// view (from 1), the dates are the item's own. Other braces stay as they are.
 pub fn fill_tokens(text: &str, n: i64, modified_ms: i64, created_ms: i64) -> String {
-    let dates = Dates { modified: format_date(modified_ms), created: format_date(created_ms), today: chrono::Local::now().format("%Y-%m-%d").to_string() };
+    let dates = Dates { modified: format_date(modified_ms), created: format_date(created_ms), today: format_date(crate::localtime::now_ms()) };
     expand_template(text, |tok| match tok {
         "date" => Some(dates.modified.clone()),
         "created" => Some(dates.created.clone()),
@@ -517,7 +514,7 @@ mod tests {
         assert_eq!(fill_tokens("{n}-{weird}", 3, 0, 0), "3-{weird}");
         let day = 1_700_000_000_000; // 2023-11-14/15 depending on the zone
         assert!(fill_tokens("{date}", 1, day, 0).starts_with("2023-11-1"));
-        assert_eq!(fill_tokens("{today}", 1, 0, 0), chrono::Local::now().format("%Y-%m-%d").to_string());
+        assert_eq!(fill_tokens("{today}", 1, 0, 0), format_date(crate::localtime::now_ms()));
     }
 
     fn items(n: &[&str]) -> Vec<RenameItem> {
@@ -558,7 +555,7 @@ mod tests {
     fn created_and_today_tokens() {
         let it = vec![RenameItem::new("a.txt", false, 1_700_000_000_000).with_created(1_600_000_000_000)];
         let r = ok(compute(&it, &pat("{created}_{today}", 1, 1)));
-        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        let today = format_date(crate::localtime::now_ms());
         assert!(r[0].starts_with("2020-09-1"), "{r:?}");
         assert!(r[0].contains(&format!("_{today}")), "{r:?}");
     }

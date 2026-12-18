@@ -5,6 +5,7 @@ pub mod addrcmd;
 pub mod entry;
 pub mod filediff;
 pub mod format;
+pub mod localtime;
 pub mod history;
 pub mod hotkey;
 pub mod media_duration;

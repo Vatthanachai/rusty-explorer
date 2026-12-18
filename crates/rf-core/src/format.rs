@@ -1,6 +1,6 @@
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 
-use chrono::{Local, TimeZone};
+use jiff::Zoned;
 
 static ENGLISH: AtomicBool = AtomicBool::new(false);
 static DECIMAL: AtomicBool = AtomicBool::new(false);
@@ -8,30 +8,30 @@ static IEC: AtomicBool = AtomicBool::new(false);
 static DATE_STYLE: AtomicU8 = AtomicU8::new(0);
 /// How the system writes a local date and time (Windows' short date and time, set by the app at start: `set_system_format`).
 /// Unset (tests, other platforms): "05.11.2026 13:45".
-static SYSTEM_FORMAT: std::sync::OnceLock<fn(&chrono::DateTime<Local>) -> Option<String>> = std::sync::OnceLock::new();
+static SYSTEM_FORMAT: std::sync::OnceLock<fn(&Zoned) -> Option<String>> = std::sync::OnceLock::new();
 /// The same for the date alone ("17.11.2026"), for the places that show a day and no time: `set_system_date`.
 /// Unset (tests, other platforms): "05.11.2026".
-static SYSTEM_DATE: std::sync::OnceLock<fn(&chrono::DateTime<Local>) -> Option<String>> = std::sync::OnceLock::new();
+static SYSTEM_DATE: std::sync::OnceLock<fn(&Zoned) -> Option<String>> = std::sync::OnceLock::new();
 
 /// Gives the date code the system's own way of writing a local date and time (issue 59: "Format of the creation date or last
 /// modified date should adhere to the date/time format settings defined by the OS"). Set once.
-pub fn set_system_format(f: fn(&chrono::DateTime<Local>) -> Option<String>) {
+pub fn set_system_format(f: fn(&Zoned) -> Option<String>) {
     let _ = SYSTEM_FORMAT.set(f);
 }
 
 /// Gives the date code the system's own way of writing a date with no time. Set once, beside `set_system_format`.
-pub fn set_system_date(f: fn(&chrono::DateTime<Local>) -> Option<String>) {
+pub fn set_system_date(f: fn(&Zoned) -> Option<String>) {
     let _ = SYSTEM_DATE.set(f);
 }
 
 /// A local date and time as the system writes it, else "05.11.2026 13:45".
-fn local(dt: &chrono::DateTime<Local>) -> String {
-    SYSTEM_FORMAT.get().and_then(|f| f(dt)).unwrap_or_else(|| dt.format("%d.%m.%Y %H:%M").to_string())
+fn local(dt: &Zoned) -> String {
+    SYSTEM_FORMAT.get().and_then(|f| f(dt)).unwrap_or_else(|| dt.strftime("%d.%m.%Y %H:%M").to_string())
 }
 
 /// A local date as the system writes it, else "05.11.2026".
-fn local_date(dt: &chrono::DateTime<Local>) -> String {
-    SYSTEM_DATE.get().and_then(|f| f(dt)).unwrap_or_else(|| dt.format("%d.%m.%Y").to_string())
+fn local_date(dt: &Zoned) -> String {
+    SYSTEM_DATE.get().and_then(|f| f(dt)).unwrap_or_else(|| dt.strftime("%d.%m.%Y").to_string())
 }
 
 /// How dates are shown (Settings → General → Date format).
@@ -249,7 +249,7 @@ mod units_tests {
 
 /// A file time in the chosen [`DateStyle`].
 pub fn datetime(ms: i64) -> String {
-    let now = chrono::Local::now().timestamp_millis();
+    let now = crate::localtime::now_ms();
     datetime_with(ms, date_style(), now, ENGLISH.load(Ordering::Relaxed))
 }
 
@@ -263,7 +263,7 @@ pub fn date(ms: i64) -> String {
     if ms <= 0 {
         return String::new();
     }
-    let chrono::LocalResult::Single(dt) = Local.timestamp_millis_opt(ms) else { return String::new() };
+    let Some(dt) = crate::localtime::local(ms) else { return String::new() };
     local_date(&dt)
 }
 
@@ -271,9 +271,9 @@ fn datetime_with(ms: i64, style: DateStyle, now: i64, en: bool) -> String {
     if ms <= 0 {
         return String::new();
     }
-    let chrono::LocalResult::Single(dt) = Local.timestamp_millis_opt(ms) else { return String::new() };
+    let Some(dt) = crate::localtime::local(ms) else { return String::new() };
     match style {
-        DateStyle::Universal => dt.format("%Y-%m-%d %H:%M").to_string(),
+        DateStyle::Universal => dt.strftime("%Y-%m-%d %H:%M").to_string(),
         DateStyle::Local => local(&dt),
         DateStyle::Relative => {
             let secs = (now - ms) / 1000;

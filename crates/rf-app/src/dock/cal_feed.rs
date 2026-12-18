@@ -32,7 +32,7 @@ pub fn has_feed() -> bool {
 /// The events of `from..=to` (the panel's grid, or one day), at the PC's own offset from UTC.
 pub fn events(from: rf_win::dock::calendar::Date, to: rf_win::dock::calendar::Date) -> Vec<Occurrence> {
     let (Some(from), Some(to)) = (naive(from), naive(to)) else { return Vec::new() };
-    let offset = chrono::Local::now().offset().local_minus_utc() / 60;
+    let offset = rf_core::localtime::offset_seconds(rf_core::localtime::now_ms()).unwrap_or(0) / 60;
     let st = STATE.read();
     if st.0.is_empty() {
         return Vec::new();
@@ -40,8 +40,8 @@ pub fn events(from: rf_win::dock::calendar::Date, to: rf_win::dock::calendar::Da
     ical::occurrences(&st.1, from, to, offset)
 }
 
-fn naive(d: rf_win::dock::calendar::Date) -> Option<chrono::NaiveDate> {
-    chrono::NaiveDate::from_ymd_opt(d.year, u32::from(d.month), u32::from(d.day))
+fn naive(d: rf_win::dock::calendar::Date) -> Option<jiff::civil::Date> {
+    jiff::civil::Date::new(i16::try_from(d.year).ok()?, i8::try_from(d.month).ok()?, i8::try_from(d.day).ok()?).ok()
 }
 
 /// The address from the settings, at the dock's start and at every reload: a new one is fetched at once (the cached copy shown

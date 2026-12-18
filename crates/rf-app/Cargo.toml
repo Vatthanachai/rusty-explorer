@@ -52,6 +52,8 @@ futures.workspace = true
 image.workspace = true
 raw-window-handle.workspace = true
 chrono.workspace = true
+# the Dock calendar's days (rf_core::ical)
+jiff.workspace = true
 unicode-bidi = "0.3"
 unicode-segmentation = "1"
 

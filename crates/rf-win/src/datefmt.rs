@@ -2,13 +2,13 @@
 //! (Settings > Time & language > Language & region > Regional format). Explorer's columns use the same two (issue 59: "date format
 //! with Windows Explorer is 11/17/2026 9:30AM ... and 11.17.2026 09:30 with RustyFiles").
 
-use chrono::{DateTime, Datelike, Local, Timelike};
+use jiff::Zoned;
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::{DATE_SHORTDATE, GetDateFormatEx, GetTimeFormatEx, TIME_NOSECONDS};
 use windows::core::PCWSTR;
 
 /// "11/17/2026 9:30 AM" (or whatever the regional format says); `None` when Windows cannot write it.
-pub fn short_date_time(dt: &DateTime<Local>) -> Option<String> {
+pub fn short_date_time(dt: &Zoned) -> Option<String> {
     let st = system_time(dt);
     let mut d = [0u16; 80];
     let mut t = [0u16; 80];
@@ -24,7 +24,7 @@ pub fn short_date_time(dt: &DateTime<Local>) -> Option<String> {
 }
 
 /// "11/17/2026" (or whatever the regional format says): the short date alone, for a day heading or a date with no time after it.
-pub fn short_date(dt: &DateTime<Local>) -> Option<String> {
+pub fn short_date(dt: &Zoned) -> Option<String> {
     let st = system_time(dt);
     let mut d = [0u16; 80];
     let dn = unsafe { GetDateFormatEx(PCWSTR::null(), DATE_SHORTDATE, Some(&st), PCWSTR::null(), Some(&mut d), PCWSTR::null()) };
@@ -35,11 +35,11 @@ pub fn short_date(dt: &DateTime<Local>) -> Option<String> {
 }
 
 /// The SYSTEMTIME of a local date, as both writers above want it.
-fn system_time(dt: &DateTime<Local>) -> SYSTEMTIME {
+fn system_time(dt: &Zoned) -> SYSTEMTIME {
     SYSTEMTIME {
         wYear: dt.year() as u16,
         wMonth: dt.month() as u16,
-        wDayOfWeek: dt.weekday().num_days_from_sunday() as u16,
+        wDayOfWeek: dt.weekday().to_sunday_zero_offset() as u16,
         wDay: dt.day() as u16,
         wHour: dt.hour() as u16,
         wMinute: dt.minute() as u16,
@@ -50,11 +50,14 @@ fn system_time(dt: &DateTime<Local>) -> SYSTEMTIME {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
+    /// 17 November 2026, 09:30 local (the offset does not matter to the writer: it writes the fields it is given).
+    fn nov_17() -> jiff::Zoned {
+        jiff::civil::date(2026, 11, 17).at(9, 30, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).unwrap()
+    }
 
     #[test]
     fn windows_writes_a_date_with_its_year_and_minutes() {
-        let dt = chrono::Local.with_ymd_and_hms(2026, 11, 17, 9, 30, 0).unwrap();
+        let dt = nov_17();
         let s = super::short_date_time(&dt).expect("Windows writes a short date and time");
         assert!(s.contains("2026") || s.contains("26"), "the year is there: {s}");
         assert!(s.contains("30"), "the minutes are there: {s}");
@@ -63,7 +66,7 @@ mod tests {
     /// The date alone is the date the full text begins with, and it holds no time (a heading, a "modified on" line).
     #[test]
     fn windows_writes_a_date_with_no_time() {
-        let dt = chrono::Local.with_ymd_and_hms(2026, 11, 17, 9, 30, 0).unwrap();
+        let dt = nov_17();
         let day = super::short_date(&dt).expect("Windows writes a short date");
         assert!(day.contains("2026") || day.contains("26"), "the year is there: {day}");
         assert!(!day.contains('9') || !day.contains(':'), "no time in it: {day}");
