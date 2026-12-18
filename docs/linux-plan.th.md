@@ -1,0 +1,84 @@
+# แผนรองรับ Linux
+
+ร่างวันที่ 18 ธันวาคม 2026 เจ้าของโปรเจกต์อนุมัติแนวทางแล้ววันเดียวกัน แต่ละขั้นแยกเป็น PR ของตัวเองบน `develop` ก่อนเริ่มแต่ละขั้นให้อ่านโค้ดใน `develop` ล่าสุดอีกครั้ง เพราะตัวเลขด้านล่างวัดจากโค้ดวันนั้น
+
+## สถานะและงานคงเหลือ
+
+| ขั้น | งาน | สถานะ |
+|---|---|---|
+| 1 | job Linux ใน CI สำหรับ crate ที่ใช้ร่วมกัน | ยังไม่เริ่ม |
+| 2 | ชั้น platform ใน `rf-app` | ยังไม่เริ่ม |
+| 3 | `rf-linux` รุ่นแรกที่ใช้เป็น file manager ได้ | ยังไม่เริ่ม |
+| 4 | เปิดแอปบน CI แล้วถ่ายภาพหน้าจอ | ยังไม่เริ่ม |
+| 5 | ไฟล์ Linux ใน workflow Release | ยังไม่เริ่ม |
+| 6 | ความสามารถที่เหลือ | ยังไม่เริ่ม |
+
+## สิ่งที่เจ้าของโปรเจกต์ตัดสินแล้ว (18 ธันวาคม 2026)
+
+- **ทาง** ใช้ `rf-app` (GPUI) ตัวเดียวกับ Windows และเพิ่มชั้น platform ไม่ทำแอป GTK แยกแบบที่ Mac ทำ (แอป Mac ต้องเขียน Swift ราว 24 000 บรรทัด ถ้าทำแยกอีกตัวจะมี UI 3 ชุดที่ต้องดูแล)
+- **เป้าหมายแรก** Ubuntu 24.04 กับ GNOME บน Wayland ส่วน X11 และ KDE ตามมาทีหลัง
+- **แพ็กเกจ** AppImage และ `.tar.gz` ก่อน ส่วน `.deb` และ Flatpak ทีหลัง
+- **dependency ใหม่** ยังต้องถามทีละตัวตาม AGENTS.md ตอนถึงขั้นที่ต้องใช้
+
+## โค้ดตอนนี้ (วัดวันที่ 18 ธันวาคม 2026)
+
+- **GPUI รองรับ Linux อยู่แล้ว** `gpui-pre-platform` เลือก `gpui-pre-linux` (Wayland ผ่าน `wayland-client` และ X11 ผ่าน `x11rb` วาดด้วย `gpui-pre-wgpu`) อยู่ใน `Cargo.lock` แล้ว fork ของเรา (`gpui-pre-windows`) แก้เฉพาะฝั่ง Windows
+- **`rf-app` ผูกกับ `rf-win` แน่น** `rf-win` เป็น dependency เฉพาะ `cfg(windows)` แต่ `rf-app` เรียก `rf_win::` 2 846 จุดใน 207 จาก 281 ไฟล์ ใช้ 153 module และ 799 ชื่อ มี `cfg(windows)` ใน `rf-app` แค่ 6 จุด และเรียก `gpui_windows::` ตรง ๆ อีก 59 จุด (`dnd_hint`, `hybrid`, `KEEP_ACTIVE_LOOK`) ตอนนี้ `rf-app` จึง compile บน Linux ไม่ได้
+- **crate ที่ใช้ร่วมกัน** `rf-core`, `rf-archive` และ `rf-nearby` ผ่านเทสต์บน macOS ใน CI แล้ว `rf-convert` และ `rf-jxl` ไม่มีโค้ดเฉพาะ Windows `rustdecoder` ผูก Windows ในส่วนเสียง (`audio.rs`) และ `rf-player` มี `windows` เป็น dependency ทุก platform
+- **dependency ฝั่ง Linux ที่อยู่ใน `Cargo.lock` แล้ว** (ผ่าน gpui) `notify`, `inotify`, `zbus`, `ashpd`, `open` และ `mime_guess` ส่วน crate ถังขยะและ icon theme ยังไม่มี
+
+## module ของ `rf-win` ที่ `rf-app` ใช้ แบ่งเป็น 3 กลุ่ม
+
+| กลุ่ม | module (จำนวนจุดที่เรียก) | บน Linux |
+|---|---|---|
+| ต้องมี | fileops (56), drives (55), thumbs (49), clipboard (38), dnd (33), recycle (29), fastcopy (24), git (20), foldersize (19), fileinfo (15), watch (14), openrules (12), props (11), known (8) | เขียนใน `rf-linux` ด้วย API ชุดเดียวกัน เช่นถังขยะตามสเปก freedesktop, mount จาก `/proc/self/mountinfo`, เปิดไฟล์ด้วย `.desktop` และ `mimeapps.list`, เฝ้าโฟลเดอร์ด้วย inotify |
+| มีทางเลือกอื่น | shell (60), ctxmenu (45), indexer (20), search (4), thumbnail ของ Windows | ทำแบบง่ายก่อน: icon ตาม MIME และ icon theme, เมนูคลิกขวาของเราเอง, ค้นหาด้วยการเดินโฟลเดอร์ |
+| ของ Windows ล้วน | dock (640), sta (110), window (97), glass (80), desktop (73), single_instance (57), snip, look, preview_host, switcher, default_fm, dialog_reg, inputlang, tray, trayhost, winkey, shell_switch, apppkg, toasts | ปิดทั้งก้อนด้วย `cfg` และไม่แสดงใน Settings บน Linux ส่วน single_instance ทำใหม่ด้วย Unix socket |
+
+## ขั้นตอน
+
+### 1. job Linux ใน CI
+
+รันเทสต์ของ crate ที่ใช้ร่วมกันบน `ubuntu-latest` ไม่แตะ `rf-app` เป้าหมายคือรู้ว่า crate ไหนยังผูก Windows อยู่ และกันไม่ให้มีโค้ดใหม่ที่ผูกเพิ่ม crate ที่ล้มให้แก้เป็น PR ของตัวเอง
+
+### 2. ชั้น platform ใน `rf-app`
+
+- เพิ่ม `rf-app/src/platform/` ที่บน Windows ส่งต่อไป `rf_win` ตรง ๆ แล้วย้ายการเรียก `rf_win::` ไปผ่านชั้นนี้ทีละ module ต่อ PR
+- บน Windows พฤติกรรมต้องไม่เปลี่ยน เทสต์ทั้งหมดต้องผ่านเหมือนเดิม และห้ามมี refactor อื่นปน (AGENTS.md)
+- ความสามารถของ Windows ล้วนปิดด้วย `cfg` ตรงจุดที่สร้าง ไม่ทำ stub ที่คืนค่าว่าง
+- เป็นขั้นที่ใหญ่ที่สุดและแตะไฟล์มาก จึงต้องทยอยทำให้ไม่ชนกับงานฝั่ง Windows
+
+### 3. `rf-linux` รุ่นแรก
+
+crate ใหม่ที่ใช้ API ชุดเดียวกับส่วนที่ `rf-app` ใช้ของ `rf-win` เกณฑ์รับงานคือ `cargo run` บน Ubuntu 24.04 GNOME แล้วทำสิ่งเหล่านี้ได้
+
+- เปิดโฟลเดอร์ แท็บ และย้อนกลับ
+- คัดลอก ย้าย และลบเข้าถังขยะ (กู้คืนได้จาก Files ของ GNOME)
+- เปลี่ยนชื่อ สร้างโฟลเดอร์
+- เปิดและสร้าง archive ค้นหาชื่อไฟล์
+- preview รูปและข้อความ
+- เปิดไฟล์ด้วยโปรแกรมเริ่มต้น
+- แสดงไดรฟ์และ mount
+
+### 4. เปิดแอปบน CI
+
+เปิดแอปบน ubuntu ด้วย Xvfb และ Mesa (llvmpipe/lavapipe) แทน GPU รอให้หน้าต่างขึ้นแล้วถ่ายภาพหน้าจอเก็บเป็น artifact แบบเดียวกับ job Mac
+
+### 5. ออกรุ่น
+
+เพิ่ม job Linux ใน workflow Release (`fork-release.yml`) สำหรับ x86_64 (`ubuntu-latest`) และ aarch64 (`ubuntu-24.04-arm`) ออกเป็น AppImage และ `.tar.gz` พร้อม `.sha256` ลายเซ็น `.sig` และ attestation แบบ Windows และ Mac ยังไม่อัปเดตตัวเอง
+
+### 6. ความสามารถที่เหลือ
+
+thumbnail cache ตามสเปก freedesktop, เครือข่าย (SMB ผ่าน gvfs), เปิด terminal, Ferry (`rf-nearby` ใช้ร่วมได้แล้ว), อัปเดตตัวเองผ่าน AppImage (Velopack รองรับ), X11 และ KDE
+
+## การทดสอบโดยไม่มีเครื่อง Linux
+
+- **WSL2 กับ WSLg** บน Windows 11 รันแอป GUI ของ Linux ผ่าน Wayland ได้ ใช้ลองด้วยตัวเอง
+- **runner ubuntu ของ GitHub** สำหรับ build เทสต์ และภาพหน้าจอ (คิวไม่แน่นแบบ runner Mac)
+
+## ความเสี่ยง
+
+- ขั้น 2 แตะไฟล์จำนวนมาก ต้องเล็กและทีละ module
+- GPUI บน Linux ยังไม่เคยลองกับแอปนี้ อาจเจอปัญหาของ Wayland เช่นการลากไฟล์ออกนอกแอป, IME สำหรับภาษาไทย และ HiDPI
+- `gpui-pre-windows` ของเราเป็น fork ส่วน `gpui-pre-linux` เป็นของต้นทาง ถ้า fork เปลี่ยน API ที่ `rf-app` ใช้ ต้องดูว่าฝั่ง Linux มีของเทียบเท่า
