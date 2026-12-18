@@ -4252,6 +4252,7 @@ dependencies = [
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -6844,7 +6845,6 @@ version = "1.2.4"
 dependencies = [
  "anyhow",
  "bzip2",
- "chrono",
  "crc32fast",
  "flate2",
  "hadris-fs",
@@ -6852,6 +6852,7 @@ dependencies = [
  "hadris-iso",
  "hadris-storage",
  "hadris-udf",
+ "jiff",
  "lzma-rust2 0.25.0",
  "oem_cp",
  "rarchive",

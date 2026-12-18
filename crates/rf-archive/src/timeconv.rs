@@ -73,24 +73,30 @@ pub fn systemtime_to_local_fields(t: SystemTime) -> Option<(u16, u8, u8, u8, u8,
 }
 }
 
-/// Off Windows the local zone comes from the C library (TZ / /etc/localtime) through chrono.
+/// Off Windows the local zone is TZ, else /etc/localtime, read by jiff (chrono is no longer maintained, RUSTSEC-2026-0543,
+/// plan item 13).
 #[cfg(not(windows))]
 mod portable {
     use std::time::SystemTime;
 
-    use chrono::{DateTime, Datelike, Local, NaiveDate, TimeZone, Timelike};
+    use jiff::civil::DateTime;
+    use jiff::tz::{AmbiguousOffset, TimeZone};
+    use jiff::Timestamp;
 
     /// DOS local time fields -> `SystemTime` (UTC based). In the hour a DST change repeats,
-    /// the earlier instant wins, like Windows.
+    /// the earlier instant wins, like Windows; a time the change skips is none, as it was with chrono.
     pub fn dos_local_to_systemtime(y: u16, mo: u8, d: u8, h: u8, mi: u8, s: u8) -> Option<SystemTime> {
-        let naive = NaiveDate::from_ymd_opt(y as i32, mo as u32, d as u32)?.and_hms_opt(h as u32, mi as u32, s as u32)?;
-        let local = Local.from_local_datetime(&naive).earliest()?;
-        Some(local.into())
+        let civil = DateTime::new(i16::try_from(y).ok()?, mo as i8, d as i8, h as i8, mi as i8, s as i8, 0).ok()?;
+        let local = TimeZone::system().to_ambiguous_zoned(civil);
+        if matches!(local.offset(), AmbiguousOffset::Gap { .. }) {
+            return None;
+        }
+        Some(local.earlier().ok()?.timestamp().into())
     }
 
     /// `SystemTime` -> local (year, month, day, hour, minute, second).
     pub fn systemtime_to_local_fields(t: SystemTime) -> Option<(u16, u8, u8, u8, u8, u8)> {
-        let l: DateTime<Local> = t.into();
+        let l = Timestamp::try_from(t).ok()?.to_zoned(TimeZone::system());
         let y = u16::try_from(l.year()).ok()?;
         Some((y, l.month() as u8, l.day() as u8, l.hour() as u8, l.minute() as u8, l.second() as u8))
     }
