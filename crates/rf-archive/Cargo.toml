@@ -22,7 +22,6 @@ hadris-fs.workspace = true
 hadris-io.workspace = true
 hadris-udf.workspace = true
 hadris-storage.workspace = true
-chrono.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_System_Time", "Win32_Globalization", "Win32_System_Registry", "Win32_Foundation"] }
@@ -30,6 +29,8 @@ windows = { workspace = true, features = ["Win32_System_Time", "Win32_Globalizat
 [target.'cfg(not(windows))'.dependencies]
 # OEM code pages (CP437, CP857, ...) for ZIP names without the UTF-8 flag
 oem_cp = "2"
+# the local time zone for ZIP's DOS times (TZ, else /etc/localtime, from the system's zoneinfo)
+jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }
 
 [dev-dependencies]
 crc32fast.workspace = true
