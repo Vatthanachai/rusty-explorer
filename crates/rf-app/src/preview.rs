@@ -651,12 +651,12 @@ impl Preview {
             let t = t.max(0.0) as u64;
             if t >= 3600 { format!("{}:{:02}:{:02}", t / 3600, t / 60 % 60, t % 60) } else { format!("{}:{:02}", t / 60, t % 60) }
         };
-        // before the first Play: the length from the file's properties ("Süre", 00:01:23)
+        // before the first Play: the length from the file's properties ("Duration", 00:01:23)
         let known_len = self
             .media
             .as_ref()
             .filter(|(mp, _)| self.target.as_ref().is_some_and(|(t, _)| t == mp))
-            .and_then(|(_, list)| list.iter().find(|(k, _)| *k == "Süre"))
+            .and_then(|(_, list)| list.iter().find(|(k, _)| *k == "Duration"))
             .and_then(|(_, v)| v.split(':').try_fold(0u64, |acc, part| part.trim().parse::<u64>().ok().map(|n| acc * 60 + n)))
             .map(|secs| secs as f64);
         let bar_cell = self.player.as_ref().map(|pl| pl.bar.clone()).unwrap_or_default();

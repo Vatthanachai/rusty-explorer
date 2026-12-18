@@ -306,7 +306,7 @@ pub(crate) fn write(items: &[Item], part: &Path, level: u32, ctx: &mut CompressC
             for (i, item) in items.iter().enumerate() {
                 if (ctx.cancelled)() {
                     ctx.was_cancelled = true;
-                    bail!("iptal");
+                    bail!(crate::tr::tr("cancelled"));
                 }
                 let name = if item.is_dir { format!("{}/", item.name.trim_end_matches('/')) } else { item.name.clone() };
                 let mut w = Written {
@@ -326,7 +326,7 @@ pub(crate) fn write(items: &[Item], part: &Path, level: u32, ctx: &mut CompressC
                 } else if pool.in_memory(i) {
                     let Some(p) = pool.take(i, ctx.cancelled) else {
                         ctx.was_cancelled = true;
-                        bail!("iptal");
+                        bail!(crate::tr::tr("cancelled"));
                     };
                     let p = p?;
                     (w.method, w.crc, w.size, w.packed) = (p.method, p.crc, p.size, p.data.len() as u64);
@@ -388,7 +388,7 @@ fn stream_big<W: Write + Seek>(out: &mut Out<W>, w: &mut Written, item: &Item, l
         loop {
             if (ctx.cancelled)() {
                 ctx.was_cancelled = true;
-                bail!("iptal");
+                bail!(crate::tr::tr("cancelled"));
             }
             let k = src.read(&mut buf).with_context(|| crate::tr::tr("Could not read: {path}").replace("{path}", &item.path.display().to_string()))?;
             if k == 0 {

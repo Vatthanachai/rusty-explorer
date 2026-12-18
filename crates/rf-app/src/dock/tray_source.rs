@@ -216,11 +216,11 @@ mod fake {
     pub fn icons() -> Vec<FakeIcon> {
         let guid = |n: u8| StableId::from_guid(&format!("{{fa4e0000-0000-4000-8000-0000000000{n:02x}}}")).expect("a valid guid");
         vec![
-            FakeIcon { key: 101, id: guid(1), tip: "Posta", rgb: [0x2b, 0x7c, 0xd6] },
-            FakeIcon { key: 102, id: StableId::from_program("C:\\Fake\\Bulut.exe", 1), tip: "Bulut eşitleme: güncel", rgb: [0x2f, 0x9e, 0x5b] },
-            FakeIcon { key: 103, id: StableId::from_program("C:\\Fake\\Ses.exe", 2), tip: "Ses karıştırıcı", rgb: [0xe0, 0x8a, 0x1e] },
-            FakeIcon { key: 104, id: guid(4), tip: "VPN: bağlı (Frankfurt)\nGönderilen: 1,2 MB", rgb: [0xc8, 0x3c, 0x3c] },
-            FakeIcon { key: 105, id: StableId::from_program("C:\\Fake\\Guncelle.exe", 7), tip: "Güncelleme var", rgb: [0x8a, 0x4f, 0xc9] },
+            FakeIcon { key: 101, id: guid(1), tip: "Mail", rgb: [0x2b, 0x7c, 0xd6] },
+            FakeIcon { key: 102, id: StableId::from_program("C:\\Fake\\Cloud.exe", 1), tip: "Cloud sync: up to date", rgb: [0x2f, 0x9e, 0x5b] },
+            FakeIcon { key: 103, id: StableId::from_program("C:\\Fake\\Sound.exe", 2), tip: "Volume mixer", rgb: [0xe0, 0x8a, 0x1e] },
+            FakeIcon { key: 104, id: guid(4), tip: "VPN: connected (Frankfurt)\nSent: 1.2 MB", rgb: [0xc8, 0x3c, 0x3c] },
+            FakeIcon { key: 105, id: StableId::from_program("C:\\Fake\\Update.exe", 7), tip: "An update is available", rgb: [0x8a, 0x4f, 0xc9] },
             FakeIcon { key: 106, id: guid(6), tip: "", rgb: [0x1c, 0x9c, 0xa8] },
         ]
     }

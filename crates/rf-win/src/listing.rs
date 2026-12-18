@@ -15,22 +15,22 @@ use crate::wide::{from_wide, long_path};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ListError {
-    #[error("Klasör bulunamadı")]
+    #[error("{}", crate::tr::tr("Folder not found"))]
     NotFound,
-    #[error("Erişim reddedildi")]
+    #[error("{}", crate::tr::tr("Access denied"))]
     AccessDenied,
-    #[error("Geçersiz klasör adı")]
+    #[error("{}", crate::tr::tr("Invalid folder name"))]
     InvalidName,
-    #[error("Sürücü hazır değil")]
+    #[error("{}", crate::tr::tr("The drive is not ready"))]
     NotReady,
-    #[error("Ağ yolu bulunamadı")]
+    #[error("{}", crate::tr::tr("Network path not found"))]
     NetworkPath,
     /// The share's server did not answer the quick question of [`crate::netprobe`] (asleep, off or gone).
-    #[error("Sunucu cevap vermiyor")]
+    #[error("{}", crate::tr::tr("The server does not answer"))]
     ServerSilent,
-    #[error("Listeleme hatası (kod {0})")]
+    #[error("{} ({} {})", crate::tr::tr("Listing error"), crate::tr::tr("code"), .0)]
     Os(u32),
-    #[error("İptal edildi")]
+    #[error("{}", crate::tr::tr("Cancelled"))]
     Cancelled,
 }
 

@@ -30,13 +30,13 @@ impl KnownFolder {
 
     pub fn title(self) -> &'static str {
         match self {
-            KnownFolder::Desktop => "Masaüstü",
-            KnownFolder::Downloads => "İndirilenler",
-            KnownFolder::Documents => "Belgeler",
-            KnownFolder::Pictures => "Resimler",
-            KnownFolder::Music => "Müzik",
-            KnownFolder::Videos => "Videolar",
-            KnownFolder::Profile => "Kullanıcı",
+            KnownFolder::Desktop => crate::tr::tr("Desktop"),
+            KnownFolder::Downloads => crate::tr::tr("Downloads"),
+            KnownFolder::Documents => crate::tr::tr("Documents"),
+            KnownFolder::Pictures => crate::tr::tr("Pictures"),
+            KnownFolder::Music => crate::tr::tr("Music"),
+            KnownFolder::Videos => crate::tr::tr("Videos"),
+            KnownFolder::Profile => crate::tr::tr("User profile"),
         }
     }
 

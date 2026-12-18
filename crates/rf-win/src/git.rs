@@ -36,16 +36,16 @@ impl FileState {
         }
     }
 
-    /// Short Turkish label for tooltips / a state column.
+    /// Short label for tooltips / a state column, in the user's language.
     pub fn label(self) -> &'static str {
         match self {
-            FileState::Modified => "Değiştirildi",
-            FileState::Added => "Eklendi",
-            FileState::Deleted => "Silindi",
-            FileState::Renamed => "Yeniden adlandırıldı",
-            FileState::Untracked => "İzlenmiyor",
-            FileState::Ignored => "Yoksayıldı",
-            FileState::Conflicted => "Çakışma",
+            FileState::Modified => crate::tr::tr("Modified #3"),
+            FileState::Added => crate::tr::tr("Added"),
+            FileState::Deleted => crate::tr::tr("Deleted #2"),
+            FileState::Renamed => crate::tr::tr("Renamed"),
+            FileState::Untracked => crate::tr::tr("Untracked"),
+            FileState::Ignored => crate::tr::tr("Ignored"),
+            FileState::Conflicted => crate::tr::tr("Conflict"),
         }
     }
 }

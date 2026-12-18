@@ -1263,9 +1263,15 @@ impl Workspace {
         })
         .detach();
 
-        cx.observe_global::<crate::settings::Settings>(|this, cx| {
+        let mut language = cx.global::<crate::settings::Settings>().language;
+        cx.observe_global::<crate::settings::Settings>(move |this, cx| {
             // the language may have changed: the jump list follows
             update_jump_list(this.places.read(cx));
+            // and the names of the user folders (Desktop, Downloads...), written in the language when the places are read
+            let now = cx.global::<crate::settings::Settings>().language;
+            if std::mem::replace(&mut language, now) != now {
+                this.places.update(cx, |p, cx| p.refresh(cx));
+            }
             // another window may have dragged the preview pane's height
             this.sync_preview_height(cx);
             let s = cx.global::<crate::settings::Settings>();

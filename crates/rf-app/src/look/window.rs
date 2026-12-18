@@ -666,7 +666,7 @@ fn file_title(p: &std::path::Path) -> SharedString {
 
 impl Render for LookWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        super::trace::mark("pencere çizildi");
+        super::trace::mark("window drawn");
         let p = Palette::for_window(window);
         let overlay = self.overlay_titlebar;
         let show_bar = !overlay || self.chrome_shown || self.more_open;

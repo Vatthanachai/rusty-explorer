@@ -1141,13 +1141,13 @@ impl MediaView {
         // (the system's accent, as the app's selection: DirectLook's own theme colour is a neutral grey)
         let accent = p.accent;
         let field = |k: &str| self.meta.iter().find(|(l, _)| *l == k).map(|(_, v)| v.clone()).filter(|v| !v.trim().is_empty());
-        let title = field("Başlık").unwrap_or_else(|| {
+        let title = field("Title").unwrap_or_else(|| {
             // (no title tag: the file's name without its extension)
             let n = super::file_name(&self.path);
             std::path::Path::new(&n).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or(n)
         });
-        let artist = field("Sanatçı");
-        let album = field("Albüm");
+        let artist = field("Artist");
+        let album = field("Album");
         let art = div()
             .size(px(132.))
             .flex_shrink_0()

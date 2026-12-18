@@ -48,11 +48,11 @@ pub(super) fn avatar_px(scale: f32) -> u32 {
 pub(super) fn rec_line(when: When, date: &str, w: Words) -> String {
     let tr = w.tr;
     match when {
-        When::Added => tr("Son eklenen").to_string(),
-        When::Ago(Ago::Now) => tr("Az önce").to_string(),
-        When::Ago(Ago::Minutes(n)) => format!("{n} {} {}", tr("dk"), tr("önce")),
-        When::Ago(Ago::Hours(n)) => format!("{n} {} {}", tr("sa"), tr("önce")),
-        When::Ago(Ago::Yesterday) => tr("dün").to_string(),
+        When::Added => tr("Recently added").to_string(),
+        When::Ago(Ago::Now) => tr("Just now").to_string(),
+        When::Ago(Ago::Minutes(n)) => format!("{n} {} {}", tr("min"), tr("ago")),
+        When::Ago(Ago::Hours(n)) => format!("{n} {} {}", tr("h"), tr("ago")),
+        When::Ago(Ago::Yesterday) => tr("yesterday").to_string(),
         When::Ago(Ago::Date) => date.to_string(),
     }
 }
