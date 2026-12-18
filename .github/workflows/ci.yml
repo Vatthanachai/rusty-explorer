@@ -111,9 +111,10 @@ jobs:
   mac:
     # The Mac app's Rust side and the shared crates on macOS. rf-mac is a workspace of its own that the Windows builds leave out, so
     # nothing built it: its Cargo.lock still named the shared crates 1.1.6 when they were 1.2.4 (and held chrono after the
-    # Windows side had dropped it), and no one saw. --locked fails a lock that no longer matches the manifests. The Swift app
-    # (macos/build.sh) is not built here yet. No build cache: cache.yml makes the Windows ones only.
-    runs-on: macos-latest
+    # Windows side had dropped it), and no one saw. --locked fails a lock that no longer matches the manifests. Then the Swift app,
+    # as macos/build.sh builds it for a release. No build cache: cache.yml makes the Windows ones only.
+    # (macOS 26: the app and the Rust core's C parts are built for macOS 26 and later, which needs its SDK, Xcode 26)
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -128,3 +129,6 @@ jobs:
       - name: Test the shared crates
         # (in the main workspace, with its Cargo.lock: the versions the Windows app is built with)
         run: cargo test --locked -p rf-core -p rf-archive -p rf-nearby
+      - name: Build the app
+        # the Rust core in release, its Swift bindings, the Swift app and the bundle, ad-hoc signed (not notarized)
+        run: macos/build.sh release
