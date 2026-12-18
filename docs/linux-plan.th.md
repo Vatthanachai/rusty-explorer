@@ -6,8 +6,8 @@
 
 | ขั้น | งาน | สถานะ |
 |---|---|---|
-| 1 | job Linux ใน CI สำหรับ crate ที่ใช้ร่วมกัน | ยังไม่เริ่ม |
-| 2 | ชั้น platform ใน `rf-app` | ยังไม่เริ่ม |
+| 1 | job Linux ใน CI สำหรับ crate ที่ใช้ร่วมกัน | เสร็จ (18 ธันวาคม 2026) |
+| 2 | ให้ `rf-app` compile บน Linux (`rf-linux` ในชื่อ `rf_win`) | กำลังทำ: `rf-player` build บน Linux แล้ว |
 | 3 | `rf-linux` รุ่นแรกที่ใช้เป็น file manager ได้ | ยังไม่เริ่ม |
 | 4 | เปิดแอปบน CI แล้วถ่ายภาพหน้าจอ | ยังไม่เริ่ม |
 | 5 | ไฟล์ Linux ใน workflow Release | ยังไม่เริ่ม |
@@ -15,7 +15,8 @@
 
 ## สิ่งที่เจ้าของโปรเจกต์ตัดสินแล้ว (18 ธันวาคม 2026)
 
-- **ทาง** ใช้ `rf-app` (GPUI) ตัวเดียวกับ Windows และเพิ่มชั้น platform ไม่ทำแอป GTK แยกแบบที่ Mac ทำ (แอป Mac ต้องเขียน Swift ราว 24 000 บรรทัด ถ้าทำแยกอีกตัวจะมี UI 3 ชุดที่ต้องดูแล)
+- **ทาง** ใช้ `rf-app` (GPUI) ตัวเดียวกับ Windows ไม่ทำแอป GTK แยกแบบที่ Mac ทำ (แอป Mac ต้องเขียน Swift ราว 24 000 บรรทัด ถ้าทำแยกอีกตัวจะมี UI 3 ชุดที่ต้องดูแล)
+- **ชั้น platform (เลือกแบบ B)** บน Linux crate ใหม่ `rf-linux` ใช้ชื่อ `rf_win` ใน `Cargo.toml` ของ `rf-app` ทำให้โค้ดของ `rf-app` ที่เรียก `rf_win::` ไม่ต้องแก้ ไม่ทำชั้น `platform/` ที่ต้องย้ายการเรียก 2 846 จุดทีละ module (แบบ A) เพราะแบบ A ใช้หลายสิบ PR ที่บน Windows ไม่มีอะไรเปลี่ยนและชนกับงานฝั่ง Windows ง่าย ข้อเสียคือชื่อ `rf_win` บน Linux อ่านแล้วสับสน จึงต้องมีคอมเมนต์ตรงที่ตั้งชื่อ และเปลี่ยนชื่อทีหลังได้
 - **เป้าหมายแรก** Ubuntu 24.04 กับ GNOME บน Wayland ส่วน X11 และ KDE ตามมาทีหลัง
 - **แพ็กเกจ** AppImage และ `.tar.gz` ก่อน ส่วน `.deb` และ Flatpak ทีหลัง
 - **dependency ใหม่** ยังต้องถามทีละตัวตาม AGENTS.md ตอนถึงขั้นที่ต้องใช้
@@ -24,7 +25,7 @@
 
 - **GPUI รองรับ Linux อยู่แล้ว** `gpui-pre-platform` เลือก `gpui-pre-linux` (Wayland ผ่าน `wayland-client` และ X11 ผ่าน `x11rb` วาดด้วย `gpui-pre-wgpu`) อยู่ใน `Cargo.lock` แล้ว fork ของเรา (`gpui-pre-windows`) แก้เฉพาะฝั่ง Windows
 - **`rf-app` ผูกกับ `rf-win` แน่น** `rf-win` เป็น dependency เฉพาะ `cfg(windows)` แต่ `rf-app` เรียก `rf_win::` 2 846 จุดใน 207 จาก 281 ไฟล์ ใช้ 153 module และ 799 ชื่อ มี `cfg(windows)` ใน `rf-app` แค่ 6 จุด และเรียก `gpui_windows::` ตรง ๆ อีก 59 จุด (`dnd_hint`, `hybrid`, `KEEP_ACTIVE_LOOK`) ตอนนี้ `rf-app` จึง compile บน Linux ไม่ได้
-- **crate ที่ใช้ร่วมกัน** `rf-core`, `rf-archive` และ `rf-nearby` ผ่านเทสต์บน macOS ใน CI แล้ว `rf-convert` และ `rf-jxl` ไม่มีโค้ดเฉพาะ Windows `rustdecoder` ผูก Windows ในส่วนเสียง (`audio.rs`) และ `rf-player` มี `windows` เป็น dependency ทุก platform
+- **crate ที่ใช้ร่วมกัน** `rf-core`, `rf-archive` และ `rf-nearby` ผ่านเทสต์บน macOS ใน CI แล้ว `rf-convert` และ `rf-jxl` ไม่มีโค้ดเฉพาะ Windows library ของ `rustdecoder` build บน Linux ได้ แต่เทสต์และ example ยังใช้ Direct3D ส่วน `rf-player` ต้องแยกการวาดด้วย Direct3D 11, เสียงด้วย WASAPI และ PNG ด้วย WIC ออกก่อน (ทำแล้ว ดูขั้น 2)
 - **dependency ฝั่ง Linux ที่อยู่ใน `Cargo.lock` แล้ว** (ผ่าน gpui) `notify`, `inotify`, `zbus`, `ashpd`, `open` และ `mime_guess` ส่วน crate ถังขยะและ icon theme ยังไม่มี
 
 ## module ของ `rf-win` ที่ `rf-app` ใช้ แบ่งเป็น 3 กลุ่ม
@@ -41,12 +42,14 @@
 
 รันเทสต์ของ crate ที่ใช้ร่วมกันบน `ubuntu-latest` ไม่แตะ `rf-app` เป้าหมายคือรู้ว่า crate ไหนยังผูก Windows อยู่ และกันไม่ให้มีโค้ดใหม่ที่ผูกเพิ่ม crate ที่ล้มให้แก้เป็น PR ของตัวเอง
 
-### 2. ชั้น platform ใน `rf-app`
+### 2. ให้ `rf-app` compile บน Linux
 
-- เพิ่ม `rf-app/src/platform/` ที่บน Windows ส่งต่อไป `rf_win` ตรง ๆ แล้วย้ายการเรียก `rf_win::` ไปผ่านชั้นนี้ทีละ module ต่อ PR
+- crate ที่ `rf-app` ใช้ต้อง build บน Linux ก่อน การ `cargo check -p rf-app` บน Linux หยุดที่ `rf-player` crate เดียว แยกส่วนของ Windows ออกแล้ว (18 ธันวาคม 2026) และ job Linux ของ CI รันเทสต์ของ library นี้ด้วย
+- หลังจากนั้น error ทั้งหมดอยู่ใน `rf-app` เอง 2 580 จุด ส่วนใหญ่เพราะไม่มี crate ของ Windows: `rf_win` (4 694 ครั้ง), `windows` (266), `gpui_windows` (112), `rf_elevate` (28), `windows_registry` (12) และ `velopack` (3)
+- เพิ่ม crate `rf-linux` แล้วให้ `rf-app` ใช้ในชื่อ `rf_win` เฉพาะบน Linux เติม module และชื่อที่ `rf-app` เรียกทีละกลุ่ม ของที่ยังไม่ได้ทำจริงคืน error ที่บอกว่ายังไม่รองรับ
+- ความสามารถของ Windows ล้วน และจุดที่เรียก `windows::`, `gpui_windows::`, `rf_elevate` หรือ `windows_registry` ตรง ๆ ปิดด้วย `cfg` ใน `rf-app` ตรงจุดที่สร้างความสามารถนั้น
 - บน Windows พฤติกรรมต้องไม่เปลี่ยน เทสต์ทั้งหมดต้องผ่านเหมือนเดิม และห้ามมี refactor อื่นปน (AGENTS.md)
-- ความสามารถของ Windows ล้วนปิดด้วย `cfg` ตรงจุดที่สร้าง ไม่ทำ stub ที่คืนค่าว่าง
-- เป็นขั้นที่ใหญ่ที่สุดและแตะไฟล์มาก จึงต้องทยอยทำให้ไม่ชนกับงานฝั่ง Windows
+- ตรวจบนเครื่อง Windows ได้ด้วย Docker Desktop: image Ubuntu 24.04 ที่มี Rust และ library ของ GPUI สำหรับ X11, Wayland และ Vulkan แล้ว mount repo เข้าไปรัน `cargo check`
 
 ### 3. `rf-linux` รุ่นแรก
 
@@ -79,6 +82,6 @@ thumbnail cache ตามสเปก freedesktop, เครือข่าย (
 
 ## ความเสี่ยง
 
-- ขั้น 2 แตะไฟล์จำนวนมาก ต้องเล็กและทีละ module
+- ขั้น 2 แตะไฟล์ของ `rf-app` หลายไฟล์ (เพื่อปิดความสามารถของ Windows ล้วน) ต้องเล็กและทีละกลุ่ม
 - GPUI บน Linux ยังไม่เคยลองกับแอปนี้ อาจเจอปัญหาของ Wayland เช่นการลากไฟล์ออกนอกแอป, IME สำหรับภาษาไทย และ HiDPI
 - `gpui-pre-windows` ของเราเป็น fork ส่วน `gpui-pre-linux` เป็นของต้นทาง ถ้า fork เปลี่ยน API ที่ `rf-app` ใช้ ต้องดูว่าฝั่ง Linux มีของเทียบเท่า
