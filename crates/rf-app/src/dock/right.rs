@@ -626,7 +626,7 @@ impl RightIsland {
                     Status::Volume => volume_tip(rf_win::sysstatus::audio::snapshot().filter(|a| a.available).map(|a| (a.volume, a.muted))),
                     // (the IME's mode by its name, as Windows' own symbol says it; the symbol itself for an IME whose modes have no
                     // name here)
-                    Status::ImeMode if self.ime_off() => crate::t!("IME devre dışı").to_string(),
+                    Status::ImeMode if self.ime_off() => crate::t!("IME is disabled").to_string(),
                     Status::ImeMode => self.lang.mode.map_or_else(|| self.lang.ime.clone(), |m| super::island_menu::mode_name(m).to_string()),
                     // (the input language with an IME: the IME in use by its name, when it can be told)
                     Status::Language if self.lang.ime_layout => self.lang.tool.as_ref().map_or_else(|| super::status_card::name(s).to_string(), |t| t.name.clone()),
@@ -634,8 +634,8 @@ impl RightIsland {
                 },
             ),
             OwnTip::Clock => (clock_ix, rf_win::dock::clock::long_date().unwrap_or_else(|| self.lines.date.clone())),
-            OwnTip::Bell => (clock_ix + 1, crate::t!("Bildirimler").to_string()),
-            OwnTip::ShowDesktop => (clock_ix + 2, crate::t!("Masaüstünü göster").to_string()),
+            OwnTip::Bell => (clock_ix + 1, crate::t!("Notifications").to_string()),
+            OwnTip::ShowDesktop => (clock_ix + 2, crate::t!("Show desktop").to_string()),
         };
         let b = match (which, controls.get(ix).copied()) {
             (_, Some(b)) => b,
@@ -920,7 +920,7 @@ impl RightIsland {
 fn volume_tip(level: Option<(f32, bool)>) -> String {
     let name = super::status_card::name(Status::Volume);
     match level {
-        Some((_, true)) => format!("{name}: {}", crate::t!("Sessiz")),
+        Some((_, true)) => format!("{name}: {}", crate::t!("Muted")),
         Some((v, false)) => format!("{name}: {} %", (v * 100.0).round() as u32),
         None => name.to_string(),
     }

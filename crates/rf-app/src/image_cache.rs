@@ -286,6 +286,8 @@ impl ImageCache {
         let workers = std::thread::available_parallelism().map(|n| (n.get() / 4).clamp(2, 4)).unwrap_or(2);
         // video thumbnails from our own engine (rf-win does not know it; see video_thumb.rs)
         crate::video_thumb::register();
+        // the first page of an Illustrator file drawn by Windows' PDF engine in a helper process (see look_proc.rs)
+        crate::look_proc::register();
         let pool = ThumbPool::new(workers, move |r| {
             let _ = tx.unbounded_send(r);
         });

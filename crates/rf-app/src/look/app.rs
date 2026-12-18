@@ -26,10 +26,10 @@ pub fn parse_args(args: &[&str]) -> Msg {
 fn tray_labels() -> rf_win::tray::Labels {
     rf_win::tray::Labels {
         tooltip: "DirectLook".into(),
-        open: crate::t!("DirectLook ayarları").into(),
+        open: crate::t!("DirectLook settings").into(),
         new_window: String::new(),
         settings: String::new(),
-        quit: crate::t!("Çıkış").into(),
+        quit: crate::t!("Exit").into(),
     }
 }
 
@@ -172,6 +172,11 @@ fn handle(msg: Msg, cx: &mut App) {
 
 /// directlook.exe
 pub fn main() {
+    // `--look-helper`: DirectLook's PDF viewer starts its own exe as the helper that runs Windows' PDF engine (see look_proc); nothing
+    // else of DirectLook is set up for it, no window, no log, no single instance
+    if crate::look_proc_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        std::process::exit(crate::look_proc_helper::run());
+    }
     // (not in the installation folder: see `rf_win::ownfolder`)
     rf_win::ownfolder::leave();
     crate::install_panic_log();
@@ -184,6 +189,9 @@ pub fn main() {
         .format_timestamp_millis()
         .init();
     crate::background::DIRECTLOOK_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
+    // Windows' readers in the look helper from the first picture on: the image cache, which also registers them, is made only when
+    // a viewer needs it, after the picture viewer has already decoded its file (found on a real window: a JPEG XR was read here)
+    crate::look_proc::register();
 
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let first = parse_args(&raw.iter().map(String::as_str).collect::<Vec<_>>());

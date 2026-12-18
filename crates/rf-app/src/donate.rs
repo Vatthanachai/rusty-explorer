@@ -104,33 +104,33 @@ pub fn messages(starts: u32) -> Vec<String> {
 }
 
 pub fn messages_for(f: &Facts, starts: u32) -> Vec<String> {
-    let ask = t!("Geliştirmeye devam edebilmem için bir kahveyle destek olur musun?");
-    let mut v = vec![t!("Merhaba, ben Özer. rustyfiles'ı tek başıma, boş zamanlarımda geliştiriyorum. İşine yarıyorsa bana bir kahve ısmarlar mısın?").to_string()];
+    let ask = t!("Would you support me with a coffee so I can keep building it?");
+    let mut v = vec![t!("Hi, I'm Özer. I build rustyfiles on my own, in my spare time. If it helps you, would you buy me a coffee?").to_string()];
     if let Some((files, x)) = f.open {
         v.push(format!(
             "{} {ask}",
-            t!("Bu bilgisayardaki hız testinde rustyfiles {files} dosyalık bir klasörü Dosya Gezgini'nden {x} kat hızlı açtı.").replace("{files}", &thousands(files as u64)).replace("{x}", &times(x))
+            t!("In the speed test on this PC, rustyfiles opened a folder of {files} files {x}× faster than File Explorer.").replace("{files}", &thousands(files as u64)).replace("{x}", &times(x))
         ));
     }
-    v.push(t!("rustyfiles'ı şimdiye kadar {n} kez açtın; demek ki işine yarıyor. Bir kahveyle destek olursan bir sonraki özellik biraz daha çabuk gelir.").replace("{n}", &thousands(starts as u64)));
+    v.push(t!("You've opened rustyfiles {n} times so far, so it must be earning its keep. A coffee helps the next feature arrive a little sooner.").replace("{n}", &thousands(starts as u64)));
     if let Some(x) = f.memory {
-        v.push(format!("{} {ask}", t!("Bu bilgisayardaki hız testinde rustyfiles aynı klasörü gösterirken, Görev Yöneticisi'ne göre Dosya Gezgini'nden {x} kat daha az bellek kullandı.").replace("{x}", &times(x))));
+        v.push(format!("{} {ask}", t!("In the speed test on this PC, showing the same folder, rustyfiles used {x}× less memory than File Explorer, as Task Manager counts it.").replace("{x}", &times(x))));
     }
-    v.push(t!("rustyfiles ücretsiz, reklamsız ve açık kaynak; öyle de kalacak. Yaşaması, senin gibi kullananların küçük desteklerine bağlı.").to_string());
+    v.push(t!("rustyfiles is free, ad-free and open source, and it will stay that way. It lives on small support from people like you.").to_string());
     if let Some(x) = f.copy {
-        v.push(format!("{} {ask}", t!("Bu bilgisayardaki hız testinde rustyfiles dosyaları Windows'tan {x} kat hızlı kopyaladı.").replace("{x}", &times(x))));
+        v.push(format!("{} {ask}", t!("In the speed test on this PC, rustyfiles copied files {x}× faster than Windows.").replace("{x}", &times(x))));
     }
     if let Some(x) = f.unzip {
-        v.push(format!("{} {ask}", t!("Bu bilgisayardaki hız testinde rustyfiles bir ZIP arşivini Windows'tan {x} kat hızlı çıkardı.").replace("{x}", &times(x))));
+        v.push(format!("{} {ask}", t!("In the speed test on this PC, rustyfiles extracted a ZIP archive {x}× faster than Windows.").replace("{x}", &times(x))));
     }
-    v.push(t!("Bu dosya yöneticisinin arkasında tek bir kişi ve epey kahve var. Bir fincanı da senden olursa çok sevinirim.").to_string());
+    v.push(t!("Behind this file manager there's one person and a lot of coffee. I'd be really glad if one cup came from you.").to_string());
     if let Some((ms, entries)) = f.search {
         v.push(format!(
             "{} {ask}",
-            t!("Bu bilgisayardaki hız testinde rustyfiles {entries} öğe arasında adla aramayı {ms} ms'de bitirdi.").replace("{entries}", &thousands(entries)).replace("{ms}", &format!("{ms:.0}"))
+            t!("In the speed test on this PC, rustyfiles searched {entries} items by name in {ms} ms.").replace("{entries}", &thousands(entries)).replace("{ms}", &format!("{ms:.0}"))
         ));
     }
-    v.push(t!("Kullandığın için teşekkür ederim. Projeyi sürdürmeme yardım etmek istersen, küçük bir bağış bile çok şey ifade eder.").to_string());
+    v.push(t!("Thank you for using it. If you'd like to help me keep going, even a small donation means a lot.").to_string());
     v
 }
 

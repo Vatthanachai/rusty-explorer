@@ -8,7 +8,7 @@ use crate::t;
 pub fn pick(window: &mut Window, cx: &mut App) {
     let _ = window;
     let (send, receive) = futures::channel::oneshot::channel();
-    let (title, files) = (t!("Simge seçin"), t!("Simge dosyaları"));
+    let (title, files) = (t!("Choose an icon"), t!("Icon files"));
     rf_win::sta::run(move |owner| {
         let _ = send.send(rf_win::dialogs::pick(owner, title, rf_win::dialogs::Pick::File { filters: &[(files, "*.ico;*.exe;*.dll")] }));
     });

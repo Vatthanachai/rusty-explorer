@@ -764,20 +764,20 @@ fn entry_picture(declared: bool, loaded: bool, failed: bool) -> EntryPicture {
 /// The glyph and the text of a fixed row. The name row's text is the app's name.
 fn fixed_label(f: Fixed, app_name: &str) -> (Option<L>, String) {
     match f {
-        Fixed::Open if app_name.trim().is_empty() => (Some(L::Play), t!("Uygulamayı başlat").to_string()),
+        Fixed::Open if app_name.trim().is_empty() => (Some(L::Play), t!("Start the app").to_string()),
         Fixed::Open => (Some(L::Play), app_name.to_string()),
-        Fixed::RunAsAdmin => (Some(L::ShieldCheck), t!("Yönetici olarak çalıştır").to_string()),
-        Fixed::OpenLocation => (Some(L::FolderOpen), t!("Dosya konumunu aç").to_string()),
-        Fixed::Properties => (Some(L::Wrench), t!("Özellikler").to_string()),
-        Fixed::MoveToMonitor(n) => (Some(L::Monitor), format!("{}: {n}", t!("Monitörde aç"))),
-        Fixed::FitToScreen => (Some(L::Maximize2), t!("Ekrana sığdır").to_string()),
-        Fixed::Pin => (Some(L::Pin), t!("Dock'a sabitle").to_string()),
-        Fixed::Unpin => (Some(L::PinOff), t!("Dock'tan kaldır").to_string()),
-        Fixed::PinStart => (Some(L::Pin), t!("Başlat'a sabitle").to_string()),
-        Fixed::UnpinStart => (Some(L::PinOff), t!("Başlat'tan kaldır").to_string()),
-        Fixed::CloseWindow => (Some(L::X), t!("Pencereyi kapat").to_string()),
-        Fixed::CloseAll(n) => (Some(L::X), format!("{} ({n})", t!("Tüm pencereleri kapat"))),
-        Fixed::EndTask => (Some(L::CircleSlash), t!("Görevi sonlandır").to_string()),
+        Fixed::RunAsAdmin => (Some(L::ShieldCheck), t!("Run as administrator").to_string()),
+        Fixed::OpenLocation => (Some(L::FolderOpen), t!("Open file location").to_string()),
+        Fixed::Properties => (Some(L::Wrench), t!("Properties").to_string()),
+        Fixed::MoveToMonitor(n) => (Some(L::Monitor), format!("{}: {n}", t!("Open on monitor"))),
+        Fixed::FitToScreen => (Some(L::Maximize2), t!("Fit to screen").to_string()),
+        Fixed::Pin => (Some(L::Pin), t!("Pin to the dock").to_string()),
+        Fixed::Unpin => (Some(L::PinOff), t!("Remove from the dock").to_string()),
+        Fixed::PinStart => (Some(L::Pin), t!("Pin to Start").to_string()),
+        Fixed::UnpinStart => (Some(L::PinOff), t!("Unpin from Start").to_string()),
+        Fixed::CloseWindow => (Some(L::X), t!("Close window").to_string()),
+        Fixed::CloseAll(n) => (Some(L::X), format!("{} ({n})", t!("Close all windows"))),
+        Fixed::EndTask => (Some(L::CircleSlash), t!("End task").to_string()),
     }
 }
 

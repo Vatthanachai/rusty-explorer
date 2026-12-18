@@ -110,15 +110,15 @@ impl Location {
 
     pub fn title(&self) -> String {
         match self {
-            Location::Home => "Ana Sayfa".into(),
-            Location::RecycleBin => "Geri Dönüşüm Kutusu".into(),
-            Location::Settings => "Ayarlar".into(),
-            Location::Tag(_) => "Etiket".into(),
-            Location::Search { query, .. } => crate::tr::tr("Arama: {query}").replace("{query}", query),
+            Location::Home => crate::tr::tr("Home #2").into(),
+            Location::RecycleBin => crate::tr::tr("Recycle Bin").into(),
+            Location::Settings => crate::tr::tr("Settings").into(),
+            Location::Tag(_) => crate::tr::tr("Tag").into(),
+            Location::Search { query, .. } => crate::tr::tr("Search: {query}").replace("{query}", query),
             Location::Library { name, .. } => name.clone(),
             Location::Shell { parsing, name } if name.is_empty() => shell_last_segment(parsing).to_string(),
             Location::Shell { name, .. } => name.clone(),
-            Location::DiskUsage(p) => crate::tr::tr("Disk kullanımı — {name}").replace("{name}", &display_name(p)),
+            Location::DiskUsage(p) => crate::tr::tr("Disk usage — {name}").replace("{name}", &display_name(p)),
             Location::Downloads => "HyperDownload".into(),
             Location::Path(p) => display_name(p),
         }

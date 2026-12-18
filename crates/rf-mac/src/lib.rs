@@ -270,8 +270,8 @@ impl Folder {
 }
 
 /// The shared crates' own texts (archive errors, file operations…) in the interface's language
-/// (issue 1225): `texts` maps each Turkish text to its translation, from the app's
-/// core-texts.json. Once, at start; without it they stay in Turkish.
+/// (issue 1225): `texts` maps each text (written in English) to its translation, from the app's
+/// core-texts.json. Once, at start; without it they stay in English.
 #[uniffi::export]
 pub fn set_core_texts(texts: std::collections::HashMap<String, String>) {
     let map: std::collections::HashMap<&'static str, &'static str> =
@@ -572,11 +572,11 @@ fn flags(_: &fs::Metadata) -> u32 {
 mod tests {
     #[test]
     fn shared_crates_speak_the_interface_language() {
-        let t = "Klasör oluşturulamadı: {path}";
-        super::set_core_texts([(t.to_string(), "Could not create the folder: {path}".to_string())].into_iter().collect());
-        assert_eq!(rf_core::tr::tr(t), "Could not create the folder: {path}");
-        assert_eq!(rf_archive::tr::tr(t), "Could not create the folder: {path}");
-        assert_eq!(rf_core::tr::tr("başka bir metin"), "başka bir metin");
+        let t = "Could not create the folder: {path}";
+        super::set_core_texts([(t.to_string(), "Klasör oluşturulamadı: {path}".to_string())].into_iter().collect());
+        assert_eq!(rf_core::tr::tr(t), "Klasör oluşturulamadı: {path}");
+        assert_eq!(rf_archive::tr::tr(t), "Klasör oluşturulamadı: {path}");
+        assert_eq!(rf_core::tr::tr("another text"), "another text");
     }
 
     use super::*;

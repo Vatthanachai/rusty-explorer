@@ -36,10 +36,11 @@ Short rules for a tool that writes code here (and for the person driving it). Th
 - **Nothing waits on the interface thread.** Disk, shell and network calls run on a background
   executor; a slow or failing part must not freeze or take down another one.
 - **Comments say why**, in plain English, with the issue number, the way the code around them does.
-- **Interface texts** are written in Turkish inside `t!("...")`, with the English in
-  `crates/rf-app/src/i18n_en.rs`. If you do not know Turkish, put the English in both places and say
-  so in the pull request. Do not edit `crates/rf-app/locales/*.json`: the maintainer runs the
-  translations.
+- **Interface texts** are written in English inside `t!("...")`, with a `("Turkish", "English")` row
+  in `crates/rf-app/src/i18n_en.rs` (the translations are filed under the Turkish text). If you do not
+  know Turkish, put the English in both places of the row and say so in the pull request. An English
+  that another row has already needs a key of its own in `KEYS` there ("Delete #2"). Do not edit
+  `crates/rf-app/locales/*.json`: the maintainer runs the translations.
 
 ## Building and trying
 

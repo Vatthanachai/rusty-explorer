@@ -40,7 +40,7 @@ impl Render for MdView {
                 .child(TextView::new(t).selectable(true).markdown_extensions(super::rtl_markdown::extensions()))
                 .into_any_element(),
             (None, Some(e)) => div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
-            (None, None) => div().size_full().p_6().text_sm().text_color(p.text_secondary).child(t!("Açılıyor…")).into_any_element(),
+            (None, None) => div().size_full().p_6().text_sm().text_color(p.text_secondary).child(t!("Opening…")).into_any_element(),
         }
     }
 }
@@ -313,7 +313,7 @@ fn attr(tag: &str, name: &str) -> Option<String> {
 /// A Jupyter notebook as Markdown: Markdown cells as they are, code cells fenced in the
 /// notebook's language, their text outputs fenced after them. Pictures are left out.
 fn notebook(bytes: &[u8]) -> Result<String, String> {
-    let nb: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| t!("Jupyter defteri okunamadı").to_string())?;
+    let nb: serde_json::Value = serde_json::from_slice(bytes).map_err(|_| t!("Couldn't read the Jupyter notebook").to_string())?;
     // `source` / `text` are a string or a list of lines
     let text = |v: &serde_json::Value| match v {
         serde_json::Value::Array(a) => a.iter().filter_map(|l| l.as_str()).collect::<String>(),
@@ -326,7 +326,7 @@ fn notebook(bytes: &[u8]) -> Result<String, String> {
     };
     let meta = &nb["metadata"];
     let lang = meta["kernelspec"]["language"].as_str().or(meta["language_info"]["name"].as_str()).unwrap_or("");
-    let Some(cells) = nb["cells"].as_array() else { return Err(t!("Jupyter defteri okunamadı").to_string()) };
+    let Some(cells) = nb["cells"].as_array() else { return Err(t!("Couldn't read the Jupyter notebook").to_string()) };
     let mut out = String::new();
     for cell in cells {
         let src = text(&cell["source"]);

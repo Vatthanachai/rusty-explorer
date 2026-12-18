@@ -29,25 +29,23 @@ pub struct TagStore {
     pub next_id: u32,
 }
 
+/// The built-in tags' names, English keys the app shows in the user's language, with the Turkish names they were stored under
+/// before (a file written by an older version has those; [`TagStore::load`] renames them).
+pub const BUILT_IN_NAMES: [(&str, &str); 7] =
+    [("Red", "Kırmızı"), ("Orange", "Turuncu"), ("Yellow", "Sarı"), ("Green", "Yeşil"), ("Blue", "Mavi"), ("Purple", "Mor"), ("Gray", "Gri")];
+
 impl Default for TagStore {
     fn default() -> Self {
-        let defaults = [
-            ("Kırmızı", 0xFF453A),
-            ("Turuncu", 0xFF9F0A),
-            ("Sarı", 0xFFD60A),
-            ("Yeşil", 0x30D158),
-            ("Mavi", 0x0A84FF),
-            ("Mor", 0xBF5AF2),
-            ("Gri", 0x8E8E93),
-        ];
+        let colors = [0xFF453A, 0xFF9F0A, 0xFFD60A, 0x30D158, 0x0A84FF, 0xBF5AF2, 0x8E8E93];
         Self {
-            defs: defaults
+            defs: BUILT_IN_NAMES
                 .iter()
+                .zip(colors)
                 .enumerate()
-                .map(|(i, (n, c))| TagDef { id: i as u32 + 1, name: n.to_string(), color: *c })
+                .map(|(i, ((n, _), c))| TagDef { id: i as u32 + 1, name: n.to_string(), color: c })
                 .collect(),
             items: BTreeMap::new(),
-            next_id: defaults.len() as u32 + 1,
+            next_id: BUILT_IN_NAMES.len() as u32 + 1,
         }
     }
 }
@@ -183,13 +181,27 @@ impl TagStore {
                 return Self::default();
             }
         };
-        match serde_json::from_str(text.trim_start_matches('\u{feff}')) {
-            Ok(store) => store,
+        match serde_json::from_str::<Self>(text.trim_start_matches('\u{feff}')) {
+            Ok(mut store) => {
+                store.english_built_in_names();
+                store
+            }
             Err(_) => {
                 // Unreadable: keep it aside instead of letting the next save overwrite the
                 // user's tags with an empty store.
                 crate::backup_corrupt(path);
                 Self::default()
+            }
+        }
+    }
+
+    /// A tag still called by a built-in tag's Turkish name gets its English key, which the app shows in the user's language (so
+    /// a Turkish user still reads "Kırmızı"). Only the name changes: the items keep their tags, which they hold by id. A tag of
+    /// the user's own with exactly that name was shown translated already, as the built-in one was.
+    fn english_built_in_names(&mut self) {
+        for d in &mut self.defs {
+            if let Some((en, _)) = BUILT_IN_NAMES.iter().find(|(_, tr)| *tr == d.name) {
+                d.name = en.to_string();
             }
         }
     }
@@ -240,6 +252,30 @@ mod tests {
         assert_eq!(s.tagged_in(Path::new(r"C:\Work")).next().unwrap().tags, [1, 3]);
         assert_eq!(names(r"C:\Work\Sub"), ["deep.txt"]);
         assert!(names(r"C:\Nothing").is_empty() && names(r"E:\").is_empty());
+    }
+
+    /// A file an older version wrote: the built-in tags have their Turkish names. They are read with their English keys, the
+    /// items keep their tags, and a name of the user's own stays as it is.
+    #[test]
+    fn the_built_in_tags_turkish_names_are_read_as_their_english_keys() {
+        let dir = std::env::temp_dir().join(format!("rf_tags_names_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("tags.json");
+        std::fs::write(
+            &file,
+            r#"{"defs":[{"id":1,"name":"Kırmızı","color":1},{"id":5,"name":"Mavi","color":2},{"id":8,"name":"Proje","color":3}],
+               "items":{"c:\\a.txt":{"path":"C:\\a.txt","tags":[1,8]}},"next_id":9}"#,
+        )
+        .unwrap();
+        let s = TagStore::load(&file);
+        let names: Vec<&str> = s.defs.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["Red", "Blue", "Proje"]);
+        assert_eq!(s.tags_of(Path::new(r"C:\a.txt")), [1, 8]);
+        assert_eq!(s.next_id, 9);
+        let _ = std::fs::remove_dir_all(&dir);
+        // a new store starts with the English keys
+        assert_eq!(TagStore::default().defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>(), ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray"]);
     }
 
     #[test]

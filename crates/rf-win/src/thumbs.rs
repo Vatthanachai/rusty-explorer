@@ -127,6 +127,17 @@ fn design_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
     if &head != b"%PDF-" {
         return None;
     }
+    // In the program the page is drawn by a helper process (rf-app `look_proc`): Windows' PDF engine is not our code, and a file
+    // that crashes it must end only the helper, not the file manager that merely showed its folder (hardening plan, item 3).
+    if let Some(f) = PDF_PAGE_THUMBNAIL.get() {
+        return f(path, size);
+    }
+    pdf_first_page(path, size)
+}
+
+/// Draws the first page of the PDF at `path`, its long side `size`, in this process: what the helper process runs (rf-app
+/// `look_proc_helper`), and what a tool or test that registered no helper gets.
+pub fn pdf_first_page(path: &Path, size: u32) -> Option<Bgra> {
     // Windows' PDF engine on a thread of its own (it wants a multithreaded apartment)
     let p = path.to_path_buf();
     std::thread::spawn(move || -> Option<Bgra> {
@@ -148,6 +159,157 @@ static VIDEO_THUMBNAIL: std::sync::OnceLock<fn(&Path, u32) -> Option<Bgra>> = st
 /// Registers the maker of video thumbnails (once; a second call is ignored).
 pub fn set_video_thumbnail(f: fn(&Path, u32) -> Option<Bgra>) {
     let _ = VIDEO_THUMBNAIL.set(f);
+}
+
+/// The maker of a PDF's first page as a thumbnail (an Illustrator file without a saved preview) that the program registers
+/// (`set_pdf_page_thumbnail`): it runs Windows' PDF engine in a helper process. `None` from it is no thumbnail of our own (the shell's
+/// is shown).
+static PDF_PAGE_THUMBNAIL: std::sync::OnceLock<fn(&Path, u32) -> Option<Bgra>> = std::sync::OnceLock::new();
+
+/// Registers the maker of PDF page thumbnails (once; a second call is ignored).
+pub fn set_pdf_page_thumbnail(f: fn(&Path, u32) -> Option<Bgra>) {
+    let _ = PDF_PAGE_THUMBNAIL.set(f);
+}
+
+/// What the program's picture reader (`set_pane_picture`) made of a picture file for the preview pane.
+pub enum PanePicture {
+    /// The picture.
+    Made(Bgra),
+    /// WIC could not read the file: the shell is asked, as when the file is read here.
+    Unreadable,
+    /// The file made the reader die or hang (now or before in this run): it is not read in this process either, its icon is shown.
+    Refused,
+    /// The reader cannot be used now (no helper process): the picture is read here, as before there was one.
+    NotThere,
+}
+
+/// The preview pane's picture reader that the program registers (`set_pane_picture`): it runs WIC in a helper process.
+static PANE_PICTURE: std::sync::OnceLock<fn(&Path, u32) -> PanePicture> = std::sync::OnceLock::new();
+
+/// Registers the preview pane's picture reader (once; a second call is ignored).
+pub fn set_pane_picture(f: fn(&Path, u32) -> PanePicture) {
+    let _ = PANE_PICTURE.set(f);
+}
+
+/// What the program's font checker (`set_font_check`) made of a font file, before the shell is asked for its thumbnail.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FontGate {
+    /// Windows' font reader loaded and drew it in a helper: the shell may make the thumbnail.
+    Passed,
+    /// Not a font Windows takes, or a font that made the helper die or hang: its icon is shown, the shell does not read it here.
+    Refused,
+    /// No helper to ask (it failed again and again and is off): its icon is shown, as for a thumbnail made elsewhere that cannot be
+    /// (`Elsewhere::NotThere`). The shell reading the font here instead would bring back the crash the checker keeps out.
+    NotThere,
+}
+
+/// Whether a font (`is_font`) is shown as its icon rather than the shell's thumbnail: unless the checker (`gate`, `None` when the
+/// program registered none, as in rf-win's own tests) passed it. Before, a font with no helper to check it went to the shell, so
+/// once the helper had died three times every font after was read by Windows' font reader inside the file manager again.
+fn font_shown_as_icon(gate: Option<FontGate>) -> bool {
+    matches!(gate, Some(FontGate::Refused | FontGate::NotThere))
+}
+
+/// The font checker the program registers (`set_font_check`): it loads the font with DirectWrite in a helper process. The shell
+/// makes a font's thumbnail with Windows' font reader (`fontext.dll`) inside the process that asks, unlike a picture's, PDF's or
+/// video's, which it makes in its own surrogate process (measured, docs/look-helper-progress.th.md T7): a font that crashes the
+/// reader took the file manager down with it (hardening plan, item 3).
+static FONT_CHECK: std::sync::OnceLock<fn(&Path) -> FontGate> = std::sync::OnceLock::new();
+
+/// Registers the font checker (once; a second call is ignored).
+pub fn set_font_check(f: fn(&Path) -> FontGate) {
+    let _ = FONT_CHECK.set(f);
+}
+
+/// What the program's maker of shell thumbnails in a helper (`set_shell_elsewhere`) made of a file.
+pub enum Elsewhere {
+    /// The shell's thumbnail, made in the helper.
+    Made(Bgra),
+    /// The shell has no thumbnail of it: its icon is shown.
+    Nothing,
+    /// The file made the helper die or hang (now or before in this run): its icon is shown, the shell does not read it here.
+    Refused,
+    /// No helper to ask (switched off after failing three times in a row, or one cannot be started): its icon is shown. Not made here
+    /// as the preview pane's pictures are: the handler would be loaded into this process, and it may be the very one that took the
+    /// helpers down (a folder of such files did: after the third helper died, the rest were read here). A few types lose their
+    /// pictures, the file manager stays up.
+    NotThere,
+}
+
+/// The maker of the shell thumbnails whose handler the shell would load into this process (`inproc_thumbs`) that the program
+/// registers (`set_shell_elsewhere`): it asks the shell in a helper process, so that a file that crashes such a handler ends the
+/// helper and not the file manager (hardening plan, item 3).
+static SHELL_ELSEWHERE: std::sync::OnceLock<fn(&Path, u32) -> Elsewhere> = std::sync::OnceLock::new();
+
+/// Registers the maker of shell thumbnails in a helper (once; a second call is ignored).
+pub fn set_shell_elsewhere(f: fn(&Path, u32) -> Elsewhere) {
+    let _ = SHELL_ELSEWHERE.set(f);
+}
+
+/// The maker of the icons whose handler is another program's (`inproc_thumbs::icon_by_others`) that the program registers
+/// (`set_icon_elsewhere`): it asks the shell in a helper process, so that a file that crashes such a handler ends the helper and not
+/// the file manager (hardening plan, item 3). `Elsewhere::Nothing`, `Refused` and `NotThere` give Windows' plain document icon, which
+/// loads no handler (asking the shell for the type's icon by name alone still loads it: measured with .sln and .rels).
+static ICON_ELSEWHERE: std::sync::OnceLock<fn(&Path, u32) -> Elsewhere> = std::sync::OnceLock::new();
+
+/// Registers the maker of icons in a helper (once; a second call is ignored).
+pub fn set_icon_elsewhere(f: fn(&Path, u32) -> Elsewhere) {
+    let _ = ICON_ELSEWHERE.set(f);
+}
+
+/// The shell's own icon of the file `path`, asked in this process whatever its handler, about `size` big; `None` when the shell
+/// gives none. For the helper that makes the icons of `ICON_ELSEWHERE`. Blocking.
+pub fn shell_icon_here(path: &Path, size: u32) -> Option<Bgra> {
+    keep_gdiplus_alive();
+    ensure_com();
+    let w = wide(path);
+    let factory: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }.ok()?;
+    let px = icon_step(size) as i32;
+    let hbmp = unsafe { factory.GetImage(SIZE { cx: px, cy: px }, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK) }.ok()?;
+    let r = hbitmap_to_bgra(hbmp).ok();
+    unsafe {
+        let _ = DeleteObject(HGDIOBJ(hbmp.0));
+    }
+    r.map(|b| fit_to(b, size))
+}
+
+/// Windows' plain document icon (the one of a file no program opens), from its own file and not through any handler.
+fn plain_document_icon(size: u32) -> anyhow::Result<Bgra> {
+    use windows::Win32::UI::Shell::{SHGSI_ICONLOCATION, SHGetStockIconInfo, SHSTOCKICONINFO, SIID_DOCNOASSOC};
+    let mut info = SHSTOCKICONINFO { cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32, ..Default::default() };
+    unsafe { SHGetStockIconInfo(SIID_DOCNOASSOC, SHGSI_ICONLOCATION, &mut info)? };
+    let n = info.szPath.iter().position(|&c| c == 0).unwrap_or(info.szPath.len());
+    let file = std::path::PathBuf::from(String::from_utf16_lossy(&info.szPath[..n]));
+    let b = crate::dock::icons::extract_resource(&file, info.iIcon, icon_step(size)).ok_or_else(|| anyhow::anyhow!("no plain document icon"))?;
+    Ok(fit_to(b, size))
+}
+
+/// The shell's own thumbnail of the file `path`, made in this process whatever its handler, its long side about `size`; `None` when
+/// it has none. For the helper that makes the thumbnails of `SHELL_ELSEWHERE`. Blocking.
+pub fn shell_thumbnail_here(path: &Path, size: u32) -> Option<Bgra> {
+    keep_gdiplus_alive();
+    ensure_com();
+    let w = wide(path);
+    let factory: IShellItemImageFactory = unsafe { SHCreateItemFromParsingName(PCWSTR(w.as_ptr()), None) }.ok()?;
+    let sz = SIZE { cx: size as i32, cy: size as i32 };
+    let hbmp = unsafe { factory.GetImage(sz, SIIGBF(SIIGBF_THUMBNAILONLY.0 | SIIGBF_RESIZETOFIT.0 | SIIGBF_BIGGERSIZEOK.0)) }.ok()?;
+    let r = hbitmap_to_bgra(hbmp).ok();
+    unsafe {
+        let _ = DeleteObject(HGDIOBJ(hbmp.0));
+    }
+    r
+}
+
+/// The font files whose thumbnail the shell makes in this process: the ones the checker knows how to check.
+fn is_font(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["ttf", "otf", "ttc", "otc"].iter().any(|f| e.eq_ignore_ascii_case(f)))
+}
+
+/// Bitmap and Type 1 fonts: the shell's font reader makes their thumbnail in this process too (measured with a .fon: `fontext.dll`
+/// was loaded for the thumbnail, not for the icon), and DirectWrite, which the checker uses, does not read them, so they cannot be
+/// checked first. They get their icon.
+fn is_unchecked_font(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["fon", "fnt", "pfm", "pfb"].iter().any(|f| e.eq_ignore_ascii_case(f)))
 }
 
 pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
@@ -203,6 +365,41 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
             return Ok(b);
         }
     }
+    // a font is checked in a helper before the shell reads it here (see `FONT_CHECK`); one that fails, or that cannot be checked,
+    // gets its icon
+    if !matches!(kind, Kind::Icon)
+        && (is_unchecked_font(path) || is_font(path) && font_shown_as_icon(FONT_CHECK.get().map(|f| f(path))))
+    {
+        anyhow::ensure!(matches!(kind, Kind::Thumbnail), "the font was not checked as safe to read here");
+        return get_image(path, size, Kind::Icon);
+    }
+    // a thumbnail whose handler the shell would load into this process is made in a helper (see `SHELL_ELSEWHERE`); fonts are
+    // checked above instead (their handler is one of those)
+    if !matches!(kind, Kind::Icon)
+        && !is_font(path)
+        && let Some(f) = SHELL_ELSEWHERE.get()
+        && crate::inproc_thumbs::made_here(path)
+        && std::fs::metadata(path).is_ok_and(|m| m.is_file())
+    {
+        match f(path, size) {
+            Elsewhere::Made(b) => return Ok(b),
+            Elsewhere::Nothing | Elsewhere::Refused | Elsewhere::NotThere => {
+                anyhow::ensure!(matches!(kind, Kind::Thumbnail), "no thumbnail of its own");
+                return get_image(path, size, Kind::Icon);
+            }
+        }
+    }
+    // an icon whose handler is another program's is asked in a helper (see `ICON_ELSEWHERE`); a thumbnail is still asked here (the
+    // shell makes those in its surrogate, or `SHELL_ELSEWHERE` has sent it to a helper above), and its icon when it has none
+    let icon_elsewhere = ICON_ELSEWHERE.get().filter(|_| crate::inproc_thumbs::icon_by_others(path) && std::fs::metadata(path).is_ok_and(|m| m.is_file()));
+    if matches!(kind, Kind::Icon)
+        && let Some(f) = icon_elsewhere
+    {
+        return match f(path, size) {
+            Elsewhere::Made(b) => Ok(b),
+            Elsewhere::Nothing | Elsewhere::Refused | Elsewhere::NotThere => plain_document_icon(size),
+        };
+    }
     keep_gdiplus_alive();
     ensure_com();
     let w = wide(path);
@@ -224,6 +421,9 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
                     && let Some(b) = crate::look::decode::own_picture_thumbnail(path, size)
                 {
                     return Ok(b);
+                }
+                if icon_elsewhere.is_some() {
+                    return get_image(path, size, Kind::Icon);
                 }
                 unsafe { factory.GetImage(sz, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK)? }
             }
@@ -454,10 +654,20 @@ const LANE_THREADS: usize = 2;
 /// to 2.5 s on a warm thread (up to 30 s on a lane thread while the list's workers made their tiles through the shell
 /// at the same moment) and WIC's 12 ms; on an idle machine 23 to 75 ms and 9 ms. Everything else, and a file WIC cannot
 /// read, is the shell's.
+///
+/// In the program WIC runs in a helper process (`set_pane_picture`, rf-app `look_proc`): it is not our code, and a picture that
+/// crashes it must end only the helper, not the file manager whose pane merely showed it (hardening plan, item 3).
 fn urgent_image(path: &Path, size: u32, kind: Kind) -> Option<Bgra> {
     if matches!(kind, Kind::Thumbnail) && crate::pane_picture::handles(path) {
-        if let Ok(b) = crate::pane_picture::decode(path, size) {
-            return Some(b);
+        match PANE_PICTURE.get().map_or(PanePicture::NotThere, |f| f(path, size)) {
+            PanePicture::Made(b) => return Some(b),
+            PanePicture::Unreadable => {}
+            PanePicture::Refused => return get_image(path, size, Kind::Icon).ok(),
+            PanePicture::NotThere => {
+                if let Ok(b) = crate::pane_picture::decode(path, size) {
+                    return Some(b);
+                }
+            }
         }
     }
     get_image(path, size, kind).ok()
@@ -622,6 +832,52 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         assert!(super::is_common_picture(Path::new("a.JPG")) && super::is_common_picture(Path::new("b.png")));
         assert!(!super::is_common_picture(Path::new("c.mp4")) && !super::is_common_picture(Path::new("d")));
+    }
+
+    #[test]
+    fn the_fonts_checked_before_the_shell_reads_them_are_known_by_name() {
+        for f in ["a.ttf", "B.OTF", "c.ttc", "d.otc"] {
+            assert!(super::is_font(Path::new(f)), "{f}");
+        }
+        for f in ["a.fon", "b.woff2", "c.ttf.txt", "ttf", "e"] {
+            assert!(!super::is_font(Path::new(f)), "{f}");
+        }
+    }
+
+    /// A font gets the shell's thumbnail only once the checker passed it: refused, or with the helper off, it gets its icon.
+    #[test]
+    fn a_font_the_helper_could_not_check_gets_its_icon() {
+        use super::{FontGate, font_shown_as_icon};
+        assert!(!font_shown_as_icon(Some(FontGate::Passed)));
+        assert!(font_shown_as_icon(Some(FontGate::Refused)));
+        assert!(font_shown_as_icon(Some(FontGate::NotThere)), "a helper that is off does not let the shell read the font here");
+        assert!(!font_shown_as_icon(None), "no checker registered: the shell, as before");
+    }
+
+    /// A bitmap font gets its icon and never a thumbnail the shell would make here: no font reader is asked for it.
+    #[test]
+    fn a_bitmap_font_gets_its_icon() {
+        for f in ["a.fon", "B.FNT", "c.pfm", "d.pfb"] {
+            assert!(super::is_unchecked_font(Path::new(f)), "{f}");
+        }
+        for f in ["a.ttf", "b.fonts", "fon", "e"] {
+            assert!(!super::is_unchecked_font(Path::new(f)), "{f}");
+        }
+        // (a copy: in Windows' Fonts folder the shell answers for its own Fonts view, not for the file)
+        let Some(windows_fon) = std::fs::read_dir(r"C:\Windows\Fonts").ok().and_then(|d| {
+            d.flatten().map(|e| e.path()).find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("fon")))
+        }) else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("rf-bitmap-font-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fon = dir.join("system font.fon");
+        std::fs::copy(&windows_fon, &fon).unwrap();
+        let icon = get_image(&fon, 64, Kind::Icon).unwrap();
+        let thumb = get_image(&fon, 64, Kind::Thumbnail).unwrap();
+        assert_eq!((thumb.width, thumb.height, &thumb.data), (icon.width, icon.height, &icon.data), "the thumbnail is the icon");
+        assert!(get_image(&fon, 64, Kind::ThumbnailOnly).is_err(), "and there is no thumbnail of its own");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -910,3 +1166,4 @@ mod tests {
         assert!(dir.width > 0);
     }
 }
+

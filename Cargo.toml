@@ -5,7 +5,7 @@ members = ["crates/rf-core", "crates/rf-win", "crates/rf-app", "crates/rf-nearby
 exclude = ["crates/rf-mac", "macos", "vendor/velopack"]
 
 [workspace.package]
-version = "1.2.4"
+version = "1.2.5"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -39,7 +39,9 @@ raw-window-handle = "0.6"
 image = { version = "0.25", default-features = false }
 rayon = "1"
 dirs = "6"
-chrono = "0.4"
+# dates and time zones, in place of chrono (no longer maintained, RUSTSEC-2026-0543, docs/hardening-plan.th.md item 13);
+# each crate turns on the time-zone features it needs
+jiff = { version = "0.2.39", default-features = false, features = ["std"] }
 md-5 = "0.10"
 sha1 = "0.10"
 sha2 = "0.10"
@@ -172,6 +174,8 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Imaging",
+    # DirectWrite: a font file is loaded and drawn in the look helper before DirectLook hands it to its text system (rf-win font_probe.rs)
+    "Win32_Graphics_DirectWrite",
     "Win32_NetworkManagement_WNet",
     "Win32_Media_Audio",
     "Win32_Media_MediaFoundation",

@@ -115,7 +115,7 @@ impl GroupBy {
     }
 }
 
-const MONTHS: [&str; 12] = ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
+const MONTHS: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 type HoverMedia = Vec<(&'static str, String)>;
 
@@ -185,36 +185,39 @@ pub(crate) fn item_tip_card(
 ///
 /// (Discussion 1095: "when grouping by date, there are no these groups: in the future, last week, last month, last year", as
 /// Directory Opus has them; File Explorer has last week and last month too.)
-fn relative_day(ms: i64, now: chrono::DateTime<chrono::Local>) -> (u32, String) {
-    use chrono::{Datelike, TimeZone};
-    let Some(t) = chrono::Local.timestamp_millis_opt(ms).single().filter(|_| ms > 0) else {
-        return (10, "Bilinmiyor".into());
+fn relative_day(ms: i64, now: &jiff::Zoned) -> (u32, String) {
+    use jiff::ToSpan;
+    let Some(t) = rf_core::localtime::local(ms).filter(|_| ms > 0) else {
+        return (10, t!("Unknown").into());
     };
-    let (day, today) = (t.date_naive(), now.date_naive());
-    let days = (today - day).num_days();
-    let last_week = (today - chrono::Duration::days(7)).iso_week();
+    let (day, today) = (t.date(), now.date());
+    let Ok(days) = day.until(today).map(|s| i64::from(s.get_days())) else {
+        return (10, t!("Unknown").into());
+    };
+    // (an ISO week is the year it belongs to and its number: week 1 of 2027 is not week 1 of 2026)
+    let week = |d: jiff::civil::Date| (d.iso_week_date().year(), d.iso_week_date().week());
+    let last_week = week(today.saturating_sub(7.days()));
     let (last_month_year, last_month) = if now.month() == 1 { (now.year() - 1, 12) } else { (now.year(), now.month() - 1) };
     match days {
-        d if d < 0 => (0, "Gelecekte".into()),
-        0 => (1, "Bugün".into()),
-        1 => (2, "Dün".into()),
-        d if d < 7 && day.iso_week() == today.iso_week() => (3, "Bu hafta".into()),
-        d if d < 14 && day.iso_week() == last_week => (4, "Geçen hafta".into()),
-        _ if t.year() == now.year() && t.month() == now.month() => (5, "Bu ay".into()),
-        _ if t.year() == last_month_year && t.month() == last_month => (6, "Geçen ay".into()),
-        _ if t.year() == now.year() => (7, "Bu yıl".into()),
-        _ if t.year() == now.year() - 1 => (8, "Geçen yıl".into()),
-        _ => (9, "Daha eski".into()),
+        d if d < 0 => (0, t!("In the future").into()),
+        0 => (1, t!("Today").into()),
+        1 => (2, t!("Yesterday").into()),
+        d if d < 7 && week(day) == week(today) => (3, t!("This week").into()),
+        d if d < 14 && week(day) == last_week => (4, t!("Last week").into()),
+        _ if t.year() == now.year() && t.month() == now.month() => (5, t!("This month").into()),
+        _ if t.year() == last_month_year && t.month() == last_month => (6, t!("Last month").into()),
+        _ if t.year() == now.year() => (7, t!("This year").into()),
+        _ if t.year() == now.year() - 1 => (8, t!("Last year").into()),
+        _ => (9, t!("Older").into()),
     }
 }
 
 /// The calendar year, month or day of a time; the order puts the newest first.
 fn calendar_key(g: GroupBy, ms: i64) -> (u32, String) {
-    use chrono::{Datelike, TimeZone};
-    let Some(t) = chrono::Local.timestamp_millis_opt(ms).single().filter(|_| ms > 0) else {
-        return (u32::MAX, "Bilinmiyor".into());
+    let Some(t) = rf_core::localtime::local(ms).filter(|_| ms > 0) else {
+        return (u32::MAX, t!("Unknown").into());
     };
-    let (y, m, d) = (t.year().clamp(0, 9999) as u32, t.month(), t.day());
+    let (y, m, d) = (t.year().clamp(0, 9999) as u32, t.month() as u32, t.day() as u32);
     match g {
         GroupBy::Year => (10_000 - y, y.to_string()),
         GroupBy::Month => ((10_000 - y) * 12 + (12 - m), format!("{} {y}", crate::i18n::t(MONTHS[(m as usize - 1).min(11)]))),
@@ -368,28 +371,28 @@ fn name_initial(c: char, turkish: bool) -> String {
 /// own (issue 1372).
 fn size_group(size: u64) -> (u32, &'static str) {
     match size {
-        0 => (1, "Boş"),
-        s if s < 16 * 1024 => (2, "Çok küçük (< 16 KB)"),
-        s if s <= 1024 * 1024 => (3, "Küçük (≤ 1 MB)"),
-        s if s <= 128 * 1024 * 1024 => (4, "Orta (≤ 128 MB)"),
-        s if s <= 1024 * 1024 * 1024 => (5, "Büyük (≤ 1 GB)"),
-        s if s <= 4 * 1024 * 1024 * 1024 => (6, "Çok büyük (≤ 4 GB)"),
-        _ => (7, "Devasa (> 4 GB)"),
+        0 => (1, t!("Empty")),
+        s if s < 16 * 1024 => (2, t!("Tiny (< 16 KB)")),
+        s if s <= 1024 * 1024 => (3, t!("Small (≤ 1 MB)")),
+        s if s <= 128 * 1024 * 1024 => (4, t!("Medium (≤ 128 MB)")),
+        s if s <= 1024 * 1024 * 1024 => (5, t!("Large (≤ 1 GB)")),
+        s if s <= 4 * 1024 * 1024 * 1024 => (6, t!("Huge (≤ 4 GB)")),
+        _ => (7, t!("Gigantic (> 4 GB)")),
     }
 }
 
-fn group_key(g: GroupBy, e: &Entry, now: chrono::DateTime<chrono::Local>) -> (u32, String) {
+fn group_key(g: GroupBy, e: &Entry, now: &jiff::Zoned) -> (u32, String) {
     match g {
         GroupBy::None | GroupBy::Tag | GroupBy::Folder | GroupBy::Property => (0, String::new()),
         GroupBy::Created => relative_day(e.created_ms, now),
         GroupBy::Year | GroupBy::Month | GroupBy::Day => calendar_key(g, e.modified_ms),
         GroupBy::Type => {
-            if e.is_dir() { (0, "Klasörler".into()) } else { (1, icons::type_label(e)) }
+            if e.is_dir() { (0, t!("Folders").into()) } else { (1, icons::type_label(e)) }
         }
         GroupBy::Modified => relative_day(e.modified_ms, now),
         GroupBy::Size => {
             if e.is_dir() {
-                return (0, "Klasörler".into());
+                return (0, t!("Folders").into());
             }
             let (rank, label) = size_group(e.size);
             (rank, label.into())
@@ -692,12 +695,13 @@ fn view_from_sorted(entries: &[Entry], sorted: Arc<Vec<u32>>, filter: &Filter, s
     let mut rows = Vec::new();
     let mut row_of_vi = Vec::new();
     if group != GroupBy::None {
-        let now = chrono::Local::now();
+        // (the PC's zone could not be read: "today" is UTC's, and the entries' own dates are Unknown anyway)
+        let now = rf_core::localtime::local(rf_core::localtime::now_ms()).unwrap_or_else(|| jiff::Timestamp::now().to_zoned(jiff::tz::TimeZone::UTC));
         let keys: std::collections::HashMap<u32, (u32, String)> = v
             .iter()
             .map(|&i| match extra {
                 Some(f) if group.needs_extra() => (i, f(i)),
-                _ => (i, group_key(group, &entries[i as usize], now)),
+                _ => (i, group_key(group, &entries[i as usize], &now)),
             })
             .collect();
         // stable: keeps the sort order inside each group
@@ -767,10 +771,10 @@ pub(crate) enum SearchStage {
 impl SearchStage {
     pub(crate) fn text(self) -> &'static str {
         match self {
-            SearchStage::Index => crate::t!("Dizinde aranıyor…"),
-            SearchStage::Windows => crate::t!("Windows Search'e soruluyor…"),
-            SearchStage::WindowsSilent => crate::t!("Windows Search cevap vermedi, disk taranıyor…"),
-            SearchStage::Walk => crate::t!("Disk taranıyor…"),
+            SearchStage::Index => crate::t!("Searching the index…"),
+            SearchStage::Windows => crate::t!("Asking Windows Search…"),
+            SearchStage::WindowsSilent => crate::t!("Windows Search did not answer, scanning the disk…"),
+            SearchStage::Walk => crate::t!("Scanning the disk…"),
         }
     }
 }
@@ -833,6 +837,8 @@ mod folder_tooltip_size_tests {
 
     #[test]
     fn folder_tooltip_uses_completed_sizes_only() {
+        // (two sizes formatted a moment apart: no language switch between them)
+        let _language = crate::i18n::hold_language();
         assert_eq!(DirSize::Partial(1024).measured_text(false), None);
         let known = DirSize::Done(rf_win::foldersize::FolderSize { bytes: 1000, allocated: Some(4096), ..Default::default() });
         assert_eq!(known.measured_text(false), Some(format::size(1000)));
@@ -1245,12 +1251,18 @@ impl FolderView {
             let s = cx.global::<crate::settings::Settings>();
             (s.default_row_size, s.default_grid_size)
         };
+        let mut language = cx.global::<crate::settings::Settings>().language;
         cx.observe_global::<crate::settings::Settings>(move |this, cx| {
             let s = cx.global::<crate::settings::Settings>();
             let sizes = (s.default_row_size, s.default_grid_size);
+            let now_language = s.language;
             let before = std::mem::replace(&mut default_sizes, sizes);
             if sizes != before {
                 this.default_sizes_changed(before, sizes, cx);
+            }
+            // the group headers are written in the language when the groups are made ("Today", "No tag"): made again in the new one
+            if std::mem::replace(&mut language, now_language) != now_language && this.group != GroupBy::None {
+                this.rebuild_visible();
             }
             let s = cx.global::<crate::settings::Settings>();
             let (hidden, system, dot) = (s.show_hidden, s.show_system_files, !s.show_dot_files);
@@ -1487,7 +1499,7 @@ impl FolderView {
     pub fn title(&self, cx: &App) -> String {
         if let Location::Tag(id) = self.location() {
             if let Some(d) = cx.global::<crate::tags::Tags>().0.def(*id) {
-                return format!("{} {}", crate::t!("Etiket:"), crate::i18n::td(&d.name));
+                return format!("{} {}", crate::t!("Tag:"), crate::tags::name(&d.name));
             }
         }
         if let Location::Shell { name, .. } = self.location() {
@@ -1993,7 +2005,7 @@ impl FolderView {
                 return;
             }
             let _ = this.update(cx, |v, cx| {
-                v.error = Some(t!("Bu sürücü BitLocker ile kilitli. Kilidini açmak için Windows'un parola penceresi açıldı.").to_string());
+                v.error = Some(t!("This drive is locked by BitLocker. Windows' password window opened to unlock it.").to_string());
                 cx.notify();
             });
             let open = cx
@@ -2727,7 +2739,7 @@ impl FolderView {
                         store
                             .defs
                             .iter()
-                            .filter(|d| rf_core::entry::fold_case(&d.name) == name || rf_core::entry::fold_case(&crate::i18n::td(&d.name)) == name)
+                            .filter(|d| rf_core::entry::fold_case(&d.name) == name || rf_core::entry::fold_case(&crate::tags::name(&d.name)) == name)
                             .flat_map(|d| store.paths_with(d.id))
                             .filter(|p| p.starts_with(&root))
                             .collect()
@@ -3010,9 +3022,9 @@ impl FolderView {
                             // "<0|1><archive path>": ask the workspace to prompt for it
                             let wrong = rest.starts_with('1');
                             let archive = PathBuf::from(&rest[1..]);
-                            self.error = Some(t!("Bu arşiv parola ile korunuyor").to_string());
+                            self.error = Some(t!("This archive is password protected").to_string());
                             cx.emit(FolderEvent::NeedPassword(archive, wrong));
-                        } else if e != "İptal edildi" {
+                        } else if e != t!("Cancelled") {
                             self.error = Some(e);
                             self.offer_bitlocker_unlock(cx);
                         }
@@ -3327,7 +3339,7 @@ impl FolderView {
                     GroupBy::Tag => self
                         .path_of(i)
                         .and_then(|p| tags.get(&p).cloned().or_else(|| win.get(&p).map(|t| (u32::MAX - 1, t.clone()))))
-                        .unwrap_or((u32::MAX, "Etiketsiz".into())),
+                        .unwrap_or((u32::MAX, t!("No tag").into())),
                     GroupBy::Property => self.props_group_key(i),
                     _ => (
                         0,
@@ -3401,7 +3413,7 @@ impl FolderView {
         let mut map = std::collections::HashMap::new();
         for (order, d) in store.defs.iter().enumerate() {
             for p in store.paths_with(d.id) {
-                map.entry(p).or_insert((order as u32, d.name.clone()));
+                map.entry(p).or_insert((order as u32, crate::tags::name(&d.name)));
             }
         }
         self.tag_snap = Arc::new(map);
@@ -7479,7 +7491,7 @@ impl FolderView {
             .on_drag_move(cx.listener(|this, e: &DragMoveEvent<prop_cols::PropResize>, _, cx| this.props_drag_move(e, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(|this, ev: &MouseDownEvent, window, cx| this.show_header_menu(ev.position, window, cx)))
             .child(
-                col("h-name", t!("Ad"), SortKey::Name, self.name_fixed(cx).map(px), false, cx)
+                col("h-name", t!("Name"), SortKey::Name, self.name_fixed(cx).map(px), false, cx)
                     .when(self.name_fixed(cx).is_none(), |d| d.min_w(px(180.)))
                     .when(cx.global::<crate::settings::Settings>().windows_file_explorer_theme, |d| d.pl(px(38.)))
                     .relative()
@@ -7491,33 +7503,33 @@ impl FolderView {
                 // in the order the user dragged them to; a header is picked up and dropped on another one to take its place
                 let mut cells: Vec<(ColKey, Stateful<Div>)> = Vec::new();
                 if show_tags {
-                    cells.push((ColKey::Tags, self.sortx_header("h-tags", t!("Dosya etiketi"), w[4], SortKey::Tag, p, cx).child(handle(4, cx))));
+                    cells.push((ColKey::Tags, self.sortx_header("h-tags", t!("File tag"), w[4], SortKey::Tag, p, cx).child(handle(4, cx))));
                 }
                 if show_git {
-                    cells.push((ColKey::Git, plain("h-git", t!("Git durumu"), w[5]).child(handle(5, cx))));
+                    cells.push((ColKey::Git, plain("h-git", t!("Git status"), w[5]).child(handle(5, cx))));
                 }
                 if show_sync {
-                    cells.push((ColKey::Sync, self.sortx_header("h-sync", t!("Eşitleme durumu"), w[6], SortKey::Sync, p, cx).child(handle(6, cx))));
+                    cells.push((ColKey::Sync, self.sortx_header("h-sync", t!("Sync status"), w[6], SortKey::Sync, p, cx).child(handle(6, cx))));
                 }
-                for (i, (id, label)) in [("h-gmsg", t!("Son commit mesajı")), ("h-gauth", t!("Commit yazarı")), ("h-gdate", t!("Commit tarihi")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
+                for (i, (id, label)) in [("h-gmsg", t!("Last commit message")), ("h-gauth", t!("Commit author")), ("h-gdate", t!("Commit date")), ("h-ghash", t!("Commit hash"))].into_iter().enumerate() {
                     if vis.commit[i] {
                         cells.push((ColKey::commit(i), plain(id, label, w[7 + i]).child(handle(7 + i, cx))));
                     }
                 }
                 if vis.modified {
-                    cells.push((ColKey::Modified, col("h-mod", t!("Değiştirme tarihi"), SortKey::Modified, Some(px(w[0])), false, cx).relative().child(handle(0, cx))));
+                    cells.push((ColKey::Modified, col("h-mod", t!("Date modified"), SortKey::Modified, Some(px(w[0])), false, cx).relative().child(handle(0, cx))));
                 }
                 if vis.created {
-                    cells.push((ColKey::Created, col("h-created", t!("Oluşturma tarihi"), SortKey::Created, Some(px(w[1])), false, cx).relative().child(handle(1, cx))));
+                    cells.push((ColKey::Created, col("h-created", t!("Date created"), SortKey::Created, Some(px(w[1])), false, cx).relative().child(handle(1, cx))));
                 }
                 if vis.kind {
                     // (in results from several folders this column is the folder, and it sorts by it)
-                    let c = col("h-type", if search { t!("Konum") } else { t!("Tür") }, if search { SortKey::Path } else { SortKey::Type }, Some(self.type_col_w(cx)), false, cx).relative();
+                    let c = col("h-type", if search { t!("Location") } else { t!("Type") }, if search { SortKey::Path } else { SortKey::Type }, Some(self.type_col_w(cx)), false, cx).relative();
                     cells.push((ColKey::Kind, if search { c } else { c.child(handle(2, cx)) }));
                 }
                 if vis.size {
                     let right = !cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
-                    cells.push((ColKey::Size, col("h-size", t!("Boyut"), SortKey::Size, Some(px(w[3])), right, cx).relative().child(handle(3, cx))));
+                    cells.push((ColKey::Size, col("h-size", t!("Size"), SortKey::Size, Some(px(w[3])), right, cx).relative().child(handle(3, cx))));
                 }
                 let accent = p.accent;
                 let cells: Vec<(ColKey, AnyElement)> = cells
@@ -7832,7 +7844,7 @@ impl FolderView {
                     if let Some(d) = store.def(*id) {
                         cell = cell.child(div().size(px(8.)).flex_shrink_0().rounded_full().bg(crate::tags::color(d.color)));
                         if i == 0 {
-                            cell = cell.child(Self::held_text(crate::i18n::td(&d.name), cx));
+                            cell = cell.child(Self::held_text(crate::tags::name(&d.name), cx));
                         }
                     }
                 }
@@ -7855,11 +7867,11 @@ impl FolderView {
             let sync_cell = col_sync.then(|| {
                 const PINNED: u32 = 0x80000;
                 let (icon, color, label) = if e.is_cloud_placeholder() {
-                    (Some(L::Cloud), p.accent, t!("Yalnızca çevrimiçi"))
+                    (Some(L::Cloud), p.accent, t!("Online-only"))
                 } else if e.attrs & PINNED != 0 {
-                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Her zaman bu cihazda"))
+                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Always keep on this device"))
                 } else {
-                    (Some(L::CircleCheck), p.text_tertiary, t!("Bu cihazda kullanılabilir"))
+                    (Some(L::CircleCheck), p.text_tertiary, t!("Available on this device"))
                 };
                 h_flex()
                     .w(px(cw[6]))
@@ -7875,9 +7887,9 @@ impl FolderView {
             let cloud_badge = if col_sync { None } else {
                 const PINNED: u32 = 0x80000;
                 let (icon, color, tip) = if e.is_cloud_placeholder() {
-                    (Some(L::Cloud), p.accent, t!("Yalnızca çevrimiçi"))
+                    (Some(L::Cloud), p.accent, t!("Online-only"))
                 } else if e.attrs & PINNED != 0 {
-                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Her zaman bu cihazda"))
+                    (Some(L::CircleCheck), gpui_kit::rgb(0x2EA043).into(), t!("Always keep on this device"))
                 } else {
                     (None, p.text, "")
                 };
@@ -8101,7 +8113,7 @@ impl FolderView {
                                 .hover(|s| s.text_color(p.accent).underline())
                                 .overflow_hidden()
                                 .text_ellipsis()
-                                .child(t!("Boyutu hesapla"))
+                                .child(t!("Calculate size"))
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, _: &MouseDownEvent, _, cx| {
@@ -8145,13 +8157,13 @@ impl FolderView {
         // Details and Grid get a scrollbar over the list (Columns has one list per column).
         let mut list_body = false;
         let body: AnyElement = if let Some(err) = &self.error {
-            empty_state(p, L::TriangleAlert, crate::i18n::td(err), t!("Klasör açılamadı")).into_any_element()
+            empty_state(p, L::TriangleAlert, crate::i18n::td(err), t!("Couldn't open folder")).into_any_element()
         } else if shown == 0 && self.loading && self.load_started.elapsed() >= SLOW_LOAD {
-            let text = self.search_stage.map_or_else(|| t!("Yükleniyor…").to_string(), |s| s.text().to_string());
+            let text = self.search_stage.map_or_else(|| t!("Loading…").to_string(), |s| s.text().to_string());
             empty_state(p, L::LoaderCircle, text, "").into_any_element()
         } else if shown == 0 && !self.loading {
             // (a search that found nothing is no empty folder)
-            let msg = if self.filter.query.is_empty() && !matches!(self.location(), Location::Search { .. }) { t!("Bu klasör boş") } else { t!("Eşleşen öğe yok") };
+            let msg = if self.filter.query.is_empty() && !matches!(self.location(), Location::Search { .. }) { t!("This folder is empty") } else { t!("No matching items") };
             empty_state(p, L::FolderOpen, msg.to_string(), "").into_any_element()
         } else if self.view_mode == ViewMode::Columns {
             self.render_columns(p, cx)
@@ -8261,7 +8273,7 @@ impl FolderView {
                     .id("rows-bg")
                     // the list a screen reader finds the rows in (Details, Grid and List; the rows say why it is a ListBox)
                     .role(Role::ListBox)
-                    .aria_label(t!("Dosya listesi"))
+                    .aria_label(t!("File list"))
                     .flex_1()
                     .flex()
                     .flex_col()
@@ -8607,7 +8619,7 @@ impl FolderView {
         // every tag with how many items carry it
         let tags: Vec<(u32, String, u32, usize)> = {
             let store = &cx.global::<crate::tags::Tags>().0;
-            store.defs.iter().map(|d| (d.id, d.name.clone(), d.color, store.paths_with(d.id).len())).collect()
+            store.defs.iter().map(|d| (d.id, crate::tags::name(&d.name), d.color, store.paths_with(d.id).len())).collect()
         };
         let home_selected = self.home_selected.clone();
         // a tile that a click selected (`home_tile_click`)
@@ -8781,7 +8793,7 @@ impl FolderView {
                                             .whitespace_nowrap()
                                             .text_xs()
                                             .text_color(p.text_secondary)
-                                            .child(div().min_w_0().overflow_hidden().text_ellipsis().child(if d.total > 0 { format!("{} {} / {}", format::size(d.free), t!("boş"), format::size(d.total)) } else { String::new() }))
+                                            .child(div().min_w_0().overflow_hidden().text_ellipsis().child(if d.total > 0 { format!("{} {} / {}", format::size(d.free), t!("free"), format::size(d.total)) } else { String::new() }))
                                             .when(d.total > 0, |r| r.child(div().flex_shrink_0().child(format!("{}%", (frac * 100.).round() as u32)))),
                                     ),
                             )
@@ -8796,7 +8808,7 @@ impl FolderView {
                                     .justify_center()
                                     .rounded(theme::RADIUS_SM)
                                     .hover(|s| s.bg(p.hover))
-                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Disk kullanımını göster")).build(w, cx))
+                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Show disk usage")).build(w, cx))
                                     .on_click(cx.listener(move |_, _, _, cx| {
                                         cx.stop_propagation();
                                         cx.emit(FolderEvent::OpenInNewTab(Location::DiskUsage(usage_root.clone())))
@@ -8820,9 +8832,9 @@ impl FolderView {
         if shown("drives") {
             let [local, removable, network_drives] = drive_cards;
             let groups: [(&str, &'static str, Vec<AnyElement>); 3] = if split_drives {
-                [("drives_local", t!("Yerel diskler"), local), ("drives_removable", t!("Çıkarılabilir sürücüler"), removable), ("drives_network", t!("Ağ sürücüleri"), network_drives)]
+                [("drives_local", t!("Local disks"), local), ("drives_removable", t!("Removable drives"), removable), ("drives_network", t!("Network drives"), network_drives)]
             } else {
-                [("drives", t!("Sürücüler"), local), ("drives_removable", "", removable), ("drives_network", "", network_drives)]
+                [("drives", t!("Drives"), local), ("drives_removable", "", removable), ("drives_network", "", network_drives)]
             };
             for (key, title, cards) in groups {
                 if cards.is_empty() || !shown(key) {
@@ -8862,7 +8874,7 @@ impl FolderView {
                             .gap_2()
                             .items_center()
                             .child(div().size(px(10.)).flex_shrink_0().rounded_full().bg(crate::tags::color(color)))
-                            .child(div().flex_1().min_w_0().text_sm().overflow_hidden().text_ellipsis().whitespace_nowrap().child(crate::i18n::td(&name))),
+                            .child(div().flex_1().min_w_0().text_sm().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name)),
                     )
                     .child(div().text_xs().text_color(p.text_secondary).child(crate::i18n::items(count)))
                     .on_click(cx.listener(move |this, _, _, cx| this.navigate(Location::Tag(id), cx))),
@@ -9090,22 +9102,22 @@ impl FolderView {
                     .gap_4()
                     // what makes the most of rustyfiles, until closed (suggest.rs)
                     .when(crate::suggest::quick_setup_shown(cx), |d| d.child(crate::suggest::quick_setup(p, avail, cx)).child(div().h_2()))
-                    .when(shown("quick"), |d| d.child(section(t!("Hızlı Erişim"))).child(pinned_grid).child(div().h_2()))
+                    .when(shown("quick"), |d| d.child(section(t!("Quick access"))).child(pinned_grid).child(div().h_2()))
                     .children(drive_sections)
-                    .when(has_devices, |d| d.child(div().h_2()).child(section(t!("Cihazlar"))).child(device_grid))
-                    .when(has_network, |d| d.child(div().h_2()).child(section(t!("Ağ konumları"))).child(network_grid))
-                    .when(has_tags, |d| d.child(div().h_2()).child(section(t!("Etiketler"))).child(tag_grid))
+                    .when(has_devices, |d| d.child(div().h_2()).child(section(t!("Devices"))).child(device_grid))
+                    .when(has_network, |d| d.child(div().h_2()).child(section(t!("Network locations"))).child(network_grid))
+                    .when(has_tags, |d| d.child(div().h_2()).child(section(t!("Tags"))).child(tag_grid))
                     .when(recent_off_note, |d| {
-                        d.child(div().h_2()).child(section(t!("Son kullanılanlar"))).child(
+                        d.child(div().h_2()).child(section(t!("Recent"))).child(
                             div().max_w(px(900.)).text_sm().text_color(p.text_secondary).child(t!(
-                                "Windows son açılan öğeleri tutmuyor. Burada görmek için Windows Ayarları › Kişiselleştirme › Başlat'ta \"Son açılan öğeleri Başlat'ta, Atlama Listelerinde ve Dosya Gezgini'nde göster\" seçeneğini açın."
+                                "Windows keeps no list of recently opened items. To see them here, turn on \"Show recently opened items in Start, Jump Lists, and File Explorer\" in Windows Settings › Personalization › Start."
                             )),
                         )
                     })
                     .when(has_recent, |d| {
                         d.child(div().h_2())
                             .child(
-                                h_flex().max_w(px(900.)).justify_between().items_center().child(section(t!("Son kullanılanlar"))).child(
+                                h_flex().max_w(px(900.)).justify_between().items_center().child(section(t!("Recent"))).child(
                                     div()
                                         .id("recent-clear")
                                         .px_2()
@@ -9116,9 +9128,9 @@ impl FolderView {
                                         .cursor_pointer()
                                         .hover(|s| s.bg(p.hover).text_color(p.text))
                                         .tooltip(|w, cx| {
-                                            gpui_kit::component::tooltip::Tooltip::new(t!("Listeyi boşaltır; Windows'un kendi son kullanılanlar listesine dokunulmaz")).build(w, cx)
+                                            gpui_kit::component::tooltip::Tooltip::new(t!("Empties this list; Windows' own list of recent items is left alone")).build(w, cx)
                                         })
-                                        .child(t!("Temizle"))
+                                        .child(t!("Clear"))
                                         .on_click(cx.listener(|_, _, _, cx| {
                                             let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
                                             crate::settings::update(cx, |s| s.recent_cleared_ms = now);
@@ -9244,9 +9256,8 @@ mod tile_tests {
     #[test]
     fn calendar_and_extra_groups() {
         use super::{GroupBy, Row, compute_view};
-        use chrono::TimeZone;
         use rf_core::{Entry, EntryKind, entry::Filter, sort::SortSpec};
-        let at = |y: i32, m: u32, d: u32| chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap().timestamp_millis();
+        let at = super::date_group_tests::noon_ms;
         let entries = vec![
             Entry::new("eski.txt", EntryKind::File, 1, at(2024, 3, 5), 0, 0),
             Entry::new("yeni.txt", EntryKind::File, 1, at(2026, 11, 11), 0, 0),
@@ -9309,10 +9320,9 @@ mod tile_tests {
     #[test]
     fn shell_entries_sort_group_and_filter_with_creation_dates() {
         use super::{GroupBy, Row, compute_view};
-        use chrono::TimeZone;
         use rf_core::{Entry, EntryKind, entry::Filter, sort::{SortDir, SortKey, SortSpec}};
-        let at = |y: i32, m: u32, d: u32| chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap().timestamp_millis();
-        let today = chrono::Local::now().timestamp_millis();
+        let at = super::date_group_tests::noon_ms;
+        let today = rf_core::localtime::now_ms();
         let entries = vec![
             Entry::new("Camera", EntryKind::Dir, 0, at(2025, 1, 10), 0, 0),
             Entry::new("IMG_0002.jpg", EntryKind::File, 4_200_000, at(2026, 5, 2), today, 0),
@@ -9469,13 +9479,13 @@ mod hyperdownload_name_tests {
 fn git_label(s: rf_win::git::FileState) -> &'static str {
     use rf_win::git::FileState::*;
     match s {
-        Modified => t!("Değiştirildi"),
-        Added => t!("Eklendi"),
-        Deleted => t!("Silindi"),
-        Renamed => t!("Yeniden adlandırıldı"),
-        Untracked => t!("İzlenmiyor"),
-        Ignored => t!("Yok sayıldı"),
-        Conflicted => t!("Çakışma"),
+        Modified => t!("Modified #3"),
+        Added => t!("Added"),
+        Deleted => t!("Deleted #2"),
+        Renamed => t!("Renamed"),
+        Untracked => t!("Untracked"),
+        Ignored => t!("Ignored"),
+        Conflicted => t!("Conflict"),
     }
 }
 
@@ -9600,8 +9610,8 @@ fn static_column(
         h.finish() as usize
     };
     let body: AnyElement = match list {
-        None => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Yükleniyor…")).into_any_element(),
-        Some(list) if list.is_empty() => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Boş")).into_any_element(),
+        None => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Loading…")).into_any_element(),
+        Some(list) if list.is_empty() => div().p_3().text_xs().text_color(p.text_tertiary).child(t!("Empty")).into_any_element(),
         Some(list) => {
             let n = list.len();
             let pal = *p;
@@ -11307,10 +11317,15 @@ mod autoscroll_tests {
 
 #[cfg(test)]
 mod date_group_tests {
-    use chrono::TimeZone;
+    /// Local noon of a day, in milliseconds since 1970: UTC noon moved back by the PC's offset (noon is hours away from any
+    /// daylight-saving change, so the offset of the UTC noon is the local noon's).
+    pub(super) fn noon_ms(y: i32, m: u32, d: u32) -> i64 {
+        let utc = jiff::civil::date(y as i16, m as i8, d as i8).at(12, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp().as_millisecond();
+        utc - i64::from(rf_core::localtime::offset_seconds(utc).unwrap()) * 1000
+    }
 
-    fn at(y: i32, m: u32, d: u32) -> chrono::DateTime<chrono::Local> {
-        chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).single().unwrap()
+    fn at(y: i32, m: u32, d: u32) -> jiff::Zoned {
+        rf_core::localtime::local(noon_ms(y, m, d)).unwrap()
     }
 
     /// Discussion 1095: the future, last week, last month and last year have groups of their own, in time order.
@@ -11318,7 +11333,7 @@ mod date_group_tests {
     fn dates_fall_into_their_groups_newest_first() {
         // Saturday 5 December 2026
         let now = at(2026, 12, 5);
-        let group = |t: chrono::DateTime<chrono::Local>| super::relative_day(t.timestamp_millis(), now).1;
+        let group = |t: jiff::Zoned| super::relative_day(t.timestamp().as_millisecond(), &now).1;
         assert_eq!(group(at(2026, 12, 9)), "Gelecekte");
         assert_eq!(group(at(2026, 12, 5)), "Bugün");
         assert_eq!(group(at(2026, 12, 4)), "Dün");
@@ -11329,10 +11344,13 @@ mod date_group_tests {
         assert_eq!(group(at(2025, 3, 1)), "Geçen yıl");
         assert_eq!(group(at(2020, 3, 1)), "Daha eski");
         // a January: last month is December of the year before
-        assert_eq!(super::relative_day(at(2026, 12, 20).timestamp_millis(), at(2027, 1, 20)).1, "Geçen ay");
+        assert_eq!(super::relative_day(at(2026, 12, 20).timestamp().as_millisecond(), &at(2027, 1, 20)).1, "Geçen ay");
+        // Friday 1 January 2027 is in ISO week 53 of 2026: that Monday is this week, the Monday before is last week
+        assert_eq!(super::relative_day(at(2026, 12, 28).timestamp().as_millisecond(), &at(2027, 1, 1)).1, "Bu hafta");
+        assert_eq!(super::relative_day(at(2026, 12, 21).timestamp().as_millisecond(), &at(2027, 1, 1)).1, "Geçen hafta");
         let order: Vec<u32> = [at(2026, 12, 9), at(2026, 12, 5), at(2026, 12, 4), at(2026, 12, 1), at(2026, 11, 26), at(2026, 11, 20), at(2026, 6, 1), at(2025, 3, 1), at(2020, 3, 1)]
             .iter()
-            .map(|t| super::relative_day(t.timestamp_millis(), now).0)
+            .map(|t| super::relative_day(t.timestamp().as_millisecond(), &now).0)
             .collect();
         assert!(order.windows(2).all(|w| w[0] < w[1]), "{order:?}");
     }

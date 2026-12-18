@@ -246,7 +246,7 @@ impl ChoiceView {
     fn download(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.tree.chosen();
         if chosen.is_empty() {
-            self.error = Some(t!("En az bir dosya seçin").into());
+            self.error = Some(t!("Choose at least one file").into());
             cx.notify();
             return;
         }
@@ -394,7 +394,7 @@ impl Render for ChoiceView {
                             .p_4()
                             .gap_1()
                             .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).truncate().child(self.name.clone()))
-                            .child(div().text_sm().text_color(p.text_secondary).child(t!("İndirilecek dosyaları seçin"))),
+                            .child(div().text_sm().text_color(p.text_secondary).child(t!("Choose the files to download"))),
                     )
                     .child(
                         h_flex()
@@ -402,12 +402,12 @@ impl Render for ChoiceView {
                             .pb_2()
                             .gap_2()
                             .items_center()
-                            .child(small("tc-all", t!("Tümünü seç").into()).on_click(cx.listener(|v, _, _, cx| {
+                            .child(small("tc-all", t!("Select all").into()).on_click(cx.listener(|v, _, _, cx| {
                                 v.tree.set_all(true);
                                 v.error = None;
                                 cx.notify();
                             })))
-                            .child(small("tc-none", t!("Seçimi kaldır").into()).on_click(cx.listener(|v, _, _, cx| {
+                            .child(small("tc-none", t!("Select none #2").into()).on_click(cx.listener(|v, _, _, cx| {
                                 v.tree.set_all(false);
                                 cx.notify();
                             })))
@@ -422,11 +422,11 @@ impl Render for ChoiceView {
                             .items_center()
                             .children(self.error.clone().map(|e| div().flex_1().text_sm().text_color(p.danger).child(e)))
                             .when(self.error.is_none(), |d| d.child(div().flex_1()))
-                            .child(button("tc-cancel", t!("İptal").into(), false).on_click(cx.listener(|v, _, window, cx| {
+                            .child(button("tc-cancel", t!("Cancel").into(), false).on_click(cx.listener(|v, _, window, cx| {
                                 v.answer(None);
                                 close(window, cx);
                             })))
-                            .child(button("tc-download", t!("İndir").into(), true).on_click(cx.listener(|v, _, window, cx| v.download(window, cx)))),
+                            .child(button("tc-download", t!("Download").into(), true).on_click(cx.listener(|v, _, window, cx| v.download(window, cx)))),
                     ),
             )
     }

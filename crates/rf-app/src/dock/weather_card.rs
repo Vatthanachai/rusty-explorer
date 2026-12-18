@@ -26,17 +26,17 @@ pub fn cards(p: &Palette, s: &Settings) -> Vec<AnyElement> {
     let mut out = vec![card(
         p,
         L::MapPin,
-        t!("Konumumu kullan"),
-        Some(t!("Bilgisayarın yaklaşık konumu (yaklaşık bir kilometreye yuvarlanmış) Windows'tan istenir ve hava durumunu almak için Open-Meteo'ya gönderilir; başka hiçbir yere gönderilmez.")),
+        t!("Use my location"),
+        Some(t!("The PC's approximate position (rounded to about a kilometre) is asked from Windows and sent to Open-Meteo to get the forecast; nothing else is sent anywhere.")),
         switch("dock-weather-location", p, on, move |_, cx| settings::update(cx, |s| s.dock_weather_location = !on)),
     )];
     if refusal_line_shown(on, rf_win::weather_location::windows_permission_cached()) {
         out.push(card(
             p,
             L::TriangleAlert,
-            t!("Konum Windows'ta kapalı ya da masaüstü uygulamalara izin verilmemiş; şehir adı yazılmışsa o kullanılır."),
+            t!("Location is off in Windows, or desktop apps are not allowed to use it; the typed city is used if there is one."),
             None,
-            button("dock-weather-location-open", p, t!("Konum ayarlarını aç"), |_, _| {
+            button("dock-weather-location-open", p, t!("Open location settings"), |_, _| {
                 std::thread::spawn(|| {
                     let _ = rf_win::shell::open(std::path::Path::new(SETTINGS_PAGE));
                 });

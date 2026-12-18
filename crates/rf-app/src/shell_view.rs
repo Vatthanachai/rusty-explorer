@@ -9,8 +9,8 @@ use crate::t;
 
 /// A short message in the Status Center: what was asked for cannot be done in a shell folder.
 pub fn read_only_notice(cx: &mut gpui_kit::App) {
-    crate::status_center::start(cx, t!("Bu klasör salt okunur").to_string(), |_| {
-        Err(anyhow::anyhow!(t!("Telefon gibi cihazlardaki öğeler burada değiştirilemez; kopyalayıp başka bir klasöre yapıştırabilirsiniz.")))
+    crate::status_center::start(cx, t!("This folder is read-only").to_string(), |_| {
+        Err(anyhow::anyhow!(t!("Items on devices such as phones cannot be changed here; copy them and paste into another folder.")))
     });
 }
 
@@ -57,7 +57,7 @@ pub fn copy_items(cx: &mut gpui_kit::App, items: Vec<ShellChild>, cut: bool) {
         let _ = tx.send(rf_win::clipboard::sequence());
     });
     let names = items.iter().map(|c| c.name.as_str()).collect::<Vec<_>>().join(", ");
-    let title = format!("{} {}", t!("Cihazdan kopyalanıyor:"), names);
+    let title = format!("{} {}", t!("Copying from device:"), names);
     let pending = Pending::begin();
     crate::status_center::start(cx, title, move |_| {
         // (held until the files are on the clipboard, or the copy gave up)
@@ -147,7 +147,7 @@ pub fn copy_ftp(cx: &mut gpui_kit::App, items: Vec<(String, bool)>, cut: bool) {
         let _ = tx.send(rf_win::clipboard::sequence());
     });
     let names = items.iter().map(|(u, _)| u.rsplit('/').next().unwrap_or_default()).collect::<Vec<_>>().join(", ");
-    let title = format!("{} {}", t!("Cihazdan kopyalanıyor:"), names);
+    let title = format!("{} {}", t!("Copying from device:"), names);
     let pending = Pending::begin();
     crate::status_center::start(cx, title, move |_| {
         // (held until the files are on the clipboard, or the copy gave up)

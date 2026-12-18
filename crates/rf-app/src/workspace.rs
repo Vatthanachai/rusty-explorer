@@ -363,7 +363,7 @@ fn update_jump_list(places: &crate::places::Places) {
         .take(6)
         .map(|r| (rf_win::localized::label_if_known(&r.target).map_or_else(|| r.name.clone(), |l| l.to_string()), r.target.clone()))
         .collect();
-    let labels = [t!("Yeni pencere"), t!("Yeni sekme"), t!("Sabitlenenler"), t!("Son klasörler")];
+    let labels = [t!("New window"), t!("New tab"), t!("Pinned"), t!("Recent folders")];
     {
         let mut last = LAST.lock().unwrap();
         if last.as_ref() == Some(&(pins.clone(), recent.clone(), labels)) {
@@ -770,7 +770,7 @@ pub fn open_named_session(name: &str, cx: &mut App) {
 
 /// The first "Oturum N" (N from 1) that no saved session has.
 fn free_session_name(taken: &[String]) -> String {
-    (1..).map(|n| format!("{} {n}", t!("Oturum"))).find(|n| !taken.contains(n)).unwrap_or_default()
+    (1..).map(|n| format!("{} {n}", t!("Session"))).find(|n| !taken.contains(n)).unwrap_or_default()
 }
 
 /// The saved sessions after saving `session`: one of the same name is replaced where it stood, a new name goes at the end.
@@ -1143,9 +1143,9 @@ impl Workspace {
             cx.notify()
         })
         .detach();
-        let address = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Yol girin")));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Ada ya da *.pdf gibi bir kalıba göre arayın; Enter alt klasörlere de bakar")));
-        let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Dosya adı")));
+        let address = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Enter a path")));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search by name or a pattern like *.pdf; Enter looks in subfolders too")));
+        let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("File name")));
 
         let mut subs = Vec::new();
         // Intercept before GPUI dispatches BackspaceBack or the input's delete action.
@@ -1263,9 +1263,15 @@ impl Workspace {
         })
         .detach();
 
-        cx.observe_global::<crate::settings::Settings>(|this, cx| {
+        let mut language = cx.global::<crate::settings::Settings>().language;
+        cx.observe_global::<crate::settings::Settings>(move |this, cx| {
             // the language may have changed: the jump list follows
             update_jump_list(this.places.read(cx));
+            // and the names of the user folders (Desktop, Downloads...), written in the language when the places are read
+            let now = cx.global::<crate::settings::Settings>().language;
+            if std::mem::replace(&mut language, now) != now {
+                this.places.update(cx, |p, cx| p.refresh(cx));
+            }
             // another window may have dragged the preview pane's height
             this.sync_preview_height(cx);
             let s = cx.global::<crate::settings::Settings>();
@@ -2287,11 +2293,11 @@ impl Workspace {
         let current = tab.name.clone().unwrap_or_default();
         let me = cx.entity().downgrade();
         crate::prompt::show(
-            t!("Yeniden adlandır"),
+            t!("Rename"),
             None,
             Some((current, folder)),
             vec![
-                crate::prompt::Button::new(t!("Kaydet"), crate::prompt::Kind::Primary, move |text, _, cx| {
+                crate::prompt::Button::new(t!("Save"), crate::prompt::Kind::Primary, move |text, _, cx| {
                     let name = text.unwrap_or_default().trim().to_string();
                     // (looked up again: the tabs may have moved while the box was open)
                     let _ = me.update(cx, |ws, cx| {
@@ -2322,20 +2328,20 @@ impl Workspace {
         let asked = std::rc::Rc::new(std::cell::RefCell::new(None::<String>));
         let me = cx.entity().downgrade();
         crate::prompt::show(
-            t!("Oturumu kaydet"),
-            Some(t!("Bu penceredeki sekmeler bu adla kaydedilecek. Kaydedilen bir oturumu açmak için sekme menüsünden Oturum aç'ı seçin; yeni bir pencerede açılır.").to_string()),
+            t!("Save session"),
+            Some(t!("The tabs in this window will be saved under this name. To open a saved session, choose Open session in the tab menu; it opens in a new window.").to_string()),
             Some((first, String::new())),
             vec![
-                crate::prompt::Button::new(t!("Kaydet"), crate::prompt::Kind::Primary, move |text, _, cx| {
+                crate::prompt::Button::new(t!("Save"), crate::prompt::Kind::Primary, move |text, _, cx| {
                     let name = text.unwrap_or_default().trim().to_string();
                     if name.is_empty() {
-                        return Err(t!("Bir ad yazın.").to_string());
+                        return Err(t!("Type a name.").to_string());
                     }
                     // a session of this name: replaced only when Kaydet is pressed again for the same name
                     // (compared as the save itself compares names: without regard to case)
                     if taken.iter().any(|t| t.eq_ignore_ascii_case(&name)) && asked.borrow().as_deref() != Some(name.as_str()) {
                         *asked.borrow_mut() = Some(name.clone());
-                        return Err(t!("Bu adla kaydedilmiş bir oturum var. Üzerine yazmak için yeniden Kaydet'e basın.").to_string());
+                        return Err(t!("A session with this name is already saved. Press Save again to replace it.").to_string());
                     }
                     let session = crate::settings::NamedSession { name: name.clone(), tabs: tabs.clone(), panes: panes.clone(), active, marks: marks.clone() };
                     crate::settings::update(cx, move |s| remember_named(&mut s.saved_sessions, session));
@@ -2366,36 +2372,36 @@ impl Workspace {
         let flags = self.pinned_flags();
         let is_pinned = flags.get(ix).copied().unwrap_or(false);
         let items = vec![
-            Item::action(t!("Yeni sekme"), MenuIcon::Lucide(L::Plus), act(|ws, _, w, cx| ws.open_new_tab(w, cx))).hint("Ctrl+T"),
-            Item::action(t!("Sekmeyi çoğalt"), MenuIcon::Lucide(L::Copy), act(|ws, ix, w, cx| {
+            Item::action(t!("New tab"), MenuIcon::Lucide(L::Plus), act(|ws, _, w, cx| ws.open_new_tab(w, cx))).hint("Ctrl+T"),
+            Item::action(t!("Duplicate tab"), MenuIcon::Lucide(L::Copy), act(|ws, ix, w, cx| {
                 if let Some(loc) = ws.tabs.get(ix).map(|t| t.view().read(cx).location().clone()) {
                     ws.open_tab(loc, w, cx);
                 }
             }))
             .hint("Ctrl+Shift+K"),
-            Item::action(t!("Yeni pencereye taşı"), MenuIcon::Lucide(L::AppWindow), act(|ws, ix, w, cx| ws.detach_tab(ix, w, cx))).enabled(n > 1),
+            Item::action(t!("Move to new window"), MenuIcon::Lucide(L::AppWindow), act(|ws, ix, w, cx| ws.detach_tab(ix, w, cx))).enabled(n > 1),
             if is_pinned {
-                Item::action(t!("Sabitlemeyi kaldır"), MenuIcon::Lucide(L::PinOff), act(|ws, ix, _, cx| ws.set_tab_pinned(ix, false, cx)))
+                Item::action(t!("Unpin"), MenuIcon::Lucide(L::PinOff), act(|ws, ix, _, cx| ws.set_tab_pinned(ix, false, cx)))
             } else {
-                Item::action(t!("Sabitle"), MenuIcon::Lucide(L::Pin), act(|ws, ix, _, cx| ws.set_tab_pinned(ix, true, cx)))
+                Item::action(t!("Pin"), MenuIcon::Lucide(L::Pin), act(|ws, ix, _, cx| ws.set_tab_pinned(ix, true, cx)))
             },
-            Item::action(t!("Yeniden adlandır"), MenuIcon::Lucide(L::Pencil), act(|ws, ix, w, cx| ws.rename_tab(ix, w, cx))),
+            Item::action(t!("Rename"), MenuIcon::Lucide(L::Pencil), act(|ws, ix, w, cx| ws.rename_tab(ix, w, cx))),
             Item::Separator,
-            Item::action(t!("Diğer sekmeleri kapat"), MenuIcon::None, act(|ws, ix, w, cx| {
+            Item::action(t!("Close other tabs"), MenuIcon::None, act(|ws, ix, w, cx| {
                 ws.active = ix;
                 ws.close_other_tabs(w, cx)
             }))
             .enabled(!others_to_close(&flags, ix).is_empty()),
-            Item::action(t!("Soldaki sekmeleri kapat"), MenuIcon::None, act(|ws, ix, w, cx| ws.close_tabs_to_side(ix, false, w, cx)))
+            Item::action(t!("Close tabs to the left"), MenuIcon::None, act(|ws, ix, w, cx| ws.close_tabs_to_side(ix, false, w, cx)))
                 .enabled(!side_to_close(&flags, ix, false).is_empty()),
-            Item::action(t!("Sağdaki sekmeleri kapat"), MenuIcon::None, act(|ws, ix, w, cx| ws.close_tabs_to_side(ix, true, w, cx)))
+            Item::action(t!("Close tabs to the right"), MenuIcon::None, act(|ws, ix, w, cx| ws.close_tabs_to_side(ix, true, w, cx)))
                 .enabled(!side_to_close(&flags, ix, true).is_empty()),
-            Item::action(t!("Yinelenen sekmeleri kapat"), MenuIcon::None, act(|ws, _, w, cx| ws.close_duplicate_tabs(w, cx)))
+            Item::action(t!("Close duplicate tabs"), MenuIcon::None, act(|ws, _, w, cx| ws.close_duplicate_tabs(w, cx)))
                 .enabled(!self.duplicates_to_close(cx).is_empty()),
-            Item::action(t!("Tüm sekmeleri kapat"), MenuIcon::None, act(|ws, _, w, cx| ws.close_all_tabs(w, cx))),
-            Item::action(t!("Sekmeyi kapat"), MenuIcon::Lucide(L::X), act(|ws, ix, w, cx| ws.close_tab(ix, w, cx))).hint("Ctrl+W").enabled(!is_pinned),
+            Item::action(t!("Close all tabs"), MenuIcon::None, act(|ws, _, w, cx| ws.close_all_tabs(w, cx))),
+            Item::action(t!("Close tab"), MenuIcon::Lucide(L::X), act(|ws, ix, w, cx| ws.close_tab(ix, w, cx))).hint("Ctrl+W").enabled(!is_pinned),
             Item::Separator,
-            Item::action(t!("Kapatılan sekmeyi yeniden aç"), MenuIcon::Lucide(L::RotateCcw), act(|ws, _, w, cx| {
+            Item::action(t!("Reopen closed tab"), MenuIcon::Lucide(L::RotateCcw), act(|ws, _, w, cx| {
                 if let Some(loc) = ws.closed.pop() {
                     ws.open_tab(loc, w, cx);
                 }
@@ -2403,7 +2409,7 @@ impl Workspace {
             .hint("Ctrl+Shift+T")
             .enabled(!self.closed.is_empty()),
             Item::Separator,
-            Item::action(t!("Oturumu kaydet…"), MenuIcon::Lucide(L::Save), act(|ws, _, w, cx| ws.save_named_session(w, cx))),
+            Item::action(t!("Save session…"), MenuIcon::Lucide(L::Save), act(|ws, _, w, cx| ws.save_named_session(w, cx))),
         ];
         // the saved sessions: each opens in a new window; a second list removes one
         let saved: Vec<String> = cx.global::<crate::settings::Settings>().saved_sessions.iter().map(|s| s.name.clone()).collect();
@@ -2418,7 +2424,7 @@ impl Workspace {
                 })
                 .detach();
             };
-            items.insert(5, Item::action(t!("Terminalde aç"), MenuIcon::Lucide(L::SquareTerminal), open));
+            items.insert(5, Item::action(t!("Open in terminal"), MenuIcon::Lucide(L::SquareTerminal), open));
         }
         if !saved.is_empty() {
             let open: Vec<Item> = saved
@@ -2448,8 +2454,8 @@ impl Workspace {
                     })
                 })
                 .collect();
-            items.push(Item::sub(t!("Oturum aç"), MenuIcon::Lucide(L::FolderOpen), open));
-            items.push(Item::sub(t!("Oturumu sil"), MenuIcon::Lucide(L::Trash), remove));
+            items.push(Item::sub(t!("Open session"), MenuIcon::Lucide(L::FolderOpen), open));
+            items.push(Item::sub(t!("Delete session"), MenuIcon::Lucide(L::Trash), remove));
         }
         crate::fluent_menu::show(Menu { quick: Vec::new(), items }, window.mouse_position(), window, cx);
     }
@@ -2485,7 +2491,7 @@ impl Workspace {
                 let me = cx.entity().downgrade();
                 let folder = MenuIcon::Tinted(L::Folder, crate::theme::kind_color(crate::icons::Category::Folder, true));
                 let items: Vec<Item> = if entries.is_empty() {
-                    vec![Item::action(t!("(alt klasör yok)"), MenuIcon::None, |_, _| {}).enabled(false)]
+                    vec![Item::action(t!("(no subfolders)"), MenuIcon::None, |_, _| {}).enabled(false)]
                 } else {
                     entries
                         .into_iter()
@@ -2755,7 +2761,7 @@ impl Workspace {
                 .border_b_1()
                 .border_color(p.divider)
                 .child(Icon::new(L::Folder).size(px(16.)).text_color(crate::theme::kind_color(crate::icons::Category::Folder, true)))
-                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Şunlara göre filtrele")))
+                .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Filter by")))
                 .child(
                     div()
                         .w(px(200.))
@@ -2891,47 +2897,47 @@ impl Workspace {
         let split = self.tabs[self.active].right.is_some();
         let vertical = cx.global::<crate::settings::Settings>().dual_pane_vertical;
         let mut items = vec![
-            Item::action(t!("Yeni pencere"), MenuIcon::Lucide(L::AppWindow), |w, cx| w.dispatch_action(Box::new(NewWindow), cx)).hint("Ctrl+N"),
+            Item::action(t!("New window"), MenuIcon::Lucide(L::AppWindow), |w, cx| w.dispatch_action(Box::new(NewWindow), cx)).hint("Ctrl+N"),
             if self.compact.is_some() {
-                Item::action(t!("Kompakt görünümden çık"), MenuIcon::Lucide(L::Maximize2), with(|ws, w, cx| ws.toggle_compact(w, cx)))
+                Item::action(t!("Exit compact overlay"), MenuIcon::Lucide(L::Maximize2), with(|ws, w, cx| ws.toggle_compact(w, cx)))
             } else {
-                Item::action(t!("Kompakt görünüme geç"), MenuIcon::Lucide(L::PictureInPicture2), with(|ws, w, cx| ws.toggle_compact(w, cx)))
+                Item::action(t!("Enter compact overlay"), MenuIcon::Lucide(L::PictureInPicture2), with(|ws, w, cx| ws.toggle_compact(w, cx)))
             },
         ];
         if self.picker.is_none() {
             if split {
                 items.push(Item::sub(
-                    t!("Bölmeleri düzenle"),
+                    t!("Arrange panes"),
                     MenuIcon::Lucide(L::LayoutPanelLeft),
                     vec![
-                        Item::action(t!("Yan yana"), MenuIcon::Lucide(L::Columns2), with(|ws, w, cx| ws.arrange_panes(true, w, cx))).checked(vertical),
-                        Item::action(t!("Üst üste"), MenuIcon::Lucide(L::Rows2), with(|ws, w, cx| ws.arrange_panes(false, w, cx))).checked(!vertical),
+                        Item::action(t!("Side by side"), MenuIcon::Lucide(L::Columns2), with(|ws, w, cx| ws.arrange_panes(true, w, cx))).checked(vertical),
+                        Item::action(t!("Stacked"), MenuIcon::Lucide(L::Rows2), with(|ws, w, cx| ws.arrange_panes(false, w, cx))).checked(!vertical),
                     ],
                 ));
-                items.push(Item::action(t!("Etkin bölmeyi kapat"), MenuIcon::Lucide(L::X), with(|ws, w, cx| ws.close_active_pane(w, cx))));
+                items.push(Item::action(t!("Close active pane"), MenuIcon::Lucide(L::X), with(|ws, w, cx| ws.close_active_pane(w, cx))));
             } else {
                 items.push(Item::sub(
-                    t!("Bölmeyi ayır"),
+                    t!("Split pane"),
                     MenuIcon::Lucide(L::LayoutPanelLeft),
                     vec![
-                        Item::action(t!("Yan yana"), MenuIcon::Lucide(L::Columns2), with(|ws, w, cx| ws.split_pane(true, w, cx))).hint("Ctrl+Shift+D"),
-                        Item::action(t!("Üst üste"), MenuIcon::Lucide(L::Rows2), with(|ws, w, cx| ws.split_pane(false, w, cx))),
+                        Item::action(t!("Side by side"), MenuIcon::Lucide(L::Columns2), with(|ws, w, cx| ws.split_pane(true, w, cx))).hint("Ctrl+Shift+D"),
+                        Item::action(t!("Stacked"), MenuIcon::Lucide(L::Rows2), with(|ws, w, cx| ws.split_pane(false, w, cx))),
                     ],
                 ));
             }
         }
         items.push(Item::Separator);
         items.push(
-            Item::action(t!("Kenar çubuğu"), MenuIcon::Lucide(L::PanelLeft), |w, cx| w.dispatch_action(Box::new(ToggleSidebar), cx))
+            Item::action(t!("Sidebar"), MenuIcon::Lucide(L::PanelLeft), |w, cx| w.dispatch_action(Box::new(ToggleSidebar), cx))
                 .checked(self.sidebar_open)
                 .hint("Ctrl+B"),
         );
         let tree_on = cx.global::<crate::settings::Settings>().sidebar_tree;
-        items.push(Item::action(t!("Klasör ağacı"), MenuIcon::Lucide(L::FolderTree), |_, cx| crate::settings::update(cx, |s| s.sidebar_tree = !s.sidebar_tree)).checked(tree_on));
+        items.push(Item::action(t!("Folder tree"), MenuIcon::Lucide(L::FolderTree), |_, cx| crate::settings::update(cx, |s| s.sidebar_tree = !s.sidebar_tree)).checked(tree_on));
         // where the preview pane sits (Alt+P shows and hides it); a file dialog's window keeps it at the right, so it has no choice to offer
         if self.picker.is_none() {
             let preview_pos = cx.global::<crate::settings::Settings>().preview_position;
-            for (pos, label, icon) in [(rf_core::previewpane::PreviewPos::Right, t!("Önizleme sağda"), L::PanelRight), (rf_core::previewpane::PreviewPos::Bottom, t!("Önizleme altta"), L::PanelBottom)] {
+            for (pos, label, icon) in [(rf_core::previewpane::PreviewPos::Right, t!("Preview on the right"), L::PanelRight), (rf_core::previewpane::PreviewPos::Bottom, t!("Preview at the bottom"), L::PanelBottom)] {
                 items.push(Item::action(label, MenuIcon::Lucide(icon), move |_, cx| preview_dock::set_preview_position(cx, pos)).checked(preview_pos == pos));
             }
         }
@@ -3219,7 +3225,7 @@ impl Workspace {
             row("search-hist-clear".into())
                 .text_color(p.text_secondary)
                 .child(Icon::new(L::Trash).size(px(14.)))
-                .child(t!("Önceki aramaları temizle"))
+                .child(t!("Clear previous searches"))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|_, _, _, cx| {
@@ -3329,7 +3335,7 @@ impl Workspace {
                 .border_color(p.border)
                 .text_xs()
                 .text_color(p.text_secondary)
-                .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Kayıtlı oturum")).build(w, cx)))
+                .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Saved session")).build(w, cx)))
                 .child(Icon::new(L::Layers).size(px(13.)).text_color(p.accent))
                 .child(div().min_w_0().truncate().child(name))
         });
@@ -3337,7 +3343,7 @@ impl Workspace {
             .id("tabs")
             // (a screen reader reads the strip as a tab list, its tabs as tabs, the active one selected)
             .role(Role::TabList)
-            .aria_label(t!("Sekmeler"))
+            .aria_label(t!("Tabs"))
             // content-sized, shrinks (and scrolls) only when there is not enough room
             .flex_shrink(1.)
             .min_w_0()
@@ -3564,7 +3570,7 @@ impl Workspace {
                                 .hover(|s| s.bg(p.pressed).text_color(p.text))
                                 .when(!popups_open, |d| {
                                     d.tooltip(|w, cx| {
-                                        gpui_kit::component::tooltip::Tooltip::new(t!("Terminalde aç")).build(w, cx)
+                                        gpui_kit::component::tooltip::Tooltip::new(t!("Open in terminal")).build(w, cx)
                                     })
                                 })
                                 .child(Icon::new(L::SquareTerminal).size(px(12.)))
@@ -3712,10 +3718,10 @@ impl Workspace {
         let new_tab = div()
             .id("new-tab")
             .role(Role::Button)
-            .aria_label(t!("Yeni sekme"))
+            .aria_label(t!("New tab"))
             .flex_shrink_0()
             .ml_1()
-            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Yeni sekme  (Ctrl+T) · sağ tık: tüm sekmeler")).build(w, cx))
+            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("New tab  (Ctrl+T) · right-click: all tabs")).build(w, cx))
             .size(px(28.))
             // (level with the tabs and the tab actions button in both looks: issue 168)
             .mb(px(2.))
@@ -3786,7 +3792,7 @@ impl Workspace {
                             div()
                                 .id("tab-actions")
                                 .role(Role::Button)
-                                .aria_label(t!("Sekme eylemleri"))
+                                .aria_label(t!("Tab actions"))
                                 .ml(px(-2.))
                                 .mb(px(2.))
                                 .size(px(28.))
@@ -3796,7 +3802,7 @@ impl Workspace {
                                 .rounded(theme::RADIUS_SM)
                                 .text_color(p.text_secondary)
                                 .hover(|s| s.bg(p.hover))
-                                .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Sekme eylemleri")).build(w, cx)))
+                                .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Tab actions")).build(w, cx)))
                                 .child(Icon::new(if self.compact.is_some() { L::PictureInPicture2 } else { L::PanelLeft }).size(px(16.)))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(|this, _, window, cx| this.tab_actions_menu(window, cx))),
@@ -3896,14 +3902,14 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let me = cx.entity().downgrade();
-        let message = format!("{title}\n\n{}", t!("Bu öğeyi sabitlenenlerden kaldırmak istiyor musunuz?"));
+        let message = format!("{title}\n\n{}", t!("Do you want to remove this item from the pinned section?"));
         crate::prompt::show(
-            t!("Emin misiniz?"),
+            t!("Are you sure?"),
             Some(message),
             None,
             vec![
                 crate::prompt::Button::new(
-                    t!("Tamam"),
+                    t!("OK"),
                     crate::prompt::Kind::Primary,
                     move |_, _, cx| {
                         let _ = me.update(cx, |ws, cx| ws.set_pinned(path.clone(), false, cx));
@@ -3923,14 +3929,14 @@ impl Workspace {
         let top = cx.global::<crate::settings::Settings>().hd_pinned_top;
         let me = cx.entity().downgrade();
         let items = vec![
-            Item::action(t!("Aç"), MenuIcon::Lucide(L::SquareArrowOutUpRight), {
+            Item::action(t!("Open"), MenuIcon::Lucide(L::SquareArrowOutUpRight), {
                 let me = me.clone();
                 move |w: &mut Window, cx: &mut App| {
                     let _ = me.update(cx, |ws, cx| ws.navigate(Location::Downloads, w, cx));
                 }
             }),
-            Item::action(t!("Ayrı pencerede aç"), MenuIcon::Lucide(L::PictureInPicture2), |_: &mut Window, cx: &mut App| crate::downloads_view::open_window(cx)),
-            Item::action(t!("Yeni sekmede aç"), MenuIcon::Lucide(L::SquarePlus), {
+            Item::action(t!("Open in a window"), MenuIcon::Lucide(L::PictureInPicture2), |_: &mut Window, cx: &mut App| crate::downloads_view::open_window(cx)),
+            Item::action(t!("Open in new tab"), MenuIcon::Lucide(L::SquarePlus), {
                 let me = me.clone();
                 move |w: &mut Window, cx: &mut App| {
                     let _ = me.update(cx, |ws, cx| {
@@ -3944,9 +3950,9 @@ impl Workspace {
             }),
             Item::Separator,
             if top {
-                Item::action(t!("Kenar çubuğundan kaldır"), MenuIcon::Lucide(L::PinOff), |_, cx: &mut App| crate::settings::update(cx, |s| s.hd_pinned_top = false))
+                Item::action(t!("Unpin from sidebar"), MenuIcon::Lucide(L::PinOff), |_, cx: &mut App| crate::settings::update(cx, |s| s.hd_pinned_top = false))
             } else {
-                Item::action(t!("Kenar çubuğuna sabitle"), MenuIcon::Lucide(L::Pin), |_, cx: &mut App| crate::settings::update(cx, |s| s.hd_pinned_top = true))
+                Item::action(t!("Pin to sidebar"), MenuIcon::Lucide(L::Pin), |_, cx: &mut App| crate::settings::update(cx, |s| s.hd_pinned_top = true))
             },
         ];
         crate::fluent_menu::show_context(Menu { quick: Vec::new(), items }, window.mouse_position(), window, cx);
@@ -3958,14 +3964,14 @@ impl Workspace {
         use crate::fluent_menu::{Item, Menu, MenuIcon};
         let me = cx.entity().downgrade();
         let items = vec![
-            Item::action(t!("Aç"), MenuIcon::Lucide(L::SquareArrowOutUpRight), {
+            Item::action(t!("Open"), MenuIcon::Lucide(L::SquareArrowOutUpRight), {
                 let me = me.clone();
                 move |w: &mut Window, cx: &mut App| {
                     let _ = me.update(cx, |ws, cx| ws.navigate(Location::RecycleBin, w, cx));
                 }
             }),
             Item::Separator,
-            Item::action(t!("Son silineni geri yükle"), MenuIcon::Lucide(L::Undo2), |_, cx: &mut App| {
+            Item::action(t!("Restore the last deleted item"), MenuIcon::Lucide(L::Undo2), |_, cx: &mut App| {
                 cx.spawn(async move |cx| {
                     let restored = cx
                         .background_spawn(async {
@@ -3995,7 +4001,7 @@ impl Workspace {
                 })
                 .detach();
             }),
-            Item::action(t!("Geri Dönüşüm Kutusunu boşalt"), MenuIcon::Lucide(L::Trash), |_, cx: &mut App| {
+            Item::action(t!("Empty the Recycle Bin"), MenuIcon::Lucide(L::Trash), |_, cx: &mut App| {
                 cx.spawn(async move |cx| {
                     cx.background_spawn(async {
                         rf_win::shell::ensure_com();
@@ -4034,7 +4040,7 @@ impl Workspace {
             const TERMINAL_ADMIN: u32 = 2;
             let row = |id: u32, label: &str| rf_win::ctxmenu::ExtraItem { id, label: label.to_string(), enabled: true };
             let extra = if crate::ctx_menu::can_open_terminal(&path) {
-                vec![row(TERMINAL, crate::t!("Terminalde aç")), row(TERMINAL_ADMIN, crate::t!("Terminalde yönetici olarak aç"))]
+                vec![row(TERMINAL, crate::t!("Open in terminal")), row(TERMINAL_ADMIN, crate::t!("Open in Terminal as administrator"))]
             } else {
                 Vec::new()
             };
@@ -4064,15 +4070,15 @@ impl Workspace {
             }
         };
         let mut items = vec![
-            Item::action(t!("Aç"), MenuIcon::Lucide(L::SquareArrowOutUpRight), with(|ws, p, w, cx| ws.navigate(Location::Path(p), w, cx))),
-            Item::action(t!("Yeni sekmede aç"), MenuIcon::Lucide(L::SquarePlus), with(|ws, p, w, cx| {
+            Item::action(t!("Open"), MenuIcon::Lucide(L::SquareArrowOutUpRight), with(|ws, p, w, cx| ws.navigate(Location::Path(p), w, cx))),
+            Item::action(t!("Open in new tab"), MenuIcon::Lucide(L::SquarePlus), with(|ws, p, w, cx| {
                 let keep = ws.active;
                 ws.open_tab(Location::Path(p), w, cx);
                 if !cx.global::<crate::settings::Settings>().focus_new_tab {
                     ws.activate(keep, w, cx);
                 }
             })),
-            Item::action(t!("Yeni pencerede aç"), MenuIcon::Lucide(L::AppWindow), with(|_, p, w, cx| {
+            Item::action(t!("Open in new window"), MenuIcon::Lucide(L::AppWindow), with(|_, p, w, cx| {
                 let mut b = w.bounds();
                 b.origin.x += px(36.);
                 b.origin.y += px(36.);
@@ -4082,15 +4088,15 @@ impl Workspace {
             })),
             Item::Separator,
             if is_pinned {
-                Item::action(t!("Kenar çubuğundan kaldır"), MenuIcon::Lucide(L::PinOff), with(|ws, p, _, cx| ws.set_pinned(p, false, cx)))
+                Item::action(t!("Unpin from sidebar"), MenuIcon::Lucide(L::PinOff), with(|ws, p, _, cx| ws.set_pinned(p, false, cx)))
             } else {
-                Item::action(t!("Kenar çubuğuna sabitle"), MenuIcon::Lucide(L::Pin), with(|ws, p, _, cx| ws.set_pinned(p, true, cx)))
+                Item::action(t!("Pin to sidebar"), MenuIcon::Lucide(L::Pin), with(|ws, p, _, cx| ws.set_pinned(p, true, cx)))
             },
         ];
         // a folder of the user's own in the Drives section (issue 408); a drive is there already
         if !root {
             let listed = cx.global::<crate::settings::Settings>().drive_places.contains(&path);
-            let label = if listed { t!("Sürücüler bölümünden kaldır") } else { t!("Sürücüler bölümüne ekle") };
+            let label = if listed { t!("Remove from the Drives section") } else { t!("Add to the Drives section") };
             items.push(Item::action(label, MenuIcon::Lucide(L::HardDrive), with(|_, p, _, cx| crate::places::toggle_drive_place(p, cx))));
             // its picture there (issue 408)
             if listed {
@@ -4103,37 +4109,37 @@ impl Workspace {
                         Item::action(crate::i18n::t(name), MenuIcon::Lucide(icon), move |_, cx| crate::places::set_drive_place_icon(p.clone(), key, cx)).checked(chosen)
                     })
                     .collect();
-                items.push(Item::sub(t!("Simge"), MenuIcon::Lucide(now.unwrap_or(L::Folder)), choices));
+                items.push(Item::sub(t!("Icon"), MenuIcon::Lucide(now.unwrap_or(L::Folder)), choices));
             }
         }
         if !root && cx.global::<crate::settings::Settings>().menu.tags && !cx.global::<crate::tags::Tags>().0.defs.is_empty() {
-            items.push(Item::sub(t!("Etiketler"), MenuIcon::Lucide(L::Tag), crate::tags::menu_items(std::slice::from_ref(&path), cx)));
+            items.push(Item::sub(t!("Tags"), MenuIcon::Lucide(L::Tag), crate::tags::menu_items(std::slice::from_ref(&path), cx)));
         }
         items.extend([
-            Item::action(t!("Yolu kopyala"), MenuIcon::Lucide(L::ClipboardCopy), with(|_, p, _, cx| {
+            Item::action(t!("Copy path"), MenuIcon::Lucide(L::ClipboardCopy), with(|_, p, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(p.display().to_string()))
             })),
         ]);
         // (a folder pinned from inside an archive, a pinned FTP folder: no terminal can start there)
         if crate::ctx_menu::can_open_terminal(&path) {
             items.extend([
-                Item::action(t!("Terminalde aç"), MenuIcon::Lucide(L::SquareTerminal), with(|_, p, _, _| crate::ctx_menu::open_terminal(p))),
-                Item::action(t!("Terminalde yönetici olarak aç"), MenuIcon::Lucide(L::ShieldCheck), with(|_, p, _, _| crate::ctx_menu::open_terminal_admin(p))),
+                Item::action(t!("Open in terminal"), MenuIcon::Lucide(L::SquareTerminal), with(|_, p, _, _| crate::ctx_menu::open_terminal(p))),
+                Item::action(t!("Open in Terminal as administrator"), MenuIcon::Lucide(L::ShieldCheck), with(|_, p, _, _| crate::ctx_menu::open_terminal_admin(p))),
             ]);
         }
         // a drive's disk usage, in a tab of its own (it was offered only on Home: a Discord report)
         if path.parent().is_none() && !rf_win::localized::is_network(&path) {
-            items.push(Item::action(t!("Disk kullanımını göster"), MenuIcon::Lucide(L::ChartPie), with(|ws, p, w, cx| ws.open_tab(Location::DiskUsage(p), w, cx))));
+            items.push(Item::action(t!("Show disk usage"), MenuIcon::Lucide(L::ChartPie), with(|ws, p, w, cx| ws.open_tab(Location::DiskUsage(p), w, cx))));
         }
         // Windows' own Map / Disconnect network drive, on a drive's row (discussion 1063: they were in the command palette only, and
         // were looked for here, as in File Explorer's This PC)
         if path.parent().is_none() {
-            items.push(Item::action(t!("Ağ sürücüsüne bağlan…"), MenuIcon::Lucide(L::Network), with(|_, _, w, _| {
+            items.push(Item::action(t!("Map network drive…"), MenuIcon::Lucide(L::Network), with(|_, _, w, _| {
                 let owner = Self::hwnd(w).unwrap_or(0);
                 std::thread::spawn(move || rf_win::network::map_drive_dialog(owner));
             })));
             if rf_win::localized::is_network(&path) {
-                items.push(Item::action(t!("Ağ sürücüsü bağlantısını kes…"), MenuIcon::Lucide(L::Network), with(|_, _, w, _| {
+                items.push(Item::action(t!("Disconnect network drive…"), MenuIcon::Lucide(L::Network), with(|_, _, w, _| {
                     let owner = Self::hwnd(w).unwrap_or(0);
                     std::thread::spawn(move || rf_win::network::disconnect_drive_dialog(owner));
                 })));
@@ -4142,7 +4148,7 @@ impl Workspace {
         // Flatten folder, as in the file list's menu (Discord: looked for in the folder tree too); not for a drive's root
         if cx.global::<crate::settings::Settings>().show_flatten && path.parent().is_some() {
             items.push(Item::action(
-                t!("Klasörü düzleştir"),
+                t!("Flatten folder"),
                 MenuIcon::Lucide(L::FolderTree),
                 with(|ws, p, w, cx| {
                     let view = ws.active_view();
@@ -4152,18 +4158,18 @@ impl Workspace {
         }
         // the folder tree's open folders, all closed at once (issue 790)
         if let Some(tree) = self.side_tree.view().filter(|t| t.read(cx).any_open()) {
-            items.push(Item::action(t!("Tüm klasörleri daralt"), MenuIcon::Lucide(L::ChevronsDownUp), move |_, cx| {
+            items.push(Item::action(t!("Collapse all folders"), MenuIcon::Lucide(L::ChevronsDownUp), move |_, cx| {
                 tree.update(cx, |t, cx| t.collapse_all(cx));
             }));
         }
         items.extend([
             // our Properties window (a drive gets its own page there)
-            Item::action(t!("Özellikler"), MenuIcon::Lucide(L::Wrench), with(|ws, p, _, cx| {
+            Item::action(t!("Properties"), MenuIcon::Lucide(L::Wrench), with(|ws, p, _, cx| {
                 crate::properties_view::open(vec![p], ws.images.clone(), cx);
             }))
             .hint(crate::keymap_editor::menu_keys("Alt+Enter", cx)),
             Item::Separator,
-            Item::Sub { hint: None, mnemonic: None, label: t!("Diğer seçenekleri göster").into(), icon: MenuIcon::Lucide(L::Ellipsis), items: Sub::Pending { key: "more", fallback: None }, click: None },
+            Item::Sub { hint: None, mnemonic: None, label: t!("Show more options").into(), icon: MenuIcon::Lucide(L::Ellipsis), items: Sub::Pending { key: "more", fallback: None }, click: None },
         ]);
         // a cloud or WSL place can be taken off the sidebar on its own (it comes back from Settings > Files and folders)
         if self.places.read(cx).cloud.iter().any(|c| c.path == path) {
@@ -4171,7 +4177,7 @@ impl Workspace {
             let key = path.to_string_lossy().into_owned();
             items.insert(
                 at,
-                Item::action(t!("Bu konumu gizle"), MenuIcon::Lucide(L::EyeOff), move |_, cx| {
+                Item::action(t!("Hide this place"), MenuIcon::Lucide(L::EyeOff), move |_, cx| {
                     let key = key.clone();
                     crate::settings::update(cx, move |s| {
                         if !s.hidden_places.iter().any(|h| h.eq_ignore_ascii_case(&key)) {
@@ -4186,13 +4192,13 @@ impl Workspace {
             let at = items.len() - 2;
             items.insert(
                 at,
-                Item::action(t!("Bu sürücüyü gizle"), MenuIcon::Lucide(L::EyeOff), move |_, cx| crate::settings::update(cx, move |s| crate::settings_view::set_drive_hidden(s, letter, true))),
+                Item::action(t!("Hide this drive"), MenuIcon::Lucide(L::EyeOff), move |_, cx| crate::settings::update(cx, move |s| crate::settings_view::set_drive_hidden(s, letter, true))),
             );
             // only from the sidebar: Home and the folder lists keep it (it comes back from the same Settings card as the hidden places)
             let key = path.to_string_lossy().into_owned();
             items.insert(
                 at + 1,
-                Item::action(t!("Yalnızca kenar çubuğunda gizle"), MenuIcon::Lucide(L::PanelLeftClose), move |_, cx| {
+                Item::action(t!("Hide from the sidebar only"), MenuIcon::Lucide(L::PanelLeftClose), move |_, cx| {
                     let key = key.clone();
                     crate::settings::update(cx, move |s| {
                         if !s.hidden_places.iter().any(|h| h.eq_ignore_ascii_case(&key)) {
@@ -4218,26 +4224,26 @@ impl Workspace {
                 }
             };
             vec![
-                Quick::new(L::Scissors, t!("Kes  (Ctrl+X)"), !root, clip(rf_win::fileops::Transfer::Move)),
-                Quick::new(L::Copy, t!("Kopyala  (Ctrl+C)"), true, clip(rf_win::fileops::Transfer::Copy)),
-                Quick::new(L::ClipboardPaste, t!("Yapıştır  (Ctrl+V)"), rf_win::clipboard::can_paste(), with(|ws, p, w, cx| {
+                Quick::new(L::Scissors, t!("Cut  (Ctrl+X)"), !root, clip(rf_win::fileops::Transfer::Move)),
+                Quick::new(L::Copy, t!("Copy  (Ctrl+C)"), true, clip(rf_win::fileops::Transfer::Copy)),
+                Quick::new(L::ClipboardPaste, t!("Paste  (Ctrl+V)"), rf_win::clipboard::can_paste(), with(|ws, p, w, cx| {
                     ws.active_tab().clone().update(cx, |v, cx| v.paste_to(p, w, cx))
                 })),
-                Quick::new(L::TextCursorInput, t!("Yeniden adlandır  (F2)"), !root, with(|ws, p, w, cx| ws.rename_place(p, w, cx))),
+                Quick::new(L::TextCursorInput, t!("Rename  (F2)"), !root, with(|ws, p, w, cx| ws.rename_place(p, w, cx))),
                 Quick::new(
                     L::Share2,
-                    t!("Paylaş"),
+                    t!("Share"),
                     true,
                     with(|_, p, w, cx| {
                         crate::share::open(crate::look::window::hwnd_of(w), vec![p], cx);
                     }),
                 ),
-                Quick::new(L::Trash, t!("Sil  (Del)"), !root, with(|ws, p, w, cx| {
+                Quick::new(L::Trash, t!("Delete  (Del)"), !root, with(|ws, p, w, cx| {
                     ws.active_tab().clone().update(cx, |v, cx| v.delete_paths(vec![p], false, w, cx))
                 })),
                 Quick::new(
                     L::Wrench,
-                    t!("Özellikler  (Alt+Enter)"),
+                    t!("Properties  (Alt+Enter)"),
                     true,
                     with(|ws, p, _, cx| {
                         crate::properties_view::open(vec![p], ws.images.clone(), cx)
@@ -4262,17 +4268,17 @@ impl Workspace {
         let Some(old) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return };
         let me = cx.entity().downgrade();
         crate::prompt::show(
-            t!("Yeniden adlandır"),
+            t!("Rename"),
             None,
             Some((old.clone(), String::new())),
             vec![
-                crate::prompt::Button::new(t!("Yeniden adlandır"), crate::prompt::Kind::Primary, move |text, _, cx| {
+                crate::prompt::Button::new(t!("Rename"), crate::prompt::Kind::Primary, move |text, _, cx| {
                     let name = text.unwrap_or_default().trim().to_string();
                     // (as in the list's own rename: tidied when the setting is on, issue 370)
                     let name = if cx.global::<crate::settings::Settings>().fix_name_characters { rf_core::rename::tidy_name(&name) } else { name };
                     const INVALID: &[char] = &['\\', '/', ':', '*', '?', '"', '<', '>', '|'];
                     if name.is_empty() || name.contains(INVALID) || name.ends_with('.') {
-                        return Err(t!("Dosya adı şu karakterleri içeremez: \\ / : * ? \" < > | ve nokta ile bitemez.").to_string());
+                        return Err(t!("A file name can't contain any of these characters: \\ / : * ? \" < > | and can't end with a period.").to_string());
                     }
                     if name == old {
                         return Ok(());
@@ -4280,7 +4286,7 @@ impl Workspace {
                     let to = path.with_file_name(&name);
                     let case_only = name.to_lowercase() == old.to_lowercase();
                     if !case_only && std::fs::symlink_metadata(&to).is_ok() {
-                        return Err(t!("Bu adda bir öğe zaten var. Başka bir ad deneyin.").to_string());
+                        return Err(t!("An item with this name already exists. Try another name.").to_string());
                     }
                     let (from, me) = (path.clone(), me.clone());
                     let done = cx.background_spawn({
@@ -4596,7 +4602,7 @@ impl Workspace {
                 .rounded(theme::RADIUS_SM)
                 .bg(p.selection)
                 .text_xs()
-                .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Aramayı düzenle")).build(w, cx))
+                .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Edit search")).build(w, cx))
                 .child(Icon::new(L::Search).size(px(12.)).text_color(p.accent))
                 .child(div().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(q))
                 .child(
@@ -4640,7 +4646,7 @@ impl Workspace {
             .id("omnibar")
             // (one group named for what it is now: the address, whose path is its description, or the search box)
             .role(Role::Group)
-            .aria_label(if searching { accessible_name(t!("Ara  (Ctrl+F)")) } else { t!("Adres").into() })
+            .aria_label(if searching { accessible_name(t!("Search  (Ctrl+F)")) } else { t!("Address").into() })
             .when(!searching, |d| d.aria_description(loc.path().map(|p| p.display().to_string()).unwrap_or_else(|| crate::i18n::td(&loc.title()).to_string())))
             .flex_1()
             .min_w(px(160.))
@@ -4943,7 +4949,7 @@ impl Workspace {
                     continue;
                 }
                 "new" => on("new").then(|| {
-                    let label = if windows_theme { crate::i18n::tx("Yeni", "New") } else { crate::i18n::t("Yeni") };
+                    let label = if windows_theme { crate::i18n::tx("Yeni", "New") } else { crate::i18n::t("New") };
                     drop("cb-new", L::CirclePlus, Some(label), "Yeni öğe", in_folder, look("new"), cx, |_, _| crate::ctx_menu::BarMenu::New).into_any_element()
                 }),
                 "newfolder" => extra("newfolder").then(|| {
@@ -5148,7 +5154,7 @@ impl Workspace {
             .child(div().flex_1())
             .children(moved_right)
             .when(has_groups, |d| {
-                let tip = if all_folded { t!("Tüm grupları genişlet") } else { t!("Tüm grupları daralt") };
+                let tip = if all_folded { t!("Expand all groups") } else { t!("Collapse all groups") };
                 d.child(
                     div()
                         .id("cb-groups")
@@ -5179,7 +5185,7 @@ impl Workspace {
                 div()
                     .id("cb-filter")
                     .role(Role::Button)
-                    .aria_label(t!("Filtrele"))
+                    .aria_label(t!("Filter"))
                     .aria_toggled(if filter_on { Toggled::True } else { Toggled::False })
                     .h(px(theme::command_button_px()))
                     .w(command_width)
@@ -5187,7 +5193,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .rounded(theme::RADIUS_SM)
-                    .tooltip(|w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(t!("Filtrele")).build(w, cx), cx))
+                    .tooltip(|w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(t!("Filter")).build(w, cx), cx))
                     .when(filter_on, |d| d.bg(p.selection).text_color(p.accent))
                     .when(!filter_on, |d| d.hover(|s| s.bg(p.hover)))
                     .when(can_filter, |d| d.on_click(cx.listener(|this, _, window, cx| this.toggle_filter_bar(window, cx))))
@@ -5203,7 +5209,7 @@ impl Workspace {
                 div()
                     .id("cb-preview")
                     .role(Role::Button)
-                    .aria_label(accessible_name(t!("Önizleme bölmesi  (Alt+P)")))
+                    .aria_label(accessible_name(t!("Preview pane  (Alt+P)")))
                     .aria_toggled(if preview_open { Toggled::True } else { Toggled::False })
                     .h(px(theme::command_button_px()))
                     .w(command_width)
@@ -5211,7 +5217,7 @@ impl Workspace {
                     .items_center()
                     .justify_center()
                     .rounded(theme::RADIUS_SM)
-                    .tooltip(|w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(t!("Önizleme bölmesi  (Alt+P)")).build(w, cx), cx))
+                    .tooltip(|w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(t!("Preview pane  (Alt+P)")).build(w, cx), cx))
                     .when(preview_open, |d| d.bg(p.selection).text_color(p.accent))
                     .when(!preview_open, |d| d.hover(|s| s.bg(p.hover)))
                     .child(div().flex().when(accent_icons, |d| d.text_color(p.accent)).child(toolbar_icon(L::PanelRight)))
@@ -5545,7 +5551,7 @@ impl Workspace {
                         Some(Err(e)) => format!("\n{e}"),
                         _ => String::new(),
                     };
-                    crate::prompt::notice(crate::i18n::t("Güvenle çıkar"), format!("{}{why}", crate::i18n::t("Kullanımda: açık dosyaları kapatıp yeniden deneyin")), window, cx);
+                    crate::prompt::notice(crate::i18n::t("Eject"), format!("{}{why}", crate::i18n::t("In use: close the open files and try again")), window, cx);
                 }
             });
         })
@@ -5835,7 +5841,7 @@ impl Workspace {
                         .justify_center()
                         .rounded(theme::RADIUS_SM)
                         .hover(move |s| s.bg(eject_hover))
-                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Güvenle çıkar")).build(w, cx))
+                        .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(crate::i18n::t("Eject")).build(w, cx))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
                             this.eject_drive(letter, window, cx);
@@ -6027,7 +6033,7 @@ impl Workspace {
         let mut col = v_flex()
             .id("sidebar")
             .role(Role::List)
-            .aria_label(t!("Kenar çubuğu"))
+            .aria_label(t!("Sidebar"))
             .w_full()
             .flex_1()
             .min_h_0()
@@ -6070,7 +6076,7 @@ impl Workspace {
             "sb-home".into(),
             L::House,
             p.accent,
-            t!("Ana Sayfa").into(),
+            t!("Home #2").into(),
             Location::Home,
             cur == Location::Home,
             false,
@@ -6087,7 +6093,7 @@ impl Workspace {
         // files are dragged. (That row first stood under the pins and pushed everything below it down, issue 301; then the header said
         // it itself.)
         let pins_folded = folded("pinned");
-        let pin_header = self.sidebar_fold(header(t!("Sabitlenenler")), t!("Sabitlenenler"), "pinned", pins_folded, rail, p, cx);
+        let pin_header = self.sidebar_fold(header(t!("Pinned")), t!("Pinned"), "pinned", pins_folded, rail, p, cx);
         // (folded, there are no pins on screen: a folder dropped on the heading lights it up and is pinned at the end, as with none
         // pinned, and an open pinned folder is the tree's to show)
         let pinned = if pins_folded { Vec::new() } else { pinned };
@@ -6181,7 +6187,7 @@ impl Workspace {
                     .text_sm()
                     .text_color(p.text_tertiary)
                     .child(Icon::new(L::Pin).size(px(16.)).flex_shrink_0())
-                    .when(!rail, |d| d.child(t!("Sabitlemek için buraya bırakın")))
+                    .when(!rail, |d| d.child(t!("Drop here to pin")))
                     .drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(drop_bg).border_color(drop_border))
                     .on_drop(cx.listener(|this, paths: &ExternalPaths, _, cx| this.pin_dropped(paths, cx))),
             );
@@ -6224,7 +6230,7 @@ impl Workspace {
             let turkish = crate::i18n::is_tr();
             folders.sort_by(|(a, ..), (b, ..)| rf_win::dock::startlist::compare(a, b, turkish));
             if !folders.is_empty() {
-                col = col.child(header(t!("Kullanıcı klasörleri")));
+                col = col.child(header(t!("User folders")));
             }
             shown_elsewhere |= folders.iter().any(|(.., f)| cur == Location::Path(f.path.clone()));
             for (i, (name, known, f)) in folders.into_iter().enumerate() {
@@ -6254,7 +6260,7 @@ impl Workspace {
         let net_apart = shown("network") && cx.global::<crate::settings::Settings>().sidebar_network_drives_apart;
         let is_net = |d: &rf_win::drives::Drive| net_apart && d.kind == rf_win::drives::DriveKind::Network;
         if drives.iter().any(|d| !is_net(d)) || !drive_places.is_empty() {
-            col = col.child(self.sidebar_fold(header(t!("Sürücüler")), t!("Sürücüler"), "drives", drives_folded, rail, p, cx));
+            col = col.child(self.sidebar_fold(header(t!("Drives")), t!("Drives"), "drives", drives_folded, rail, p, cx));
         }
         // (a folded section's rows are not made at all; the network drives listed under Network go with that section, not this one)
         let net_folded = folded("network");
@@ -6331,7 +6337,7 @@ impl Workspace {
         // the folder tree, so they are listed with the tree on too
         let devices = if shown("drives") { self.places.read(cx).devices.clone() } else { Vec::new() };
         if !devices.is_empty() {
-            col = col.child(self.sidebar_fold(header(t!("Cihazlar")), t!("Cihazlar"), "devices", folded("devices"), rail, p, cx));
+            col = col.child(self.sidebar_fold(header(t!("Devices")), t!("Devices"), "devices", folded("devices"), rail, p, cx));
         }
         if !devices.is_empty() && !folded("devices") {
             for (i, d) in devices.into_iter().enumerate() {
@@ -6342,7 +6348,7 @@ impl Workspace {
         }
         let cloud = visible_places(self.places.read(cx).cloud.clone(), &cx.global::<crate::settings::Settings>().hidden_places);
         if !cloud.is_empty() && shown("cloud") {
-            col = col.child(self.sidebar_fold(header(t!("Bulut ve Linux")), t!("Bulut ve Linux"), "cloud", folded("cloud"), rail, p, cx));
+            col = col.child(self.sidebar_fold(header(t!("Cloud and Linux")), t!("Cloud and Linux"), "cloud", folded("cloud"), rail, p, cx));
         }
         if !cloud.is_empty() && shown("cloud") && !folded("cloud") {
             for (i, c) in cloud.into_iter().enumerate() {
@@ -6355,7 +6361,7 @@ impl Workspace {
         let libraries = self.places.read(cx).libraries.clone();
         // Libraries duplicate the pinned folders: off unless turned on in Settings
         if !libraries.is_empty() && cx.global::<crate::settings::Settings>().show_libraries {
-            col = col.child(self.sidebar_fold(header(t!("Kütüphaneler")), t!("Kütüphaneler"), "libraries", folded("libraries"), rail, p, cx));
+            col = col.child(self.sidebar_fold(header(t!("Libraries")), t!("Libraries"), "libraries", folded("libraries"), rail, p, cx));
         }
         if !libraries.is_empty() && cx.global::<crate::settings::Settings>().show_libraries && !folded("libraries") {
             for (i, l) in libraries.into_iter().enumerate() {
@@ -6400,14 +6406,14 @@ impl Workspace {
         }
         let network = self.places.read(cx).network.clone();
         if shown("network") {
-            col = col.child(self.sidebar_fold(header(t!("Ağ")), t!("Ağ"), "network", folded("network"), rail, p, cx));
+            col = col.child(self.sidebar_fold(header(t!("Network")), t!("Network"), "network", folded("network"), rail, p, cx));
         }
         if shown("network") && !folded("network") {
             // Windows' Network folder first: the computers on the network, each opening to its shares (issue 468: "I don't see
             // Network like in Explorer. I see only network mapped drives")
-            let net = Location::Shell { parsing: rf_win::shellfolder::NETWORK.to_string(), name: t!("Ağ").to_string() };
+            let net = Location::Shell { parsing: rf_win::shellfolder::NETWORK.to_string(), name: t!("Network").to_string() };
             let active = cur == net;
-            col = col.child(self.sidebar_item("sb-net-all".into(), L::Network, p.text_secondary, t!("Ağ").to_string(), net, active, false, None, p, cx, &["network-workgroup", "network-server", "folder-remote"]));
+            col = col.child(self.sidebar_item("sb-net-all".into(), L::Network, p.text_secondary, t!("Network").to_string(), net, active, false, None, p, cx, &["network-workgroup", "network-server", "folder-remote"]));
             for (i, (name, target)) in network.into_iter().enumerate() {
                 let loc = Location::Path(target);
                 let active = cur == loc;
@@ -6420,7 +6426,7 @@ impl Workspace {
         // a red and blue flash when a folder is opened with the app closed). They wait for the places.
         let tag_defs = if shown("tags") && places_loaded { cx.global::<crate::tags::Tags>().0.defs.clone() } else { Vec::new() };
         if !tag_defs.is_empty() {
-            col = col.child(self.sidebar_fold(header(t!("Etiketler")), t!("Etiketler"), "tags", folded("tags"), rail, p, cx));
+            col = col.child(self.sidebar_fold(header(t!("Tags")), t!("Tags"), "tags", folded("tags"), rail, p, cx));
         }
         let tag_defs = if folded("tags") { Vec::new() } else { tag_defs };
         for d in tag_defs {
@@ -6430,7 +6436,7 @@ impl Workspace {
                 ("sb-tag", d.id as usize).into(),
                 L::Tag,
                 crate::tags::color(d.color),
-                crate::i18n::td(&d.name),
+                crate::tags::name(&d.name),
                 loc,
                 active,
                 false,
@@ -6473,7 +6479,7 @@ impl Workspace {
             "sb-recycle".into(),
             L::Trash,
             p.text_secondary,
-            t!("Geri Dönüşüm Kutusu").into(),
+            t!("Recycle Bin").into(),
             Location::RecycleBin,
             cur == Location::RecycleBin,
             false,
@@ -6492,7 +6498,7 @@ impl Workspace {
             "sb-settings".into(),
             L::Settings,
             p.text_secondary,
-            t!("Ayarlar").into(),
+            t!("Settings").into(),
             Location::Settings,
             cur == Location::Settings,
             false,
@@ -6688,9 +6694,9 @@ impl Workspace {
                     .items_center()
                     .rounded(theme::RADIUS_SM)
                     .hover(|s| s.bg(p.hover).text_color(p.text))
-                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Klasörü düzenleyicide aç")).build(w, cx))
+                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Open folder in editor")).build(w, cx))
                     .child(Icon::new(L::Code).size(px(12.)))
-                    .child(t!("Aç"))
+                    .child(t!("Open"))
                     .on_click(move |_, _, _| open_in_ide(dir.clone(), ide.clone()))
             })
         };
@@ -6719,7 +6725,7 @@ impl Workspace {
                                 .rounded(theme::RADIUS_SM)
                                 .cursor_pointer()
                                 .hover(|s| s.bg(p.hover).text_color(p.text))
-                                .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Karşılaştırmayı bitir")).build(w, cx))
+                                .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("End the comparison")).build(w, cx))
                                 .child(Icon::new(L::X).size(px(12.)))
                                 .on_click(|_, window, cx| window.dispatch_action(Box::new(ComparePanes), cx)),
                         ),
@@ -6727,7 +6733,7 @@ impl Workspace {
             }
             if loading {
                 // a search says which step it is on (issue 67)
-                let text = tab.search_stage.map_or_else(|| t!("Yükleniyor…").to_string(), |s| s.text().to_string());
+                let text = tab.search_stage.map_or_else(|| t!("Loading…").to_string(), |s| s.text().to_string());
                 left = left.child(text);
                 busy = true;
             }
@@ -6785,7 +6791,7 @@ impl Workspace {
                         };
                         let (v1, r1) = (view.clone(), root.clone());
                         let changes = (!g.is_clean()).then(|| {
-                            div().text_color(p.text_tertiary).child(format!("{} {}", g.files.len(), t!("değişiklik")))
+                            div().text_color(p.text_tertiary).child(format!("{} {}", g.files.len(), t!("changes")))
                         });
                         h_flex()
                             .gap_1()
@@ -6793,7 +6799,7 @@ impl Workspace {
                             .children(changes)
                             .child(
                                 pill("git-sync")
-                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Çek / Gönder / Eşitle")).build(w, cx))
+                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Pull / Push / Sync")).build(w, cx))
                                     .child(Icon::new(L::ArrowDownUp).size(px(12.)))
                                     .child(format!("{behind} / {ahead}"))
                                     .on_click(move |ev: &ClickEvent, window, cx| {
@@ -6802,7 +6808,7 @@ impl Workspace {
                             )
                             .child(
                                 pill("git-branch")
-                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Dallar")).build(w, cx))
+                                    .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Branches")).build(w, cx))
                                     .child(Icon::new(L::GitBranch).size(px(12.)))
                                     .child(g.branch.clone())
                                     .on_click(move |ev: &ClickEvent, window, cx| {
@@ -6823,8 +6829,8 @@ impl Workspace {
                             .text_color(p.accent)
                             .hover(|s| s.bg(p.hover))
                             .child(Icon::new(L::RefreshCw).size(px(12.)))
-                            .child(t!("Güncelleme hazır"))
-                            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Yeniden başlat ve güncelle")).build(w, cx))
+                            .child(t!("Update ready"))
+                            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Restart and update")).build(w, cx))
                             .on_click(|_, _, _| {
                                 std::thread::spawn(crate::installer::restart_to_update);
                             })
@@ -6842,7 +6848,7 @@ impl Workspace {
                             .hover(|s| s.bg(p.hover))
                             .child(Icon::new(L::ArrowDownToLine).size(px(12.)))
                             .child(what)
-                            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Eklentinin yeni sürümünü kur")).build(w, cx))
+                            .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Install the add-on's new version")).build(w, cx))
                             .on_click(|_, _, cx| crate::addons_page::update_waiting_now(cx))
                     }))
                     .children(ms.filter(|_| in_folder && perf).map(|ms| format!("{ms} ms")))
@@ -6867,7 +6873,7 @@ fn format_selection_status(
     }
     let dur_text = sel_dur.and_then(|d| {
         let secs = format::duration_secs_from_100ns(d.total_100ns)?;
-        let label = if d.counted == 1 && d.total_media == 1 { t!("Süre") } else { t!("Toplam süre") };
+        let label = if d.counted == 1 && d.total_media == 1 { t!("Duration") } else { t!("Total duration") };
         let mut out = format!("{label} {}", format::duration(secs));
         if d.loading {
             out.push('…');
@@ -7128,21 +7134,21 @@ fn accessible_name(tooltip: &str) -> SharedString {
 /// Toolbar tooltips (with shortcuts).
 fn tooltip_text(id: &str) -> &'static str {
     match id {
-        "back" => t!("Geri  (Alt+←)"),
-        "fwd" => t!("İleri  (Alt+→)"),
-        "up" => t!("Üst klasör  (Alt+↑)"),
-        "refresh" => t!("Yenile  (F5)"),
-        "settings" => t!("Ayarlar"),
-        "hidden" => t!("Gizli öğeleri göster/gizle  (Ctrl+H)"),
-        "terminal" => t!("Terminalde aç"),
-        "terminaladmin" => t!("Terminalde yönetici olarak aç"),
-        "sort" => t!("Sıralama ve gruplama"),
-        "v-details" => t!("Detaylar  (Ctrl+Shift+1)"),
-        "v-grid" => t!("Izgara  (Ctrl+Shift+2)"),
-        "v-cols" => t!("Sütunlar  (Ctrl+Shift+3)"),
-        "v-dual" => t!("Çift panel  (Ctrl+Shift+D)"),
-        "v-preview" => t!("Önizleme paneli  (Alt+P)"),
-        "v-shelf" => t!("Raf"),
+        "back" => t!("Back  (Alt+←)"),
+        "fwd" => t!("Forward  (Alt+→)"),
+        "up" => t!("Up one level  (Alt+↑)"),
+        "refresh" => t!("Refresh  (F5)"),
+        "settings" => t!("Settings"),
+        "hidden" => t!("Show/hide hidden items  (Ctrl+H)"),
+        "terminal" => t!("Open in terminal"),
+        "terminaladmin" => t!("Open in Terminal as administrator"),
+        "sort" => t!("Sort and group"),
+        "v-details" => t!("Details  (Ctrl+Shift+1)"),
+        "v-grid" => t!("Grid  (Ctrl+Shift+2)"),
+        "v-cols" => t!("Columns  (Ctrl+Shift+3)"),
+        "v-dual" => t!("Dual pane  (Ctrl+Shift+D)"),
+        "v-preview" => t!("Preview pane  (Alt+P) #2"),
+        "v-shelf" => t!("Shelf"),
         _ => "",
     }
 }
@@ -7256,15 +7262,15 @@ fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App
             drop_with_keys(sources.clone(), dest.clone(), ctrl, shift, alt, after, cx);
         })
     };
-    let mut items = vec![item(t!("Buraya kopyala"), L::Copy, (true, false, false))];
+    let mut items = vec![item(t!("Copy here"), L::Copy, (true, false, false))];
     if allowed & gpui_windows::dnd_hint::MOVE != 0 {
-        items.push(item(t!("Buraya taşı"), L::Scissors, (false, true, false)));
+        items.push(item(t!("Move here"), L::Scissors, (false, true, false)));
     }
     if allowed & gpui_windows::dnd_hint::LINK != 0 && !rf_win::ftp::is_ftp(&dest) {
-        items.push(item(t!("Kısayolları burada oluştur"), L::Link, (false, false, true)));
+        items.push(item(t!("Create shortcuts here"), L::Link, (false, false, true)));
     }
     items.push(fluent_menu::Item::Separator);
-    items.push(fluent_menu::Item::action(t!("İptal"), MenuIcon::Lucide(L::X), |_, _| {}));
+    items.push(fluent_menu::Item::action(t!("Cancel"), MenuIcon::Lucide(L::X), |_, _| {}));
     // (the drop is being handled inside this window's update: the menu opens right after it)
     cx.defer(move |cx| {
         let _ = handle.update(cx, |_, window, cx| {
@@ -7539,9 +7545,9 @@ fn render_backend_badge(p: &Palette) -> impl IntoElement + use<> {
     let mode = hybrid::mode();
     let backend = hybrid::current_backend_label();
     let mode_label = match mode {
-        RendererMode::Auto => t!("Oto"),
-        RendererMode::Gpu => t!("Sabit"),
-        RendererMode::Cpu => t!("Sabit"),
+        RendererMode::Auto => t!("Auto"),
+        RendererMode::Gpu => t!("Fixed"),
+        RendererMode::Cpu => t!("Fixed"),
     };
     let is_cpu = backend == "CPU";
     h_flex()
@@ -8085,9 +8091,9 @@ impl Render for Workspace {
                 .text_xs()
                 .text_color(p.text_secondary)
                 .child(Icon::new(L::Star).size(px(12.)).text_color(p.accent))
-                .child(div().flex_1().child(t!("rustyfiles işinize yarıyor mu? GitHub'da bir yıldız, başkalarının da bulmasına yardım eder.")))
-                .child(action("star-yes", t!("Yıldız ver"), true))
-                .child(action("star-no", t!("Bir daha gösterme"), false))
+                .child(div().flex_1().child(t!("Enjoying rustyfiles? A star on GitHub helps others find it.")))
+                .child(action("star-yes", t!("Star"), true))
+                .child(action("star-no", t!("Don't show again"), false))
         });
         // one suggestion at a time, when something on screen showed it would help (suggest.rs); never while a copy runs
         let tip_strip = if self.picker.is_none() {
@@ -8137,9 +8143,9 @@ impl Render for Workspace {
                 .text_color(p.text_secondary)
                 .child(Icon::new(L::Coffee).size(px(12.)).text_color(p.accent))
                 .child(div().flex_1().min_w_0().child(message))
-                .child(action("coffee-yes", t!("Kahve ısmarla"), 0))
-                .child(action("coffee-later", t!("Sonra"), 1))
-                .child(action("coffee-no", t!("Bir daha gösterme"), 2))
+                .child(action("coffee-yes", t!("Buy me a coffee"), 0))
+                .child(action("coffee-later", t!("Later"), 1))
+                .child(action("coffee-no", t!("Don't show again"), 2))
         });
         // Taskbar title follows the active folder. With a plain hyphen, as Windows' own titles have ("Downloads - File Explorer");
         // the em dash was the odd one out on the taskbar and in Alt+Tab (discussion 861).
@@ -8901,7 +8907,7 @@ mod tests {
         assert_eq!(single_parts.len(), 3, "expected count, size, and single duration: {single}");
         assert!(single_parts[0].contains('1'), "expected item count in {single}");
         assert!(!single_parts[1].is_empty(), "expected non-empty size in {single}");
-        assert_eq!(single_parts[2], format!("{} 3:25", t!("Süre")));
+        assert_eq!(single_parts[2], format!("{} 3:25", t!("Duration")));
 
         // 50 clips with size + total duration: "<items> · <size> · <Total duration> 1:24:15"
         let total_1h24m15s = (3600 + 24 * 60 + 15) * 10_000_000u64;
@@ -8916,7 +8922,7 @@ mod tests {
         assert_eq!(parts.len(), 3, "expected count, size, and duration: {text}");
         assert!(parts[0].contains("50"), "expected item count in {text}");
         assert!(!parts[1].is_empty(), "expected non-empty size in {text}");
-        assert_eq!(parts[2], format!("{} 1:24:15", t!("Toplam süre")));
+        assert_eq!(parts[2], format!("{} 1:24:15", t!("Total duration")));
 
         // Partial count (unreadable/missing durations once finished): appends "(48/50)"
         let (partial, partial_dur) = format_selection_status(
@@ -8928,7 +8934,7 @@ mod tests {
         assert!(partial_dur);
         let partial_parts: Vec<&str> = partial.split(" · ").collect();
         assert_eq!(partial_parts.len(), 3, "expected count, size, and partial duration: {partial}");
-        assert_eq!(partial_parts[2], format!("{} 1:24:15 (48/50)", t!("Toplam süre")));
+        assert_eq!(partial_parts[2], format!("{} 1:24:15 (48/50)", t!("Total duration")));
 
         // Mixed selection with folder: size omitted, total duration still shown
         let (mixed, mixed_dur) = format_selection_status(
@@ -8941,7 +8947,7 @@ mod tests {
         let mixed_parts: Vec<&str> = mixed.split(" · ").collect();
         assert_eq!(mixed_parts.len(), 2, "expected size omitted when has_dir is true: {mixed}");
         assert!(mixed_parts[0].contains("50"), "expected item count in {mixed}");
-        assert_eq!(mixed_parts[1], format!("{} 1:24:15", t!("Toplam süre")));
+        assert_eq!(mixed_parts[1], format!("{} 1:24:15", t!("Total duration")));
 
         // Loading state appends "…" plus live "(counted/total)" progress for multi-clip selections
         let (loading_text, loading_dur) = format_selection_status(
@@ -8953,7 +8959,7 @@ mod tests {
         assert!(loading_dur);
         let loading_parts: Vec<&str> = loading_text.split(" · ").collect();
         assert_eq!(loading_parts.len(), 3, "expected count, size, and loading duration: {loading_text}");
-        assert_eq!(loading_parts[2], format!("{} 0:45… (1/3)", t!("Toplam süre")));
+        assert_eq!(loading_parts[2], format!("{} 0:45… (1/3)", t!("Total duration")));
 
         // Single-clip loading state appends "…" without redundant "(1/1)"
         let (single_loading, single_loading_dur) = format_selection_status(
@@ -8964,7 +8970,7 @@ mod tests {
         );
         assert!(single_loading_dur);
         let single_loading_parts: Vec<&str> = single_loading.split(" · ").collect();
-        assert_eq!(single_loading_parts[2], format!("{} 0:45…", t!("Süre")));
+        assert_eq!(single_loading_parts[2], format!("{} 0:45…", t!("Duration")));
 
         // Non-media / disabled (`None`): no duration shown
         let (plain, plain_dur) = format_selection_status(4, 2048, false, None);
@@ -9193,7 +9199,7 @@ mod pane_tests {
 fn drive_space_text(total: u64, free: u64, free_of_total: bool) -> String {
     if free_of_total {
         // (worded as Home's drive cards word it)
-        return format!("{} {} / {}", rf_core::format::size(free), t!("boş"), rf_core::format::size(total));
+        return format!("{} {} / {}", rf_core::format::size(free), t!("free"), rf_core::format::size(total));
     }
     format!("{} / {}", rf_core::format::size(total.saturating_sub(free)), rf_core::format::size(total))
 }

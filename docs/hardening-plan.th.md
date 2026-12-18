@@ -2,22 +2,20 @@
 
 ข้อเสนอ ณ วันที่ 14 ธันวาคม 2026 ขอบเขตตาม [SECURITY.md](../SECURITY.md) ได้แก่ไฟล์และโฟลเดอร์ที่มาจากที่อื่น (archive, Git repo, ไฟล์ที่ preview) การนำเข้า settings, dialog Open/Save ที่ทำงานอยู่ในโปรแกรมอื่น, Ferry ในเครือข่าย, ตัวช่วยสิทธิ์ผู้ดูแล, การอัปเดต และ add-on แต่ละงานแยกเป็น PR ของตัวเองบน `develop` ก่อนเริ่มแต่ละงานให้อ่านโค้ดใน `develop` ล่าสุดอีกครั้ง เพราะจุดที่ระบุด้านล่างอาจถูกแก้ไปแล้ว
 
-## สถานะและงานคงเหลือ (อัปเดต 14 ธันวาคม 2026)
+## สถานะและงานคงเหลือ (อัปเดต 16 ธันวาคม 2026 หลังออก 1.2.4)
 
-เสร็จแล้ว 9 จาก 14 ข้อ (1, 2, 4, 5, 6, 7, 8, 11 และ 14) ส่วนข้อ 3 และ 9 เสร็จเกือบหมด รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
+เสร็จแล้ว 13 จาก 16 ข้อ (1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 13, 14 และ 15) รวมคอมเมนต์ `SAFETY` ครบทั้ง rf-elevate และ rf-dialog ข้อ 15 และ 16 เพิ่มจากการทบทวนรอบ 1.2.4 (ข้อ 12) รายละเอียดและผลวัดอยู่ใต้แต่ละข้อด้านล่าง
 
 | ข้อ | งานที่เหลือ | ใครทำ / เมื่อไร |
 |---|---|---|
-| 3 | PDF (Windows.Data.Pdf), ฟอนต์ (DirectWrite) และรูป (WIC) ยังอ่านในโปรเซสของแอป ถ้าตัวอ่านของ Windows พัง แอปปิดตาม ทางแก้คือย้ายไป helper process | งานใหญ่ ยังไม่ได้เริ่ม |
-| 9 | ตรวจ Setup.exe ของ release จริงด้วย `gh attestation verify ... --signer-workflow .../fork-release.yml` | ทำได้เมื่อออก release ถัดไป (1.2.4) แล้วค่อยติ๊ก |
 | 10 | Authenticode ของ installer และ exe | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 14 ธันวาคม 2026: โปรเจกต์ยังไม่มีรายได้) |
-| 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ครั้งแรกตอนออก 1.2.4 |
-| 13 | เปลี่ยน `chrono` และ `ttf-parser` ที่เลิกดูแลแล้ว | **ต้องถามก่อน** เพราะเพิ่ม dependency ใหม่ |
+| 12 | ทบทวนแผนนี้ทุกรอบ release | งานต่อเนื่อง ทบทวนรอบ 1.2.4 แล้ว รอบถัดไปตอนออก release ถัดไป |
+| 16 | release ไม่เคยถูกส่งไปสแกนที่ VirusTotal เพราะ `fork-release.yml` ไม่ได้เรียก `virustotal.yml` | **พักไว้ก่อน** (เจ้าของโปรเจกต์ตัดสินใจ 16 ธันวาคม 2026) |
 
 สิ่งที่ต้องทำเองก่อนเปิดใช้ส่วนที่เกี่ยวข้อง:
 
 - **add-on** (ปิดอยู่ใน build นี้) ผู้ถือกุญแจส่วนตัวของ release ต้องลงลายเซ็น `addons.json` เป็น `addons.json.sig` ทุกครั้งที่แก้ (ข้อ 8)
-- **release ถัดไป** ตรวจ attestation ตามคำสั่งใน SECURITY.md (ข้อ 9)
+- **ทุก release** ตรวจไฟล์ที่ปล่อยด้วย checksum, ลายเซ็นของ `.sha256` และ attestation ตามคำสั่งใน SECURITY.md (ข้อ 9 และ 12)
 
 ## สิ่งที่มีอยู่แล้ว (ไม่ต้องทำซ้ำ)
 
@@ -59,7 +57,7 @@
     - [x] มีอยู่แล้วก่อนแผนนี้: `rf-elevate::wire` (`random_bytes_never_panic_or_allocate_wildly`), `rf-dialog::proto` (`garbage_on_the_pipe_is_an_error_not_a_panic`), `rf-win::tray_wire`
     - [x] ตัวอ่านเอกสาร ทำพร้อมข้อ 3 แล้ว preview ใช้ `rf_win::docs` ไม่ได้ใช้ `doc_read`, `table`, `pdf` ของ `rf-convert` (ตัวนั้นทำงานใน helper process ตอนแปลงไฟล์) ดูผลในข้อ 3
 
-- [ ] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด**
+- [x] **3. Preview ไฟล์ที่ไม่น่าไว้ใจต้องไม่ทำให้แอปปิด** (เสร็จ 16 ธันวาคม 2026: ตัวอ่าน PDF, ฟอนต์ และรูปของ Windows ย้ายไป helper process ตาม T0–T7 ใน [look-helper-progress.th.md](look-helper-progress.th.md) ช่องที่ยอมรับไว้: helper ที่ล้ม 3 ครั้งติดกันถูกปิดใช้และรูปใน preview pane กลับไปอ่านในแอป, icon handler และ overlay handler ของ Windows เองยังทำงานในแอปเหมือนใน Explorer (icon handler ของโปรแกรมอื่นย้ายไป helper แล้ว 17 ธันวาคม 2026))
   - ไล่ดูตัว preview ทุกชนิดใน `crates/rf-app/src/look/viewers/` และ `preview.rs` ว่าทุกจุดที่ parse ไฟล์รันใน background executor และมี `catch_unwind` ครอบ (ดูแนวเดียวกับที่ทำใน `7497c6a9`)
   - ใส่เพดานขนาด input และเวลา สำหรับรูปแบบที่ขยายตัวได้ เช่นรูปขนาดมหึมาที่ไฟล์เล็ก (decompression bomb), SVG ที่ซ้อนกันลึก หรือ markdown ที่ซ้อนกันลึก
   - **เกณฑ์รับงาน** ชุดไฟล์ทดสอบที่สร้างขึ้นเอง (ไม่ใช้ไฟล์จริงของผู้ใช้) เปิด preview ได้ครบโดยแอปไม่ปิด และหน้าต่างยังตอบสนอง
@@ -81,8 +79,9 @@
       - ELF: fuzz 20,000 ครั้ง **พบ** การบวก offset จากไฟล์ 4 จุดที่ overflow **แก้แล้ว**
       - PE อ่านแค่ offset 32 bit (ไม่ overflow บน 64 bit) ส่วนข้อมูล version และ certificate ใช้ API ของ Windows
     - [x] ตัวอ่านเอกสาร `rf_win::docs` (ตัวที่ preview ใช้): fuzz SQLite, crash dump, prefetch, RTF และ sheet ของ Excel อย่างละ 2,000 ครั้ง (ลองเอง 20,000) ไม่พบ panic แต่จากการอ่านโค้ด **พบว่า** การแปลงชื่อ cell ของ Excel เป็นเลขคอลัมน์ overflow ได้เมื่อชื่อยาว 14 ตัวอักษรขึ้นไป **แก้แล้ว**
-    - [ ] `pdf.rs` ใช้เครื่องมือ PDF ของ Windows ใน worker thread ไม่ใช่โค้ดของเรา ยังไม่ได้ทำอะไร
+    - [x] `pdf.rs` ใช้เครื่องมือ PDF ของ Windows ใน worker thread ไม่ใช่โค้ดของเรา **ย้ายไป helper แล้ว** (T2 viewer, T3 thumbnail)
     - ส่วนที่ทำไม่ได้ด้วย fuzz ใน test: DirectWrite (ฟอนต์), WIC (รูป) และ Windows.Data.Pdf ทำงานในโปรเซสหลัก ถ้าต้องกันบั๊กของ Windows เองต้องย้ายไป helper process ซึ่งเป็นงานใหญ่
+      - **แบ่งเป็น task แล้ว (16 ธันวาคม 2026)** แผนและสถานะอยู่ใน [look-helper-progress.th.md](look-helper-progress.th.md)
   - [x] **ลองบนหน้าต่างจริง (14 ธันวาคม 2026, Windows 11 26300, release build, จอ 150%)** เปิดไฟล์ทดสอบ 11 ไฟล์ที่สร้างเอง (Markdown ที่ซ้อนลึกและที่ทำให้ panic, CSV ที่เป็น comma ล้วน 4 MB, APK ที่ string pool ชี้ซ้ำ, MOV ที่ขนาดเฟรมเป็น 0xFFFFFFFF, ฟอนต์ที่บอกว่ามี 65,535 table, xlsx ที่ชื่อ cell ยาว, ELF ที่ offset ล้น, email 31 MB และ PDF 3 หน้า) ทีละไฟล์ทั้งใน preview pane (`/select,`) และ DirectLook (`--look`) ด้วยโปรไฟล์และ instance ของ DirectLook ที่แยกจากของผู้ใช้ ทุกไฟล์เปิดได้ แอปไม่ปิด และหน้าต่างวาดผลภายใน 8 วินาที หน่วยความจำสูงสุดของ DirectLook อยู่ที่ 81 ถึง 155 MB ยกเว้น email
     - [x] **พบว่า** email 31 MB ทำให้ DirectLook ใช้หน่วยความจำสูงสุด 1,221 MB (ไฟล์อื่นไม่เกิน 155 MB) ส่วน preview pane แสดงแค่ไอคอนของ email จึงไม่เป็นปัญหา **สาเหตุ** เนื้อความทั้งหมดถูกส่งให้ selectable text ของ toolkit ซึ่งจัดวางทั้งก้อนในครั้งเดียว และยังคัดลอก 31 MB ทุกครั้งที่วาด **แก้แล้ว** วาดแค่ 256 KB แรก (ตัดที่ท้ายบรรทัด) เก็บเป็น `SharedString` และบอกว่าเหลืออีกเท่าไร วัดใหม่ได้สูงสุด 145 MB ยังไม่ได้เลื่อนลงไปดูข้อความท้ายเนื้อความบนหน้าต่างจริง
     - PDF ใน preview pane ใช้ preview handler ที่ Windows ให้มาสำหรับ `.pdf` บนเครื่องที่ลองคือของ Nitro PDF Pro 14 (Windows คืนตัวนี้ทั้งเมื่อถามด้วยนามสกุลและเมื่อถามจากตัวไฟล์แบบที่ shell ถาม) ซึ่งแสดงหน้าแรกเต็มความกว้าง เห็นแค่ส่วนบนของหน้า มีแถบเครื่องมือของตัวเองด้านล่าง และมีแถบสีเทาอ่อนกว้าง 16 px ทางขวาที่เป็น scrollbar ของมันเอง เมื่อเปิด handler ตัวเดียวกันใน host เปล่าที่เขียนแยก (หน้าต่างธรรมดา สร้าง handler นอกโปรเซสแบบเดียวกับ Explorer) ได้ภาพเหมือนกัน ตำแหน่งและขนาดหน้าต่างของ handler ตรงกับกรอบของ pane และ DPI ของทุกหน้าต่างตรงกัน (144) จึงไม่ใช่การวางหรือ DPI ของเรา
@@ -172,13 +171,14 @@
     - add-on ที่ติดตั้งแล้วไม่ได้อ่านรายการ (`installed`, `program` อ่านแค่ `installed.json`) จึงไม่กระทบ
     - **ยังค้าง** add-on ปิดอยู่ในรุ่นนี้ (`ENABLED = false`) และ `addons.json` ยังว่าง ถ้าจะเปิดใช้ ผู้ถือกุญแจส่วนตัวต้องลงลายเซ็นรายการทุกครั้งที่แก้ (`openssl pkeyutl -sign -inkey <key> -rawin -in addons.json -out addons.json.sig`) ทางทดสอบใช้ `RUSTY_EXPLORER_ADDONS_KEY` ชี้กุญแจสาธารณะของตัวเองได้ ยังไม่ได้ลองดึงรายการจริงผ่านเครือข่าย เพราะ add-on ปิดอยู่
 
-- [ ] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
+- [x] **9. หลักฐานว่า workflow เป็นผู้ build ไฟล์ที่ลงลายเซ็น** release_check.rs เขียนไว้เองว่ายังพิสูจน์ส่วนนี้ไม่ได้
   - เพิ่ม `actions/attest-build-provenance` (pin SHA) ให้ Setup.exe ใน `fork-release.yml` และเขียนวิธีตรวจด้วย `gh attestation verify` ไว้ใน SECURITY.md
   - **เกณฑ์รับงาน** release ทดลองบน tag ทดสอบมี attestation และตรวจผ่าน
   - **ทำแล้ว (14 ธันวาคม 2026)** job `build` ของ `fork-release.yml` มีขั้น `actions/attest-build-provenance` (pin ที่ v4.2.2, `4d101475`) ให้ Setup.exe และ Portable.zip ของทั้งสอง architecture โดยให้สิทธิ์ `id-token: write` และ `attestations: write` เฉพาะ job นี้ ส่วน SECURITY.md มีหัวข้อ "Checking a download" (ทั้ง `gh attestation verify` และการตรวจลายเซ็นด้วย openssl) และ release note บอกวิธีตรวจ
     - **ลองด้วย workflow ชั่วคราว** branch ทดสอบที่มี workflow เล็ก ๆ ใช้ action ตัวเดียวกัน (pin เดียวกัน) และสิทธิ์เดียวกัน กับไฟล์ชื่อแบบ Setup.exe สร้าง attestation ได้ (บันทึกใน Rekor) แล้ว `gh attestation verify` ผ่านทั้งใน job และบนเครื่องนี้ โดยระบุ workflow, branch, commit และ runner ของ GitHub ส่วนไฟล์ที่ถูกแก้ 1 byte ไม่มี attestation จึงไม่ผ่าน ลบ branch ทดสอบแล้ว (record ของ attestation ยังอยู่ใน repo แต่ไม่ผ่านเมื่อระบุ workflow ของ release)
     - **พบระหว่างลอง** ถ้าไม่ใส่ `--signer-workflow` ไฟล์ที่ workflow ใดก็ได้ใน repo สร้าง attestation ไว้ก็ผ่าน (ไฟล์ทดสอบผ่าน) เมื่อระบุ `fork-release.yml` ไฟล์ทดสอบไม่ผ่าน คำสั่งใน SECURITY.md, release note และคอมเมนต์ใน workflow จึงใส่ `--signer-workflow` ด้วย
     - **ยังไม่ได้ตรวจกับ release จริง** `fork-release.yml` รันเฉพาะ tag ที่ตรงกับเวอร์ชันของ rf-app จึงยังไม่ติ๊ก จนกว่า Setup.exe ของ release ถัดไปจะตรวจผ่านด้วยคำสั่งใน SECURITY.md
+  - **ตรวจกับ release จริงแล้ว (16 ธันวาคม 2026)** ดาวน์โหลดไฟล์ทั้ง 12 ไฟล์ของ v1.2.4 จาก GitHub แล้ว Setup.exe และ Portable.zip ทั้ง x64 และ ARM64 ผ่าน `gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml` ครบทั้ง 4 ไฟล์ และตรงกับ `.sha256` ของตัวเอง ส่วน `.sha256` ทุกไฟล์ผ่านการตรวจลายเซ็นด้วย `crates/rf-app/assets/release-key.der` ส่วน `.sha256` ที่ถูกแก้ 1 ตัวอักษรไม่ผ่าน exe ใน Portable.zip ของ x64 เป็นเวอร์ชัน 1.2.4 ทุกตัว ยกเว้น `Update.exe` ซึ่งเป็นของ Velopack (1.2.161) ยังไม่ได้ติดตั้ง Setup.exe จริง
 
 - [ ] **10. Authenticode** installer และ exe ยังไม่ได้ลงลายเซ็น จึงเจอ SmartScreen และ Windows ใช้ชื่อผู้เผยแพร่ตัดสินไม่ได้
   - เป็นการตัดสินใจเรื่องค่าใช้จ่ายของเจ้าของโปรเจกต์ (Azure Trusted Signing, ใบรับรอง OV หรือ SignPath สำหรับโอเพนซอร์ส) จึงยังไม่ใช่งานเขียนโค้ด ให้ตัดสินใจก่อนแล้วค่อยเพิ่มขั้นตอนใน `fork-release.yml`
@@ -189,13 +189,33 @@
 - [x] **11. รายการตรวจสำหรับ PR ที่แตะ attack surface** เพิ่มหัวข้อสั้น ๆ ใน CONTRIBUTING.md ว่า PR ที่รับข้อมูลจากภายนอก (ไฟล์, เครือข่าย, pipe, settings) ต้องมี test ของ input ที่เสีย และห้าม `unwrap` กับข้อมูลนั้น
   - **ผล (14 ธันวาคม 2026)** เพิ่มหัวข้อ "Changes that read data from outside" ใน CONTRIBUTING.md (test ของ input ที่เสียพร้อมตัวอย่าง fuzz loop, ห้าม `unwrap`/`expect` และ index ที่ไม่ตรวจ, จำกัดขนาดก่อนจองหน่วยความจำ, ทำนอก UI thread) และบรรทัดชี้ไปหัวข้อนั้นใน AGENTS.md
 - [ ] **12. ทบทวนแผนนี้ทุกรอบ release** อัปเดตสถานะของแต่ละข้อ และเพิ่มข้อใหม่จากรายงานทาง security advisory
+  - **รอบ 1.2.4 (16 ธันวาคม 2026)** ไม่มี security advisory ของ repo และ `cargo deny check advisories` ผ่าน (รายการใน `ignore` ยังเป็นแค่ 2 crate ของข้อ 13) ไฟล์ของ release ตรวจผ่านครบ (ข้อ 9) ข้อ 3, 10 และ 13 สถานะเดิม พบงานใหม่ 2 ข้อคือข้อ 15 (CodeQL) และข้อ 16 (VirusTotal) ส่วน Dependabot alerts ปิดอยู่ใน repo จึงไม่มีข้อมูลจากทางนั้น
 - [ ] **13. เปลี่ยน crate ที่เลิกดูแลแล้ว** พบจากข้อ 1 (`cargo deny` วันที่ 14 ธันวาคม 2026) ตอนนี้ใส่ไว้ใน `ignore` ของ `deny.toml` พร้อมเหตุผล ทั้งสองตัวไม่มีช่องโหว่ที่รู้จัก ถ้าภายหลังมีช่องโหว่ advisory ใหม่จะทำให้ CI ไม่ผ่านเอง
   - `chrono` (RUSTSEC-2026-0543) ใช้ใน `rf-core`, `rf-win`, `rf-archive` และ `rf-app` ทางเลือกคือ `jiff` หรือ `time` แยกทำทีละ crate
   - `ttf-parser` (RUSTSEC-2026-0192) ใช้อ่านชื่อฟอนต์ใน `rf-app` และ `rf-convert` ทางเลือกคือ `skrifa`
   - ข้อนี้เพิ่ม dependency ใหม่ จึงต้องถามก่อน และเมื่อเปลี่ยนแล้วให้ลบรายการนั้นออกจาก `ignore`
+  - **ผล `ttf-parser` (18 ธันวาคม 2026)** เจ้าของโปรเจกต์อนุมัติแล้ว `rf-app` (ชื่อฟอนต์ใน preview) และ `rf-convert` (ฟอนต์ใน PDF) เปลี่ยนมาใช้ `skrifa` 0.44 ซึ่งอยู่ใน `Cargo.lock` อยู่แล้ว (gpui ฝั่ง Linux ใช้) แต่ไม่เคยถูก build บน Windows และเอา RUSTSEC-2026-0192 ออกจาก `ignore` แล้ว ไฟล์ PDF จากเอกสารทดสอบที่สร้างด้วยโค้ดเดิมกับโค้ดใหม่ตรงกันทุก byte และ `skrifa` ไม่ panic กับฟอนต์ที่บอกว่ามี 65 535 table จึงเอาการตรวจที่เคยเขียนเพิ่มไว้ใน `font.rs` ออกได้ (fuzz test ยังผ่าน) ส่วน `ttf-parser` ยังอยู่ในไฟล์ที่ build ออกมา เพราะ gpui และ usvg ใช้อยู่ แต่ไม่ใช่ dependency ของโค้ดเราแล้ว
+  - **ผล `chrono` ใน `rf-archive` (18 ธันวาคม 2026)** บน Windows ไม่ได้ใช้ `chrono` อยู่แล้ว (เวลา DOS ของ ZIP ผ่าน API ของ Windows) ใช้เฉพาะใน `mod portable` ของ macOS จึงเปลี่ยนเป็น `jiff` (เพิ่มใน `[workspace.dependencies]` แบบไม่เปิด feature เขตเวลา ให้แต่ละ crate เปิดเอง) เฉพาะ `cfg(not(windows))` ตรวจด้วยโปรเจกต์ทดลองที่เทียบกับโค้ด `chrono` เดิม 200 000 เวลา ไม่ต่างเลย และเวลาที่ซ้ำตอนปรับเวลาฤดูร้อนได้เวลาแรก ส่วนเวลาที่ถูกข้ามเป็น none เหมือนเดิม (เทียบด้วยเขตเวลา America/New_York) ยังไม่ได้ build บน Mac จริง และ `crates/rf-mac/Cargo.lock` ล้าสมัยอยู่ก่อนแล้ว (ยังเป็น 1.1.6) จึงไม่ได้แก้ในงานนี้ เหลือ `rf-core`, `rf-win` และ `rf-app`
+  - **ผล `chrono` ใน `rf-core` และ `rf-win` (18 ธันวาคม 2026)** เจ้าของโปรเจกต์เลือกให้วันที่บน Windows ยังใช้กฎเขตเวลาของ Windows เอง (ตรงกับ Explorer และตามสวิตช์ "Adjust for daylight saving time automatically" กับ Windows Update) ไม่ใช่ tzdb ที่ฝังมากับ `jiff` จึงเพิ่ม `rf_core::localtime` ที่บน Windows ถาม offset จาก `GetTimeZoneInformationForYear` และ `SystemTimeToTzSpecificLocalTime` แบบเดียวกับที่ `chrono` ทำ (ราว 3 µs ต่อครั้งเท่าเดิม) ส่วน macOS ใช้เขตเวลาของ `jiff` ชนิดวันที่ใน `ical`, `format`, `organize`, `propcols` และ `rename` เปลี่ยนเป็นของ `jiff` พร้อมจุดที่เรียกใช้ใน `rf-win` (`datefmt.rs` ซึ่งเป็นที่เดียวที่ `rf-win` ใช้ `chrono` จึงเอาออกจาก `rf-win` ได้เลย) และปฏิทินใน Dock ของ `rf-app` ตรวจด้วย test ที่เทียบกฎของ Windows กับ IANA ของ 3 เขตเวลาที่มีเวลาฤดูร้อน (Pacific, GMT, AUS Eastern) ตลอดปี 2015–2026 ตรงกันทั้งหมด และโปรแกรมทดลองที่เทียบตัวอ่านวันที่ของ iCalendar ใหม่กับ `parse_from_str` ของ `chrono` 2 ล้านครั้ง ข้อความที่เขียนถูกรูปแบบ (8 หรือ 15 หลัก) อ่านได้ตรงกันทุกครั้ง ส่วนข้อความเสีย เช่นมีช่องว่างหรือหลักขาด ตอนนี้ไม่อ่านแล้ว ส่วนการบวกวันใน `ical` ใช้แบบ checked แทนแบบที่ panic ได้ ยังไม่ได้ลองบนหน้าต่างจริงและบน Mac จริง (`rf-core` ผ่าน `cargo check` สำหรับ `aarch64-apple-darwin`) เหลือ `rf-app`
+  - **ผล `chrono` ใน `rf-app` (18 ธันวาคม 2026) ข้อ 13 เสร็จ** การจัดกลุ่มตามวัน สัปดาห์ เดือน และปีใน `folder_view.rs`, เวลาในชื่อไฟล์ที่วางจาก clipboard (`ops.rs`), เวลาใน `crash.log`, วันที่ build ในหน้า About และเวลาปัจจุบันของส่วนอื่นเปลี่ยนมาใช้ `rf_core::localtime` กับชนิดของ `jiff` การเทียบสัปดาห์ ISO เขียนเองเป็นคู่ (ปีของสัปดาห์, เลขสัปดาห์) และเพิ่ม test ช่วงข้ามปี (1 มกราคม 2027 อยู่ในสัปดาห์ที่ 53 ของ 2026) เอา `chrono` ออกจาก `[workspace.dependencies]` และเอา RUSTSEC-2026-0543 ออกจาก `ignore` แล้ว `cargo deny check advisories sources` ผ่าน เพราะ `chrono` ยังอยู่ในไฟล์ที่ build ออกมาผ่าน gpui, velopack และ syntect เท่านั้น ไม่ใช่ dependency ของโค้ดเรา (`unmaintained = "workspace"`) ยังไม่ได้ดูกลุ่มวันที่บนหน้าต่างจริง
 - [x] **14. panic ที่ถูกจับได้ไม่ควรถอด Dock และคืน taskbar** พบระหว่างทำข้อ 3 panic hook ของ `rf-win/src/dock/system.rs` (`remove_registered_bar`) และ `taskbar_hide.rs` (`sweep_show_all`) ทำงานกับทุก panic รวมถึงตัวที่ `catch_unwind` จับได้ เช่นใน thumbnail store หรือตัวแปลงรูป หรือ thread ตรวจ Markdown ในข้อ 3 ผลคือไฟล์เสียไฟล์เดียวทำให้ Dock หลุดจาก appbar ได้ทั้งที่แอปยังทำงานอยู่ ควรทำแค่ตอนโปรเซสกำลังจะจบจริง เช่นตรวจว่าเป็น thread หลัก หรือย้ายไปไว้ใน handler ตอนปิดโปรแกรม ต้องวัดก่อนว่าเกิดจริงบนเครื่อง
 
   - **ผล (14 ธันวาคม 2026)** Dock ทำงานในโปรเซสของตัวเอง (`rustyfiles --dock`) และ hook ทั้งสองตัวติดตั้งเมื่อ Dock หรือการซ่อน taskbar เริ่มเท่านั้น panic จาก preview ของไฟล์ในหน้าต่างหลักจึงไม่ถึง hook นี้ ที่ถึงได้คือ panic ที่ถูกจับในโปรเซสของ Dock เอง เช่น thumbnail cache, SVG ของไอคอน, glass และตัวซ่อน taskbar test ที่ลงทะเบียน band ปลอมแล้วจับ panic ด้วย `catch_unwind` **ยืนยันว่า** band ถูกคืนให้ Explorer ทั้งที่ Dock ยังทำงานอยู่ **แก้แล้ว** ด้วย `rf_win::panic_net::catch_unwind` ซึ่งทำเครื่องหมาย thread ไว้ระหว่างที่รัน และ hook ทั้งสองข้ามการเก็บกวาดเมื่อ panic ถูกจับไว้ จุดที่ใช้ `catch_unwind` ใน rf-win และ `video_thumb_helper` เปลี่ยนมาใช้ตัวนี้ทั้งหมด panic ที่ไม่มีใครจับยังคืน band และ taskbar เหมือนเดิม (มี test) ยังไม่ได้ลองกับ Dock จริงบนหน้าจอ เพราะจะไปจอง band บนเดสก์ท็อปของผู้ใช้ และ panic ใน thread ที่ถูกรอด้วย `join` (เช่นตัวตรวจ Markdown) ยังไม่นับว่าถูกจับ แต่ตัวนั้นทำงานในหน้าต่างหลัก ไม่ใช่ใน Dock
+- [x] **15. คัดแยก alert ของ CodeQL** พบจากข้อ 12 รอบ 1.2.4 CodeQL default setup เริ่มสแกน `main` วันที่ 15 ธันวาคม 2026 และเปิด alert ไว้ 34 รายการ ทั้งหมดอยู่ใน `rf-win`
+  - `rust/cleartext-logging` 15 รายการ (`tray_wire/dump.rs` 11, `weather_location.rs` 2, `dock/startuser.rs` 1, `examples/weather_location_probe.rs` 1)
+  - `rust/access-invalid-pointer` 11 รายการ (`sysstatus/wifi.rs` 5, `signature.rs` 2, `security.rs` 2, `credentials.rs` 1, `bench.rs` 1)
+  - `rust/hard-coded-cryptographic-value` 8 รายการ ทั้งหมดอยู่ใน `sysstatus/wifi.rs`
+  - **ผล (16 ธันวาคม 2026)** ดูครบทั้ง 34 รายการแล้ว ไม่มีรายการไหนต้องแก้โค้ด จึง dismiss บน GitHub พร้อมเหตุผลทุกรายการ
+    - **used in tests (23 รายการ)** รหัสผ่านใน `wifi.rs` เป็นค่าใน test ของ `profile_xml` (`#[cfg(test)]`) ที่ `dump.rs` และ `weather_location.rs` เป็นข้อความของ `assert!` ใน test ที่ `dock/startuser.rs:207` เป็น `eprintln!` ใน `#[test]` ซึ่งพิมพ์แค่ขนาดรูปบัญชี และ `examples/weather_location_probe.rs` เป็นโปรแกรมตัวอย่างที่พิมพ์พิกัดที่เขียนไว้ในโค้ด ไม่ได้อยู่ในแอป
+    - **false positive (11 รายการ)** CodeQL เห็น pointer ที่เริ่มเป็น `null_mut()` แต่ไม่รู้ว่า Windows API เขียนค่าให้ ทุกจุดตรวจผลของ API และตรวจ null ก่อนอ่าน แล้วคืนหน่วยความจำหลังใช้ ได้แก่ `wifi.rs` 5 จุด (จำนวนรายการมาจาก header ที่ Windows เขียน และ SSID กับ phy type ถูกจำกัดไม่ให้เกินขนาด array), `credentials.rs`, `security.rs` (ACE จาก `GetAce` อ่าน mask และ SID เฉพาะชนิด allow/deny ซึ่งมี layout แบบนี้แน่นอน), `signature.rs` (`decode_alloc` คืนเฉพาะ pointer ที่ไม่เป็น null) และ `bench.rs` (`bits` มาจาก `CreateDIBSection` ที่สำเร็จ และ bitmap อยู่ใน `Self` ตลอดอายุการใช้งาน)
+    - alert ใหม่ที่ CodeQL เปิดหลังจากนี้ ให้ดูในการทบทวนแต่ละรอบ (ข้อ 12)
+  - **เกณฑ์รับงาน** แต่ละรายการถูกแก้ หรือถูก dismiss บน GitHub พร้อมเหตุผล (false positive / used in tests) ไม่ปิดทั้งหมดในครั้งเดียวโดยไม่ได้ดู
+- [ ] **16. สแกน release ที่ VirusTotal** พบจากข้อ 12 รอบ 1.2.4 `virustotal.yml` ไม่เคยรันเลย เพราะตัวที่เคยเรียกคือ `release.yml` เดิม ซึ่งถูกลบไปแล้ว ส่วน `fork-release.yml` ไม่ได้เรียก ตอนนี้ secret `VT_API_KEY` มีแล้ว (ตั้งเมื่อ 11 ธันวาคม 2026)
+  - ให้ `fork-release.yml` เรียก `./.github/workflows/virustotal.yml` พร้อม `tag` หลัง publish
+  - ลิงก์ Deployments หาไฟล์ที่ลงท้าย `win-Setup.exe` แต่ชื่อไฟล์จริงเป็น `…-win-x64-Setup.exe` จึงไปได้ไฟล์แรกแทน
+  - เมื่อสแกนจริงแล้ว ให้ใส่ประโยคเรื่องผลสแกนกลับเข้า README
+  - **เกณฑ์รับงาน** สั่งรันเองกับ `v1.2.4` แล้ว release note มีลิงก์ผลสแกนของทั้ง 4 ไฟล์
+  - **พักไว้ก่อน (16 ธันวาคม 2026)** เจ้าของโปรเจกต์ตัดสินใจยังไม่เปิดใช้การสแกน VirusTotal ให้กลับมาทำเมื่อเจ้าของโปรเจกต์ยกขึ้นมาเอง
 ## วิธีทำงาน
 
 - หนึ่งข้อต่อหนึ่ง branch (`fix/...` หรือ `feature/...`) และหนึ่ง PR ห้ามรวมการจัดรูปแบบโค้ด

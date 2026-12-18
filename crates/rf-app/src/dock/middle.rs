@@ -1321,8 +1321,8 @@ fn feel_keys(items: &[DockItem]) -> Vec<String> {
 fn item_name(item: &DockItem) -> String {
     match item {
         DockItem::App(a) => a.name.clone(),
-        DockItem::Place(Place::RecycleBin) => t!("Geri dönüşüm kutusu").to_string(),
-        DockItem::Place(Place::Downloads) => t!("İndirilenler").to_string(),
+        DockItem::Place(Place::RecycleBin) => t!("Recycle Bin #2").to_string(),
+        DockItem::Place(Place::Downloads) => t!("Downloads").to_string(),
         DockItem::Separator => String::new(),
     }
 }

@@ -263,16 +263,16 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
         // (what the one limit is held to: a picture several windows show is in memory once)
         (bytes, images) = unique_held(cx);
     }
-    let mut now = format!("{} {} · {}", images, t!("görsel"), rf_core::format::size(bytes as u64));
+    let mut now = format!("{} {} · {}", images, t!("pictures"), rf_core::format::size(bytes as u64));
     if caches > 1 && !s.thumb_cache_shared {
         // (each window has its own cache with its own share of the limit: the sum can pass it)
-        now = format!("{now} · {caches} {}", t!("önbellek toplamı"));
+        now = format!("{now} · {caches} {}", t!("caches in total"));
     }
     if let Some((files, disk_bytes)) = rf_win::thumb_disk::usage().filter(|_| s.thumb_disk_cache) {
-        now = format!("{now}. {}: {} {} · {}", t!("Diskte"), files, t!("dosya"), rf_core::format::size(disk_bytes));
+        now = format!("{now}. {}: {} {} · {}", t!("On disk"), files, t!("files"), rf_core::format::size(disk_bytes));
     }
     if let Some(c) = cx.try_global::<Registry>().and_then(|r| r.last_clear) {
-        now = format!("{now}. {}: {} {} · {}", t!("Son temizlik"), c.images, t!("görsel"), rf_core::format::size(c.bytes as u64));
+        now = format!("{now}. {}: {} {} · {}", t!("Last clear"), c.images, t!("pictures"), rf_core::format::size(c.bytes as u64));
     }
     let mut choices: Vec<u32> = thumbcache::CHOICES_MB.to_vec();
     if !choices.contains(&current) {
@@ -292,8 +292,8 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
         card(
             p,
             L::Image,
-            t!("Küçük resim önbelleği"),
-            Some(t!("Küçük resimler ve simgeler bellekte tutulur; sınır her pencerenin kendi önbelleği içindir ve aşılınca en eskiden kullanılanlar atılır. Windows'un kendi küçük resim önbelleğine dokunulmaz.")),
+            t!("Thumbnail cache"),
+            Some(t!("Thumbnails and icons are kept in memory; the limit is for each window's own cache and when it is passed the least recently used go. Windows' own thumbnail cache is left alone.")),
             select_box("thumb-limit", p, format!("{current} MB"), move |_| {
                 choices
                     .iter()
@@ -317,8 +317,8 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
         card(
             p,
             L::HardDrive,
-            t!("Küçük resimleri diske de kaydet"),
-            Some(t!("Hazırlanan küçük resimler rustyfiles'ın kendi klasörüne de yazılır; bir klasör ikinci kez açılınca ya da program yeniden başlayınca diskten okunur. Dosya değişince yeniden hazırlanır. Yalnızca hız farkı yaratır.")),
+            t!("Also keep thumbnails on disk"),
+            Some(t!("Thumbnails that are made are also written to rustyfiles' own folder; a folder opened a second time, or after a restart, reads them from there. A changed file is made again. Only speed changes.")),
             switch("thumb-disk", p, disk_on, move |_, cx| {
                 crate::settings::update(cx, |s| s.thumb_disk_cache = !disk_on);
             }),
@@ -326,8 +326,8 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
         card(
             p,
             L::HardDrive,
-            t!("Diskteki küçük resim sınırı"),
-            Some(t!("Aşılınca en eskiden kullanılan dosyalar silinir.")),
+            t!("Limit of thumbnails on disk"),
+            Some(t!("When it is passed the least recently used files are deleted.")),
             select_box("thumb-disk-limit", p, format!("{disk_current} MB"), move |_| {
                 disk_choices
                     .iter()
@@ -342,9 +342,9 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
         card(
             p,
             L::Eraser,
-            t!("Önbellekte şu an"),
+            t!("In the cache now"),
             Some(now.as_str()),
-            button("thumb-clear", p, t!("Önbelleği temizle"), |window, cx| {
+            button("thumb-clear", p, t!("Clear cache"), |window, cx| {
                 clear_all(cx);
                 window.refresh();
             }),

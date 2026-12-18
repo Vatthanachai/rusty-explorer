@@ -131,7 +131,7 @@ fn variants_from(pack: &str, packs: &[String]) -> Vec<(String, String)> {
         .filter(|p| p.as_str() == base || p.strip_prefix(base).is_some_and(|s| s.starts_with('-')))
         .map(|p| {
             let label = match p.strip_prefix(base).and_then(|s| s.strip_prefix('-')) {
-                None | Some("") => format!("{base} ({})", crate::t!("varsayılan")),
+                None | Some("") => format!("{base} ({})", crate::t!("default")),
                 Some(suffix) => {
                     let mut chars = suffix.chars();
                     match chars.next() {

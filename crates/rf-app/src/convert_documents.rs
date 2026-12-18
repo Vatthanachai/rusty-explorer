@@ -38,7 +38,7 @@ fn named(paths: &[PathBuf]) -> String {
     let name: String = if name.chars().count() > 44 { name.chars().take(43).chain(std::iter::once('…')).collect() } else { name };
     match paths.len() - 1 {
         0 => name,
-        more => t!("{name} ve {n} öğe daha").replace("{name}", &name).replace("{n}", &more.to_string()),
+        more => t!("{name} + {n} more").replace("{name}", &name).replace("{n}", &more.to_string()),
     }
 }
 
@@ -87,7 +87,7 @@ fn job(cx: &mut App, title: String, dirs: Vec<PathBuf>, work: impl FnOnce(&Arc<r
             match report.failed.first() {
                 Some((name, why)) => anyhow::bail!(
                     "{}",
-                    t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &report.failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                    t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &report.failed.len().to_string()).replace("{name}", name).replace("{why}", why)
                 ),
                 None => Ok(report.complete),
             }
@@ -105,7 +105,7 @@ fn dirs_of(sources: &[PathBuf]) -> Vec<PathBuf> {
 
 /// Document files into `format` (PDF, DOCX, or text from a DOCX / EPUB / ODT), each beside itself, one after another.
 pub fn convert_documents(cx: &mut App, sources: Vec<PathBuf>, format: DocFormat) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.label());
     let dirs = dirs_of(&sources);
     job(cx, title, dirs, move |t| {
         let mut report = Report::new();
@@ -138,20 +138,21 @@ pub fn convert_documents(cx: &mut App, sources: Vec<PathBuf>, format: DocFormat)
 
 /// Pictures into a PDF: one file with a page a picture (`one_file`), or a PDF a picture.
 pub fn convert_pictures_to_pdf(cx: &mut App, sources: Vec<PathBuf>, options: PictureOptions, one_file: bool) {
-    let title = format!("{} {} → PDF", t!("Dönüştürülüyor:"), named(&sources));
+    let title = format!("{} {} → PDF", t!("Converting:"), named(&sources));
     let dirs = dirs_of(&sources);
     job(cx, title, dirs, move |t| {
         let mut report = Report::new();
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
         if one_file {
-            match rf_win::convert_documents::pictures_to_pdf(&sources, &options, &t.cancel, &progress) {
+            // (decoded in a helper process, as every picture the converter reads: see convert_picture_helper)
+            match crate::convert_picture_helper::pictures_to_pdf(&sources, &options, &t.cancel, &progress) {
                 Ok(Some(made)) => {
                     for (path, why) in &made.skipped {
                         log::warn!("convert to PDF: {}: {why}", path.display());
                     }
                     if let Some((path, why)) = made.skipped.first() {
                         report.notes.push(
-                            t!("{n} resim okunamadı ve PDF'e girmedi. İlki: {name}: {why}").replace("{n}", &made.skipped.len().to_string()).replace("{name}", &rf_core::history::display_name(path)).replace("{why}", why),
+                            t!("{n} picture(s) could not be read and are not in the PDF. The first: {name}: {why}").replace("{n}", &made.skipped.len().to_string()).replace("{name}", &rf_core::history::display_name(path)).replace("{why}", why),
                         );
                     }
                 }
@@ -159,7 +160,7 @@ pub fn convert_pictures_to_pdf(cx: &mut App, sources: Vec<PathBuf>, options: Pic
                 Err(e) => report.failed.push((named(&sources), format!("{e:#}"))),
             }
         } else {
-            let outcomes = rf_win::convert_documents::pictures_to_pdfs(&sources, &options, &t.cancel, &progress);
+            let outcomes = crate::convert_picture_helper::pictures_to_pdfs(&sources, &options, &t.cancel, &progress);
             report.complete = outcomes.len() == sources.len();
             for o in outcomes {
                 if let Err(e) = o.result {
@@ -174,12 +175,13 @@ pub fn convert_pictures_to_pdf(cx: &mut App, sources: Vec<PathBuf>, options: Pic
 
 /// The pages of PDFs as pictures, one file a page, next to each PDF.
 pub fn convert_pdf_pages(cx: &mut App, sources: Vec<PathBuf>, format: PictureFormat, options: PictureOptions, dpi: u32) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.label());
     let dirs = dirs_of(&sources);
     job(cx, title, dirs, move |t| {
         let mut report = Report::new();
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
-        let outcomes = rf_win::convert_documents::pdf_pages(&sources, format, &options, dpi, &t.cancel, &progress);
+        // each PDF opened and drawn in a helper process: Windows' PDF engine, which a broken file can crash, ends that process only
+        let outcomes = crate::convert_picture_helper::pdf_pages(&sources, format, &options, dpi, &t.cancel, &progress);
         report.complete = outcomes.len() == sources.len() && !t.cancel.load(Ordering::Relaxed);
         for o in outcomes {
             if let Err(e) = o.result {
@@ -198,13 +200,13 @@ pub fn pdf_pages_options_dialog(items: Vec<PathBuf>, format: PictureFormat, wind
     let quality = std::rc::Rc::new(std::cell::Cell::new(3usize));
     let key = format!("pdfpages:{}", format.label());
     let (check, keep, reset) = crate::convert_defaults::prepare(cx, &key, &[&dpi, &quality]);
-    let mut choices = vec![Choice { label: t!("Çözünürlük").into(), options: DPIS.iter().map(|d| SharedString::from(format!("{d} dpi"))).collect(), selected: dpi.clone() }];
+    let mut choices = vec![Choice { label: t!("Resolution").into(), options: DPIS.iter().map(|d| SharedString::from(format!("{d} dpi"))).collect(), selected: dpi.clone() }];
     if format.lossy() {
-        choices.push(Choice { label: t!("Kalite").into(), options: QUALITIES.iter().map(|q| SharedString::from(q.to_string())).collect(), selected: quality.clone() });
+        choices.push(Choice { label: t!("Quality").into(), options: QUALITIES.iter().map(|q| SharedString::from(q.to_string())).collect(), selected: quality.clone() });
     }
-    let title = t!("{format} biçimine dönüştür").replace("{format}", format.label());
-    let message = format!("{}: {}", t!("Seçili"), crate::i18n::items(items.len()));
-    let go = Button::new(t!("Dönüştür"), Kind::Primary, move |_, _, cx| {
+    let title = t!("Convert to {format}").replace("{format}", format.label());
+    let message = format!("{}: {}", t!("Selected"), crate::i18n::items(items.len()));
+    let go = Button::new(t!("Convert"), Kind::Primary, move |_, _, cx| {
         if keep.get() {
             crate::convert_defaults::save(cx, &key, &[&dpi, &quality]);
         }
@@ -212,7 +214,7 @@ pub fn pdf_pages_options_dialog(items: Vec<PathBuf>, format: PictureFormat, wind
         convert_pdf_pages(cx, items.clone(), format, options, dpi);
         Ok(())
     });
-    let cancel = Button::new(t!("İptal"), Kind::Normal, |_, _, _| Ok(()));
+    let cancel = Button::new(t!("Cancel"), Kind::Normal, |_, _, _| Ok(()));
     crate::prompt::show_with_checks(title, Some(message), choices, vec![check], vec![go, cancel], reset, window, cx);
 }
 
@@ -237,10 +239,10 @@ pub fn pictures_pdf_options_dialog(items: Vec<PathBuf>, one_file: bool, window: 
     use crate::prompt::{Button, Choice, Kind};
     let quality = std::rc::Rc::new(std::cell::Cell::new(3usize));
     let (check, keep, reset) = crate::convert_defaults::prepare(cx, "picturespdf", &[&quality]);
-    let choices = vec![Choice { label: t!("Kalite").into(), options: QUALITIES.iter().map(|q| SharedString::from(q.to_string())).collect(), selected: quality.clone() }];
-    let title = t!("{format} biçimine dönüştür").replace("{format}", "PDF");
-    let message = format!("{}: {}", t!("Seçili"), crate::i18n::items(items.len()));
-    let go = Button::new(t!("Dönüştür"), Kind::Primary, move |_, _, cx| {
+    let choices = vec![Choice { label: t!("Quality").into(), options: QUALITIES.iter().map(|q| SharedString::from(q.to_string())).collect(), selected: quality.clone() }];
+    let title = t!("Convert to {format}").replace("{format}", "PDF");
+    let message = format!("{}: {}", t!("Selected"), crate::i18n::items(items.len()));
+    let go = Button::new(t!("Convert"), Kind::Primary, move |_, _, cx| {
         if keep.get() {
             crate::convert_defaults::save(cx, "picturespdf", &[&quality]);
         }
@@ -248,7 +250,7 @@ pub fn pictures_pdf_options_dialog(items: Vec<PathBuf>, one_file: bool, window: 
         convert_pictures_to_pdf(cx, items.clone(), options, one_file);
         Ok(())
     });
-    let cancel = Button::new(t!("İptal"), Kind::Normal, |_, _, _| Ok(()));
+    let cancel = Button::new(t!("Cancel"), Kind::Normal, |_, _, _| Ok(()));
     crate::prompt::show_with_checks(title, Some(message), choices, vec![check], vec![go, cancel], reset, window, cx);
 }
 

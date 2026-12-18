@@ -12,9 +12,21 @@ log.workspace = true
 parking_lot.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-chrono.workspace = true
+jiff.workspace = true
 regex.workspace = true
 encoding_rs = "0.8"
 chardetng = "0.1"
 memchr = "2"
 unicode-normalization = "0.1"
+
+[target.'cfg(windows)'.dependencies]
+# the local time's offset from Windows' own time-zone rules (localtime.rs)
+windows = { workspace = true, features = ["Win32_System_Time", "Win32_Foundation"] }
+
+[target.'cfg(not(windows))'.dependencies]
+# the local time zone off Windows: TZ, else /etc/localtime, from the system's zoneinfo
+jiff = { workspace = true, features = ["tz-system", "tzdb-zoneinfo"] }
+
+[dev-dependencies]
+# IANA zones to check Windows' rules against (tests only: the program itself never reads them)
+jiff = { workspace = true, features = ["tzdb-bundle-always"] }

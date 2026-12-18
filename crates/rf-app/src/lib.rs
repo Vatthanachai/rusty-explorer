@@ -10,6 +10,7 @@ mod convert_defaults;
 mod convert_ring;
 mod convert_table;
 mod convert_doc_helper;
+mod convert_picture_helper;
 mod convert_video;
 mod convert_video_helper;
 mod convert_documents;
@@ -68,6 +69,8 @@ pub mod look;
 mod image_cache;
 pub mod video_thumb;
 mod video_thumb_helper;
+mod look_proc;
+mod look_proc_helper;
 mod installer;
 mod open_rules_page;
 mod ops;
@@ -199,7 +202,7 @@ pub(crate) fn install_panic_log() {
             let bt = std::backtrace::Backtrace::force_capture();
             let line = format!(
                 "[{}] {info}\n{bt}\n\n",
-                chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
+                rf_core::localtime::local(rf_core::localtime::now_ms()).map(|t| t.strftime("%Y-%m-%d %H:%M:%S").to_string()).unwrap_or_default()
             );
             use std::io::Write;
             if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(dir.join("crash.log")) {
@@ -724,6 +727,11 @@ pub fn main() {
     if video_thumb_helper::is_arg(std::env::args().nth(1).as_deref()) {
         std::process::exit(video_thumb_helper::run());
     }
+    // `--look-helper`: the process that runs Windows' own file readers (the PDF engine) for the file manager, nothing else (see
+    // look_proc): no window, no settings, no logging; it talks on stdin and stdout and ends with them
+    if look_proc_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        std::process::exit(look_proc_helper::run());
+    }
     // `--audio-helper <file> ...`: one audio file converted in a process of its own, nothing else (see convert_audio)
     if convert_audio::is_arg(std::env::args().nth(1).as_deref()) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
@@ -753,6 +761,12 @@ pub fn main() {
     if convert_doc_helper::is_arg(std::env::args().nth(1).as_deref()) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(convert_doc_helper::run(&rest));
+    }
+    // `--picture-helper <work> <format> <dpi> <options>`: pictures or PDF pages converted in a process of its own, the files on stdin
+    // (see convert_picture_helper)
+    if convert_picture_helper::is_arg(std::env::args().nth(1).as_deref()) {
+        let rest: Vec<String> = std::env::args().skip(2).collect();
+        std::process::exit(convert_picture_helper::run(&rest));
     }
     // `--shell-probe`: what the shell host finds, windowless and read-only, before anything else is done (see shell::probe)
     if std::env::args().nth(1).as_deref() == Some(shell::probe::ARG) {
@@ -1073,7 +1087,7 @@ pub fn main() {
                 crate::i18n::set(settings::Settings::load().language);
                 rf_win::single_instance::notice(
                     "Rusty Explorer",
-                    t!("rustyfiles zaten yönetici olarak çalışıyor ve normal açılan bir rustyfiles ona ulaşamıyor. O pencereyi kullanın ya da onu kapatıp rustyfiles'ı yeniden açın."),
+                    t!("rustyfiles is already running as administrator, and a normal launch can't reach it. Use that window, or close it and open rustyfiles again."),
                 );
             }
             return;

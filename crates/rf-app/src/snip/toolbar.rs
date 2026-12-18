@@ -19,7 +19,7 @@ use crate::t;
 
 /// The buttons, in order: the mode, its icon, its name.
 fn modes() -> [(Mode, L, &'static str); 3] {
-    [(Mode::Region, L::Crop, t!("Bölge")), (Mode::Window, L::AppWindow, t!("Pencere")), (Mode::Screen, L::Monitor, t!("Tam ekran"))]
+    [(Mode::Region, L::Crop, t!("Region")), (Mode::Window, L::AppWindow, t!("Window")), (Mode::Screen, L::Monitor, t!("Full screen"))]
 }
 
 pub struct ToolbarView {
@@ -100,7 +100,7 @@ impl Render for ToolbarView {
                 .cursor_pointer()
                 .hover(move |s| s.bg(hover))
                 .active(move |s| s.bg(pressed))
-                .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Kapat")).build(w, cx))
+                .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Close")).build(w, cx))
                 .child(Icon::new(L::X).size(px(16.)))
                 .on_click(cx.listener(|_, _, _, cx| cx.defer(super::cancel))),
         )

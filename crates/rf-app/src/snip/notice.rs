@@ -40,11 +40,11 @@ pub struct NoticeView {
 /// The first line.
 fn headline_text(h: Headline) -> &'static str {
     match h {
-        Headline::Copied => t!("Panoya kopyalandı"),
-        Headline::CopiedAndSaved => t!("Panoya kopyalandı ve kaydedildi"),
-        Headline::SavedOnly => t!("Kaydedildi"),
-        Headline::NotCopied => t!("Panoya kopyalanamadı"),
-        Headline::Failed => t!("Alıntı alınamadı"),
+        Headline::Copied => t!("Copied to the clipboard"),
+        Headline::CopiedAndSaved => t!("Copied to the clipboard and saved"),
+        Headline::SavedOnly => t!("Saved #2"),
+        Headline::NotCopied => t!("Couldn't copy to the clipboard"),
+        Headline::Failed => t!("The snip could not be taken"),
     }
 }
 
@@ -52,9 +52,9 @@ fn headline_text(h: Headline) -> &'static str {
 fn text_headline(t: &TextRead) -> Option<&'static str> {
     match t {
         TextRead::Reading => None,
-        TextRead::Copied { .. } => Some(t!("Metin panoya kopyalandı")),
-        TextRead::Empty => Some(t!("Alıntıda metin bulunamadı")),
-        TextRead::NoLanguage | TextRead::Failed => Some(t!("Metin okunamadı")),
+        TextRead::Copied { .. } => Some(t!("Text copied to the clipboard")),
+        TextRead::Empty => Some(t!("No text found in the snip")),
+        TextRead::NoLanguage | TextRead::Failed => Some(t!("The text could not be read")),
     }
 }
 
@@ -62,17 +62,17 @@ fn text_headline(t: &TextRead) -> Option<&'static str> {
 /// the picture.
 fn subtitle(o: &Outcome, saving: bool, text: Option<&TextRead>) -> String {
     if saving {
-        return t!("Kaydediliyor…").to_string();
+        return t!("Saving…").to_string();
     }
     match text {
-        Some(TextRead::Reading) => return t!("Metin okunuyor…").to_string(),
+        Some(TextRead::Reading) => return t!("Reading the text…").to_string(),
         Some(TextRead::Copied { first_line }) => return first_line.clone(),
-        Some(TextRead::NoLanguage) => return t!("Windows'ta OCR dili yüklü değil").to_string(),
+        Some(TextRead::NoLanguage) => return t!("No OCR language is installed in Windows").to_string(),
         _ => {}
     }
     match (&o.saved, o.size) {
         (Some(Ok(path)), _) => path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-        (Some(Err(_)), _) => t!("Dosya kaydedilemedi").to_string(),
+        (Some(Err(_)), _) => t!("The file could not be saved").to_string(),
         (None, Some((w, h))) => plan::size_text(w as i32, h as i32),
         (None, None) => String::new(),
     }
@@ -268,7 +268,7 @@ impl Render for NoticeView {
                         .hover(move |s| s.bg(hover))
                         .active(move |s| s.bg(pressed))
                         .text_size(px(13.))
-                        .child(t!("Metni kopyala"))
+                        .child(t!("Copy text"))
                         .on_click(cx.listener(|this, _, _, cx| this.copy_text(cx))),
                 )
             })
@@ -286,7 +286,7 @@ impl Render for NoticeView {
                         .hover(move |s| s.bg(hover))
                         .active(move |s| s.bg(pressed))
                         .text_size(px(13.))
-                        .child(t!("Kaydet"))
+                        .child(t!("Save"))
                         .on_click(cx.listener(|this, _, _, cx| this.save(cx))),
                 )
             })

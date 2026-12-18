@@ -329,7 +329,7 @@ impl CalView {
             .focus_visible(move |s| s.border_color(ring))
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(pressed))
-            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Bugüne dön")).build(w, cx))
+            .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Go to today")).build(w, cx))
             .child(calendar::month_title(self.model.chosen.year, self.model.chosen.month, lang))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.model.go_today();
@@ -342,13 +342,13 @@ impl CalView {
             .gap(px(4.))
             .child(title)
             .child(
-                panel_parts::round_button("cal-prev", L::ChevronLeft, 32.0, look, Some(&prev_focus), Some(t!("Önceki ay")), prev_ok).on_click(cx.listener(|this, _, _, cx| {
+                panel_parts::round_button("cal-prev", L::ChevronLeft, 32.0, look, Some(&prev_focus), Some(t!("Previous month")), prev_ok).on_click(cx.listener(|this, _, _, cx| {
                     this.model.step_month(-1);
                     cx.notify();
                 })),
             )
             .child(
-                panel_parts::round_button("cal-next", L::ChevronRight, 32.0, look, Some(&next_focus), Some(t!("Sonraki ay")), next_ok).on_click(cx.listener(|this, _, _, cx| {
+                panel_parts::round_button("cal-next", L::ChevronRight, 32.0, look, Some(&next_focus), Some(t!("Next month")), next_ok).on_click(cx.listener(|this, _, _, cx| {
                     this.model.step_month(1);
                     cx.notify();
                 })),
@@ -369,7 +369,7 @@ impl CalView {
         let marked: std::collections::HashSet<Date> = match (grid.first().and_then(|r| r.first()), grid.last().and_then(|r| r.last())) {
             (Some(a), Some(b)) if super::cal_feed::has_feed() => super::cal_feed::events(a.date, b.date)
                 .into_iter()
-                .filter_map(|o| Date::new(chrono::Datelike::year(&o.day), chrono::Datelike::month(&o.day) as u8, chrono::Datelike::day(&o.day) as u8))
+                .filter_map(|o| Date::new(i32::from(o.day.year()), o.day.month() as u8, o.day.day() as u8))
                 .collect(),
             _ => Default::default(),
         };
@@ -444,10 +444,10 @@ impl CalView {
         let day = super::cal_feed::events(self.model.chosen, self.model.chosen);
         let mut col = v_flex().h(px(AGENDA_H)).flex_shrink_0().overflow_hidden();
         if day.is_empty() {
-            col = col.child(div().h(px(AGENDA_LINE_H)).flex().items_center().text_color(secondary).child(t!("Etkinlik yok")));
+            col = col.child(div().h(px(AGENDA_LINE_H)).flex().items_center().text_color(secondary).child(t!("No events")));
         }
         for o in day.iter().take(AGENDA_LINES) {
-            let when = o.time.map_or_else(|| t!("Tüm gün").to_string(), |t| t.format("%H:%M").to_string());
+            let when = o.time.map_or_else(|| t!("All day").to_string(), |t| t.strftime("%H:%M").to_string());
             col = col.child(
                 h_flex()
                     .h(px(AGENDA_LINE_H))
@@ -461,7 +461,7 @@ impl CalView {
             );
         }
         if day.len() > AGENDA_LINES {
-            col = col.child(div().h(px(AGENDA_LINE_H)).flex().items_center().text_color(secondary).child(t!("+{n} daha").replace("{n}", &(day.len() - AGENDA_LINES).to_string())));
+            col = col.child(div().h(px(AGENDA_LINE_H)).flex().items_center().text_color(secondary).child(t!("+{n} more").replace("{n}", &(day.len() - AGENDA_LINES).to_string())));
         }
         Some(col.into_any_element())
     }
@@ -487,7 +487,7 @@ impl CalView {
             .focus_visible(move |s| s.border_color(ring))
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(pressed))
-            .child(div().flex_1().min_w_0().truncate().child(t!("Tarih ve saat ayarları")))
+            .child(div().flex_1().min_w_0().truncate().child(t!("Date and time settings")))
             .child(Icon::new(L::ExternalLink).size(px(14.)).text_color(secondary))
             .on_click(cx.listener(|this, _, _, cx| this.open_settings(cx)))
             .into_any_element()

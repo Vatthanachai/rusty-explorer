@@ -269,17 +269,17 @@ impl Render for EjectView {
 
         let mut body = v_flex().size_full().p(px(PAD)).opacity(frame.opacity).mt(px(frame.drop_px));
         if list.is_empty() {
-            body = body.child(div().h(px(EMPTY_H)).flex().items_center().justify_center().text_color(secondary).child(t!("Çıkarılabilecek aygıt yok")));
+            body = body.child(div().h(px(EMPTY_H)).flex().items_center().justify_center().text_color(secondary).child(t!("Nothing to remove")));
         }
         for (letter, label) in list {
             let is_busy = busy == Some(letter);
             let is_failed = failed == Some(letter);
             let under = if is_busy {
-                t!("Çıkarılıyor…")
+                t!("Removing…")
             } else if is_failed {
-                t!("Kullanımda: açık dosyaları kapatıp yeniden deneyin")
+                t!("In use: close the open files and try again")
             } else {
-                t!("Çıkarılabilir sürücü")
+                t!("Removable drive")
             };
             let button = div()
                 .id(("eject", letter as usize))
@@ -291,7 +291,7 @@ impl Render for EjectView {
                 .bg(field)
                 .when(busy.is_none(), |d| d.cursor_pointer().hover(move |s| s.bg(hover)).active(move |s| s.bg(pressed)))
                 .when(busy.is_some(), |d| d.opacity(0.5))
-                .child(t!("Güvenle çıkar"))
+                .child(t!("Eject"))
                 .on_click(cx.listener(move |this, _, _, cx| this.eject(letter, cx)));
             body = body.child(
                 h_flex()

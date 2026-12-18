@@ -11,6 +11,22 @@ use crate::look::viewer::{Prepared, Probe, Viewer};
 
 const EXTENSIONS: &[&str] = &["ttf", "otf", "ttc", "otc"];
 const SIZES: &[f32] = &[12.0, 18.0, 24.0, 36.0, 48.0, 72.0];
+/// The size of the alphabet line.
+const ALPHABET_SIZE: f32 = 28.0;
+const ALPHABET: &str = "AaBbCcÇçDdEeFfGgĞğHhIıİiJjKkLlMmNnOoÖöPpRrSsŞşTtUuÜüVvYyZz 0123456789";
+const PANGRAM: &str = "Pijamalı hasta yağız şoföre çabucak güvendi. The quick brown fox jumps over the lazy dog.";
+/// What the viewer draws in the font, for the look helper's check (`look_proc::font_check`).
+pub(crate) const SAMPLES: &[&str] = &[ALPHABET, PANGRAM];
+
+/// Whether the viewer takes a file of this (lowercase) extension.
+pub(crate) fn handles_ext(ext: &str) -> bool {
+    EXTENSIONS.contains(&ext)
+}
+
+/// The sizes the helper checks the font at: the viewer's, on a screen at 100% and at 200%.
+pub(crate) fn probe_sizes() -> Vec<f32> {
+    SIZES.iter().chain([&ALPHABET_SIZE]).flat_map(|s| [*s, s * 2.0]).collect()
+}
 
 #[derive(Default)]
 pub struct FontViewer {
@@ -32,24 +48,23 @@ struct FontInfo {
 
 /// Family and style names (English where the font has several), and the glyph count.
 fn read_info(data: &[u8]) -> Option<FontInfo> {
-    // ttf-parser 0.25 walks the table directory with a 16-bit index that it steps past the last entry (`LazyArrayIter16`,
-    // "TODO: check"): a font that says it has 65 535 tables, and is long enough to hold them (a 1 MB font is), panicked in a
-    // debug build (the fuzz test below). No real font has more than a few dozen tables.
-    let font = if data.starts_with(b"ttcf") { u32::from_be_bytes(data.get(12..16)?.try_into().ok()?) as usize } else { 0 };
-    if data.get(font + 4..font + 6)? == [0xFF, 0xFF] {
-        return None;
-    }
-    let face = ttf_parser::Face::parse(data, 0).ok()?;
-    let name = |ids: &[u16]| {
+    // skrifa, not ttf-parser: ttf-parser is no longer maintained (RUSTSEC-2026-0192, plan item 13), and it panicked on a font
+    // that says it has 65 535 tables, which needed a check of our own here (the fuzz test below). skrifa checks every offset.
+    use skrifa::string::StringId;
+    use skrifa::MetadataProvider;
+    let font = skrifa::FontRef::from_index(data, 0).ok()?;
+    let name = |ids: &[StringId]| {
         for id in ids {
             let mut fallback = None;
-            for n in face.names().into_iter().filter(|n| n.name_id == *id) {
-                if let Some(s) = n.to_string() {
-                    if n.language_id == 0x0409 {
-                        return Some(s);
-                    }
-                    fallback.get_or_insert(s);
+            for n in font.localized_strings(*id) {
+                let s: String = n.chars().collect();
+                if s.is_empty() {
+                    continue;
                 }
+                if n.language() == Some("en-US") {
+                    return Some(s);
+                }
+                fallback.get_or_insert(s);
             }
             if fallback.is_some() {
                 return fallback;
@@ -57,9 +72,10 @@ fn read_info(data: &[u8]) -> Option<FontInfo> {
         }
         None
     };
-    let family = name(&[ttf_parser::name_id::TYPOGRAPHIC_FAMILY, ttf_parser::name_id::FAMILY])?;
-    let style = name(&[ttf_parser::name_id::TYPOGRAPHIC_SUBFAMILY, ttf_parser::name_id::SUBFAMILY]).unwrap_or_default();
-    Some(FontInfo { family: family.into(), style, glyphs: face.number_of_glyphs() })
+    let family = name(&[StringId::TYPOGRAPHIC_FAMILY_NAME, StringId::FAMILY_NAME])?;
+    let style = name(&[StringId::TYPOGRAPHIC_SUBFAMILY_NAME, StringId::SUBFAMILY_NAME]).unwrap_or_default();
+    let glyphs = font.metrics(skrifa::instance::Size::unscaled(), skrifa::instance::LocationRef::default()).glyph_count;
+    Some(FontInfo { family: family.into(), style, glyphs })
 }
 
 impl Viewer for FontViewer {
@@ -70,14 +86,23 @@ impl Viewer for FontViewer {
         -4
     }
     fn can_handle(&self, f: &Probe) -> bool {
-        f.is_file() && EXTENSIONS.contains(&f.ext.as_str())
+        f.is_file() && handles_ext(&f.ext)
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
         let path = f.path.clone();
         self.view = Some(cx.new(|cx| {
             let task = cx.background_spawn(async move {
                 let data = super::read_whole(&path)?;
-                let info = read_info(&data).ok_or_else(|| crate::t!("Yazı tipi okunamadı").to_string())?;
+                let info = read_info(&data).ok_or_else(|| crate::t!("Couldn't read the font").to_string())?;
+                // DirectWrite (Windows' font reader, not our code) loads and draws the font in the look helper first: a font that
+                // makes it crash or hang ends the helper, not DirectLook (hardening plan, item 3)
+                match crate::look_proc::font_check(&path, &data) {
+                    crate::look_proc::FontCheck::Passed | crate::look_proc::FontCheck::NoHelper => {}
+                    crate::look_proc::FontCheck::Unreadable => return Err(crate::t!("Couldn't read the font").to_string()),
+                    crate::look_proc::FontCheck::Refused => {
+                        return Err(crate::t!("Windows' font reader stopped on this file; it may be damaged.").to_string());
+                    }
+                }
                 Ok::<_, String>((data, info))
             });
             cx.spawn(async move |this, cx| {
@@ -106,7 +131,7 @@ impl Render for FontView {
         let info = match &self.info {
             Some(Ok(info)) => info,
             Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
-            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Açılıyor…")).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(crate::t!("Opening…")).into_any_element(),
         };
         let mut col = v_flex()
             .gap_3()
@@ -114,13 +139,13 @@ impl Render for FontView {
                 v_flex()
                     .gap_1()
                     .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).child(info.family.clone()))
-                    .child(div().text_sm().text_color(p.text_secondary).child(format!("{} · {} {}", info.style, info.glyphs, crate::t!("glif")))),
+                    .child(div().text_sm().text_color(p.text_secondary).child(format!("{} · {} {}", info.style, info.glyphs, crate::t!("glyphs")))),
             )
             .child(
                 div()
                     .font_family(info.family.clone())
-                    .text_size(px(28.))
-                    .child("AaBbCcÇçDdEeFfGgĞğHhIıİiJjKkLlMmNnOoÖöPpRrSsŞşTtUuÜüVvYyZz 0123456789"),
+                    .text_size(px(ALPHABET_SIZE))
+                    .child(ALPHABET),
             );
         for size in SIZES {
             col = col.child(
@@ -135,7 +160,7 @@ impl Render for FontView {
                             .text_size(px(*size))
                             .whitespace_nowrap()
                             .overflow_hidden()
-                            .child("Pijamalı hasta yağız şoföre çabucak güvendi. The quick brown fox jumps over the lazy dog."),
+                            .child(PANGRAM),
                     ),
             );
         }

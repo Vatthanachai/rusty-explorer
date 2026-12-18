@@ -650,7 +650,7 @@ impl Render for PreviewView {
             let [x, y, w, h] = b.card;
             let live = matches!(self.pictures.get(i), Some(Picture::Live(_)));
             let hot = self.hover == Some(i);
-            let title: SharedString = if card.title.trim().is_empty() { crate::t!("(adsız)").into() } else { card.title.clone().into() };
+            let title: SharedString = if card.title.trim().is_empty() { crate::t!("(untitled)").into() } else { card.title.clone().into() };
             let win = card.win;
             // the picture box: DWM draws the live window in it, on the glass; a window with no live picture shows the app's large icon
             // on a tile of its own

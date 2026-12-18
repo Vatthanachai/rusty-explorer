@@ -422,18 +422,18 @@ impl SwitcherView {
             .map(|row| match row {
                 CardMenuRow::MoveToMonitor { number, primary, current } => {
                     let me2 = me.clone();
-                    let label = t!("{n}. ekrana taşı").replace("{n}", &number.to_string());
+                    let label = t!("Move to Display {n}").replace("{n}", &number.to_string());
                     let item = Item::action(label, MenuIcon::Lucide(L::Monitor), move |_, cx| {
                         let _ = me2.update(cx, |this, cx| this.move_window_to_monitor(hwnd, number, cx));
                     })
                     .checked(current)
                     .enabled(!current);
-                    if primary { item.hint(t!("Ana ekran")) } else { item }
+                    if primary { item.hint(t!("Primary")) } else { item }
                 }
                 CardMenuRow::Separator => Item::Separator,
                 CardMenuRow::CloseWindow => {
                     let me2 = me.clone();
-                    Item::action(t!("Pencereyi kapat"), MenuIcon::Lucide(L::X), move |_, cx| {
+                    Item::action(t!("Close window"), MenuIcon::Lucide(L::X), move |_, cx| {
                         let _ = me2.update(cx, |this, cx| this.close_hwnd(hwnd, cx));
                     })
                 }
@@ -553,7 +553,7 @@ impl Render for SwitcherView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(div().text_color(theme.text_secondary).child(t!("Açık pencere yok")))
+                .child(div().text_color(theme.text_secondary).child(t!("No open windows")))
                 .into_any_element();
         }
 
@@ -566,7 +566,7 @@ impl Render for SwitcherView {
             let live = matches!(self.pictures.get(i), Some(Some(Picture::Live(_))));
             let icon_side = self.layout.small_icon();
             let big = self.layout.large_icon();
-            let title: SharedString = if item.title.trim().is_empty() { t!("(adsız)").into() } else { item.title.clone().into() };
+            let title: SharedString = if item.title.trim().is_empty() { t!("(untitled)").into() } else { item.title.clone().into() };
             let picture_box = div()
                 .absolute()
                 .left(lg(pic.left - card.left))

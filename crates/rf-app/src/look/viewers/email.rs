@@ -53,7 +53,7 @@ fn load(path: &std::path::Path) -> (Result<Mail, String>, Option<String>) {
     use std::io::Read;
     let mut buf = Vec::new();
     let mail = match std::fs::File::open(path).and_then(|file| file.take(READ_MAX).read_to_end(&mut buf)) {
-        Ok(_) => parse(&buf).ok_or_else(|| t!("E-posta okunamadı").to_string()),
+        Ok(_) => parse(&buf).ok_or_else(|| t!("Couldn't read the e-mail").to_string()),
         Err(e) => Err(e.to_string()),
     };
     // (up to 2 MB, as the Markdown view reads)
@@ -181,7 +181,7 @@ impl Render for EmailView {
         let m = match &self.mail {
             Some(Ok(m)) => m,
             Some(Err(e)) => return div().size_full().p_4().text_color(p.danger).child(e.clone()).into_any_element(),
-            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(t!("Açılıyor…")).into_any_element(),
+            None => return div().size_full().p_6().text_sm().text_color(p.text_secondary).child(t!("Opening…")).into_any_element(),
         };
         // the subject, the addresses and the text can be selected and copied (an address to write to, a line to quote)
         let selectable = |id: &'static str, text: String| SelectableText::new(id, text);
@@ -200,15 +200,15 @@ impl Render for EmailView {
             .border_b_1()
             .border_color(p.divider)
             .child(div().text_xl().font_weight(FontWeight::SEMIBOLD).text_color(p.text).child(if m.subject.is_empty() {
-                t!("(konu yok)").into_any_element()
+                t!("(no subject)").into_any_element()
             } else {
                 selectable("dl-email-subject", m.subject.clone()).into_any_element()
             }))
             .child(div().h(px(4.)))
-            .child(field("dl-email-from", t!("Kimden"), &m.from))
-            .child(field("dl-email-to", t!("Kime"), &m.to));
+            .child(field("dl-email-from", t!("From"), &m.from))
+            .child(field("dl-email-to", t!("To"), &m.to));
         if !m.date.is_empty() {
-            head = head.child(field("dl-email-date", t!("Tarih"), &m.date));
+            head = head.child(field("dl-email-date", t!("Date"), &m.date));
         }
         if !m.attachments.is_empty() {
             let mut chips = h_flex().gap_2().flex_wrap().pt_2();
@@ -252,7 +252,7 @@ impl Render for EmailView {
                             div()
                                 .pt_4()
                                 .text_color(p.text_tertiary)
-                                .child(format!("{} {}", rf_core::format::size(self.text.1 as u64), t!("daha var; tamamını okumak için iletiyi bir e-posta programında açın"))),
+                                .child(format!("{} {}", rf_core::format::size(self.text.1 as u64), t!("more; open the message in a mail program to read all of it"))),
                         )
                     }),
             )

@@ -266,11 +266,11 @@ impl DupesView {
         let mut items = Vec::new();
         {
             let path = path.clone();
-            items.push(Item::action(t!("Aç"), MenuIcon::Lucide(L::SquareArrowOutUpRight), move |_, cx| crate::folder_view::open_in_background(path.clone(), cx)));
+            items.push(Item::action(t!("Open"), MenuIcon::Lucide(L::SquareArrowOutUpRight), move |_, cx| crate::folder_view::open_in_background(path.clone(), cx)));
         }
         {
             let (me, path) = (me.clone(), path.clone());
-            items.push(Item::action(t!("Klasörde göster"), MenuIcon::Lucide(L::FolderSearch), move |_, cx| {
+            items.push(Item::action(t!("Show in folder"), MenuIcon::Lucide(L::FolderSearch), move |_, cx| {
                 let _ = me.update(cx, |_, cx| cx.emit(DiskEvent::ShowInFolder(path.clone())));
             }));
         }
@@ -356,7 +356,7 @@ impl Render for DupesView {
                     .child(div().text_xs().text_color(p.text_tertiary).child(folder.to_string_lossy().into_owned()))
                     .child(div().w(px(320.)).h(px(4.)).rounded_full().bg(p.pressed).child(div().h_full().rounded_full().bg(p.accent).w(px(320. * frac))))
                     .child(div().text_sm().text_color(p.text_secondary).child(detail))
-                    .child(btn("dup-cancel", &p, t!("İptal"), false, true).on_click(cx.listener(|v, _, _, cx| v.cancel(cx))))
+                    .child(btn("dup-cancel", &p, t!("Cancel"), false, true).on_click(cx.listener(|v, _, _, cx| v.cancel(cx))))
                     .into_any_element()
             }
             State::Done { .. } => self.render_done(&p, cx).into_any_element(),

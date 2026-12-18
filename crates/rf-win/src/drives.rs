@@ -36,10 +36,10 @@ impl Drive {
     pub fn display_name(&self) -> String {
         let label = if self.label.is_empty() {
             match self.kind {
-                DriveKind::Removable => "USB Sürücü",
-                DriveKind::Network => "Ağ Sürücüsü",
-                DriveKind::Optical => "DVD Sürücü",
-                _ => "Yerel Disk",
+                DriveKind::Removable => crate::tr::tr("USB Drive"),
+                DriveKind::Network => crate::tr::tr("Network Drive"),
+                DriveKind::Optical => crate::tr::tr("DVD Drive"),
+                _ => crate::tr::tr("Local Disk"),
             }
             .to_string()
         } else {

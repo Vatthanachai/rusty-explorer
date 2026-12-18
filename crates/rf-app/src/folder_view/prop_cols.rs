@@ -744,7 +744,7 @@ impl FolderView {
                 } else {
                     self.props.group = None;
                 }
-                self.props.notice = Some((t!("Bir özellik işleyicisi yanıt vermedi, sıralama yapılamadı").into(), Instant::now()));
+                self.props.notice = Some((t!("A property handler did not answer, so the list could not be sorted").into(), Instant::now()));
                 self.props_notice_timer(cx);
             }
             JobOutcome::Sorted(order) => {
@@ -789,7 +789,7 @@ impl FolderView {
 
     /// The group of an entry for a grouping by a property (see `rebuild_visible`).
     pub(super) fn props_group_key(&self, i: u32) -> (u32, String) {
-        let none = || (u32::MAX, pc::UNSPECIFIED.to_string());
+        let none = || (u32::MAX, crate::i18n::t(pc::UNSPECIFIED).to_string());
         match &self.props.group {
             Some(PropGroup { keys: Some((generation, keys)), .. }) if *generation == self.entries_gen => {
                 keys.get(i as usize).cloned().unwrap_or_else(none)
@@ -949,9 +949,9 @@ impl FolderView {
         if let Some(j) = self.props.sort_job.as_ref().or(self.props.group_job.as_ref()) {
             let total = j.total.load(Ordering::Relaxed);
             return Some(if total == usize::MAX {
-                t!("Özellikler okunuyor…").to_string()
+                t!("Reading properties…").to_string()
             } else {
-                format!("{} {} / {}", t!("Özellikler okunuyor…"), j.done.load(Ordering::Relaxed).min(total), total)
+                format!("{} {} / {}", t!("Reading properties…"), j.done.load(Ordering::Relaxed).min(total), total)
             });
         }
         self.props.notice.as_ref().filter(|(_, at)| at.elapsed().as_secs() < NOTICE_SECS).map(|(m, _)| m.to_string())
@@ -972,10 +972,10 @@ impl FolderView {
             .checked(on)
         };
         let mut items = vec![
-            fixed(t!("Değiştirme tarihi"), c.modified, |c| c.modified = !c.modified),
-            fixed(t!("Oluşturma tarihi"), c.created, |c| c.created = !c.created),
-            fixed(t!("Tür"), c.kind, |c| c.kind = !c.kind),
-            fixed(t!("Boyut"), c.size, |c| c.size = !c.size),
+            fixed(t!("Date modified"), c.modified, |c| c.modified = !c.modified),
+            fixed(t!("Date created"), c.created, |c| c.created = !c.created),
+            fixed(t!("Type"), c.kind, |c| c.kind = !c.kind),
+            fixed(t!("Size"), c.size, |c| c.size = !c.size),
         ];
         let chosen = self.props_chosen(cx);
         if !chosen.is_empty() {
@@ -999,7 +999,7 @@ impl FolderView {
         }
         items.push(Item::Separator);
         let fit = me.clone();
-        items.push(Item::action(t!("Tüm sütunları sığdır"), MenuIcon::Lucide(L::MoveHorizontal), move |window, cx| {
+        items.push(Item::action(t!("Size all columns to fit"), MenuIcon::Lucide(L::MoveHorizontal), move |window, cx| {
             let _ = fit.update(cx, |v, cx| v.fit_all_cols(window, cx));
         }));
         // (property columns belong to local disk folders only; offering the chooser on a phone or other virtual folder saved
@@ -1007,7 +1007,7 @@ impl FolderView {
         if self.props_local() {
             // (opened after the menu has closed, so the chooser takes the focus the menu gives back)
             let chooser_for = me.clone();
-            items.push(Item::action(t!("Diğer sütunlar…"), MenuIcon::Lucide(L::Columns3), move |window, cx| {
+            items.push(Item::action(t!("More columns…"), MenuIcon::Lucide(L::Columns3), move |window, cx| {
                 let me = chooser_for.clone();
                 window.defer(cx, move |window, cx| crate::prop_chooser::open_for(Some(me), window, cx))
             }));

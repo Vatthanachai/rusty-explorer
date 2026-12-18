@@ -21,7 +21,7 @@ pub struct VolumeInfo {
     pub serial: u32,
     pub total: u64,
     pub free: u64,
-    /// Turkish, e.g. "Yerel Disk".
+    /// In the user's language, e.g. "Local Disk".
     pub drive_type: String,
 }
 
@@ -32,16 +32,16 @@ impl VolumeInfo {
     }
 }
 
-/// Turkish name for a `GetDriveTypeW` result.
+/// The name of a `GetDriveTypeW` result, in the user's language.
 pub fn drive_type_name(t: u32) -> &'static str {
     match t {
-        2 => "Çıkarılabilir Disk",
-        3 => "Yerel Disk",
-        4 => "Ağ Sürücüsü",
-        5 => "Optik Sürücü (CD/DVD)",
+        2 => crate::tr::tr("Removable Disk"),
+        3 => crate::tr::tr("Local Disk"),
+        4 => crate::tr::tr("Network Drive"),
+        5 => crate::tr::tr("Optical Drive (CD/DVD)"),
         6 => "RAM Disk",
-        1 => "Bağlı Değil",
-        _ => "Bilinmiyor",
+        1 => crate::tr::tr("Not connected"),
+        _ => crate::tr::tr("Unknown"),
     }
 }
 
@@ -52,7 +52,8 @@ pub fn volume_info(root: &Path) -> anyhow::Result<VolumeInfo> {
         r.push('\\');
     }
     let w = wide(&r);
-    let drive_type = drive_type_name(unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) }).to_string();
+    let kind = unsafe { GetDriveTypeW(PCWSTR(w.as_ptr())) };
+    let drive_type = drive_type_name(kind).to_string();
     let mut label = [0u16; 261];
     let mut fs = [0u16; 261];
     let mut serial = 0u32;
@@ -64,7 +65,7 @@ pub fn volume_info(root: &Path) -> anyhow::Result<VolumeInfo> {
         unsafe {
             let _ = GetDiskFreeSpaceExW(PCWSTR(w.as_ptr()), Some(&mut free), Some(&mut total), None);
         }
-    } else if drive_type != "Optik Sürücü (CD/DVD)" {
+    } else if kind != 5 {
         has_vol?; // media-less optical drives are reported with empty details instead of failing
     }
     Ok(VolumeInfo {
@@ -165,11 +166,11 @@ pub fn may_eject(drive_type: u32, external: bool) -> bool {
 /// Fails when files are still open on the drive.
 pub fn eject(drive_letter: char) -> anyhow::Result<()> {
     let letter = drive_letter.to_ascii_uppercase();
-    anyhow::ensure!(letter.is_ascii_uppercase(), crate::tr::tr("Geçersiz sürücü harfi"));
+    anyhow::ensure!(letter.is_ascii_uppercase(), crate::tr::tr("Invalid drive letter"));
     let root = format!("{letter}:\\");
     let rw = wide(&root);
     let t = unsafe { GetDriveTypeW(PCWSTR(rw.as_ptr())) };
-    anyhow::ensure!(may_eject(t, t == 3 && crate::drives::external_bus(letter)), crate::tr::tr("{letter}: sürücüsü çıkarılabilir değil").replace("{letter}", &letter.to_string()));
+    anyhow::ensure!(may_eject(t, t == 3 && crate::drives::external_bus(letter)), crate::tr::tr("Drive {letter}: can't be ejected").replace("{letter}", &letter.to_string()));
     // an external hard disk or SSD: asked of the device manager, which says who refuses; the shell's verb below answered for such
     // a disk with a box of its own and nothing a program can read (see `device_eject`)
     if t == 3 {
@@ -211,7 +212,7 @@ mod tests {
     #[test]
     fn c_drive_info() {
         let v = volume_info(Path::new("C:\\")).unwrap();
-        assert_eq!(v.drive_type, "Yerel Disk");
+        assert_eq!(v.drive_type, "Local Disk", "(no translator in the tests: the English key)");
         assert!(v.total > 0 && v.free <= v.total);
         assert!(!v.filesystem.is_empty());
         assert_eq!(v.serial_string().len(), 9);

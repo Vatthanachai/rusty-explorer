@@ -917,7 +917,7 @@ fn finish(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Arc<Tr
     }
     if !bad.is_empty() {
         let names: Vec<String> = bad.iter().take(5).filter_map(|p| p.file_name()).map(|n| n.to_string_lossy().into_owned()).collect();
-        anyhow::bail!("{}: {} ({})", NOT_VERIFIED, bad.len(), names.join(", "));
+        anyhow::bail!("{}: {} ({})", crate::tr::tr(NOT_VERIFIED), bad.len(), names.join(", "));
     }
     if left > 0 {
         let op = if kind == Transfer::Copy { crate::engine_guard::Op::Copy } else { crate::engine_guard::Op::Move };
@@ -1197,10 +1197,10 @@ pub fn resume(journal: &Path, tracker: Arc<Tracker>) -> anyhow::Result<bool> {
     r
 }
 
-/// Error text for copies that didn't verify (translated by the app).
-pub const NOT_VERIFIED: &str = "Doğrulanamayan dosyalar";
-/// Shown while copies are read back.
-pub const VERIFYING: &str = "Doğrulanıyor…";
+/// Error text for copies that didn't verify (an English key the app translates).
+pub const NOT_VERIFIED: &str = "Files that failed verification";
+/// Shown while copies are read back (an English key the app translates).
+pub const VERIFYING: &str = "Verifying…";
 
 /// Every folder under `dir` (and `dir`).
 fn walk_dirs(dir: &Path, out: &mut Vec<PathBuf>) {
@@ -1223,7 +1223,7 @@ fn check(pairs: &[(PathBuf, PathBuf)], mode: Verify, tracker: &Tracker) -> Vec<P
         return Vec::new();
     }
     if mode == Verify::Full {
-        (tracker.on_progress)(1000, 0, Some(VERIFYING.to_string()));
+        (tracker.on_progress)(1000, 0, Some(crate::tr::tr(VERIFYING).to_string()));
     }
     let next = AtomicUsize::new(0);
     let bad = Mutex::new(Vec::new());

@@ -281,8 +281,8 @@ pub fn sort_order(entries: &[Entry], values: &[PropValue], spec: &SortSpec) -> V
     idx
 }
 
-/// The group of files that have no value.
-pub const UNSPECIFIED: &str = "Belirtilmemiş";
+/// The group of files that have no value (an English key: shown through the translator).
+pub const UNSPECIFIED: &str = "Not specified";
 
 /// The group (order, label) of every entry for a grouping by a property. `cells` is aligned with the
 /// entries. Dates group by calendar month (newest first; `month_name` gives a month's name, 1 to 12);
@@ -291,15 +291,14 @@ pub const UNSPECIFIED: &str = "Belirtilmemiş";
 pub fn group_keys(cells: &[PropCell], kind: PropKind, month_name: &dyn Fn(u32) -> String) -> Vec<(u32, String)> {
     const MANY: usize = 30;
     const MANY_TEXT: usize = 200;
-    let none = (u32::MAX, UNSPECIFIED.to_string());
+    let none = (u32::MAX, crate::tr::tr(UNSPECIFIED).to_string());
     if kind == PropKind::DateTime {
-        use chrono::{Datelike, TimeZone};
         return cells
             .iter()
             .map(|c| match &c.value {
-                PropValue::Int(ms) if *ms > 0 => match chrono::Local.timestamp_millis_opt(*ms).single() {
+                PropValue::Int(ms) if *ms > 0 => match crate::localtime::local(*ms) {
                     Some(t) => {
-                        let (y, m) = (t.year().clamp(0, 9999) as u32, t.month());
+                        let (y, m) = (t.year().clamp(0, 9999) as u32, t.month() as u32);
                         ((10_000 - y) * 12 + (12 - m), format!("{} {y}", month_name(m)))
                     }
                     None => none.clone(),
@@ -763,8 +762,11 @@ mod tests {
 
     #[test]
     fn dates_group_by_month_newest_first() {
-        use chrono::TimeZone;
-        let ms = |y, m, d| chrono::Local.with_ymd_and_hms(y, m, d, 12, 0, 0).unwrap().timestamp_millis();
+        // noon of the day in UTC, moved by the local offset of that time: noon local, give or take a DST hour
+        let ms = |y, m, d| {
+            let utc = jiff::civil::date(y, m, d).at(12, 0, 0, 0).to_zoned(jiff::tz::TimeZone::UTC).unwrap().timestamp().as_millisecond();
+            utc - i64::from(crate::localtime::offset_seconds(utc).unwrap()) * 1000
+        };
         let cells = vec![
             cell("a", PropValue::Int(ms(2024, 3, 5))),
             cell("b", PropValue::Int(ms(2026, 1, 9))),

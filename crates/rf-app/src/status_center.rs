@@ -722,7 +722,7 @@ pub fn start_with_id(
                     for e in evs {
                         match e {
                             Ev::Ask(list, reply) => {
-                                op.current = Some(t!("Hedefte aynı adlı öğeler var").to_string());
+                                op.current = Some(t!("Items with the same name exist at the destination").to_string());
                                 // shared with the dialog: the strip or card of any window can answer too, the first answer wins
                                 let reply = std::rc::Rc::new(std::cell::RefCell::new(Some(reply)));
                                 op.question = Some(Question { count: list.len(), list: list.clone(), reply: reply.clone() });
@@ -730,7 +730,7 @@ pub fn start_with_id(
                             }
                             Ev::Title(title) => op.title = title,
                             Ev::InUse(items, held, reply) => {
-                                op.current = Some(t!("Kullanımda").to_string());
+                                op.current = Some(t!("In use").to_string());
                                 helds.push((items, held, reply));
                             }
                             Ev::Progress(t, d, cur) => {
@@ -784,8 +784,8 @@ pub fn start_with_id(
                     continue;
                 };
                 let why = match held {
-                    rf_win::fileops::Held::Delete => t!("Başka bir programda açık olduğu için silinemiyor."),
-                    rf_win::fileops::Held::Move => t!("Başka bir programda açık olduğu için taşınamıyor."),
+                    rf_win::fileops::Held::Delete => t!("It can't be deleted because it is open in another program."),
+                    rf_win::fileops::Held::Move => t!("It can't be moved because it is open in another program."),
                 };
                 cx.spawn(async move |cx| {
                     let again = crate::ops::settle_in_use(items, why, true, w, cx).await;
@@ -819,7 +819,7 @@ pub fn start_with_id(
             // worker died without reporting (panic / spawn failure): don't spin forever
             let _ = entity.update(cx, |ops, cx| {
                 if let Some(op) = ops.ops.iter_mut().find(|o| o.id == id) {
-                    op.phase = OpPhase::Failed(t!("İşlem beklenmedik şekilde sonlandı").into());
+                    op.phase = OpPhase::Failed(t!("The operation ended unexpectedly").into());
                     op.ended = Some(Instant::now());
                     op.question = None;
                 }
@@ -916,17 +916,17 @@ pub fn paste_virtual(cx: &mut App, dest: std::path::PathBuf, after: impl FnOnce(
                 window
                     .update(cx, |_, window, cx| {
                         let message = if clashes.len() == 1 {
-                            format!("{}: {}", t!("Bu ad hedefte zaten var"), clashes[0])
+                            format!("{}: {}", t!("This name already exists here"), clashes[0])
                         } else {
-                            format!("{} {}", clashes.len(), t!("öğe hedefte zaten var"))
+                            format!("{} {}", clashes.len(), t!("items already exist here"))
                         };
                         let labels = vec![
-                            (t!("Değiştir").into(), crate::prompt::Kind::Primary),
-                            (t!("Atla").into(), crate::prompt::Kind::Normal),
-                            (t!("İkisini de tut").into(), crate::prompt::Kind::Normal),
-                            (t!("İptal").into(), crate::prompt::Kind::Normal),
+                            (t!("Replace").into(), crate::prompt::Kind::Primary),
+                            (t!("Skip").into(), crate::prompt::Kind::Normal),
+                            (t!("Keep both").into(), crate::prompt::Kind::Normal),
+                            (t!("Cancel").into(), crate::prompt::Kind::Normal),
                         ];
-                        crate::prompt::pick_rich(t!("Yapıştır"), message, None, labels, window, cx)
+                        crate::prompt::pick_rich(t!("Paste"), message, None, labels, window, cx)
                     })
                     .ok()
             });
@@ -949,8 +949,8 @@ pub fn paste_virtual(cx: &mut App, dest: std::path::PathBuf, after: impl FnOnce(
 }
 
 fn paste_virtual_as(cx: &mut App, dest: std::path::PathBuf, clash: rf_win::vfiles::Clash, after: impl FnOnce(Vec<std::path::PathBuf>, &mut App) + 'static) {
-    let title = format!("{}: {}", t!("Yapıştırılıyor"), short(&dest));
-    let unread = t!("Kaynaktan okunamadı").to_string();
+    let title = format!("{}: {}", t!("Pasting"), short(&dest));
+    let unread = t!("Could not be read from the source").to_string();
     let arrived = Arc::new(std::sync::Mutex::new(Vec::new()));
     let out = arrived.clone();
     start_with(
@@ -1070,7 +1070,7 @@ fn transfer_now(
     // engine, issue 223); a move deletes the local items once they are all up
     if rf_win::ftp::is_ftp(&dest) {
         let url = dest.to_string_lossy().replace('\\', "/");
-        let title = format!("{}: {} → {}", t!("Kopyalanıyor"), named(&sources), short(&dest));
+        let title = format!("{}: {} → {}", t!("Copying"), named(&sources), short(&dest));
         let (reread, noted) = reread_after();
         let on_done: OnDone = Box::new(move |_, cx: &mut App| {
             if let Some(f) = after {
@@ -1096,8 +1096,8 @@ fn transfer_now(
         return;
     }
     let verb = match kind {
-        Transfer::Copy => t!("Kopyalanıyor"),
-        Transfer::Move => t!("Taşınıyor"),
+        Transfer::Copy => t!("Copying"),
+        Transfer::Move => t!("Moving"),
     };
     let title = format!("{verb}: {} → {}", named(&sources), short(&dest));
     let s = cx.global::<crate::settings::Settings>();
@@ -1118,8 +1118,8 @@ fn transfer_now(
     });
     // the strip's sentence, what the finished card opens, and the mark that tells its "Geri al" which undo record is its own
     let words = match kind {
-        Transfer::Copy => t!("{items} kopyalanıyor: {dest}"),
-        Transfer::Move => t!("{items} taşınıyor: {dest}"),
+        Transfer::Copy => t!("Copying {items}: {dest}"),
+        Transfer::Move => t!("Moving {items}: {dest}"),
     }
     .replace("{items}", &named(&sources))
     .replace("{dest}", &short(&dest));
@@ -1273,7 +1273,7 @@ fn render_names(names: &[String], p: &Palette) -> AnyElement {
             div()
                 .pt_1()
                 .text_color(p.text_tertiary)
-                .child(t!("ve {n} öğe daha").replace("{n}", &more.to_string())),
+                .child(t!("and {n} more").replace("{n}", &more.to_string())),
         );
     }
 
@@ -1308,16 +1308,16 @@ pub fn offer_resume(cx: &mut App) {
 fn ask_resume(job: rf_win::fastcopy::Interrupted, window: &mut gpui_kit::Window, cx: &mut App) {
     use crate::prompt::{Button, Kind};
     let title = match job.kind {
-        Transfer::Copy => t!("Yarıda kalan bir kopyalama var"),
-        Transfer::Move => t!("Yarıda kalan bir taşıma var"),
+        Transfer::Copy => t!("A copy was cut off"),
+        Transfer::Move => t!("A move was cut off"),
     };
     let what = format!("{} → {}", named(&job.sources), short(&job.dest));
     let msg = format!(
         "{what}\n{} / {} {}\n\n{}",
         job.done.min(job.files),
         job.files,
-        t!("dosya tamamlandı"),
-        t!("Kaldığı yerden devam edilsin mi? Tamamlanan dosyalar kaynaklarıyla yeniden karşılaştırılır, yarım kalanlar baştan kopyalanır.")
+        t!("files done"),
+        t!("Carry on where it stopped? Files already done are checked against their sources again; partly copied ones are copied again.")
     );
     let (j1, j2) = (job.clone(), job.clone());
     crate::prompt::show(
@@ -1325,18 +1325,18 @@ fn ask_resume(job: rf_win::fastcopy::Interrupted, window: &mut gpui_kit::Window,
         Some(msg),
         None,
         vec![
-            Button::new(t!("Devam et"), Kind::Primary, move |_, _, cx| {
+            Button::new(t!("Resume"), Kind::Primary, move |_, _, cx| {
                 resume_job(cx, j1.clone());
                 offer_resume(cx);
                 Ok(())
             }),
-            Button::new(t!("Vazgeç"), Kind::Normal, move |_, _, cx| {
+            Button::new(t!("Discard"), Kind::Normal, move |_, _, cx| {
                 // what was copied stays where it is
                 rf_win::fastcopy::discard(&j2.journal);
                 offer_resume(cx);
                 Ok(())
             }),
-            Button::new(t!("Sonra"), Kind::Normal, |_, _, _| Ok(())),
+            Button::new(t!("Later"), Kind::Normal, |_, _, _| Ok(())),
         ],
         window,
         cx,
@@ -1346,8 +1346,8 @@ fn ask_resume(job: rf_win::fastcopy::Interrupted, window: &mut gpui_kit::Window,
 /// Carries a cut-off job on in the Status Center, with its original plan.
 pub fn resume_job(cx: &mut App, job: rf_win::fastcopy::Interrupted) {
     let verb = match job.kind {
-        Transfer::Copy => t!("Kopyalanıyor"),
-        Transfer::Move => t!("Taşınıyor"),
+        Transfer::Copy => t!("Copying"),
+        Transfer::Move => t!("Moving"),
     };
     let title = format!("{verb}: {} → {}", named(&job.sources), short(&job.dest));
     let limit = u64::from(cx.global::<crate::settings::Settings>().copy_speed_limit) << 20;
@@ -1419,7 +1419,7 @@ pub fn extract_pick(cx: &mut App, archives: Vec<std::path::PathBuf>) {
         return;
     }
     let (tx, rx) = futures::channel::oneshot::channel::<Option<std::path::PathBuf>>();
-    let title = t!("Çıkarılacak klasör").to_string();
+    let title = t!("Folder to extract to").to_string();
     rf_win::sta::run(move |owner| {
         let _ = tx.send(rf_win::dialogs::pick(owner, &title, rf_win::dialogs::Pick::Folder));
     });
@@ -1462,8 +1462,8 @@ fn ask_then_extract(cx: &mut App, mut rest: Vec<std::path::PathBuf>, to: Extract
 
 fn extract_now(cx: &mut App, archive: std::path::PathBuf, to: ExtractTo) {
     let title = match &to {
-        ExtractTo::Into(d) | ExtractTo::SmartInto(d) => format!("{} {} → {}", t!("Çıkarılıyor:"), short(&archive), short(d)),
-        _ => format!("{} {}", t!("Çıkarılıyor:"), short(&archive)),
+        ExtractTo::Into(d) | ExtractTo::SmartInto(d) => format!("{} {} → {}", t!("Extracting:"), short(&archive), short(d)),
+        _ => format!("{} {}", t!("Extracting:"), short(&archive)),
     };
     // the folder holding the result, when it is a new one: opened afterwards if the user wants
     let made = Arc::new(parking_lot::Mutex::new(None::<std::path::PathBuf>));
@@ -1530,7 +1530,7 @@ fn extract_now(cx: &mut App, archive: std::path::PathBuf, to: ExtractTo) {
 
 /// Creates an archive with options: a password, a 7z dictionary size, parts of a given size.
 pub fn compress_opts(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path::PathBuf, format: rf_archive::Format, level: u32, opts: rf_archive::CompressOptions) {
-    let title = format!("{} {} → {}", t!("Sıkıştırılıyor:"), named(&sources), short(&dest));
+    let title = format!("{} {} → {}", t!("Compressing:"), named(&sources), short(&dest));
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&dest.parent().map(|p| vec![p.to_path_buf()]).unwrap_or_default());
@@ -1546,7 +1546,7 @@ pub fn compress_opts(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::
 
 /// RAR through WinRAR's Rar.exe (`level` 0…9).
 pub fn compress_rar(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path::PathBuf, level: u32, password: Option<String>) {
-    let title = format!("{} {} → {}", t!("Sıkıştırılıyor:"), named(&sources), short(&dest));
+    let title = format!("{} {} → {}", t!("Compressing:"), named(&sources), short(&dest));
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&dest.parent().map(|p| vec![p.to_path_buf()]).unwrap_or_default());
@@ -1566,7 +1566,7 @@ pub fn compress(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path:
 
 /// `level`: 0 store … 9 smallest.
 pub fn compress_level(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std::path::PathBuf, format: rf_archive::Format, level: u32) {
-    let title = format!("{} {} → {}", t!("Sıkıştırılıyor:"), named(&sources), short(&dest));
+    let title = format!("{} {} → {}", t!("Compressing:"), named(&sources), short(&dest));
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&dest.parent().map(|p| vec![p.to_path_buf()]).unwrap_or_default());
@@ -1583,12 +1583,13 @@ pub fn compress_level(cx: &mut App, sources: Vec<std::path::PathBuf>, dest: std:
 /// Pictures written in another format next to their originals (the converter). Nothing is replaced: a name that is taken gets a
 /// number. The files run a few at a time; one that cannot be read is named when the work ends, and the others are still made.
 pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::PictureFormat, options: rf_convert::PictureOptions) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.label());
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
         let progress = |done: u32, total: u32, name: &str| (t.on_progress)(total, done, Some(name.to_string()));
-        let outcomes = rf_win::convert::pictures(&sources, format, &options, &t.cancel, &progress);
+        // each picture in a helper process: Windows' codecs, which a broken file can crash, end that process and not this one
+        let outcomes = crate::convert_picture_helper::pictures(&sources, format, &options, &t.cancel, &progress);
         let failed: Vec<(String, String)> = outcomes
             .iter()
             .filter_map(|o| o.result.as_ref().err().map(|e| (rf_core::history::display_name(&o.source), format!("{e:#}"))))
@@ -1599,7 +1600,7 @@ pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
         match failed.first() {
             Some((name, why)) => anyhow::bail!(
                 "{}",
-                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
             ),
             // (stopped before every file was begun: cancelled, not done)
             None => Ok(outcomes.len() == sources.len()),
@@ -1610,7 +1611,7 @@ pub fn convert_pictures(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
 /// Archives into another archive format, each beside itself (`rf_archive::convert`; the converter's step 1e). One after another in one
 /// Status Center entry; the files that could not be converted are said at the end, as for pictures.
 pub fn convert_archives(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_archive::Format) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.extension());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.extension());
     start(cx, title, move |t| {
         let cancel = t.cancel.clone();
         let mut failed: Vec<(String, String)> = Vec::new();
@@ -1638,7 +1639,7 @@ pub fn convert_archives(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
         match failed.first() {
             Some((name, why)) => anyhow::bail!(
                 "{}",
-                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
             ),
             None => Ok(true),
         }
@@ -1648,7 +1649,7 @@ pub fn convert_archives(cx: &mut App, sources: Vec<std::path::PathBuf>, format: 
 /// Text files (plain text, Markdown, HTML) into another of those formats, each beside itself (`rf_convert::convert_text_file`). One
 /// after another in one Status Center entry; the files that could not be converted are said at the end, as for pictures.
 pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::TextFormat) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.label());
     start(cx, title, move |t| {
         let mut failed: Vec<(String, String)> = Vec::new();
         let n = sources.len() as u32;
@@ -1670,7 +1671,7 @@ pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
         match failed.first() {
             Some((name, why)) => anyhow::bail!(
                 "{}",
-                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
             ),
             None => Ok(true),
         }
@@ -1681,7 +1682,7 @@ pub fn convert_texts(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
 /// of its own (`convert_audio`), the bar moving with the time of the file in work. A file that cannot be converted is named when
 /// the work ends, and the others are still made. A cancel ends the helper and removes the half-written file.
 pub fn convert_audio(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::AudioFormat, options: rf_convert::AudioOptions) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.label());
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
@@ -1697,7 +1698,7 @@ pub fn convert_audio(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
         match failed.first() {
             Some((name, why)) => anyhow::bail!(
                 "{}",
-                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
             ),
             // (stopped before every file was done: cancelled, not finished)
             None => Ok(outcomes.len() == sources.len()),
@@ -1709,7 +1710,7 @@ pub fn convert_audio(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_
 /// Foundation inside). One after another in one Status Center entry with the bar moving by time inside the file; a stop ends the
 /// helper and removes the half file. The files that could not be converted are said at the end, as for pictures.
 pub fn convert_videos(cx: &mut App, sources: Vec<std::path::PathBuf>, target: rf_convert::VideoTarget, options: rf_convert::VideoOptions) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), target.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), target.label());
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
@@ -1725,7 +1726,7 @@ pub fn convert_videos(cx: &mut App, sources: Vec<std::path::PathBuf>, target: rf
         match failed.first() {
             Some((name, why)) => anyhow::bail!(
                 "{}",
-                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
             ),
             // (stopped before every file was done: cancelled, not finished)
             None => Ok(outcomes.len() == sources.len()),
@@ -1737,7 +1738,7 @@ pub fn convert_videos(cx: &mut App, sources: Vec<std::path::PathBuf>, target: rf
 /// (`rf_convert::convert_table_file`, run in a helper process per file: see `convert_table`). A file is its share of the bar; the
 /// ones that could not be converted are said at the end, as for pictures.
 pub fn convert_tables(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf_convert::TableFormat, options: rf_convert::TableOptions) {
-    let title = format!("{} {} → {}", t!("Dönüştürülüyor:"), named(&sources), format.label());
+    let title = format!("{} {} → {}", t!("Converting:"), named(&sources), format.label());
     let (reread, noted) = reread_after();
     start_with(cx, title, move |t| {
         noted.note_made(&sources.iter().filter_map(|p| p.parent().map(|d| d.to_path_buf())).collect::<Vec<_>>());
@@ -1760,7 +1761,7 @@ pub fn convert_tables(cx: &mut App, sources: Vec<std::path::PathBuf>, format: rf
         match failed.first() {
             Some((name, why)) => anyhow::bail!(
                 "{}",
-                t!("{n} dosya dönüştürülemedi. İlki: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
+                t!("{n} file(s) could not be converted. The first: {name}: {why}").replace("{n}", &failed.len().to_string()).replace("{name}", name).replace("{why}", why)
             ),
             None => Ok(true),
         }
@@ -1781,7 +1782,7 @@ pub fn delete_in_shell(cx: &mut App, paths: Vec<std::path::PathBuf>, after: impl
 }
 
 fn delete_in_shell_now(cx: &mut App, paths: Vec<std::path::PathBuf>, after: impl FnOnce(&mut App) + 'static) {
-    let title = format!("{} {}", t!("Kalıcı olarak siliniyor:"), named(&paths));
+    let title = format!("{} {}", t!("Permanently deleting:"), named(&paths));
     start_with_id(cx, title, move |t| fileops::delete_tracked(&paths, true, t), Some(Box::new(move |_, cx| after(cx))));
 }
 
@@ -1797,7 +1798,7 @@ fn named(paths: &[std::path::PathBuf]) -> String {
     let name = short_name(&rf_core::history::display_name(first), 44);
     match paths.len() - 1 {
         0 => name,
-        more => t!("{name} ve {n} öğe daha").replace("{name}", &name).replace("{n}", &more.to_string()),
+        more => t!("{name} + {n} more").replace("{name}", &name).replace("{n}", &more.to_string()),
     }
 }
 
@@ -1827,12 +1828,12 @@ fn delete_now(cx: &mut App, paths: Vec<std::path::PathBuf>, permanent: bool, rec
         crate::places::pins_follow(cx, p, None);
     }
     let title = if permanent {
-        format!("{} {}", t!("Kalıcı olarak siliniyor:"), named(&paths))
+        format!("{} {}", t!("Permanently deleting:"), named(&paths))
     } else {
-        format!("{} {}", t!("Geri dönüşüm kutusuna taşınıyor:"), named(&paths))
+        format!("{} {}", t!("Moving to Recycle Bin:"), named(&paths))
     };
     // what the card says when Windows will not take something in the bin and asks to delete it permanently (issue 1442)
-    let refused = format!("{} {}", t!("Geri dönüşüm kutusu bunu almıyor:"), named(&paths));
+    let refused = format!("{} {}", t!("The Recycle Bin won't take this:"), named(&paths));
     let fast = cx.global::<crate::settings::Settings>().fast_file_ops;
     let fast_bin = cx.global::<crate::settings::Settings>().fast_recycle;
     let mark = Arc::new(std::sync::Mutex::new(None::<std::path::PathBuf>));
@@ -1942,7 +1943,7 @@ pub fn render_button(ops: &Entity<Ops>, p: &Palette, cx: &App) -> AnyElement {
     div()
         .id("status-center")
         // no tooltip while the flyout is open: it would sit on top of the flyout
-        .when(!open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Durum Merkezi")).build(w, cx)))
+        .when(!open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Status Center")).build(w, cx)))
         .relative()
         .size(px(32.))
         .flex_shrink_0()
@@ -2030,7 +2031,7 @@ pub fn render_flyout(ops: &Entity<Ops>, p: &Palette, top: Pixels, cx: &App) -> O
             .justify_center()
             .text_sm()
             .text_color(p.text_secondary)
-            .child(t!("Devam eden dosya işlemleri yok"))
+            .child(t!("No ongoing file operations"))
             .into_any_element()
     } else {
         div().id("sc-list").max_h(px(460.)).overflow_y_scroll().child(list).into_any_element()
@@ -2071,7 +2072,7 @@ pub fn render_flyout(ops: &Entity<Ops>, p: &Palette, top: Pixels, cx: &App) -> O
                             .pt_2()
                             .pb_2()
                             .items_center()
-                            .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Durum Merkezi")))
+                            .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Status Center")))
                             .child(
                                 div()
                                     .id("sc-clear")
@@ -2087,7 +2088,7 @@ pub fn render_flyout(ops: &Entity<Ops>, p: &Palette, top: Pixels, cx: &App) -> O
                                             .active(|s| s.bg(p.pressed))
                                             .on_click(move |_, _, cx| clear_e.update(cx, |o, cx| o.clear_finished(cx)))
                                     })
-                                    .child(t!("Tamamlananları temizle")),
+                                    .child(t!("Clear completed")),
                             ),
                     )
                     .children(update)
@@ -2103,13 +2104,13 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
     let running = op.phase == OpPhase::Running;
     let (ops_e, op_id) = (ops.clone(), op.id);
     let (status, color, icon) = match &op.phase {
-        OpPhase::Running if is_paused => (t!("Duraklatıldı").to_string(), p.text_secondary, L::Pause),
+        OpPhase::Running if is_paused => (t!("Paused").to_string(), p.text_secondary, L::Pause),
         OpPhase::Running => {
             let elapsed = op.started.elapsed().as_secs_f32();
             // speed and time left from the moving average of the last few seconds
             let pace = op.stats.pace(op.secs(), (op.done, op.total), op.bytes.get());
             let text = if op.total == 0 {
-                format!("{} {}", elapsed as u64, t!("sn"))
+                format!("{} {}", elapsed as u64, t!("s"))
             } else {
                 let mut text = crate::i18n::pct(frac * 100.0);
                 if let Some(v) = pace.speed.filter(|v| *v >= 1.0) {
@@ -2117,14 +2118,14 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
                 }
                 match pace.eta_secs {
                     Some(r) => format!("{text} · {}", time_left(r as f32)),
-                    None => format!("{text} · {} {}", elapsed as u64, t!("sn")),
+                    None => format!("{text} · {} {}", elapsed as u64, t!("s")),
                 }
             };
             (text, p.text_secondary, L::LoaderCircle)
         }
-        OpPhase::Done => (t!("Tamamlandı").to_string(), p.accent, L::CircleCheck),
-        OpPhase::Cancelled => (t!("İptal edildi").to_string(), p.text_secondary, L::CircleSlash),
-        OpPhase::Failed(e) => (format!("{} {}", t!("Hata:"), crate::i18n::td(e)), p.danger, L::CircleAlert),
+        OpPhase::Done => (t!("Completed").to_string(), p.accent, L::CircleCheck),
+        OpPhase::Cancelled => (t!("Cancelled").to_string(), p.text_secondary, L::CircleSlash),
+        OpPhase::Failed(e) => (format!("{} {}", t!("Error:"), crate::i18n::td(e)), p.danger, L::CircleAlert),
     };
     let icon_color = match &op.phase {
         OpPhase::Running => p.accent,
@@ -2222,7 +2223,7 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
                     .justify_center()
                     .rounded(theme::RADIUS_SM)
                     .text_color(p.text_secondary)
-                    .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(if is_paused { t!("Devam et") } else { t!("Duraklat") }).build(w, cx))
+                    .tooltip(move |w, cx| gpui_kit::component::tooltip::Tooltip::new(if is_paused { t!("Resume") } else { t!("Pause") }).build(w, cx))
                     .hover(|s| s.bg(p.pressed))
                     .child(Icon::new(if is_paused { L::Play } else { L::Pause }).size(px(12.)))
                     .on_click({
@@ -2242,7 +2243,7 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
                 .rounded(theme::RADIUS_SM)
                 .text_color(p.text_secondary)
                 .tooltip(move |w, cx| {
-                    gpui_kit::component::tooltip::Tooltip::new(if running { t!("İptal") } else { t!("Kapat") }).build(w, cx)
+                    gpui_kit::component::tooltip::Tooltip::new(if running { t!("Cancel") } else { t!("Close") }).build(w, cx)
                 })
                 .hover(|s| s.bg(p.pressed))
                 .child(Icon::new(L::X).size(px(12.)))
@@ -2262,14 +2263,14 @@ fn render_op(ops: &Entity<Ops>, op: &OpState, p: &Palette, cx: &App) -> AnyEleme
 
 /// "~45 sn", "~3 dk", "~1 sa 5 dk" (rounded; it is an estimate).
 pub(crate) fn fmt_duration(secs: f32) -> String {
-    fmt_duration_with(secs, (crate::t!("sn"), crate::t!("dk"), crate::t!("sa")))
+    fmt_duration_with(secs, (crate::t!("s"), crate::t!("min"), crate::t!("h")))
 }
 
 /// "~3 dk kaldı": the time a job still needs. One text with the time inside it, so each language puts its word where it belongs
 /// ("Noch ~3 Min"). WHY (issue 314): the word alone, "left" in English, came back from the translations as the left SIDE
 /// ("3 min Gauche"), in some thirty languages.
 pub(crate) fn time_left(secs: f32) -> String {
-    crate::t!("{t} kaldı").replace("{t}", &fmt_duration(secs))
+    crate::t!("{t} left").replace("{t}", &fmt_duration(secs))
 }
 
 /// Unit labels are parameters so the formatting is testable without the global language.
@@ -2774,7 +2775,7 @@ fn panel(ops: &Entity<Ops>, p: &Palette, cx: &App) -> Div {
     let body: AnyElement = if o.ops.is_empty() && update.is_some() {
         div().into_any_element()
     } else if o.ops.is_empty() {
-        div().py_6().flex().justify_center().text_sm().text_color(p.text_secondary).child(t!("Devam eden dosya işlemleri yok")).into_any_element()
+        div().py_6().flex().justify_center().text_sm().text_color(p.text_secondary).child(t!("No ongoing file operations")).into_any_element()
     } else {
         div().id("sc-list").max_h(px(460.)).overflow_y_scroll().child(list).into_any_element()
     };
@@ -2787,7 +2788,7 @@ fn panel(ops: &Entity<Ops>, p: &Palette, cx: &App) -> Div {
                 .pt_2()
                 .pb_2()
                 .items_center()
-                .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Durum Merkezi")))
+                .child(div().flex_1().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Status Center")))
                 .child(
                     div()
                         .id("sc-clear")
@@ -2801,7 +2802,7 @@ fn panel(ops: &Entity<Ops>, p: &Palette, cx: &App) -> Div {
                         .when(any_finished, |d| {
                             d.hover(|s| s.bg(p.hover)).active(|s| s.bg(p.pressed)).on_click(move |_, _, cx| clear_e.update(cx, |o, cx| o.clear_finished(cx)))
                         })
-                        .child(t!("Tamamlananları temizle")),
+                        .child(t!("Clear completed")),
                 ),
         )
         .children(update)
@@ -2814,10 +2815,10 @@ fn update_row(p: &Palette) -> Option<AnyElement> {
     use crate::installer::State;
     let store = matches!(crate::installer::state(), State::StoreUpdate);
     let (title, detail, pct, ready) = match crate::installer::state() {
-        State::Downloading(v, pct) => (t!("rustyfiles {v} indiriliyor").replace("{v}", &v), crate::i18n::pct(pct as f32), Some(pct), false),
-        State::Ready(v) => (t!("rustyfiles {v} hazır").replace("{v}", &v), t!("Yeniden başlatınca kurulur").to_string(), None, true),
+        State::Downloading(v, pct) => (t!("Downloading rustyfiles {v}").replace("{v}", &v), crate::i18n::pct(pct as f32), Some(pct), false),
+        State::Ready(v) => (t!("rustyfiles {v} is ready").replace("{v}", &v), t!("Installs when you restart").to_string(), None, true),
         // (the Store edition: told here too; its button opens the Store page instead of restarting)
-        State::StoreUpdate => (t!("Microsoft Store'da yeni sürüm var.").to_string(), String::new(), None, true),
+        State::StoreUpdate => (t!("A new version is waiting in Microsoft Store.").to_string(), String::new(), None, true),
         _ => return None,
     };
     Some(
@@ -2856,7 +2857,7 @@ fn update_row(p: &Palette) -> Option<AnyElement> {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .cursor_pointer()
                                 .hover(|s| s.opacity(0.9))
-                                .child(if store { t!("Microsoft Store'da aç") } else { t!("Yeniden başlat") })
+                                .child(if store { t!("Open in Microsoft Store") } else { t!("Restart") })
                                 .on_click(move |_, _, cx| {
                                     if store {
                                         cx.open_url(crate::settings_view::STORE_PAGE);
@@ -2890,9 +2891,9 @@ pub fn update_toast(p: &Palette, picker: bool) -> Option<AnyElement> {
     let important = crate::installer::is_important(&v);
     let (edge, sign) = if important { (p.danger, L::TriangleAlert) } else { (p.accent, L::RefreshCw) };
     let (title, line) = if important {
-        (t!("Önemli güncelleme: rustyfiles {v}").replace("{v}", &v), t!("Önemli düzeltmeler içeriyor. Şimdi yeniden başlatın.").to_string())
+        (t!("Important update: rustyfiles {v}").replace("{v}", &v), t!("It brings important fixes. Restart now.").to_string())
     } else {
-        (t!("rustyfiles {v} hazır").replace("{v}", &v), t!("Yeniden başlatınca kurulur").to_string())
+        (t!("rustyfiles {v} is ready").replace("{v}", &v), t!("Installs when you restart").to_string())
     };
     Some(
         div()
@@ -2938,7 +2939,7 @@ pub fn update_toast(p: &Palette, picker: bool) -> Option<AnyElement> {
                             .font_weight(FontWeight::SEMIBOLD)
                             .cursor_pointer()
                             .hover(|s| s.opacity(0.9))
-                            .child(t!("Yeniden başlat"))
+                            .child(t!("Restart"))
                             .on_click(|_, _, _| {
                                 std::thread::spawn(crate::installer::restart_to_update);
                             }),
@@ -2953,7 +2954,7 @@ pub fn update_toast(p: &Palette, picker: bool) -> Option<AnyElement> {
                             .text_color(p.text_secondary)
                             .cursor_pointer()
                             .hover(|s| s.bg(p.hover))
-                            .child(t!("Sonra"))
+                            .child(t!("Later"))
                             .on_click(move |_, window, _| {
                                 *TOAST_CLOSED.lock().unwrap() = Some(ver.clone());
                                 window.refresh();

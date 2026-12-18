@@ -46,25 +46,25 @@ pub struct Row {
 pub fn rows() -> Vec<Row> {
     let r = |label, icon, act, group| Row { label, icon, act, group };
     vec![
-        r(t!("Yüklü uygulamalar"), L::AppWindow, Act::Uri("ms-settings:appsfeatures"), 0),
-        r(t!("Güç seçenekleri"), L::Zap, Act::Uri("ms-settings:powersleep"), 0),
-        r(t!("Sistem"), L::Monitor, Act::Uri("ms-settings:about"), 0),
-        r(t!("Aygıt Yöneticisi"), L::Cpu, Act::Open("devmgmt.msc"), 0),
-        r(t!("Ağ bağlantıları"), L::Network, Act::Open("ncpa.cpl"), 0),
-        r(t!("Disk Yönetimi"), L::HardDrive, Act::Open("diskmgmt.msc"), 0),
-        r(t!("Bilgisayar Yönetimi"), L::Server, Act::Open("compmgmt.msc"), 0),
-        r(t!("Olay Görüntüleyicisi"), L::ScrollText, Act::Open("eventvwr.msc"), 0),
-        r(t!("Hizmetler"), L::Cog, Act::Open("services.msc"), 0),
+        r(t!("Installed apps"), L::AppWindow, Act::Uri("ms-settings:appsfeatures"), 0),
+        r(t!("Power options"), L::Zap, Act::Uri("ms-settings:powersleep"), 0),
+        r(t!("System"), L::Monitor, Act::Uri("ms-settings:about"), 0),
+        r(t!("Device Manager"), L::Cpu, Act::Open("devmgmt.msc"), 0),
+        r(t!("Network connections"), L::Network, Act::Open("ncpa.cpl"), 0),
+        r(t!("Disk Management"), L::HardDrive, Act::Open("diskmgmt.msc"), 0),
+        r(t!("Computer Management"), L::Server, Act::Open("compmgmt.msc"), 0),
+        r(t!("Event Viewer"), L::ScrollText, Act::Open("eventvwr.msc"), 0),
+        r(t!("Services"), L::Cog, Act::Open("services.msc"), 0),
         r(t!("Terminal"), L::Terminal, Act::Open("wt.exe"), 1),
-        r(t!("Terminal (Yönetici)"), L::ShieldCheck, Act::TerminalAdmin, 1),
-        r(t!("Görev Yöneticisi"), L::Activity, Act::TaskManager, 1),
-        r(t!("Denetim Masası"), L::SlidersHorizontal, Act::Open("control.exe"), 1),
-        r(t!("Windows Ayarları"), L::Settings, Act::Uri("ms-settings:"), 1),
-        r(t!("rustyfiles ayarları"), L::Settings2, Act::OwnSettings, 1),
-        r(t!("Dosya yöneticisi"), L::Folder, Act::Files, 2),
+        r(t!("Terminal (Admin)"), L::ShieldCheck, Act::TerminalAdmin, 1),
+        r(t!("Task Manager"), L::Activity, Act::TaskManager, 1),
+        r(t!("Control Panel"), L::SlidersHorizontal, Act::Open("control.exe"), 1),
+        r(t!("Windows Settings"), L::Settings, Act::Uri("ms-settings:"), 1),
+        r(t!("rustyfiles settings"), L::Settings2, Act::OwnSettings, 1),
+        r(t!("File manager"), L::Folder, Act::Files, 2),
         // (the shell's own Run dialog)
-        r(t!("Çalıştır"), L::Play, Act::Open("shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}"), 2),
-        r(t!("Güç"), L::Power, Act::Power, 3),
+        r(t!("Run"), L::Play, Act::Open("shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}"), 2),
+        r(t!("Power"), L::Power, Act::Power, 3),
     ]
 }
 

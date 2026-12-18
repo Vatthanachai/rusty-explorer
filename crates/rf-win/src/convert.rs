@@ -80,6 +80,17 @@ fn workers() -> usize {
 /// `cancel` stops the files not yet begun (one in work is finished: a half-written file is never left). The outcomes come in the
 /// order of `sources`; a file that was not begun is not among them.
 pub fn pictures(sources: &[PathBuf], format: PictureFormat, options: &PictureOptions, cancel: &AtomicBool, progress: &(dyn Fn(u32, u32, &str) + Sync)) -> Vec<Outcome> {
+    pictures_with(sources, cancel, progress, &|source| picture(source, format, options))
+}
+
+/// [`pictures`] with each file's work done by `one` (the app's runs it in a helper process: Windows' codecs, which can crash on a
+/// broken file, then end that process and not the file manager). The same few at a time, the same `cancel` and `progress`.
+pub fn pictures_with(
+    sources: &[PathBuf],
+    cancel: &AtomicBool,
+    progress: &(dyn Fn(u32, u32, &str) + Sync),
+    one: &(dyn Fn(&Path) -> anyhow::Result<PathBuf> + Sync),
+) -> Vec<Outcome> {
     let total = sources.len() as u32;
     let done = AtomicU32::new(0);
     let run = || {
@@ -91,7 +102,7 @@ pub fn pictures(sources: &[PathBuf], format: PictureFormat, options: &PictureOpt
                 }
                 // (a decoder that panics on a broken file ends this file, not the batch: the release build unwinds; only a panic in a
                 // GPUI task cannot, so this runs outside one)
-                let result = crate::panic_net::catch_unwind(|| picture(source, format, options)).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read as a picture")));
+                let result = crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| one(source))).unwrap_or_else(|_| Err(anyhow::anyhow!("the file could not be read as a picture")));
                 let name = source.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 progress(done.fetch_add(1, Ordering::Relaxed) + 1, total, &name);
                 Some(Outcome { source: source.clone(), result })
@@ -141,6 +152,50 @@ mod tests {
         // a second run keeps the first result
         let again = picture(&files[0], PictureFormat::Png, &PictureOptions::default()).unwrap();
         assert_eq!(again, dir.join("a (2).png"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// JPEG XR (Windows' own photo format) is read by Windows' codec like any other source: the Convert menu offers it now, so the
+    /// work has to carry it out. The file is made here by the same codec, as no sample of it is kept in tests/data.
+    #[test]
+    fn a_jpeg_xr_picture_is_converted() {
+        use windows::Win32::Foundation::GENERIC_WRITE;
+        use windows::Win32::Graphics::Imaging::*;
+        use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+        use std::os::windows::ffi::OsStrExt;
+        use windows::core::PCWSTR;
+        crate::shell::ensure_com();
+        let dir = std::env::temp_dir().join(format!("rf-convert-win-jxr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("red.jxr");
+        let (w, h) = (48u32, 32u32);
+        let px: Vec<u8> = (0..w * h).flat_map(|_| [0u8, 0, 220]).collect();
+        unsafe {
+            let f: IWICImagingFactory = CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER).unwrap();
+            let bmp = f.CreateBitmapFromMemory(w, h, &GUID_WICPixelFormat24bppBGR, w * 3, &px).unwrap();
+            let stream = f.CreateStream().unwrap();
+            let name: Vec<u16> = source.as_os_str().encode_wide().chain(Some(0)).collect();
+            stream.InitializeFromFilename(PCWSTR(name.as_ptr()), GENERIC_WRITE.0).unwrap();
+            let enc = f.CreateEncoder(&GUID_ContainerFormatWmp, std::ptr::null()).unwrap();
+            enc.Initialize(&stream, WICBitmapEncoderNoCache).unwrap();
+            let (mut fe, mut props) = (None, None);
+            enc.CreateNewFrame(&mut fe, &mut props).unwrap();
+            let fe = fe.unwrap();
+            fe.Initialize(props.as_ref()).unwrap();
+            fe.SetSize(w, h).unwrap();
+            let mut fmt = GUID_WICPixelFormat24bppBGR;
+            fe.SetPixelFormat(&mut fmt).unwrap();
+            fe.WriteSource(&bmp, std::ptr::null()).unwrap();
+            fe.Commit().unwrap();
+            enc.Commit().unwrap();
+        }
+        let out = picture(&source, PictureFormat::Png, &PictureOptions::default()).unwrap();
+        assert_eq!(out, dir.join("red.png"));
+        let img = image::open(&out).unwrap().to_rgb8();
+        assert_eq!(img.dimensions(), (w, h), "the whole picture");
+        let [r, g, b] = img.get_pixel(w / 2, h / 2).0;
+        assert!(r > 180 && g < 60 && b < 60, "red stays red, got {:?}", (r, g, b));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

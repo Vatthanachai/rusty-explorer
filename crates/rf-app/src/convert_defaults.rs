@@ -44,7 +44,7 @@ pub fn prepare(cx: &App, key: &str, cells: &[&Rc<Cell<usize>>]) -> (crate::promp
     let key = key.to_string();
     let reset = kept.then(|| crate::prompt::SideButton {
         icon: gpui_kit::assets::IconName::RotateCcw,
-        tip: crate::t!("Varsayılanı sıfırla").into(),
+        tip: crate::t!("Reset the defaults").into(),
         run: Rc::new(move |cx: &mut App| {
             for (c, v) in &first {
                 c.set(*v);
@@ -62,5 +62,5 @@ pub fn prepare(cx: &App, key: &str, cells: &[&Rc<Cell<usize>>]) -> (crate::promp
 /// The dialog's check box, and the cell that says whether it is ticked.
 pub fn check() -> (crate::prompt::Check, Rc<Cell<bool>>) {
     let on = Rc::new(Cell::new(false));
-    (crate::prompt::Check { label: crate::t!("Bu ayarlar varsayılan olsun").into(), note: crate::t!("Tek tıkla dönüştürmede de").into(), on: on.clone() }, on)
+    (crate::prompt::Check { label: crate::t!("Make these the defaults").into(), note: crate::t!("For a plain click too").into(), on: on.clone() }, on)
 }

@@ -15,29 +15,29 @@ use windows::core::PCWSTR;
 use crate::shell::ensure_com;
 use crate::wide::wide;
 
-/// (label, key) pairs shown in the preview pane, in display order.
+/// (label, key) pairs shown in the preview pane, in display order. The label is the English key the app translates when it shows it.
 fn wanted() -> Vec<(&'static str, PROPERTYKEY)> {
     vec![
-        ("Süre", PKEY_Media_Duration),
-        ("Çözünürlük", PKEY_Video_FrameWidth), // merged with height below
-        ("Kare hızı", PKEY_Video_FrameRate),
-        ("Video bit hızı", PKEY_Video_EncodingBitrate),
-        ("Toplam bit hızı", PKEY_Video_TotalBitrate),
-        ("Ses bit hızı", PKEY_Audio_EncodingBitrate),
-        ("Örnekleme", PKEY_Audio_SampleRate),
-        ("Kanal", PKEY_Audio_ChannelCount),
-        ("Boyutlar", PKEY_Image_Dimensions),
-        ("Bit derinliği", PKEY_Image_BitDepth),
-        ("Kamera", PKEY_Photo_CameraModel),
-        ("Çekim tarihi", PKEY_Photo_DateTaken),
-        ("Sanatçı", PKEY_Music_Artist),
-        ("Albüm", PKEY_Music_AlbumTitle),
-        ("Yıl", PKEY_Media_Year),
-        ("Başlık", PKEY_Title),
-        ("Sayfa", PKEY_Document_PageCount),
-        ("Yazar", PKEY_Author),
+        ("Duration", PKEY_Media_Duration),
+        ("Resolution", PKEY_Video_FrameWidth), // merged with height below
+        ("Frame rate", PKEY_Video_FrameRate),
+        ("Video bit rate", PKEY_Video_EncodingBitrate),
+        ("Total bit rate", PKEY_Video_TotalBitrate),
+        ("Audio bit rate", PKEY_Audio_EncodingBitrate),
+        ("Sample rate #2", PKEY_Audio_SampleRate),
+        ("Channels #2", PKEY_Audio_ChannelCount),
+        ("Dimensions", PKEY_Image_Dimensions),
+        ("Bit depth", PKEY_Image_BitDepth),
+        ("Camera", PKEY_Photo_CameraModel),
+        ("Date taken", PKEY_Photo_DateTaken),
+        ("Artist", PKEY_Music_Artist),
+        ("Album", PKEY_Music_AlbumTitle),
+        ("Year", PKEY_Media_Year),
+        ("Title", PKEY_Title),
+        ("Pages", PKEY_Document_PageCount),
+        ("Author", PKEY_Author),
         // a picture's (or document's) comment, as Explorer's Details show it (discussion 926)
-        ("Yorumlar", PKEY_Comment),
+        ("Comments", PKEY_Comment),
     ]
 }
 
@@ -181,7 +181,7 @@ mod tests {
             .and_then(|mut d| d.find_map(|e| e.ok().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jpg"))));
         if let Some(p) = jpg {
             let props = super::media_props(&p);
-            assert!(props.iter().any(|(l, _)| *l == "Boyutlar"), "{props:?}");
+            assert!(props.iter().any(|(l, _)| *l == "Dimensions"), "{props:?}");
         }
     }
 }

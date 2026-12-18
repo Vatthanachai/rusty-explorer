@@ -3428,7 +3428,7 @@ checksum = "99b18b06f5026b3d312488eacfdddbe78f82b4bf32bb2d2bc3186e31e552b797"
 
 [[package]]
 name = "gpustress"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "windows 0.62.2",
 ]
@@ -4248,10 +4248,12 @@ dependencies = [
  "defmt",
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb",
  "log",
  "portable-atomic",
  "portable-atomic-util",
  "serde_core",
+ "windows-link 0.2.1",
 ]
 
 [[package]]
@@ -4275,6 +4277,12 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "jiff-tzdb"
+version = "0.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0980fca2cc272465bd60e82397607ba9f33add9e48defd77923301bbd03808f2"
 
 [[package]]
 name = "jni"
@@ -6793,10 +6801,9 @@ dependencies = [
 
 [[package]]
 name = "rf-app"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
- "chrono",
  "crossbeam-channel",
  "dirs 6.0.0",
  "embed-resource",
@@ -6806,6 +6813,7 @@ dependencies = [
  "gpui-kit",
  "gpui-pre-windows",
  "image",
+ "jiff",
  "log",
  "mail-parser",
  "memchr",
@@ -6826,9 +6834,9 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "skrifa 0.44.0",
  "syntect",
  "toml 0.9.12+spec-1.1.0",
- "ttf-parser",
  "unicode-bidi",
  "unicode-segmentation",
  "ureq",
@@ -6840,11 +6848,10 @@ dependencies = [
 
 [[package]]
 name = "rf-archive"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
  "bzip2",
- "chrono",
  "crc32fast",
  "flate2",
  "hadris-fs",
@@ -6852,6 +6859,7 @@ dependencies = [
  "hadris-iso",
  "hadris-storage",
  "hadris-udf",
+ "jiff",
  "lzma-rust2 0.25.0",
  "oem_cp",
  "rarchive",
@@ -6864,7 +6872,7 @@ dependencies = [
 
 [[package]]
 name = "rf-convert"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
  "calamine",
@@ -6882,20 +6890,20 @@ dependencies = [
  "rust_xlsxwriter",
  "serde",
  "serde_json",
+ "skrifa 0.44.0",
  "symphonia",
- "ttf-parser",
  "webp-lossy",
  "zip",
 ]
 
 [[package]]
 name = "rf-core"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
  "chardetng",
- "chrono",
  "encoding_rs",
+ "jiff",
  "log",
  "memchr",
  "parking_lot",
@@ -6904,11 +6912,12 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "unicode-normalization",
+ "windows 0.62.2",
 ]
 
 [[package]]
 name = "rf-dialog"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6919,7 +6928,7 @@ dependencies = [
 
 [[package]]
 name = "rf-elevate"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "embed-resource",
  "rayon",
@@ -6928,7 +6937,7 @@ dependencies = [
 
 [[package]]
 name = "rf-jxl"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "image",
  "jxl-image-rs-integration",
@@ -6938,7 +6947,7 @@ dependencies = [
 
 [[package]]
 name = "rf-launcher"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
@@ -6946,7 +6955,7 @@ dependencies = [
 
 [[package]]
 name = "rf-nearby"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
  "blake3",
@@ -6966,7 +6975,7 @@ dependencies = [
 
 [[package]]
 name = "rf-player"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
  "fast_image_resize",
@@ -6982,7 +6991,7 @@ dependencies = [
 
 [[package]]
 name = "rf-shellguard"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "embed-resource",
  "windows 0.62.2",
@@ -6990,17 +6999,17 @@ dependencies = [
 
 [[package]]
 name = "rf-win"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "anyhow",
  "blake3",
  "cfb 0.14.0",
- "chrono",
  "crc32fast",
  "crossbeam-channel",
  "encoding_rs",
  "fast_image_resize",
  "image",
+ "jiff",
  "kamadak-exif",
  "log",
  "md-5",
@@ -7197,7 +7206,7 @@ dependencies = [
 
 [[package]]
 name = "rustdecoder"
-version = "1.2.4"
+version = "1.2.5"
 dependencies = [
  "crc32fast",
  "flate2",

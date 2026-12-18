@@ -21,13 +21,13 @@ use crate::theme::Palette;
 /// The button's name in the list.
 pub fn name(which: Status) -> &'static str {
     match which {
-        Status::Eject => t!("Güvenli kaldırma"),
-        Status::Security => t!("Windows Güvenliği"),
+        Status::Eject => t!("Safe removal"),
+        Status::Security => t!("Windows Security"),
         // (the IME's mode has no row of its own: it goes with the input language)
-        Status::Language | Status::ImeMode => t!("Giriş dili"),
-        Status::Network => t!("Ağ"),
-        Status::Volume => t!("Ses"),
-        Status::Battery => t!("Pil"),
+        Status::Language | Status::ImeMode => t!("Input language"),
+        Status::Network => t!("Network"),
+        Status::Volume => t!("Sound"),
+        Status::Battery => t!("Battery"),
     }
 }
 
@@ -47,7 +47,7 @@ pub fn icon(which: Status) -> L {
 /// What the card says under its title. (The sentence about the input language is a text of its own: it came later, and the first
 /// one keeps its translations.)
 fn desc() -> String {
-    format!("{} {}", t!("Sağ adanın kendi simgelerinin sırası ve hangilerinin görüneceği. Listede üstte olan solda durur. Sırayı oklarla, satırı sürükleyerek ya da simgeyi Dock'un üzerinde sürükleyerek değiştirebilirsiniz. Güvenli kaldırma simgesi yalnızca çıkarılabilir bir sürücü takılıyken görünür."), t!("Giriş dili simgesi yalnızca birden fazla giriş yöntemi (klavye düzeni ya da IME) varken görünür; IME ile yazarken IME'nin modu da yanında görünür."))
+    format!("{} {}", t!("The order of the right island's own icons and which of them are shown. The one at the top of the list stands leftmost. Change the order with the arrows, by dragging a row, or by dragging the icon on the Dock itself. The safe removal icon appears only while a removable drive is connected."), t!("The input language is shown only while you have more than one input method (keyboard layout or IME); while you type with an IME, its mode is shown beside it."))
 }
 
 /// A row of the list while it is dragged: which button, the row it came from, and its name (the picture that follows the pointer).
@@ -117,15 +117,15 @@ pub(crate) fn card(p: &Palette, s: &Settings, live: bool) -> Div {
             .border_color(p.border)
             .child(Icon::new(icon(which)).size(px(16.)).flex_shrink_0().text_color(if shown { p.text } else { p.text_secondary }))
             .child(div().flex_1().min_w_0().text_sm().text_color(if shown { p.text } else { p.text_secondary }).child(name(which)))
-            .child(arrow(SharedString::from(format!("dock-status-up-{key}")), p, L::ArrowUp, t!("Yukarı taşı"), step(-1)))
-            .child(arrow(SharedString::from(format!("dock-status-down-{key}")), p, L::ArrowDown, t!("Aşağı taşı"), step(1)))
+            .child(arrow(SharedString::from(format!("dock-status-up-{key}")), p, L::ArrowUp, t!("Move up"), step(-1)))
+            .child(arrow(SharedString::from(format!("dock-status-down-{key}")), p, L::ArrowDown, t!("Move down"), step(1)))
             .child(switch(SharedString::from(format!("dock-status-shown-{key}")), p, shown, move |_, cx| {
                 if live {
                     settings::update(cx, |s| s.dock_status_hidden = status_order::with_hidden(&s.dock_status_hidden, which, !shown));
                 }
             }))
     });
-    let inner = v_flex().child(card_body(p, L::ArrowUpDown, t!("Durum simgeleri").into(), Some(desc().into()), None)).children(rows);
+    let inner = v_flex().child(card_body(p, L::ArrowUpDown, t!("Status icons").into(), Some(desc().into()), None)).children(rows);
     shell(p).child(if live { inner } else { inner.opacity(0.55) })
 }
 

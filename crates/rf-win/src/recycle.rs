@@ -272,7 +272,7 @@ pub fn cut(items: &[RecycleItem]) -> anyhow::Result<()> {
 fn data_object(keys: &[String]) -> anyhow::Result<windows::Win32::System::Com::IDataObject> {
     let folder = bin_folder()?;
     let found = find_by_keys(&folder, keys)?;
-    anyhow::ensure!(!found.is_empty(), crate::tr::tr("Öğeler Geri Dönüşüm Kutusu'nda bulunamadı"));
+    anyhow::ensure!(!found.is_empty(), crate::tr::tr("Items were not found in the Recycle Bin"));
     let raw: Vec<*const ITEMIDLIST> = found.iter().map(|p| p.0 as *const _).collect();
     Ok(unsafe { folder.GetUIObjectOf(HWND::default(), &raw, None)? })
 }
@@ -324,7 +324,7 @@ fn invoke_on(items: &[RecycleItem], verb: PCSTR) -> anyhow::Result<()> {
                 }
             }
         }
-        anyhow::ensure!(!found.is_empty(), crate::tr::tr("Öğeler Geri Dönüşüm Kutusu'nda bulunamadı"));
+        anyhow::ensure!(!found.is_empty(), crate::tr::tr("Items were not found in the Recycle Bin"));
         let raw: Vec<*const ITEMIDLIST> = found.iter().map(|p| p.0 as *const _).collect();
         let cm: IContextMenu = folder.GetUIObjectOf(HWND::default(), &raw, None)?;
         let menu = CreatePopupMenu()?;
@@ -378,7 +378,7 @@ pub fn delete_by_keys(keys: &[String]) -> anyhow::Result<()> {
     refuse_without_shell(crate::engine_guard::Op::DeleteFromBin)?;
     let folder = bin_folder()?;
     let found = find_by_keys(&folder, keys)?;
-    anyhow::ensure!(!found.is_empty(), crate::tr::tr("Öğeler Geri Dönüşüm Kutusu'nda bulunamadı"));
+    anyhow::ensure!(!found.is_empty(), crate::tr::tr("Items were not found in the Recycle Bin"));
     anyhow::ensure!(found.len() <= keys.len(), "more items matched than were asked for");
     // Through the shell's file engine, told not to ask: our own dialog has asked already. The bin's "delete" verb asked again in a
     // window of its own whatever the flags said (seen 2026-12-03: SEE_MASK_FLAG_NO_UI did not keep it away), with no owner, so it

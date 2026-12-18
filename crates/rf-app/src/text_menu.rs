@@ -45,11 +45,11 @@ pub(crate) fn show_at(state: &Entity<InputState>, at: Point<Pixels>, window: &mu
         }
     };
     let items = vec![
-        Item::action(t!("Kes"), MenuIcon::Lucide(L::Scissors), act(|| Box::new(Cut))).hint("Ctrl+X").enabled(cut),
-        Item::action(t!("Kopyala"), MenuIcon::Lucide(L::Copy), act(|| Box::new(Copy))).hint("Ctrl+C").enabled(copy),
-        Item::action(t!("Yapıştır"), MenuIcon::Lucide(L::ClipboardPaste), act(|| Box::new(Paste))).hint("Ctrl+V").enabled(paste),
+        Item::action(t!("Cut"), MenuIcon::Lucide(L::Scissors), act(|| Box::new(Cut))).hint("Ctrl+X").enabled(cut),
+        Item::action(t!("Copy"), MenuIcon::Lucide(L::Copy), act(|| Box::new(Copy))).hint("Ctrl+C").enabled(copy),
+        Item::action(t!("Paste"), MenuIcon::Lucide(L::ClipboardPaste), act(|| Box::new(Paste))).hint("Ctrl+V").enabled(paste),
         Item::Separator,
-        Item::action(t!("Tümünü seç"), MenuIcon::None, act(|| Box::new(SelectAll))).hint("Ctrl+A"),
+        Item::action(t!("Select all"), MenuIcon::None, act(|| Box::new(SelectAll))).hint("Ctrl+A"),
     ];
     crate::fluent_menu::show(Menu { quick: Vec::new(), items }, at, window, cx);
 }
