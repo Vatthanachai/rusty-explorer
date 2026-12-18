@@ -6436,7 +6436,7 @@ impl Workspace {
                 ("sb-tag", d.id as usize).into(),
                 L::Tag,
                 crate::tags::color(d.color),
-                crate::i18n::td(&d.name),
+                crate::tags::name(&d.name),
                 loc,
                 active,
                 false,

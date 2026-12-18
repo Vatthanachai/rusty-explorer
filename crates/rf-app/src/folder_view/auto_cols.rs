@@ -199,7 +199,7 @@ impl FolderView {
         let tag_w = tagged
             .iter()
             .map(|t| {
-                let name = t.tags.first().and_then(|id| store.def(*id)).map(|d| width(&crate::i18n::td(&d.name), sm)).unwrap_or(0.);
+                let name = t.tags.first().and_then(|id| store.def(*id)).map(|d| width(&crate::tags::name(&d.name), sm)).unwrap_or(0.);
                 t.tags.len() as f32 * 12. + name
             })
             .fold(0., f32::max);

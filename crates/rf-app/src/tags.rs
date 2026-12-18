@@ -47,6 +47,15 @@ pub fn forget_deleted(cx: &mut App, paths: Vec<PathBuf>) {
     .detach();
 }
 
+/// A tag's name as the interface shows it: a built-in tag's English key ("Red") in the user's language, a name of the user's as it
+/// is (a Turkish built-in name still in a file is translated too, as it always was).
+pub fn name(stored: &str) -> String {
+    match rf_core::tags::BUILT_IN_NAMES.iter().find(|(en, _)| *en == stored) {
+        Some((en, _)) => crate::i18n::t(en).to_string(),
+        None => crate::i18n::td(stored),
+    }
+}
+
 pub fn color(c: u32) -> Hsla {
     rgb(c).into()
 }
@@ -79,7 +88,7 @@ pub fn menu_items(paths: &[PathBuf], cx: &App) -> Vec<crate::fluent_menu::Item> 
         .map(|d| {
             let all = !paths.is_empty() && paths.iter().all(|p| store.has(p, d.id));
             let (paths, id) = (paths.to_vec(), d.id);
-            Item::action(crate::i18n::td(&d.name), MenuIcon::Dot(color(d.color)), move |_, cx| {
+            Item::action(name(&d.name), MenuIcon::Dot(color(d.color)), move |_, cx| {
                 update(cx, |t| t.toggle(&paths, id));
             })
             .checked(all)
@@ -189,5 +198,19 @@ mod tests {
         // a name no tag has: nothing with AND, no change with OR / NOT
         assert!(run("kırmızı and yok").is_empty());
         assert_eq!(run("kırmızı or yok"), vec![p("a"), p("b")]);
+    }
+
+    /// A built-in tag is kept under its English key and read in the interface's language; a name of the user's is shown as it is.
+    #[test]
+    fn a_built_in_tag_is_shown_in_the_interfaces_language() {
+        let _language = crate::i18n::hold_language();
+        crate::i18n::set(crate::i18n::Lang::Tr);
+        assert_eq!(super::name("Red"), "Kırmızı");
+        assert_eq!(super::name("Proje"), "Proje");
+        crate::i18n::set(crate::i18n::Lang::En);
+        assert_eq!(super::name("Red"), "Red");
+        assert_eq!(super::name("Kırmızı"), "Red", "a Turkish built-in name still in a file");
+        assert_eq!(super::name("Proje"), "Proje");
+        crate::i18n::set(crate::i18n::Lang::Tr);
     }
 }

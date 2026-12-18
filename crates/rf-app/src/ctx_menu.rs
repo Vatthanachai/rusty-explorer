@@ -1380,7 +1380,7 @@ fn tag_items(me: &Me, items: &[PathBuf], cx: &App) -> Vec<Item> {
             let all = items.iter().all(|p| store.has(p, d.id));
             let (paths, id) = (items.to_vec(), d.id);
             let color = crate::tags::color(d.color);
-            Item::action(crate::i18n::td(&d.name), MenuIcon::Dot(color), act(me, move |_, _, cx| {
+            Item::action(crate::tags::name(&d.name), MenuIcon::Dot(color), act(me, move |_, _, cx| {
                 crate::tags::update(cx, |t| t.toggle(&paths, id));
                 cx.notify();
             }))
