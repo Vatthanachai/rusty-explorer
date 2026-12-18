@@ -1538,7 +1538,7 @@ impl FolderView {
             .iter()
             .map(|d| {
                 let all = paths.iter().all(|p| store.has(p, d.id));
-                ExtraItem { id: MENU_TAG_BASE + d.id, label: format!("{}  {}", if all { "●" } else { "○" }, crate::i18n::td(&d.name)), enabled: true }
+                ExtraItem { id: MENU_TAG_BASE + d.id, label: format!("{}  {}", if all { "●" } else { "○" }, crate::tags::name(&d.name)), enabled: true }
             })
             .collect();
         let (tx, rx) = oneshot::channel::<Option<u32>>();

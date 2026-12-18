@@ -4343,11 +4343,11 @@ fn tags(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                             fluent_menu::show(Menu { quick: Vec::new(), items }, ev.position(), window, cx);
                         }),
                 )
-                .child(div().flex_1().text_sm().child(crate::i18n::td(&name)))
+                .child(div().flex_1().text_sm().child(crate::tags::name(&name)))
                 .child(button(("tag-edit", id as usize), p, t!("Rename"), move |window, cx| {
-                    // the box starts from the name the list shows: a tag the app came with is kept under its Turkish name and shown
-                    // in the interface's language, and the box began with the Turkish one (issue 320)
-                    tag_name_dialog(Some((id, crate::i18n::td(&rename_name))), window, cx)
+                    // the box starts from the name the list shows: a tag the app came with is kept under its English key and shown
+                    // in the interface's language, and the box began with the stored one (issue 320)
+                    tag_name_dialog(Some((id, crate::tags::name(&rename_name))), window, cx)
                 }))
                 .child(button(("tag-del", id as usize), p, t!("Delete"), move |window, cx| {
                     crate::prompt::show(
