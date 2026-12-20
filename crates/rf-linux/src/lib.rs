@@ -8,7 +8,8 @@
 
 #[path = "../../rf-win/src/design.rs"]
 pub mod design;
-// (only on Linux: one of its files has a call into Windows, which is left out there and has no `windows` crate here)
+// (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
+// the workspace, without the `windows` crate)
 #[cfg(target_os = "linux")]
 pub mod dock;
 #[path = "../../rf-win/src/elf.rs"]
@@ -16,9 +17,49 @@ pub mod elf;
 pub mod glass;
 #[path = "../../rf-win/src/hash.rs"]
 pub mod hash;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/known.rs"]
+pub mod known;
+#[cfg(target_os = "linux")]
+pub mod listing;
 #[path = "../../rf-win/src/panic_net.rs"]
 pub mod panic_net;
 pub mod preview_host;
+pub mod sta;
 #[path = "../../rf-win/src/tr.rs"]
 pub mod tr;
 pub mod tray;
+pub mod window;
+
+#[cfg(target_os = "linux")]
+pub use known::{KnownFolder, known_folders};
+#[cfg(target_os = "linux")]
+pub use listing::{ListError, has_subfolder, list_dir, stat_entry};
+
+/// Milliseconds since this process was created (start-up timing); 0 when the system does not say.
+#[cfg(target_os = "linux")]
+pub fn process_age_ms() -> u64 {
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    process_age(&read("/proc/self/stat"), &read("/proc/uptime")).unwrap_or(0)
+}
+
+/// [`process_age_ms`] from the two files' texts. The start is field 22 of `stat`, in hundredths of a second since the system's start
+/// (the kernel reports it so on every PC); the second field is the program's name in brackets, which may hold spaces and brackets.
+#[cfg(any(target_os = "linux", test))]
+fn process_age(stat: &str, uptime: &str) -> Option<u64> {
+    let started: u64 = stat.rsplit_once(')')?.1.split_whitespace().nth(19)?.parse().ok()?;
+    let up: f64 = uptime.split_whitespace().next()?.parse().ok()?;
+    Some(((up * 1000.0) as u64).saturating_sub(started.saturating_mul(10)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_age_of_a_process_whose_name_has_brackets() {
+        let stat = "42 (a ) b) S 1 42 42 0 -1 4194304 100 0 0 0 1 2 0 0 20 0 1 0 12345 1000 10 18446744073709551615";
+        assert_eq!(super::process_age(stat, "130.50 99.00\n"), Some(7_050));
+        assert_eq!(super::process_age("", ""), None);
+        assert_eq!(super::process_age("42 (x) S 1", "1 1"), None);
+        assert_eq!(super::process_age(stat, "1.0 1.0"), Some(0), "a clock behind the start is no huge age");
+    }
+}
