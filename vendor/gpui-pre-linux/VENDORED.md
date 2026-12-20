@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with three changes
+# gpui-pre-linux 0.3.11, vendored with four changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -20,6 +20,9 @@ side of XDND, which the crate did not have. A drop is finished after it was hand
 
 The third change: `src/linux/open_with.rs` is new and public, the desktop portal's chooser of a program for a file. It is here because
 the crate already talks to the portal (`ashpd`).
+
+The fourth change: `src/linux/file_chooser.rs` is new and public, the portal's file dialog with a title, filters and a name to save as,
+which GPUI's own prompts do not take. It may be called from any thread but the interface's.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its

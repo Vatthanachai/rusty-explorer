@@ -8,6 +8,8 @@ mod power;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod dnd_hint;
 #[cfg(any(feature = "wayland", feature = "x11"))]
+pub mod file_chooser;
+#[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod raw_clipboard;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod open_with;
