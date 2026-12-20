@@ -1017,6 +1017,7 @@ impl PropsView {
         self.paths.iter().any(|p| crate::archive_view::split_inside(p).is_some())
     }
 
+    #[cfg(windows)]
     fn windows_properties(&self) {
         let paths = self.paths.clone();
         rf_win::sta::run(move |hwnd| {
@@ -1045,10 +1046,18 @@ impl PropsView {
     /// Windows' "Open with" chooser for the type; the new default shows when it closes.
     fn change_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = self.single().map(Path::to_path_buf) else { return };
+        #[cfg(windows)]
         let owner = Self::hwnd(window);
+        #[cfg(not(windows))]
+        let _ = window;
         let (tx, rx) = futures::channel::oneshot::channel();
         rf_win::sta::run(move |_| {
+            #[cfg(windows)]
             let _ = rf_win::shell::open_with_dialog(windows::Win32::Foundation::HWND(owner as *mut _), &p);
+            #[cfg(not(windows))]
+            if let Err(e) = rf_win::shell::open_with(&p) {
+                log::warn!("open with: {e:#}");
+            }
             let _ = tx.send(rf_win::fileinfo::opens_with(&p));
         });
         cx.spawn(async move |this, cx| {
@@ -1233,6 +1242,7 @@ impl PropsView {
                 ],
             ));
         }
+        #[cfg(windows)]
         out.push(
             link_button(p, "win-props", L::ExternalLink, t!("Windows properties (previous versions and more)…"))
                 .when(self.in_archive(), |d| d.hidden()).on_click(cx.listener(|v, _, _, _| v.windows_properties()))
@@ -1374,6 +1384,7 @@ impl PropsView {
                     .into_any_element(),
             );
         }
+        #[cfg(windows)]
         out.push(
             link_button(p, "win-props", L::ExternalLink, t!("Windows properties (tools, hardware, quota)…"))
                 .when(self.in_archive(), |d| d.hidden()).on_click(cx.listener(|v, _, _, _| v.windows_properties()))
@@ -1707,6 +1718,13 @@ impl PropsView {
         out
     }
 
+    /// (Linux has no such window: no link there)
+    #[cfg(not(windows))]
+    fn win_props_link(&self, _: &Palette, _: &mut Context<Self>) -> AnyElement {
+        div().into_any_element()
+    }
+
+    #[cfg(windows)]
     fn win_props_link(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         link_button(p, "win-props2", L::ExternalLink, t!("Windows properties…")).when(self.in_archive(), |d| d.hidden()).on_click(cx.listener(|v, _, _, _| v.windows_properties())).into_any_element()
     }

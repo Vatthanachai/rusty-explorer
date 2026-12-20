@@ -4603,8 +4603,33 @@ fn text_editor_card(p: &Palette, s: &Settings, code_editors: &[rf_win::editors::
     )
 }
 
+/// "Open in Terminal" starts this program: the terminals installed here as buttons, any other one through "Browse".
+#[cfg(target_os = "linux")]
+fn terminal_card(p: &Palette, s: &Settings, _cx: &mut App) -> AnyElement {
+    static INSTALLED: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(rf_win::shell::terminals);
+    let label = if s.terminal_path.is_empty() { t!("Automatic").to_string() } else { s.terminal_path.clone() };
+    let choices = INSTALLED.iter().enumerate().map(|(i, name)| {
+        button(("terminal-pick", i), p, *name, move |_, cx| settings::update(cx, move |s| s.terminal_path = name.to_string()))
+    });
+    card(
+        p,
+        L::SquareTerminal,
+        t!("Terminal"),
+        Some(&label),
+        h_flex()
+            .gap_2()
+            .flex_wrap()
+            .justify_end()
+            .children(choices)
+            .child(button("terminal-browse", p, t!("Browse"), |window, cx| pick_into(window, cx, t!("Choose terminal"), PickTarget::Terminal)))
+            .child(button("terminal-reset", p, t!("Automatic"), |_, cx| settings::update(cx, |s| s.terminal_path.clear())))
+            .into_any_element(),
+    )
+}
+
 /// "Open in Terminal" starts this program (issue 224): the usual ones as buttons, any other one through "Browse". Windows Terminal's
 /// button opens a menu of its profiles, each with its own picture as Windows Terminal's new-tab menu shows it, and "Default profile".
+#[cfg(windows)]
 fn terminal_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
     const KNOWN: &[(&str, &str)] = &[("pwsh.exe", "PowerShell 7"), ("powershell.exe", "Windows PowerShell"), ("cmd.exe", "cmd")];
     let wt = rf_win::shell::is_windows_terminal(&s.terminal_path);
@@ -4657,17 +4682,21 @@ fn terminal_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
 
 /// Windows Terminal's profiles as last read ([`rf_win::wt_profiles`]), and when. They are read on another thread when the page is
 /// drawn, and again when it is drawn a minute later (a profile added in Windows Terminal meanwhile).
+#[cfg(windows)]
 #[derive(Default)]
 struct WtProfiles {
     list: std::rc::Rc<Vec<rf_win::wt_profiles::Profile>>,
     read: Option<std::time::Instant>,
     reading: bool,
 }
+#[cfg(windows)]
 impl Global for WtProfiles {}
 
 /// The side of a profile's picture: the menu draws it at 16 px, so 32 is sharp up to 200 % scaling.
+#[cfg(windows)]
 const WT_ICON_PX: u32 = 32;
 
+#[cfg(windows)]
 fn wt_profiles(cx: &mut App) -> std::rc::Rc<Vec<rf_win::wt_profiles::Profile>> {
     let state = cx.default_global::<WtProfiles>();
     let stale = state.read.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(60));
@@ -4692,6 +4721,7 @@ fn wt_profiles(cx: &mut App) -> std::rc::Rc<Vec<rf_win::wt_profiles::Profile>> {
 /// The menu of Windows Terminal's button: its default profile, then every profile with its picture. `chosen`: the profile chosen
 /// now (`Some("")` for the default one), when Windows Terminal is the terminal; it is checked as menus check their chosen row (the
 /// tick in the picture's place, or before it in the liquid look).
+#[cfg(windows)]
 fn wt_profile_menu(chosen: Option<&str>, cx: &mut App) -> Vec<Item> {
     let pick = |id: String| {
         move |_: &mut Window, cx: &mut App| {
