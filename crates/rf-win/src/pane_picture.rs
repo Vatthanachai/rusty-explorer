@@ -11,22 +11,32 @@
 //!
 //! Only formats WIC reads with its own codecs are done here; every other file (videos, documents, RAW, HEIC, …) and
 //! every file this cannot read goes the shell's way, as before.
+//!
+//! rf-linux has this file too: there the picture is made by our own decoders (its `thumb_os`).
 
 use std::path::Path;
 
+#[cfg(windows)]
 use windows::Win32::Foundation::GENERIC_READ;
+#[cfg(windows)]
 use windows::Win32::Graphics::Imaging::{
     CLSID_WICImagingFactory, GUID_WICPixelFormat32bppBGRA, IWICBitmapSource, IWICImagingFactory, WICBitmapDitherTypeNone,
     WICBitmapInterpolationModeFant, WICBitmapPaletteTypeCustom, WICBitmapTransformFlipHorizontal, WICBitmapTransformFlipVertical,
     WICBitmapTransformOptions, WICBitmapTransformRotate0, WICBitmapTransformRotate180, WICBitmapTransformRotate270,
     WICBitmapTransformRotate90, WICDecodeMetadataCacheOnDemand,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::StructuredStorage::PROPVARIANT;
+#[cfg(windows)]
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
+#[cfg(windows)]
 use windows::core::{Interface, PCWSTR, w};
 
+#[cfg(windows)]
 use crate::shell::ensure_com;
+#[cfg(any(windows, test))]
 use crate::thumbs::Bgra;
+#[cfg(windows)]
 use crate::wide::wide;
 
 /// Extensions of the files WIC reads with the codecs every Windows has (WebP's is an optional package: when it is
@@ -37,6 +47,7 @@ pub fn handles(path: &Path) -> bool {
 }
 
 /// How to turn a picture with this EXIF orientation (1 to 8) upright: WIC's flip and rotate options.
+#[cfg(windows)]
 fn upright(orientation: u16) -> WICBitmapTransformOptions {
     match orientation {
         2 => WICBitmapTransformFlipHorizontal,
@@ -51,6 +62,7 @@ fn upright(orientation: u16) -> WICBitmapTransformOptions {
 }
 
 /// The size a picture of `w` x `h` is made at: its long side `size` at most, never enlarged, the same proportions.
+#[cfg(windows)]
 fn fitted(w: u32, h: u32, size: u32) -> (u32, u32) {
     let long = w.max(h);
     if long <= size || long == 0 {
@@ -62,6 +74,7 @@ fn fitted(w: u32, h: u32, size: u32) -> (u32, u32) {
 
 /// The picture at `size` pixels on its long side (turned upright by its EXIF orientation), straight-alpha BGRA.
 /// Blocking, COM: for a worker thread, never the UI thread.
+#[cfg(windows)]
 pub fn decode(path: &Path, size: u32) -> anyhow::Result<Bgra> {
     ensure_com();
     let name = wide(path);
@@ -106,6 +119,9 @@ pub fn decode(path: &Path, size: u32) -> anyhow::Result<Bgra> {
         Ok(Bgra { width: sw, height: sh, data })
     }
 }
+
+#[cfg(not(windows))]
+pub use crate::thumb_os::picture as decode;
 
 #[cfg(test)]
 mod tests {
@@ -211,6 +227,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(windows)]
     #[test]
     fn fitting() {
         assert_eq!(fitted(1920, 1080, 384), (384, 216));
