@@ -67,6 +67,8 @@ pub mod inputlang;
 pub mod known;
 pub mod libraries;
 pub mod ftp;
+// (its connection; Linux has its own)
+mod ftp_os;
 pub mod keys;
 pub mod explorer_catch;
 pub mod look;

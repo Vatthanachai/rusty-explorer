@@ -57,6 +57,11 @@ pub mod fileops;
 #[path = "../../rf-win/src/foldersize.rs"]
 pub mod foldersize;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/ftp.rs"]
+pub mod ftp;
+#[cfg(target_os = "linux")]
+mod ftp_os;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/git.rs"]
 pub mod git;
 #[cfg(target_os = "linux")]
@@ -84,6 +89,8 @@ pub mod localized;
 #[cfg(target_os = "linux")]
 pub mod look;
 pub mod mounts;
+#[cfg(target_os = "linux")]
+pub mod network;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/pane_picture.rs"]
 pub mod pane_picture;
