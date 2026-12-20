@@ -507,7 +507,13 @@ mod tests {
     #[test]
     fn exactly_the_asked_items_are_deleted() {
         let bin = FakeBin::new(&["a", "b", "c", "d"]);
-        let r = delete_through(&bin, &s(&["B", "c"]));
+        // (Linux tells "a" and "A" apart: there "B" is an item the bin does not have, and nothing goes for it)
+        if cfg!(target_os = "linux") {
+            assert_eq!(delete_through(&bin, &s(&["B"])), DeleteReport::default());
+            assert!(bin.calls.borrow().is_empty());
+        }
+        let b = if cfg!(target_os = "linux") { "b" } else { "B" };
+        let r = delete_through(&bin, &s(&[b, "c"]));
         assert_eq!(r, DeleteReport { requested: 2, deleted: 2, left: 0, collateral: 0, error: None, unknown: false });
         assert!(r.all_done());
         assert_eq!(*bin.items.borrow(), s(&["a", "d"]));
