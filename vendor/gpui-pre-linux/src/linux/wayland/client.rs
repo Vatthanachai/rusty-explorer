@@ -91,7 +91,7 @@ use crate::linux::{
     DOUBLE_CLICK_INTERVAL, LinuxCommon, LinuxKeyboardLayout, PIPE_READ_TIMEOUT, SCROLL_LINES,
     capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state, is_within_click_distance,
     keystroke_from_xkb, keystroke_underlying_dead_key, modifiers_from_xkb, new_xkb_context,
-    open_uri_internal, read_fd_with_timeout, reveal_path_internal,
+    open_uri_internal, raw_clipboard, read_fd_with_timeout, reveal_path_internal,
     wayland::{
         clipboard::{Clipboard, DataOffer, FILE_LIST_MIME_TYPE, TEXT_MIME_TYPES},
         cursor::Cursor,
@@ -1157,6 +1157,22 @@ impl WaylandConnection {
         )?;
 
         client.register_source(
+            handle.insert_source(raw_clipboard::connect(), {
+                let client = pointer.clone();
+                move |event, _, _| {
+                    if let (calloop::channel::Event::Msg(mut request), Some(client)) =
+                        (event, client.0.upgrade())
+                    {
+                        let formats = std::mem::take(&mut request.formats);
+                        let written = client.borrow_mut().write_raw_clipboard(formats);
+                        request.answer(written);
+                    }
+                }
+            }),
+            "failed to register clipboard source",
+        )?;
+
+        client.register_source(
             handle.insert_source(XDPEventSource::new(&background_executor), {
                 let client = pointer.clone();
                 move |event, _, _| match event {
@@ -1236,6 +1252,41 @@ impl WaylandConnection {
 
     pub(crate) fn graphical_environment(&self) -> GraphicalEnvironment {
         self.0.borrow().graphical_environment.clone()
+    }
+}
+
+impl WaylandClientState {
+    /// Puts `formats` on the clipboard (`raw_clipboard::write`); none at all empties it.
+    fn write_raw_clipboard(&mut self, formats: raw_clipboard::Formats) -> anyhow::Result<()> {
+        let state = self;
+        let (Some(data_device_manager), Some(data_device)) = (
+            state.globals.data_device_manager.clone(),
+            state.data_device.clone(),
+        ) else {
+            anyhow::bail!("the compositor has no clipboard");
+        };
+        // (the compositor takes it only with the number of a key or a click in one of our windows)
+        if state.mouse_focused_window.is_none() && state.keyboard_focused_window.is_none() {
+            anyhow::bail!("no window of ours has the keyboard or the pointer");
+        }
+        let Some(serial) = state.serial_tracker.selection_serial() else {
+            anyhow::bail!("no key or button was pressed in a window of ours yet");
+        };
+        if formats.is_empty() {
+            data_device.set_selection(None, serial.as_raw());
+            raw_clipboard::nothing();
+            return Ok(());
+        }
+        let data_source =
+            data_device_manager.create_data_source(&state.globals.qh, DataSourceKind::Clipboard);
+        for (mime_type, _) in &formats {
+            data_source.offer(mime_type.clone());
+        }
+        data_source.offer(state.clipboard.self_mime());
+        state.clipboard.set_raw(formats.clone());
+        data_device.set_selection(Some(&data_source), serial.as_raw());
+        raw_clipboard::own(formats);
+        Ok(())
     }
 }
 
@@ -1468,6 +1519,7 @@ impl WaylandConnection {
             return;
         };
         if state.mouse_focused_window.is_some() || state.keyboard_focused_window.is_some() {
+            let text = item.text().unwrap_or_default().into_bytes();
             state.clipboard.set(item);
             let Some(serial) = state.serial_tracker.selection_serial() else {
                 log::warn!(
@@ -1482,6 +1534,12 @@ impl WaylandConnection {
             }
             data_source.offer(state.clipboard.self_mime());
             data_device.set_selection(Some(&data_source), serial.as_raw());
+            raw_clipboard::own(
+                TEXT_MIME_TYPES
+                    .iter()
+                    .map(|mime_type| (mime_type.to_string(), text.clone()))
+                    .collect(),
+            );
         }
     }
 

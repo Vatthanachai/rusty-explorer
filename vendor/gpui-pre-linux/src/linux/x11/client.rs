@@ -600,6 +600,21 @@ impl X11Client {
         self.0.borrow_mut().registrations.push(token);
 
         let token = handle
+            .insert_source(crate::linux::raw_clipboard::connect(), {
+                let this = this.clone();
+                move |event, _, _| {
+                    if let (calloop::channel::Event::Msg(mut request), Some(client)) =
+                        (event, this.get_client())
+                    {
+                        let formats = std::mem::take(&mut request.formats);
+                        request.answer(client.write_raw_clipboard(formats));
+                    }
+                }
+            })
+            .map_err(|err| anyhow!("Failed to initialize clipboard source: {err:?}"))?;
+        self.0.borrow_mut().registrations.push(token);
+
+        let token = handle
             .insert_source(XDPEventSource::new(&background_executor), {
                 let this = this.clone();
                 move |event, _, _| {
@@ -1850,6 +1865,18 @@ impl X11Client {
             .context("X11: Failed to write to clipboard (clipboard)")
             .log_with_level(log::Level::Debug);
         state.clipboard_item.replace(item);
+    }
+
+    /// Puts `formats` on the clipboard (`raw_clipboard::write`); none at all empties it.
+    fn write_raw_clipboard(&self, formats: crate::linux::raw_clipboard::Formats) -> anyhow::Result<()> {
+        let mut state = self.0.borrow_mut();
+        let text = crate::linux::raw_clipboard::text_of(&formats);
+        state
+            .clipboard
+            .set_raw(formats)
+            .context("X11: Failed to write to clipboard (raw)")?;
+        state.clipboard_item.replace(ClipboardItem::new_string(text));
+        Ok(())
     }
 
     pub(crate) fn read_from_primary(&self) -> Option<gpui::ClipboardItem> {

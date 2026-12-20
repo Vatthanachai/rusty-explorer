@@ -2,6 +2,7 @@ use std::{
     fs::File,
     io::{ErrorKind, Write},
     os::fd::{AsRawFd, BorrowedFd, OwnedFd},
+    sync::Arc,
 };
 
 use calloop::{LoopHandle, PostAction};
@@ -10,6 +11,7 @@ use strum::IntoEnumIterator;
 use wayland_client::{Connection, protocol::wl_data_offer::WlDataOffer};
 use wayland_protocols::wp::primary_selection::zv1::client::zwp_primary_selection_offer_v1::ZwpPrimarySelectionOfferV1;
 
+use crate::linux::raw_clipboard;
 use crate::linux::platform::{PIPE_READ_TIMEOUT, read_fd_with_timeout};
 use gpui::{ClipboardEntry, ClipboardItem, Image, ImageFormat, hash};
 
@@ -28,6 +30,8 @@ pub(crate) struct Clipboard {
 
     // Internal clipboard
     contents: Option<ClipboardItem>,
+    /// What `raw_clipboard` put there, in all its formats (`contents` is its text then).
+    raw: Option<raw_clipboard::Formats>,
     primary_contents: Option<ClipboardItem>,
 
     // External clipboard
@@ -143,6 +147,7 @@ impl Clipboard {
             self_mime: format!("pid/{}", std::process::id()),
 
             contents: None,
+            raw: None,
             primary_contents: None,
 
             cached_read: None,
@@ -154,6 +159,12 @@ impl Clipboard {
 
     pub fn set(&mut self, item: ClipboardItem) {
         self.contents = Some(item);
+        self.raw = None;
+    }
+
+    pub fn set_raw(&mut self, formats: raw_clipboard::Formats) {
+        self.contents = Some(ClipboardItem::new_string(raw_clipboard::text_of(&formats)));
+        self.raw = Some(formats);
     }
 
     pub fn set_primary(&mut self, item: ClipboardItem) {
@@ -161,6 +172,25 @@ impl Clipboard {
     }
 
     pub fn set_offer(&mut self, data_offer: Option<DataOffer<WlDataOffer>>) {
+        match &data_offer {
+            None => raw_clipboard::nothing(),
+            Some(offer) if offer.has_mime_type(&self.self_mime) => raw_clipboard::own_again(),
+            Some(offer) => {
+                let (source, connection) = (offer.inner.clone(), self.connection.clone());
+                raw_clipboard::foreign(
+                    offer.mime_types.clone(),
+                    Arc::new(move |mime_type| {
+                        let pipe = Pipe::new().ok()?;
+                        source.receive_data(mime_type.to_string(), unsafe {
+                            BorrowedFd::borrow_raw(pipe.write.as_raw_fd())
+                        });
+                        drop(pipe.write);
+                        connection.flush().ok()?;
+                        raw_clipboard::read_pipe(pipe.read)
+                    }),
+                );
+            }
+        }
         self.cached_read = None;
         self.current_offer = data_offer;
     }
@@ -174,7 +204,13 @@ impl Clipboard {
         self.self_mime.clone()
     }
 
-    pub fn send(&self, _mime_type: String, fd: OwnedFd) {
+    pub fn send(&self, mime_type: String, fd: OwnedFd) {
+        if let Some(raw) = &self.raw {
+            if let Some((_, bytes)) = raw.iter().find(|(format, _)| *format == mime_type) {
+                self.send_bytes(fd, bytes.clone());
+            }
+            return;
+        }
         if let Some(text) = self.contents.as_ref().and_then(|contents| contents.text()) {
             self.send_bytes(fd, text.as_bytes().to_owned());
         }

@@ -24,7 +24,7 @@ use std::{
     collections::{HashMap, hash_map::Entry},
     sync::{
         Arc,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     thread::JoinHandle,
     thread_local,
@@ -37,6 +37,7 @@ use x11rb::{
     connection::Connection,
     protocol::{
         Event,
+        xfixes::{ConnectionExt as _, SelectionEventMask},
         xproto::{
             Atom, AtomEnum, ConnectionExt as _, CreateWindowAux, EventMask, PropMode, Property,
             PropertyNotifyEvent, SELECTION_NOTIFY_EVENT, SelectionNotifyEvent,
@@ -47,6 +48,7 @@ use x11rb::{
     wrapper::ConnectionExt as _,
 };
 
+use crate::linux::raw_clipboard;
 use gpui::{ClipboardItem, Image, ImageFormat, hash};
 use strum::IntoEnumIterator;
 
@@ -228,6 +230,40 @@ impl Inner {
             handover_cv: Condvar::new(),
             serve_stopped: AtomicBool::new(false),
         })
+    }
+
+    /// Asks the X server to tell the server thread about every change of the clipboard's owner.
+    fn watch_clipboard(&self) -> Result<()> {
+        let conn = &self.server.conn;
+        conn.xfixes_query_version(5, 0)
+            .map_err(into_unknown)?
+            .reply()
+            .map_err(into_unknown)?;
+        conn.xfixes_select_selection_input(
+            self.server.win_id,
+            self.atoms.CLIPBOARD,
+            SelectionEventMask::SET_SELECTION_OWNER
+                | SelectionEventMask::SELECTION_WINDOW_DESTROY
+                | SelectionEventMask::SELECTION_CLIENT_CLOSE,
+        )
+        .map_err(into_unknown)?;
+        conn.flush().map_err(into_unknown)
+    }
+
+    /// The clipboard's formats, as another program offers them.
+    fn foreign_formats(&self) -> Result<Vec<String>> {
+        let reader = XContext::new(&self.display)?;
+        let targets = self.read_single(&reader, ClipboardKind::Clipboard, self.atoms.TARGETS)?;
+        let atoms = Self::parse_formats(&targets.bytes);
+        // (a program offers a few dozen at most)
+        let names = atoms.into_iter().take(256);
+        Ok(names.filter_map(|atom| self.query_atom_name(atom).ok()).collect())
+    }
+
+    fn intern(&self, name: &str) -> Result<Atom> {
+        let conn = &self.server.conn;
+        let cookie = conn.intern_atom(false, name.as_bytes()).map_err(into_unknown)?;
+        Ok(cookie.reply().map_err(into_unknown)?.atom)
     }
 
     fn write(
@@ -834,6 +870,42 @@ impl Inner {
     }
 }
 
+/// Tells `raw_clipboard` what is on the clipboard now that `owner` has it. The owner is asked for its formats on a thread of its own:
+/// it may be slow to answer, and the calling thread serves the other programs.
+fn clipboard_changed(context: &Arc<Inner>, owner: u32) {
+    static CHANGE: AtomicU64 = AtomicU64::new(0);
+    let change = CHANGE.fetch_add(1, Ordering::SeqCst) + 1;
+    if owner == NONE {
+        return raw_clipboard::nothing();
+    }
+    if owner == context.server.win_id {
+        return raw_clipboard::own_again();
+    }
+    let reader: Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync> = {
+        let context = context.clone();
+        Arc::new(move |format| {
+            let format = context.intern(format).ok()?;
+            let data = context.read(&[format], ClipboardKind::Clipboard).ok()?;
+            Some(data.bytes)
+        })
+    };
+    // (from now on it is not what it was, whatever it turns out to be)
+    raw_clipboard::foreign(Vec::new(), reader.clone());
+    let context = context.clone();
+    let asked = std::thread::Builder::new()
+        .name("Clipboard formats".to_owned())
+        .spawn(move || {
+            if let Ok(formats) = context.foreign_formats()
+                && CHANGE.load(Ordering::SeqCst) == change
+            {
+                raw_clipboard::foreign(formats, reader);
+            }
+        });
+    if let Err(error) = asked {
+        log::warn!("clipboard: {error}");
+    }
+}
+
 fn serve_requests(context: Arc<Inner>) -> Result<(), Box<dyn std::error::Error>> {
     fn handover_finished(clip: &Arc<Inner>, mut handover_state: MutexGuard<ManagerHandoverState>) {
         log::trace!("Finishing clipboard manager handover.");
@@ -854,6 +926,17 @@ fn serve_requests(context: Arc<Inner>) -> Result<(), Box<dyn std::error::Error>>
     let mut written = false;
     let mut notified = false;
 
+    match context.watch_clipboard() {
+        // (what was there before this program)
+        Ok(()) => {
+            let owner = context.server.conn.get_selection_owner(context.atoms.CLIPBOARD);
+            if let Ok(Ok(owner)) = owner.map(|cookie| cookie.reply()) {
+                clipboard_changed(&context, owner.owner);
+            }
+        }
+        Err(error) => log::warn!("clipboard: the X server does not tell about changes: {error}"),
+    }
+
     loop {
         match context.server.conn.wait_for_event().map_err(into_unknown)? {
             Event::DestroyNotify(_) => {
@@ -861,6 +944,7 @@ fn serve_requests(context: Arc<Inner>) -> Result<(), Box<dyn std::error::Error>>
                 log::trace!("Clipboard server window is being destroyed x_x");
                 return Ok(());
             }
+            Event::XfixesSelectionNotify(event) => clipboard_changed(&context, event.owner),
             Event::SelectionClear(event) => {
                 // TODO: check if this works
                 // Someone else has new content in the clipboard, so it is
@@ -987,11 +1071,39 @@ impl Clipboard {
         selection: ClipboardKind,
         wait: WaitConfig,
     ) -> Result<()> {
+        let bytes = message.into_owned().into_bytes();
+        if matches!(selection, ClipboardKind::Clipboard) {
+            // (before the write: the server thread may hear of the new owner at once)
+            raw_clipboard::own(
+                ["UTF8_STRING", "text/plain;charset=utf-8"]
+                    .map(|format| (format.to_owned(), bytes.clone()))
+                    .to_vec(),
+            );
+        }
         let data = vec![ClipboardData {
-            bytes: message.into_owned().into_bytes(),
+            bytes,
             format: self.inner.atoms.UTF8_STRING,
         }];
         self.inner.write(data, selection, wait)
+    }
+
+    /// Puts `formats` on the clipboard; none at all empties it.
+    pub(crate) fn set_raw(&self, formats: raw_clipboard::Formats) -> Result<()> {
+        let inner = &self.inner;
+        if formats.is_empty() {
+            let conn = &inner.server.conn;
+            conn.set_selection_owner(NONE, inner.atoms.CLIPBOARD, Time::CURRENT_TIME)
+                .map_err(into_unknown)?;
+            conn.flush().map_err(into_unknown)?;
+            raw_clipboard::nothing();
+            return Ok(());
+        }
+        let data = formats
+            .iter()
+            .map(|(name, bytes)| Ok(ClipboardData { bytes: bytes.clone(), format: inner.intern(name)? }))
+            .collect::<Result<Vec<_>>>()?;
+        raw_clipboard::own(formats);
+        inner.write(data, ClipboardKind::Clipboard, WaitConfig::None)
     }
 
     fn image_format_atom(&self, format: ImageFormat) -> Atom {

@@ -245,6 +245,7 @@ features = [
     "xkb",
     "randr",
     "xinput",
+    "xfixes",
     "cursor",
     "resource_manager",
     "sync",
