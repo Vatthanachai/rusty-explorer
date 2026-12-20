@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use crate::copy_os::{path_from, path_text, rename_no_replace, volume};
 use crate::fileops::{Job, Tracker, not_done};
+use crate::sta::HWND;
 use crate::tr::tr;
 
 /// One item in the trash.
@@ -428,25 +429,103 @@ fn restore_one(f: &Found) -> io::Result<()> {
         }
     }
     std::fs::create_dir_all(dir)?;
-    let at = f.path();
-    let is_dir = std::fs::symlink_metadata(&at)?.is_dir();
+    put_at(f, &to)
+}
+
+/// Takes an item out of the trash to `to`, or to a name beside it when that is taken ("a (2).txt").
+fn put_at(f: &Found, to: &Path) -> io::Result<()> {
+    match move_beside(&f.path(), to) {
+        Err(e) if e.kind() == ErrorKind::CrossesDevices => carry(f, to)?,
+        r => r?,
+    }
+    forget(f);
+    Ok(())
+}
+
+/// Renames `at` to `to`, or to the first free name beside it.
+fn move_beside(at: &Path, to: &Path) -> io::Result<()> {
+    let dir = to.parent().ok_or(ErrorKind::InvalidData)?;
+    let is_dir = std::fs::symlink_metadata(at)?.is_dir();
     let name = to.file_name().ok_or(ErrorKind::InvalidData)?.to_string_lossy().into_owned();
     let (stem, ext) = match name.rfind('.') {
         Some(i) if i > 0 && !is_dir => name.split_at(i),
         _ => (name.as_str(), ""),
     };
     for n in 1u32.. {
-        let to = if n == 1 { to.clone() } else { dir.join(format!("{stem} ({n}){ext}")) };
-        match rename_no_replace(&at, &to) {
+        let to = if n == 1 { to.to_path_buf() } else { dir.join(format!("{stem} ({n}){ext}")) };
+        match rename_no_replace(at, &to) {
             Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(e),
-            Ok(()) => {
-                let _ = std::fs::remove_file(info_of(&f.trash.dir, &f.name));
-                return Ok(());
-            }
+            r => return r,
         }
     }
     Err(ErrorKind::AlreadyExists.into())
+}
+
+/// [`put_at`] for a folder on another drive: the copy engine moves the item into a folder of its own there, and it gets its name then
+/// (the system says "another drive" before it says that a name is taken). So it is never seen half there under its name.
+fn carry(f: &Found, to: &Path) -> io::Result<()> {
+    let dir = to.parent().ok_or(ErrorKind::InvalidData)?;
+    let stage = dir.join(format!(".rusty-explorer-{}-{}", std::process::id(), rf_core::localtime::now_ms()));
+    std::fs::create_dir(&stage)?;
+    let moved = crate::fileops::transfer(crate::fileops::Transfer::Move, &[f.path()], &stage).map_err(Error::other);
+    let named = moved.and_then(|_| move_beside(&stage.join(&f.name), to));
+    // (only when it is empty: what did arrive of a move that stopped halfway is kept)
+    let _ = std::fs::remove_dir(&stage);
+    named
+}
+
+/// Takes the record of an item away once the item itself is.
+fn forget(f: &Found) {
+    if std::fs::symlink_metadata(f.path()).is_err_and(|e| e.kind() == ErrorKind::NotFound) {
+        let _ = std::fs::remove_file(info_of(&f.trash.dir, &f.name));
+    }
+}
+
+/// Puts `items` on the clipboard as cut files: a paste in this app takes them out of the trash into that folder, under their own names
+/// ([`drop_into`]); another file manager moves them under the names they have in the trash.
+pub fn cut(items: &[RecycleItem]) -> anyhow::Result<()> {
+    if items.is_empty() {
+        return Ok(());
+    }
+    let all = trashes();
+    let map = by_key(&all);
+    let paths: io::Result<Vec<PathBuf>> = items.iter().map(|i| the_one(&map, &i.parsing_path).map(Found::path)).collect();
+    crate::clipboard::set_files(HWND::default(), &paths?, crate::fileops::Transfer::Move)
+}
+
+/// Drags items of the trash out of the app: a move only. `keys` are their `parsing_path`s.
+pub fn drag_out(_owner: HWND, _ui_thread: u32, keys: &[String]) -> anyhow::Result<crate::dnd::DropEffect> {
+    let all = trashes();
+    let map = by_key(&all);
+    let found: io::Result<Vec<&Found>> = keys.iter().map(|k| the_one(&map, k)).collect();
+    let found = found?;
+    let paths: Vec<PathBuf> = found.iter().map(|f| f.path()).collect();
+    let effect = crate::dnd::drag(&paths, crate::dnd::MOVE)?;
+    // (another program moved the files and knows nothing of their records)
+    found.iter().for_each(|f| forget(f));
+    Ok(effect)
+}
+
+/// Takes items of the trash (their places in it) out into `dir`, under the names they had. Nothing there is replaced.
+pub fn drop_into(_owner: HWND, dir: &Path, bin_paths: &[PathBuf]) -> anyhow::Result<()> {
+    drop_from(dir, bin_paths, &trashes())
+}
+
+fn drop_from(dir: &Path, bin_paths: &[PathBuf], all: &[Trash]) -> anyhow::Result<()> {
+    let map = by_key(all);
+    let t = quiet();
+    let mut left = 0;
+    for p in bin_paths {
+        let put = the_one(&map, &p.to_string_lossy()).and_then(|f| {
+            let had = f.record().0.ok();
+            put_at(f, &dir.join(had.as_deref().and_then(Path::file_name).unwrap_or(&f.name)))
+        });
+        if let Err(e) = put {
+            left += 1;
+            t.failures.lock().unwrap().push((e, Some(p.clone())));
+        }
+    }
+    if left == 0 { Ok(()) } else { Err(not_done(Job::Restore, left, &t)) }
 }
 
 /// Puts items the app itself deleted back where they were. `pairs` are (original path, path in the trash), as the delete recorded them.
@@ -626,6 +705,53 @@ mod tests {
         assert_eq!(std::fs::read(&a).unwrap(), b"new");
         assert_eq!(std::fs::read(d.join("ก ข%\n (2).txt")).unwrap(), b"abc");
         assert_eq!(std::fs::read_dir(home.join("info")).unwrap().count(), 0, "the record goes with the item");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_item_is_taken_out_into_another_folder_under_its_own_name() {
+        let d = place("out");
+        let home = d.join("Trash");
+        let all = [Trash { dir: home.clone(), top: None }];
+        // two of one name: the second has another one in the trash
+        for text in ["1", "2"] {
+            std::fs::write(d.join("a.txt"), text).unwrap();
+            assert!(put_with(&[d.join("a.txt")], &quiet(), Some(&home)).is_empty());
+        }
+        let bin: Vec<PathBuf> = list_of(&all).iter().map(|i| PathBuf::from(&i.parsing_path)).collect();
+        let to = d.join("to");
+        std::fs::create_dir(&to).unwrap();
+        drop_from(&to, &bin, &all).unwrap();
+        let mut got: Vec<_> = ["a.txt", "a (2).txt"].iter().map(|n| std::fs::read_to_string(to.join(n)).unwrap()).collect();
+        got.sort();
+        assert_eq!(got, ["1", "2"]);
+        assert_eq!(std::fs::read_dir(home.join("info")).unwrap().count(), 0);
+        assert!(drop_from(&to, &[d.join("to/a.txt")], &all).is_err(), "not in the trash");
+        assert!(to.join("a.txt").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_item_taken_to_another_drive_arrives_whole() {
+        let d = place("carry");
+        let shm = Path::new("/dev/shm");
+        if !shm.is_dir() || volume(shm) == volume(&d) {
+            return;
+        }
+        let home = d.join("Trash");
+        let all = [Trash { dir: home.clone(), top: None }];
+        std::fs::create_dir_all(d.join("f/sub")).unwrap();
+        std::fs::write(d.join("f/sub/x"), b"abc").unwrap();
+        assert!(put_with(&[d.join("f")], &quiet(), Some(&home)).is_empty());
+        let to = shm.join(format!("rf-trash-carry-{}", std::process::id()));
+        std::fs::create_dir(&to).unwrap();
+        std::fs::write(to.join("f"), b"in the way").unwrap();
+        drop_from(&to, &[home.join("files/f")], &all).unwrap();
+        assert_eq!(std::fs::read(to.join("f (2)/sub/x")).unwrap(), b"abc");
+        assert_eq!(std::fs::read(to.join("f")).unwrap(), b"in the way");
+        assert_eq!(std::fs::read_dir(&to).unwrap().count(), 2, "nothing of the way there is left");
+        assert_eq!(std::fs::read_dir(home.join("files")).unwrap().count() + std::fs::read_dir(home.join("info")).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&to);
         let _ = std::fs::remove_dir_all(&d);
     }
 

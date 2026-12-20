@@ -48,6 +48,7 @@ use super::{
     pressed_button_from_mask, xcb_flush,
 };
 
+use crate::linux::dnd_hint;
 use crate::linux::{
     DEFAULT_CURSOR_ICON_NAME, capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state,
     is_within_click_distance, keystroke_from_xkb, keystroke_underlying_dead_key,
@@ -157,6 +158,9 @@ pub struct Xdnd {
     drag_type: u32,
     retrieved: bool,
     position: Point<Pixels>,
+    /// What the source lists as allowed, and what we last said a drop would do.
+    listed: u32,
+    effect: u32,
 }
 
 #[derive(Debug)]
@@ -239,6 +243,9 @@ pub struct X11ClientState {
     pub(crate) clipboard: Clipboard,
     pub(crate) clipboard_item: Option<ClipboardItem>,
     pub(crate) xdnd_state: Xdnd,
+    /// The window the last button was pressed in, and the drag of files out of it.
+    pub(crate) pressed_window: Option<xproto::Window>,
+    pub(crate) raw_drag: Option<super::drag::Drag>,
 }
 
 #[derive(Clone)]
@@ -554,6 +561,8 @@ impl X11Connection {
                 clipboard,
                 clipboard_item: None,
                 xdnd_state: Xdnd::default(),
+                pressed_window: None,
+                raw_drag: None,
             })
         })));
         // From here on, `Drop` removes whatever was registered if a later step fails.
@@ -597,6 +606,20 @@ impl X11Client {
                 },
             )
             .map_err(|err| anyhow!("Failed to initialize X11 event source: {err:?}"))?;
+        self.0.borrow_mut().registrations.push(token);
+
+        let token = handle
+            .insert_source(crate::linux::raw_drag::connect(), {
+                let this = this.clone();
+                move |event, _, _| {
+                    if let (calloop::channel::Event::Msg(request), Some(client)) =
+                        (event, this.get_client())
+                    {
+                        client.start_raw_drag(request);
+                    }
+                }
+            })
+            .map_err(|err| anyhow!("Failed to initialize drag source: {err:?}"))?;
         self.0.borrow_mut().registrations.push(token);
 
         let token = handle
@@ -895,6 +918,9 @@ impl X11Client {
     }
 
     fn handle_event(&self, event: Event) -> Option<()> {
+        if self.raw_drag_event(&event) {
+            return Some(());
+        }
         match event {
             Event::UnmapNotify(event) => {
                 let mut state = self.0.borrow_mut();
@@ -942,6 +968,8 @@ impl X11Client {
 
                 if event.type_ == state.atoms.XdndEnter {
                     state.xdnd_state.other_window = atom;
+                    state.xdnd_state.listed = super::drag::listed_actions(&state, atom);
+                    dnd_hint::begin();
                     if (arg1 & 0x1) == 0x1 {
                         state.xdnd_state.drag_type = xdnd_get_supported_atom(
                             &state.xcb_connection,
@@ -963,6 +991,7 @@ impl X11Client {
                         .handle_input(PlatformInput::FileDrop(FileDropEvent::Pending { position }));
                     window.handle_input(PlatformInput::FileDrop(FileDropEvent::Exited {}));
                     self.0.borrow_mut().xdnd_state = Xdnd::default();
+                    dnd_hint::end();
                 } else if event.type_ == state.atoms.XdndPosition {
                     if let Ok(pos) = get_reply(
                         || "Failed to query pointer position",
@@ -970,6 +999,7 @@ impl X11Client {
                     ) {
                         state.xdnd_state.position =
                             Point::new(px(pos.win_x as f32), px(pos.win_y as f32));
+                        dnd_hint::set_keys(super::drag::keys_of(u16::from(pos.mask).into()));
                     }
                     if !state.xdnd_state.retrieved {
                         check_reply(
@@ -984,29 +1014,61 @@ impl X11Client {
                         )
                         .log_err();
                     }
+                    let allowed = state.xdnd_state.listed
+                        | super::drag::effect_of(arg4, &state.atoms);
+                    // (an action of the source's own kind: it lets the files be read)
+                    let allowed = if allowed == 0 { dnd_hint::COPY } else { allowed };
+                    dnd_hint::set_allowed(allowed);
+                    let position = state.xdnd_state.position;
+                    drop(state);
+                    window
+                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Pending { position }));
+                    // (after the move was handled: what a drop would do is known now)
+                    let mut state = self.0.borrow_mut();
+                    let effect = match dnd_hint::hint() {
+                        dnd_hint::NONE => dnd_hint::NONE,
+                        hint => dnd_hint::effect(dnd_hint::held(), hint, allowed),
+                    };
+                    state.xdnd_state.effect = effect;
                     xdnd_send_status(
                         &state.xcb_connection,
                         &state.atoms,
                         event.window,
                         state.xdnd_state.other_window,
-                        arg4,
+                        super::drag::atom_of(effect, &state.atoms),
                     );
-                    let position = state.xdnd_state.position;
-                    drop(state);
-                    window
-                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Pending { position }));
                 } else if event.type_ == state.atoms.XdndDrop {
+                    let position = state.xdnd_state.position;
+                    let effect = state.xdnd_state.effect;
+                    drop(state);
+                    // (a drop on a place that refused: the source had not heard of it yet)
+                    window.handle_input(PlatformInput::FileDrop(if effect == dnd_hint::NONE {
+                        FileDropEvent::Exited
+                    } else {
+                        FileDropEvent::Submit { position }
+                    }));
+                    let told = dnd_hint::at_end(effect);
+                    dnd_hint::end();
+                    let mut state = self.0.borrow_mut();
+                    // (GTK goes by the last status, not by what the end says)
+                    if told != effect {
+                        xdnd_send_status(
+                            &state.xcb_connection,
+                            &state.atoms,
+                            event.window,
+                            state.xdnd_state.other_window,
+                            super::drag::atom_of(told, &state.atoms),
+                        );
+                    }
+                    // (told after the drop was handled: the source may take its files away then)
                     xdnd_send_finished(
                         &state.xcb_connection,
                         &state.atoms,
                         event.window,
                         state.xdnd_state.other_window,
+                        super::drag::atom_of(told, &state.atoms),
                     );
-                    let position = state.xdnd_state.position;
-                    drop(state);
-                    window
-                        .handle_input(PlatformInput::FileDrop(FileDropEvent::Submit { position }));
-                    self.0.borrow_mut().xdnd_state = Xdnd::default();
+                    state.xdnd_state = Xdnd::default();
                 }
             }
             Event::SelectionNotify(event) => {
@@ -1015,18 +1077,23 @@ impl X11Client {
                 let reply = get_reply(
                     || "Failed to get XDND_DATA",
                     state.xcb_connection.get_property(
-                        false,
+                        true,
                         event.requestor,
                         state.atoms.XDND_DATA,
                         AtomEnum::ANY,
                         0,
-                        1024,
+                        MAX_DROP_WORDS,
                     ),
                 )
                 .log_err();
                 let Some(reply) = reply else {
                     return Some(());
                 };
+                // (a list that is cut short ends in half a path, which may well name a folder further up)
+                if reply.bytes_after != 0 || reply.type_ == state.atoms.INCR {
+                    log::warn!("drop: the list of files is too long");
+                    return Some(());
+                }
                 if let Ok(file_list) = str::from_utf8(&reply.value) {
                     let paths: SmallVec<[_; 2]> = file_list
                         .lines()
@@ -1246,6 +1313,7 @@ impl X11Client {
             Event::XinputButtonPress(event) => {
                 let window = self.get_window(event.event)?;
                 let mut state = self.0.borrow_mut();
+                state.pressed_window = Some(event.event);
 
                 let modifiers = modifiers_from_xinput_info(event.mods);
                 state.modifiers = modifiers;
@@ -2114,7 +2182,7 @@ impl X11ClientState {
             .expect("Failed to initialize window refresh timer")
     }
 
-    fn get_cursor_icon(&mut self, style: CursorStyle) -> Option<xproto::Cursor> {
+    pub(super) fn get_cursor_icon(&mut self, style: CursorStyle) -> Option<xproto::Cursor> {
         if let Some(cursor) = self.cursor_cache.get(&style) {
             return *cursor;
         }
@@ -2398,6 +2466,9 @@ fn check_gtk_frame_extents_supported(
     supported_atom_ids.contains(&atoms._GTK_FRAME_EXTENTS)
 }
 
+/// The longest list of files read from a drop, in 4-byte words.
+const MAX_DROP_WORDS: u32 = 16 << 20;
+
 fn xdnd_is_atom_supported(atom: u32, atoms: &XcbAtoms) -> bool {
     atom == atoms.TEXT
         || atom == atoms.STRING
@@ -2440,12 +2511,13 @@ fn xdnd_send_finished(
     atoms: &XcbAtoms,
     source: xproto::Window,
     target: xproto::Window,
+    action: u32,
 ) {
     let message = ClientMessageEvent {
         format: 32,
         window: target,
         type_: atoms.XdndFinished,
-        data: ClientMessageData::from([source, 1, atoms.XdndActionCopy, 0, 0]),
+        data: ClientMessageData::from([source, u32::from(action != x11rb::NONE), action, 0, 0]),
         sequence: 0,
         response_type: xproto::CLIENT_MESSAGE_EVENT,
     };
@@ -2468,7 +2540,7 @@ fn xdnd_send_status(
         format: 32,
         window: target,
         type_: atoms.XdndStatus,
-        data: ClientMessageData::from([source, 1, 0, 0, action]),
+        data: ClientMessageData::from([source, u32::from(action != x11rb::NONE), 0, 0, action]),
         sequence: 0,
         response_type: xproto::CLIENT_MESSAGE_EVENT,
     };

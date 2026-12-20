@@ -4373,7 +4373,7 @@ impl Workspace {
         if ev.bounds.contains(&at) && self.drag_has_dir(ev.drag(cx).paths()) {
             want = pin_insert_zone(f32::from(ev.bounds.top()), f32::from(ev.bounds.bottom()), f32::from(at.y)).map(|after| (row.to_path_buf(), after));
             if want.is_some() {
-                gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::LINK);
+                crate::dnd_hint::set(crate::dnd_hint::LINK);
             }
         }
         // (each row changes only its own place: the row the pointer is over sets it, the one it left clears it)
@@ -5956,7 +5956,7 @@ impl Workspace {
                 d.drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(drop_bg).border_1().border_color(drop_border))
                     .on_drag_move::<ExternalPaths>(|ev, _, _| {
                         if ev.bounds.contains(&ev.event.position) {
-                            gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::MOVE);
+                            crate::dnd_hint::set(crate::dnd_hint::MOVE);
                         }
                     })
                     .on_drop(|paths: &ExternalPaths, _, cx| {
@@ -6124,7 +6124,7 @@ impl Workspace {
                 .on_drag_move::<ExternalPaths>(cx.listener(move |this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
                     let over = ev.bounds.contains(&ev.event.position) && this.drag_has_dir(ev.drag(cx).paths());
                     if over {
-                        gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::LINK);
+                        crate::dnd_hint::set(crate::dnd_hint::LINK);
                     }
                     let want = if over { first_pin.clone() } else { None };
                     if this.pin_header_drop != want {
@@ -7250,22 +7250,21 @@ pub(crate) fn drop_files_then(paths: &ExternalPaths, dest: PathBuf, cx: &mut App
         return;
     }
     // dragged with the right button: asked first, as File Explorer asks (discussion 528)
-    if gpui_windows::dnd_hint::right_button() {
+    #[cfg(windows)]
+    if crate::dnd_hint::right_button() {
         ask_drop(sources, dest, Box::new(after), cx);
         return;
     }
-    let (ctrl, shift, alt) = unsafe {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-        (GetAsyncKeyState(VK_CONTROL.0 as i32) < 0, GetAsyncKeyState(VK_SHIFT.0 as i32) < 0, GetAsyncKeyState(VK_MENU.0 as i32) < 0)
-    };
+    let (ctrl, shift, alt) = crate::dnd_hint::keys();
     drop_with_keys(sources, dest, ctrl, shift, alt, after, cx);
 }
 
 /// What a right-button drop asks for, File Explorer's choices: Copy here, Move here, Create shortcuts here, Cancel. The menu opens
 /// where the items were let go; the source's allowed effects are kept for the choice (a copy-only source cannot be moved).
+#[cfg(windows)]
 fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App)>, cx: &mut App) {
     use crate::fluent_menu::{self, MenuIcon};
-    let allowed = gpui_windows::dnd_hint::allowed();
+    let allowed = crate::dnd_hint::allowed();
     let Some((handle, at)) = window_under_cursor(cx) else { return };
     let after = std::rc::Rc::new(std::cell::RefCell::new(Some(after)));
     let item = |label: &'static str, icon: L, keys: (bool, bool, bool)| {
@@ -7277,10 +7276,10 @@ fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App
         })
     };
     let mut items = vec![item(t!("Copy here"), L::Copy, (true, false, false))];
-    if allowed & gpui_windows::dnd_hint::MOVE != 0 {
+    if allowed & crate::dnd_hint::MOVE != 0 {
         items.push(item(t!("Move here"), L::Scissors, (false, true, false)));
     }
-    if allowed & gpui_windows::dnd_hint::LINK != 0 && !rf_win::ftp::is_ftp(&dest) {
+    if allowed & crate::dnd_hint::LINK != 0 && !rf_win::ftp::is_ftp(&dest) {
         items.push(item(t!("Create shortcuts here"), L::Link, (false, false, true)));
     }
     items.push(fluent_menu::Item::Separator);
@@ -7294,6 +7293,7 @@ fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App
 }
 
 /// The window under the pointer and the pointer's place in it (window coordinates).
+#[cfg(windows)]
 fn window_under_cursor(cx: &mut App) -> Option<(AnyWindowHandle, Point<Pixels>)> {
     let mut p = windows::Win32::Foundation::POINT::default();
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok()?;
@@ -7314,7 +7314,7 @@ fn window_under_cursor(cx: &mut App) -> Option<(AnyWindowHandle, Point<Pixels>)>
 /// [`drop_files_then`] with the keys decided: Ctrl copies, Shift moves, Alt (or Ctrl+Shift) makes shortcuts, none: the usual rule.
 fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool, alt: bool, after: impl FnOnce(&mut App) + 'static, cx: &mut App) {
     // Alt or Ctrl+Shift: shortcuts to the items, made in the folder (a phone's or an FTP folder takes no shortcut: the items go as usual)
-    if crate::ops::drop_makes_links(ctrl, shift, alt, gpui_windows::dnd_hint::allowed()) && !rf_win::ftp::is_ftp(&dest) && dest.is_dir() {
+    if crate::ops::drop_makes_links(ctrl, shift, alt, crate::dnd_hint::allowed()) && !rf_win::ftp::is_ftp(&dest) && dest.is_dir() {
         cx.spawn(async move |cx| {
             cx.background_spawn(async move { crate::ops::make_shortcuts(&sources, &dest) }).await;
             cx.update(after);

@@ -6742,7 +6742,7 @@ impl FolderView {
                         ring.hot_since = Instant::now();
                     }
                     // a format: a copy is made; the middle: nothing happens
-                    gpui_windows::dnd_hint::set(if h.is_some() { gpui_windows::dnd_hint::COPY } else { gpui_windows::dnd_hint::NONE });
+                    crate::dnd_hint::set(if h.is_some() { crate::dnd_hint::COPY } else { crate::dnd_hint::NONE });
                     return (true, changed, None);
                 }
             }
@@ -6782,7 +6782,7 @@ impl FolderView {
         let center = cr::fit_center(center + self.content_origin, self.viewport, targets.len()) - self.content_origin;
         let r = &mut self.ring;
         r.show(cr::Ring::new(center, targets, serial, cr::Mode::Drag));
-        gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::NONE);
+        crate::dnd_hint::set(crate::dnd_hint::NONE);
         cx.notify();
         // (Esc, or the drag left the window: no drop comes, the drag events stop)
         cx.spawn(async move |this, cx| {
@@ -11109,7 +11109,7 @@ fn file_drop_target(row: Stateful<Div>, target: PathBuf, is_dir: bool, p: &Palet
             if is_dir {
                 show_drop_effect(ev.drag(cx).paths(), &target);
             } else {
-                gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::COPY);
+                crate::dnd_hint::set(crate::dnd_hint::COPY);
             }
         }
     })
@@ -11163,9 +11163,9 @@ pub(crate) fn show_drop_effect(paths: &[PathBuf], dir: &std::path::Path) {
     }
     let t = rf_win::dnd::default_transfer(paths, dir, false, false);
     log::debug!("drag over {}: {t:?} ({} item(s), the first {:?})", dir.display(), paths.len(), paths.first());
-    gpui_windows::dnd_hint::set(match t {
-        rf_win::fileops::Transfer::Move => gpui_windows::dnd_hint::MOVE,
-        rf_win::fileops::Transfer::Copy => gpui_windows::dnd_hint::COPY,
+    crate::dnd_hint::set(match t {
+        rf_win::fileops::Transfer::Move => crate::dnd_hint::MOVE,
+        rf_win::fileops::Transfer::Copy => crate::dnd_hint::COPY,
     });
 }
 

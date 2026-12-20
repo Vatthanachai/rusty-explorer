@@ -69,15 +69,29 @@ pub fn set_files(_owner: HWND, paths: &[PathBuf], kind: Transfer) -> anyhow::Res
     write(files_as_formats(paths, kind)?)
 }
 
-fn files_as_formats(paths: &[PathBuf], kind: Transfer) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
+/// The addresses of `paths`, which have to be full ones.
+fn uris_of(paths: &[PathBuf]) -> anyhow::Result<Vec<String>> {
     let uris: Option<Vec<String>> = paths.iter().map(|p| file_uri(p)).collect();
-    let uris = uris.filter(|u| !u.is_empty()).ok_or_else(|| anyhow::anyhow!("not a full path"))?;
+    uris.filter(|u| !u.is_empty()).ok_or_else(|| anyhow::anyhow!("not a full path"))
+}
+
+fn uri_list(uris: &[String]) -> Vec<u8> {
+    uris.iter().map(|u| format!("{u}\r\n")).collect::<String>().into_bytes()
+}
+
+/// `paths` as `text/uri-list`, what a drag carries.
+pub(crate) fn files_as_list(paths: &[PathBuf]) -> anyhow::Result<Vec<u8>> {
+    Ok(uri_list(&uris_of(paths)?))
+}
+
+fn files_as_formats(paths: &[PathBuf], kind: Transfer) -> anyhow::Result<Vec<(String, Vec<u8>)>> {
+    let uris = uris_of(paths)?;
     let cut = matches!(kind, Transfer::Move);
     let text: Vec<String> = paths.iter().map(|p| p.to_string_lossy().into_owned()).collect();
     let mut out = vec![
         // (GNOME's has no line end after the last address: Files would read an empty one)
         (GNOME_FILES.to_string(), format!("{}\n{}", if cut { "cut" } else { "copy" }, uris.join("\n")).into_bytes()),
-        (URI_LIST.to_string(), uris.iter().map(|u| format!("{u}\r\n")).collect::<String>().into_bytes()),
+        (URI_LIST.to_string(), uri_list(&uris)),
         (KDE_CUT.to_string(), if cut { b"1".to_vec() } else { b"0".to_vec() }),
     ];
     out.extend(TEXTS.map(|t| (t.to_string(), text.join("\n").into_bytes())));

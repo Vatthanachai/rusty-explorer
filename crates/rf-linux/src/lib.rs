@@ -24,12 +24,17 @@ pub mod design;
 // (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
 // the workspace, without the `windows` crate)
 #[cfg(target_os = "linux")]
+pub mod dnd;
+#[cfg(target_os = "linux")]
 pub mod dock;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/drive_kinds.rs"]
 pub mod drive_kinds;
 #[cfg(target_os = "linux")]
 pub mod drives;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/drop_rules.rs"]
+pub mod drop_rules;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
 #[cfg(target_os = "linux")]

@@ -6,7 +6,11 @@ mod platform;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod power;
 #[cfg(any(feature = "wayland", feature = "x11"))]
+pub mod dnd_hint;
+#[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod raw_clipboard;
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub mod raw_drag;
 mod system_notifications;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod text_system;
