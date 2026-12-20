@@ -11,10 +11,33 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{BufWriter, Read, Write};
+#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::Path;
 
+#[cfg(windows)]
 const FILE_SHARE_READ: u32 = 1;
+
+/// Opens a journal so that another process can tell it is being written.
+#[cfg(windows)]
+fn open_held(how: &mut OpenOptions, path: &Path) -> std::io::Result<File> {
+    how.share_mode(FILE_SHARE_READ).open(path)
+}
+
+/// Linux lets everyone open an open file: there the writer holds a lock on it, which the system lets go when the writer dies.
+#[cfg(not(windows))]
+fn open_held(how: &mut OpenOptions, path: &Path) -> std::io::Result<File> {
+    let f = how.open(path)?;
+    // (a program the app is starting has the lock as well, for the moment until it runs: only a lock that stays is a writer's)
+    for _ in 0..10 {
+        if f.try_lock().is_ok() {
+            return Ok(f);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    f.try_lock()?;
+    Ok(f)
+}
 
 pub struct Writer {
     out: BufWriter<File>,
@@ -28,13 +51,13 @@ fn line(fields: &[&str]) -> String {
 impl Writer {
     /// A new journal file (fails if it exists).
     pub fn create(path: &Path) -> std::io::Result<Self> {
-        let f = OpenOptions::new().write(true).create_new(true).share_mode(FILE_SHARE_READ).open(path)?;
+        let f = open_held(OpenOptions::new().write(true).create_new(true), path)?;
         Ok(Self { out: BufWriter::with_capacity(64 << 10, f) })
     }
 
     /// An existing journal, appended to (resuming a job).
     pub fn append(path: &Path) -> std::io::Result<Self> {
-        let f = OpenOptions::new().append(true).share_mode(FILE_SHARE_READ).open(path)?;
+        let f = open_held(OpenOptions::new().append(true), path)?;
         Ok(Self { out: BufWriter::with_capacity(64 << 10, f) })
     }
 
@@ -88,7 +111,7 @@ pub fn rewrite(path: &Path, records: &[Vec<String>]) -> std::io::Result<Writer> 
 
 /// True while a writer has the journal open (its job is running, maybe in another process).
 pub fn in_use(path: &Path) -> bool {
-    OpenOptions::new().append(true).share_mode(FILE_SHARE_READ).open(path).is_err() && path.exists()
+    open_held(OpenOptions::new().append(true), path).is_err() && path.exists()
 }
 
 #[cfg(test)]

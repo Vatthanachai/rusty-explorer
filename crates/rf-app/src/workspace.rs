@@ -465,6 +465,24 @@ pub fn release_paths(paths: &[PathBuf], cx: &mut App) {
     }
 }
 
+/// Empties the Recycle Bin off the interface thread; `confirm`: the system asks the user first.
+fn empty_the_bin(cx: &mut App, confirm: bool) {
+    cx.spawn(async move |cx| {
+        cx.background_spawn(async move {
+            #[cfg(windows)]
+            rf_win::shell::ensure_com();
+            if let Err(e) = rf_win::recycle::empty(confirm) {
+                log::warn!("recycle bin: empty: {e:#}");
+            }
+        })
+        .await;
+        // an open Recycle Bin shows it empty (discussion 1257; also when the question was answered no: a reload costs
+        // little and shows what is there)
+        let _ = cx.update(|cx| reload_bins(cx));
+    })
+    .detach();
+}
+
 /// Something was recycled: every pane showing the Recycle Bin (any tab, any window) reads it again (issue 609).
 pub(crate) fn reload_bins(cx: &mut App) {
     let list = cx.try_global::<OpenWorkspaces>().map(|g| g.0.clone()).unwrap_or_default();
@@ -4005,20 +4023,12 @@ impl Workspace {
                 .detach();
             }),
             Item::action(t!("Empty the Recycle Bin"), MenuIcon::Lucide(L::Trash), |_, cx: &mut App| {
-                cx.spawn(async move |cx| {
-                    cx.background_spawn(async {
-                        rf_win::shell::ensure_com();
-                        // (Windows asks first, as the bin's own button does)
-                        if let Err(e) = rf_win::recycle::empty(true) {
-                            log::warn!("recycle bin: empty: {e:#}");
-                        }
-                    })
-                    .await;
-                    // an open Recycle Bin shows it empty (discussion 1257; also when the question was answered no: a reload costs
-                    // little and shows what is there)
-                    let _ = cx.update(|cx| reload_bins(cx));
-                })
-                .detach();
+                // (Linux: our question, as nothing else asks there)
+                #[cfg(not(windows))]
+                crate::recycle_view::ask_then_empty(cx, |cx| empty_the_bin(cx, false));
+                // (Windows asks first, as the bin's own button does)
+                #[cfg(windows)]
+                empty_the_bin(cx, true);
             }),
         ];
         crate::fluent_menu::show_context(Menu { quick: Vec::new(), items }, window.mouse_position(), window, cx);
@@ -8325,6 +8335,7 @@ impl Render for Workspace {
         self.preview.update(cx, |pv, _| pv.set_occluded(covered));
         // the window the shell engine's questions belong to (issue 187: they opened behind it)
         if window.is_window_active() {
+            #[cfg(windows)]
             rf_win::fileops::set_dialog_owner(crate::look::window::hwnd_of(window));
         }
         // an open QuickLook preview follows the focused item too (`quicklook::selection_is` sends only what changed)

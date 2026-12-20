@@ -7,9 +7,9 @@
 use std::collections::HashSet;
 
 /// How an item of the bin is told apart from the others: its path inside the bin's storage, lower-cased
-/// (the same key `rf_win::recycle` uses to find an item again).
+/// (the same key `rf_win::recycle` uses to find an item again). On Linux as it is: "a" and "A" are two items there.
 pub fn key_of(parsing_path: &str) -> String {
-    parsing_path.to_lowercase()
+    if cfg!(target_os = "linux") { parsing_path.to_string() } else { parsing_path.to_lowercase() }
 }
 
 /// The rows a command (restore, delete for good) applies to: the selected ones that are shown, in the order they are shown.
@@ -507,7 +507,13 @@ mod tests {
     #[test]
     fn exactly_the_asked_items_are_deleted() {
         let bin = FakeBin::new(&["a", "b", "c", "d"]);
-        let r = delete_through(&bin, &s(&["B", "c"]));
+        // (Linux tells "a" and "A" apart: there "B" is an item the bin does not have, and nothing goes for it)
+        if cfg!(target_os = "linux") {
+            assert_eq!(delete_through(&bin, &s(&["B"])), DeleteReport::default());
+            assert!(bin.calls.borrow().is_empty());
+        }
+        let b = if cfg!(target_os = "linux") { "b" } else { "B" };
+        let r = delete_through(&bin, &s(&[b, "c"]));
         assert_eq!(r, DeleteReport { requested: 2, deleted: 2, left: 0, collateral: 0, error: None, unknown: false });
         assert!(r.all_done());
         assert_eq!(*bin.items.borrow(), s(&["a", "d"]));
