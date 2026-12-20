@@ -106,6 +106,7 @@ fn before_uninstall() {
     rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
     std::thread::sleep(Duration::from_millis(500));
     // and so does a running dock (a process of its own that outlives rustyfiles' window)
+    #[cfg(windows)]
     crate::dock::control::stop_for_update();
 }
 
@@ -536,6 +537,7 @@ pub fn restart_to_update() {
     rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
     std::thread::sleep(Duration::from_millis(300));
     // the dock is its own process and holds the exe open too; the new version's start brings it back
+    #[cfg(windows)]
     crate::dock::control::stop_for_update();
     let asset = match pending {
         Some(info) => info.TargetFullRelease.clone(),
