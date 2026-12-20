@@ -23,6 +23,8 @@ pub mod credentials;
 pub mod dc_thumb;
 #[path = "../../rf-win/src/design.rs"]
 pub mod design;
+#[cfg(target_os = "linux")]
+pub mod dialogs;
 // (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
 // the workspace, without the `windows` crate)
 #[cfg(target_os = "linux")]
