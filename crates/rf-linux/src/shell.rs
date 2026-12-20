@@ -93,7 +93,7 @@ fn as_argument(path: &Path) -> OsString {
 /// interface's thread.
 pub fn open_with(path: &Path) -> anyhow::Result<()> {
     let Some(ask) = OPEN_WITH.get() else { anyhow::bail!("no desktop to ask") };
-    ask(path)
+    crate::sta::aside(|| ask(path))
 }
 
 /// Starts a program that lives on without us, and listens `answer` long for a failure. Its own process group: a Ctrl+C in the terminal
