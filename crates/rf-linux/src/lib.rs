@@ -90,6 +90,8 @@ pub mod preview_host;
 pub mod psd_thumb;
 #[cfg(target_os = "linux")]
 pub mod recycle;
+#[cfg(target_os = "linux")]
+pub mod shell;
 pub mod sta;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/thumb_disk.rs"]

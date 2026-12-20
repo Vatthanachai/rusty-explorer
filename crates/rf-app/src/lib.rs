@@ -1193,6 +1193,9 @@ pub fn main() {
     });
     #[cfg(target_os = "linux")]
     rf_win::dnd::set_backend(gpui_linux::raw_drag::start);
+    // (and "Open with" through the desktop portal it talks to)
+    #[cfg(target_os = "linux")]
+    rf_win::shell::set_open_with(gpui_linux::open_with::ask);
 
     // a drag of files that live inside the source (a mail's attachment, a browser's image) is dropped as files (see rf_win::vfiles)
     #[cfg(windows)]
