@@ -18,6 +18,7 @@ mod aliases;
 mod app_icon;
 mod background;
 mod cut_marks;
+mod dnd_hint;
 pub mod bench;
 mod fast_start;
 mod bench_view;
@@ -1184,16 +1185,20 @@ pub fn main() {
         });
     }
 
-    // the clipboard is reached through GPUI's connection to the display (see rf-linux's `clipboard`)
+    // the clipboard and drags out go through GPUI's connection to the display (see rf-linux's `clipboard` and `dnd`)
     #[cfg(target_os = "linux")]
     rf_win::clipboard::set_backend({
         use gpui_linux::raw_clipboard as raw;
         rf_win::clipboard::Backend { sequence: raw::sequence, formats: raw::formats, read: raw::read, write: raw::write }
     });
+    #[cfg(target_os = "linux")]
+    rf_win::dnd::set_backend(gpui_linux::raw_drag::start);
 
     // a drag of files that live inside the source (a mail's attachment, a browser's image) is dropped as files (see rf_win::vfiles)
+    #[cfg(windows)]
     gpui_windows::dnd_hint::set_virtual_reader(rf_win::vfiles::drag_paths);
     // (issue 590: files another program makes in %TEMP% for a drag and takes away after it are kept at the drop)
+    #[cfg(windows)]
     gpui_windows::dnd_hint::set_drop_keeper(rf_win::vfiles::keep_dropped);
     // (the first window on the CPU renderer or on the card: what this machine was like the last time, see `fast_start`)
     fast_start::before_app(!dock && !bar_preview && pick.is_none() && !quick_search && !snip_only && !no_window && !open_look_settings);

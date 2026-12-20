@@ -91,7 +91,7 @@ use crate::linux::{
     DOUBLE_CLICK_INTERVAL, LinuxCommon, LinuxKeyboardLayout, PIPE_READ_TIMEOUT, SCROLL_LINES,
     capslock_from_xkb, cursor_style_to_icon_names, get_xkb_compose_state, is_within_click_distance,
     keystroke_from_xkb, keystroke_underlying_dead_key, modifiers_from_xkb, new_xkb_context,
-    open_uri_internal, raw_clipboard, read_fd_with_timeout, reveal_path_internal,
+    dnd_hint, open_uri_internal, raw_clipboard, raw_drag, read_fd_with_timeout, reveal_path_internal,
     wayland::{
         clipboard::{Clipboard, DataOffer, FILE_LIST_MIME_TYPE, TEXT_MIME_TYPES},
         cursor::Cursor,
@@ -390,6 +390,8 @@ pub(crate) struct WaylandClientState {
     compose_state: Option<xkb::compose::State>,
     drag: DragState,
     external_drag: Option<ExternalDrag>,
+    /// What the source of the drag over us was last told that a drop would do.
+    drag_effect: u32,
     click: ClickState,
     repeat: KeyRepeat,
     pub modifiers: Modifiers,
@@ -473,13 +475,11 @@ where
         Some((window, PlatformInput::FileDrop(FileDropEvent::Exited {})))
     }
 
+    /// The caller finishes the offer once the drop is handled.
     fn handle_drop(&mut self) -> Option<(Window, PlatformInput)> {
         self.invalidate_uri_read();
         let window = self.window.clone()?;
-        let data_offer = self.data_offer.clone()?;
-        data_offer.finish();
-        data_offer.destroy();
-        self.data_offer = None;
+        self.data_offer.take()?;
         self.window = None;
         Some((
             window,
@@ -522,6 +522,34 @@ pub(crate) struct ExternalDrag {
     source: wl_data_source::WlDataSource,
     bytes: Vec<u8>,
     window: WaylandWindowStatePtr,
+    /// For a drag begun with `raw_drag::start`: what the target chose, and who waits for the end.
+    chosen: u32,
+    done: Option<raw_drag::Done>,
+}
+
+fn effect_of(action: DndAction) -> u32 {
+    let mut effects = dnd_hint::NONE;
+    if action.contains(DndAction::Copy) {
+        effects |= dnd_hint::COPY;
+    }
+    if action.contains(DndAction::Move) {
+        effects |= dnd_hint::MOVE;
+    }
+    effects
+}
+
+/// Tells the compositor what a drop would do: the actions we take, and the one we would rather.
+fn offer_effect(offer: &wl_data_offer::WlDataOffer, effect: u32) {
+    let both = DndAction::Copy | DndAction::Move;
+    let (taken, rather) = match effect {
+        dnd_hint::NONE => (DndAction::None, DndAction::None),
+        dnd_hint::MOVE => (both, DndAction::Move),
+        // (no links here: the files stay where they are, which a copy promises too)
+        dnd_hint::LINK => (DndAction::Copy, DndAction::Copy),
+        _ => (both, DndAction::Copy),
+    };
+    offer.set_actions(taken, rather);
+    dnd_hint::set_asked(effect_of(rather));
 }
 
 fn file_uri_list(paths: &FileDragPaths) -> String {
@@ -706,8 +734,25 @@ impl WaylandClientStatePtr {
             source,
             bytes: uri_list.into_bytes(),
             window,
+            chosen: dnd_hint::NONE,
+            done: None,
         });
         true
+    }
+
+    /// Passes on what the application says about a drop where the drag is now.
+    fn tell_drag_effect(&self) {
+        let client = self.get_client();
+        let mut state = client.borrow_mut();
+        let effect = dnd_hint::hint();
+        if effect == state.drag_effect {
+            return;
+        }
+        let Some(offer) = state.drag.data_offer.clone() else {
+            return;
+        };
+        state.drag_effect = effect;
+        offer_effect(&offer, effect);
     }
 
     pub fn enable_ime(&self) {
@@ -1097,6 +1142,7 @@ impl WaylandConnection {
                 uri_read_generation: 0,
             },
             external_drag: None,
+            drag_effect: dnd_hint::NONE,
             click: ClickState {
                 last_click: Instant::now(),
                 last_mouse_button: None,
@@ -1154,6 +1200,20 @@ impl WaylandConnection {
                 move |_, _, _| client.dispatch_scheduled_frames()
             }),
             "failed to register Wayland frame source",
+        )?;
+
+        client.register_source(
+            handle.insert_source(raw_drag::connect(), {
+                let client = pointer.clone();
+                move |event, _, _| {
+                    if let (calloop::channel::Event::Msg(request), Some(client)) =
+                        (event, client.0.upgrade())
+                    {
+                        client.borrow_mut().start_raw_drag(request);
+                    }
+                }
+            }),
+            "failed to register drag source",
         )?;
 
         client.register_source(
@@ -1256,6 +1316,44 @@ impl WaylandConnection {
 }
 
 impl WaylandClientState {
+    /// Begins a drag asked for with `raw_drag::start`.
+    fn start_raw_drag(&mut self, request: raw_drag::Request) {
+        let raw_drag::Request { uri_list, allowed, done } = request;
+        if self.button_pressed.is_none() {
+            return done.tell(Ok(dnd_hint::NONE));
+        }
+        let (Some(window), Some(data_device_manager), Some(data_device)) = (
+            self.mouse_focused_window.clone(),
+            self.globals.data_device_manager.as_ref(),
+            self.data_device.as_ref(),
+        ) else {
+            return done.tell(Err(anyhow::anyhow!("no window of ours has the pointer")));
+        };
+        let mut actions = DndAction::None;
+        if allowed & dnd_hint::COPY != 0 {
+            actions |= DndAction::Copy;
+        }
+        if allowed & dnd_hint::MOVE != 0 {
+            actions |= DndAction::Move;
+        }
+        let serial = self.serial_tracker.get(SerialKind::MousePress);
+        let source =
+            data_device_manager.create_data_source(&self.globals.qh, DataSourceKind::Drag);
+        source.offer(FILE_LIST_MIME_TYPE.to_string());
+        source.set_actions(actions);
+        data_device.start_drag(Some(&source), &window.surface(), None, serial.as_raw());
+        let before = self.external_drag.replace(ExternalDrag {
+            source,
+            bytes: uri_list,
+            window,
+            chosen: dnd_hint::NONE,
+            done: Some(done),
+        });
+        if let Some(before) = before {
+            before.source.destroy();
+        }
+    }
+
     /// Puts `formats` on the clipboard (`raw_clipboard::write`); none at all empties it.
     fn write_raw_clipboard(&mut self, formats: raw_clipboard::Formats) -> anyhow::Result<()> {
         let state = self;
@@ -2946,6 +3044,8 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
         match event {
             // Clipboard
             wl_data_device::Event::DataOffer { id: data_offer } => {
+                // (offers of drags that are over: each would push the clipboard's out below)
+                state.data_offers.retain(|offer| offer.inner.is_alive());
                 state.data_offers.push(DataOffer::new(data_offer));
                 if state.data_offers.len() > 2 {
                     // At most we store a clipboard offer and a drag and drop offer.
@@ -2980,8 +3080,9 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                     };
                     let uri_read_generation = state.drag.begin_uri_read();
 
-                    const ACTIONS: DndAction = DndAction::Copy;
-                    data_offer.set_actions(ACTIONS, ACTIONS);
+                    dnd_hint::begin();
+                    state.drag_effect = dnd_hint::hint();
+                    offer_effect(&data_offer, state.drag_effect);
 
                     let pipe = Pipe::new().unwrap();
                     data_offer.receive(FILE_LIST_MIME_TYPE.to_string(), unsafe {
@@ -3045,6 +3146,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                             drop(state);
                             if let Some((drag_window, input)) = input {
                                 drag_window.handle_input(input);
+                                this.tell_drag_effect();
                             }
                         })
                         .detach();
@@ -3060,6 +3162,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 let input = PlatformInput::FileDrop(FileDropEvent::Pending { position });
                 drop(state);
                 drag_window.handle_input(input);
+                this.tell_drag_effect();
             }
             wl_data_device::Event::Leave => {
                 let input = state.drag.handle_leave();
@@ -3067,13 +3170,32 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
                 if let Some((drag_window, input)) = input {
                     drag_window.handle_input(input);
                 }
+                dnd_hint::end();
             }
             wl_data_device::Event::Drop => {
-                let input = state.drag.handle_drop();
+                // (let go over a place that refuses, before the compositor heard of it: to finish such a drop is an error that ends
+                // the connection)
+                let effect = state.drag_effect;
+                let dropped = state.drag.data_offer.clone().filter(|_| effect != dnd_hint::NONE);
+                let input = if effect == dnd_hint::NONE {
+                    state.drag.handle_leave()
+                } else {
+                    state.drag.handle_drop()
+                };
                 drop(state);
                 if let Some((drag_window, input)) = input {
                     drag_window.handle_input(input);
                 }
+                // (told after the drop was handled: the source may take its files away then)
+                if let Some(offer) = dropped {
+                    let told = dnd_hint::at_end(effect);
+                    if told != effect {
+                        offer.set_actions(DndAction::Copy, DndAction::Copy);
+                    }
+                    FileDragDataOffer::finish(&offer);
+                    offer.destroy();
+                }
+                dnd_hint::end();
             }
             _ => {}
         }
@@ -3096,6 +3218,15 @@ impl Dispatch<wl_data_offer::WlDataOffer, ()> for WaylandClientStatePtr {
         let client = this.get_client();
         let mut state = client.borrow_mut();
 
+        match &event {
+            wl_data_offer::Event::SourceActions {
+                source_actions: WEnum::Value(actions),
+            } => dnd_hint::set_allowed(effect_of(*actions)),
+            wl_data_offer::Event::Action {
+                dnd_action: WEnum::Value(action),
+            } => dnd_hint::set_chosen(effect_of(*action)),
+            _ => {}
+        }
         if let wl_data_offer::Event::Offer { mime_type } = event {
             // Drag and drop
             if mime_type == FILE_LIST_MIME_TYPE {
@@ -3144,12 +3275,30 @@ impl Dispatch<wl_data_source::WlDataSource, DataSourceKind> for WaylandClientSta
             }
             (
                 DataSourceKind::Drag,
-                wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled,
+                wl_data_source::Event::Action {
+                    dnd_action: WEnum::Value(action),
+                },
             ) => {
-                let Some(external_drag) = state.external_drag.take() else {
+                if let Some(external_drag) = state.external_drag.as_mut()
+                    && external_drag.source == *data_source
+                {
+                    external_drag.chosen = effect_of(action);
+                }
+            }
+            (
+                DataSourceKind::Drag,
+                event @ (wl_data_source::Event::DndFinished | wl_data_source::Event::Cancelled),
+            ) => {
+                // (not the end of a drag before the one that runs now)
+                let ended = state.external_drag.take_if(|drag| drag.source == *data_source);
+                let Some(mut external_drag) = ended else {
                     return;
                 };
                 external_drag.source.destroy();
+                if let Some(done) = external_drag.done.take() {
+                    let dropped = matches!(event, wl_data_source::Event::DndFinished);
+                    done.tell(Ok(if dropped { external_drag.chosen } else { dnd_hint::NONE }));
+                }
 
                 let input = PlatformInput::FileDrop(FileDropEvent::Ended);
                 drop(state);
