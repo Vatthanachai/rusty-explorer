@@ -178,6 +178,7 @@ pub fn main() {
         std::process::exit(crate::look_proc_helper::run());
     }
     // (not in the installation folder: see `rf_win::ownfolder`)
+    #[cfg(windows)]
     rf_win::ownfolder::leave();
     crate::install_panic_log();
     rf_win::shell::suppress_critical_error_dialogs();

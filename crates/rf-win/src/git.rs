@@ -4,6 +4,7 @@
 //! (ignore rules, submodules, sparse checkout, ...). Blocking: call off the UI thread.
 
 use std::collections::HashMap;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -11,6 +12,8 @@ use std::process::{Child, Command, Output, Stdio};
 use anyhow::{Result, bail};
 
 use crate::git_program;
+#[cfg(not(windows))]
+use crate::git_program::CommandExt;
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -363,7 +366,12 @@ pub fn parse_porcelain_v2(root: &Path, raw: &[u8]) -> GitStatus {
     st
 }
 
-/// `path` relative to `root`, comparing components case-insensitively (Windows).
+/// A name as it is compared with others: Windows does not tell "A.txt" from "a.txt", on Linux they are two files.
+fn folded(name: &str) -> String {
+    if cfg!(windows) { name.to_lowercase() } else { name.to_string() }
+}
+
+/// `path` relative to `root`, comparing components case-insensitively on Windows.
 fn rel_to(root: &Path, path: &Path) -> Option<PathBuf> {
     let mut rc = root.components();
     let mut pc = path.components();
@@ -377,7 +385,7 @@ fn rel_to(root: &Path, path: &Path) -> Option<PathBuf> {
                 out.extend(pc.map(|c| c.as_os_str()));
                 return Some(out);
             }
-            (Some(a), Some(b)) if a.as_os_str().eq_ignore_ascii_case(b.as_os_str()) => {}
+            (Some(a), Some(b)) if a == b || (cfg!(windows) && a.as_os_str().eq_ignore_ascii_case(b.as_os_str())) => {}
             _ => return None,
         }
     }
@@ -435,8 +443,13 @@ mod states_in_tests {
 
     use super::{FileState, GitStatus, state_for_child, states_in};
 
+    /// A path written Windows' way, as this system writes it.
+    fn path(p: &str) -> PathBuf {
+        if cfg!(windows) { p.into() } else { p.replace("C:", "").replace('\\', "/").into() }
+    }
+
     fn status() -> GitStatus {
-        let mut st = GitStatus { root: PathBuf::from(r"C:\repo"), ..Default::default() };
+        let mut st = GitStatus { root: path(r"C:\repo"), ..Default::default() };
         for (p, s) in [
             (r"src\a.rs", FileState::Modified),
             (r"src\deep\b.rs", FileState::Added),
@@ -444,7 +457,7 @@ mod states_in_tests {
             ("top.txt", FileState::Deleted),
             (r"docs\x.md", FileState::Modified),
         ] {
-            st.files.insert(PathBuf::from(p), s);
+            st.files.insert(path(p), s);
         }
         st.reindex();
         st
@@ -453,15 +466,15 @@ mod states_in_tests {
     #[test]
     fn the_states_a_folders_children_show() {
         let st = status();
-        let mut root = states_in(&st, Path::new(r"C:\repo"));
+        let mut root = states_in(&st, &path(r"C:\repo"));
         root.sort_by_key(|s| format!("{s:?}"));
         // top.txt deleted, notes untracked, src and docs changed inside
         assert_eq!(root, [FileState::Deleted, FileState::Modified, FileState::Untracked]);
-        let src = states_in(&st, Path::new(r"C:\repo\src"));
+        let src = states_in(&st, &path(r"C:\repo\src"));
         assert!(src.contains(&FileState::Modified), "a.rs, and the folder deep by what is in it");
         assert_eq!(src.len(), src.iter().collect::<std::collections::HashSet<_>>().len(), "each state once");
         for name in ["a.rs", "deep", "clean.rs"] {
-            if let Some(s) = state_for_child(&st, Path::new(r"C:\repo\src"), name) {
+            if let Some(s) = state_for_child(&st, &path(r"C:\repo\src"), name) {
                 assert!(src.contains(&s), "{name}: what a row shows is among the states measured");
             }
         }
@@ -470,10 +483,10 @@ mod states_in_tests {
     #[test]
     fn inside_an_untracked_folder_every_child_is_untracked_and_a_clean_folder_has_none() {
         let st = status();
-        assert_eq!(states_in(&st, Path::new(r"C:\repo\notes")), [FileState::Untracked]);
-        assert_eq!(states_in(&st, Path::new(r"C:\repo\notes\sub")), [FileState::Untracked]);
-        assert_eq!(state_for_child(&st, Path::new(r"C:\repo\notes\sub"), "f.txt"), Some(FileState::Untracked));
-        assert!(states_in(&st, Path::new(r"C:\repo\src\deep\none")).is_empty());
+        assert_eq!(states_in(&st, &path(r"C:\repo\notes")), [FileState::Untracked]);
+        assert_eq!(states_in(&st, &path(r"C:\repo\notes\sub")), [FileState::Untracked]);
+        assert_eq!(state_for_child(&st, &path(r"C:\repo\notes\sub"), "f.txt"), Some(FileState::Untracked));
+        assert!(states_in(&st, &path(r"C:\repo\src\deep\none")).is_empty());
         assert!(states_in(&st, Path::new(r"D:\elsewhere")).is_empty(), "not in the repository");
     }
 }
@@ -1015,7 +1028,7 @@ pub fn last_commits_of_children(root: &Path, dir: &Path, names: &[String], max_c
     let Some(rel) = rel_inside(root, dir) else { return out };
     let prefix = if rel.is_empty() { String::new() } else { format!("{rel}/") };
     // git reports paths in its own case; Windows names match case-insensitively
-    let wanted: HashMap<String, &String> = names.iter().map(|n| (n.to_lowercase(), n)).collect();
+    let wanted: HashMap<String, &String> = names.iter().map(|n| (folded(n), n)).collect();
     if wanted.is_empty() {
         return out;
     }
@@ -1053,7 +1066,7 @@ pub fn last_commits_of_children(root: &Path, dir: &Path, names: &[String], max_c
         if first.is_empty() {
             continue;
         }
-        if let Some(name) = wanted.get(&first.to_lowercase()) {
+        if let Some(name) = wanted.get(&folded(first)) {
             out.entry((*name).clone()).or_insert_with(|| cm.clone());
             if out.len() == wanted.len() {
                 break;
@@ -1066,12 +1079,12 @@ pub fn last_commits_of_children(root: &Path, dir: &Path, names: &[String], max_c
 }
 
 /// `dir` relative to `root` with `/` separators ("" for the root itself); `None` outside it.
-/// The root prefix matches case-insensitively (drive letters, Explorer-typed paths).
+/// On Windows the root prefix matches case-insensitively (drive letters, Explorer-typed paths); on Linux `\` is part of a name.
 fn rel_inside(root: &Path, dir: &Path) -> Option<String> {
-    let r = root.to_string_lossy().replace('\\', "/");
-    let d = dir.to_string_lossy().replace('\\', "/");
+    let slashed = |p: &Path| if cfg!(windows) { p.to_string_lossy().replace('\\', "/") } else { p.to_string_lossy().into_owned() };
+    let (r, d) = (slashed(root), slashed(dir));
     let (r, d) = (r.trim_end_matches('/'), d.trim_end_matches('/'));
-    if d.len() < r.len() || !d.is_char_boundary(r.len()) || !d[..r.len()].eq_ignore_ascii_case(r) {
+    if d.len() < r.len() || !d.is_char_boundary(r.len()) || !(d[..r.len()] == *r || (cfg!(windows) && d[..r.len()].eq_ignore_ascii_case(r))) {
         return None;
     }
     let rest = &d[r.len()..];
@@ -1550,8 +1563,10 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
 
         let root = Path::new(r"C:\repo");
         assert_eq!(state_for_child(&st, root, "src"), Some(FileState::Modified));
-        // Only the repo-root prefix is matched case-insensitively; names inside use git's case.
-        assert_eq!(state_for_child(&st, &Path::new(r"c:\REPO").join("src"), "a file.rs"), Some(FileState::Modified));
+        // Only the repo-root prefix is matched case-insensitively, and on Windows only; names inside use git's case.
+        assert_eq!(state_for_child(&st, &root.join("src"), "a file.rs"), Some(FileState::Modified));
+        let other_case = state_for_child(&st, &Path::new(r"c:\REPO").join("src"), "a file.rs");
+        assert_eq!(other_case, cfg!(windows).then_some(FileState::Modified));
         assert_eq!(state_for_child(&st, &root.join("untracked dir"), "deep.txt"), Some(FileState::Untracked));
         assert_eq!(state_for_child(&st, root, "target"), Some(FileState::Ignored));
         assert_eq!(state_for_child(&st, root, "README.md"), None);
@@ -2002,14 +2017,22 @@ u UU N... 100644 100644 100644 100644 a b c conflict.txt\0\
         let names: Vec<String> = ["a.txt", "B.TXT", "klasör", "izlenmeyen.txt"].map(String::from).to_vec();
         let got = last_commits_of_children(repo, repo, &names, 1000);
         assert_eq!(got["a.txt"].message, "ilk");
-        assert_eq!(got["B.TXT"].message, "b değişti"); // case-insensitive like Windows
+        // "B.TXT" is b.txt on Windows, and another file (that is not there) on Linux
+        assert_eq!(got.get("B.TXT").map(|c| c.message.as_str()), cfg!(windows).then_some("b değişti"));
         assert_eq!(got["klasör"].message, "klasör eklendi"); // a folder: its newest file
         assert!(!got.contains_key("izlenmeyen.txt"));
-        // inside a subfolder, the path typed in another case
-        let sub = PathBuf::from(repo.to_string_lossy().to_uppercase()).join("klasör");
+        // inside a subfolder, the path typed in another case (on Windows)
+        let typed = if cfg!(windows) { PathBuf::from(repo.to_string_lossy().to_uppercase()) } else { repo.clone() };
+        let sub = typed.join("klasör");
         let got = last_commits_of_children(repo, &sub, &["alt".into(), "üst.txt".into()], 1000);
         assert_eq!(got.len(), 2);
-        assert_eq!(rel_inside(Path::new(r"C:\r"), Path::new(r"c:\R\a\b")).as_deref(), Some("a/b"));
-        assert_eq!(rel_inside(Path::new(r"C:\r"), Path::new(r"C:\rx")), None);
+        if cfg!(windows) {
+            assert_eq!(rel_inside(Path::new(r"C:\r"), Path::new(r"c:\R\a\b")).as_deref(), Some("a/b"));
+            assert_eq!(rel_inside(Path::new(r"C:\r"), Path::new(r"C:\rx")), None);
+        } else {
+            assert_eq!(rel_inside(Path::new("/r"), Path::new(r"/r/a/b\c")).as_deref(), Some(r"a/b\c"), "a backslash is part of a name");
+            assert_eq!(rel_inside(Path::new("/r"), Path::new("/R/a")), None, "another folder");
+            assert_eq!(rel_inside(Path::new("/r"), Path::new("/rx")), None);
+        }
     }
 }

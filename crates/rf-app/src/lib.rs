@@ -737,6 +737,7 @@ pub fn main() {
     wait_for_the_old_one();
     // Not in the installation folder: the updater renames it, and Windows refuses while it is a working directory of this process
     // or of anything this process starts (`rf_win::ownfolder`). Before everything else, so that every child inherits the way out.
+    #[cfg(windows)]
     rf_win::ownfolder::leave();
     // `--open-with-folder <file> <property> <1|0>`: a file opened in a packaged app with its folder, from a process that ends at once
     // (see rf_win::neighbours::launch)

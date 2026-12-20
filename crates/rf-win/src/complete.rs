@@ -4,9 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
+/// (a backslash is part of a name on Linux; rf-linux compiles this file too)
+const SEPARATORS: &[char] = if cfg!(windows) { &['\\', '/'] } else { &['/'] };
+
 /// Splits `C:\Users\oz` into (`C:\Users\`, `oz`). `None` when there is no directory part.
 fn split(input: &str) -> Option<(PathBuf, String)> {
-    let cut = input.rfind(['\\', '/'])?;
+    let cut = input.rfind(SEPARATORS)?;
     let (dir, rest) = input.split_at(cut + 1);
     Some((PathBuf::from(dir), rest.to_string()))
 }
@@ -61,6 +64,7 @@ pub fn completable(p: &str) -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     #[test]
     fn splits() {
         assert_eq!(split(r"C:\Users\oz"), Some((PathBuf::from(r"C:\Users\"), "oz".into())));
@@ -68,6 +72,15 @@ mod tests {
         assert_eq!(split("abc"), None);
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn completes_linux_dirs() {
+        assert_eq!(split("/home/a\\b"), Some((PathBuf::from("/home/"), "a\\b".into())));
+        assert!(complete_dirs("/us", 10, false).contains(&PathBuf::from("/usr")));
+        assert!(complete_dirs("relative/x", 5, false).is_empty());
+    }
+
+    #[cfg(windows)]
     #[test]
     fn completes_windows_dirs() {
         let r = complete_dirs(r"C:\Windows\Sys", 10, false);

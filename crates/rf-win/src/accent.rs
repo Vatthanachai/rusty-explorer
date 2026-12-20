@@ -34,10 +34,17 @@ pub fn parse_palette(raw: &[u8]) -> Option<AccentPalette> {
 }
 
 /// Windows' own palette, read from HKCU; `None` if unavailable (then use Fluent's default blue).
+#[cfg(windows)]
 pub fn system_palette() -> Option<AccentPalette> {
     let key = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent").ok()?;
     let raw = key.get_value("AccentPalette").ok()?;
     parse_palette(&raw)
+}
+
+/// (Linux: none read yet; rf-linux compiles this file too)
+#[cfg(not(windows))]
+pub fn system_palette() -> Option<AccentPalette> {
+    None
 }
 
 /// The colour the user chose for rustyfiles in place of Windows' accent (`NO_OVERRIDE`: none). One value for the process, set from the
@@ -118,6 +125,12 @@ pub fn dark_from_value(light_theme: Option<u32>) -> bool {
     light_theme == Some(0)
 }
 
+#[cfg(not(windows))]
+fn theme_value(_name: &str) -> Option<u32> {
+    None
+}
+
+#[cfg(windows)]
 fn theme_value(name: &str) -> Option<u32> {
     let key = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").ok()?;
     key.get_u32(name).ok()
