@@ -64,7 +64,10 @@ pub struct Key {
 impl Key {
     /// From the file's facts. `kind` tells the shell's kinds of request apart (one falls back to an icon, one does not).
     pub fn new(path: &Path, size: u64, mtime_ns: u64, px: u32, fit: u32, kind: u8) -> Self {
-        let p = path.to_string_lossy().to_lowercase();
+        let p = path.to_string_lossy();
+        // ("A.jpg" and "a.jpg" are two files on Linux)
+        #[cfg(windows)]
+        let p = p.to_lowercase();
         Self { text: format!("{p}\n{size}\n{mtime_ns}\n{px}\n{fit}\n{kind}") }
     }
 
@@ -465,8 +468,9 @@ mod tests {
         assert_ne!(base.name(), Key::new(Path::new(r"C:\Pictures\A.jpg"), 1000, 1, 256, 96, 1).name(), "fit");
         assert_ne!(base.name(), Key::new(Path::new(r"C:\Pictures\A.jpg"), 1000, 1, 256, 0, 2).name(), "kind");
         assert_ne!(base.name(), Key::new(Path::new(r"C:\Pictures\B.jpg"), 1000, 1, 256, 0, 1).name(), "path");
-        // (Windows paths do not care for case)
-        assert_eq!(base.name(), Key::new(Path::new(r"c:\pictures\a.JPG"), 1000, 1, 256, 0, 1).name());
+        // (Windows paths do not care for case, Linux's do)
+        let other_case = Key::new(Path::new(r"c:\pictures\a.JPG"), 1000, 1, 256, 0, 1).name();
+        assert_eq!(base.name() == other_case, cfg!(windows));
     }
 
     #[test]

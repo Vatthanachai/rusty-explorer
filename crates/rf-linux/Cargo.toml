@@ -33,3 +33,8 @@ parking_lot.workspace = true
 rustix = { version = "1.1", features = ["fs", "process"] }
 serde.workspace = true
 serde_json.workspace = true
+# (what rf-win's picture decoder and thumbnails read and shrink pictures with, in the same versions)
+fast_image_resize = { version = "6.2", features = ["only_u8x4"] }
+resvg = { version = "0.46", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+kamadak-exif = "0.6"
+psd = "0.3"
