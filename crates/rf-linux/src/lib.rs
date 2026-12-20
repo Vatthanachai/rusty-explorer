@@ -6,6 +6,12 @@
 //! both. What only Windows has and rf-app asks for in many places is a small module that answers "there is none" (`glass`,
 //! `preview_host`, `tray`). Like rf-win, every function here may block (disk, network): never call them on the UI thread.
 
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/accent.rs"]
+pub mod accent;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/complete.rs"]
+pub mod complete;
 #[path = "../../rf-win/src/design.rs"]
 pub mod design;
 // (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
@@ -22,6 +28,8 @@ pub mod hash;
 pub mod known;
 #[cfg(target_os = "linux")]
 pub mod listing;
+pub mod localized;
+pub mod mounts;
 #[path = "../../rf-win/src/panic_net.rs"]
 pub mod panic_net;
 pub mod preview_host;
@@ -29,6 +37,12 @@ pub mod sta;
 #[path = "../../rf-win/src/tr.rs"]
 pub mod tr;
 pub mod tray;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/tree_watch.rs"]
+pub mod tree_watch;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/watch.rs"]
+pub mod watch;
 pub mod window;
 
 #[cfg(target_os = "linux")]

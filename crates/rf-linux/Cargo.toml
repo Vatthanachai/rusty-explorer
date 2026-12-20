@@ -19,9 +19,12 @@ rayon.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
 
-# (for the modules that are compiled on Linux only: the dock's tray order file, a folder's entries, the user's folders)
+# (for the modules that are compiled on Linux only: the dock's tray order file, a folder's entries, the user's folders,
+# watching a folder)
 [target.'cfg(target_os = "linux")'.dependencies]
 rf-core.workspace = true
 dirs.workspace = true
+notify.workspace = true
+crossbeam-channel.workspace = true
 serde.workspace = true
 serde_json.workspace = true
