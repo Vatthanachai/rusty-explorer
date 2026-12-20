@@ -17,6 +17,8 @@ pub mod complete;
 #[cfg(target_os = "linux")]
 pub mod copy_os;
 #[cfg(target_os = "linux")]
+pub mod credentials;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/dc_thumb.rs"]
 pub mod dc_thumb;
 #[path = "../../rf-win/src/design.rs"]
