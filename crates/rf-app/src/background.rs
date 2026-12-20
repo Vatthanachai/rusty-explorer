@@ -64,6 +64,12 @@ pub fn sync_explorer_catch(on: bool) {
     });
 }
 
+/// Whether the app lives on after its last window: background mode, where there is a tray icon to come back by. (Linux has none yet,
+/// and the app would go on unseen.)
+pub fn stays(s: &crate::settings::Settings) -> bool {
+    cfg!(windows) && s.run_in_background
+}
+
 /// Settings changed: the tray icon is there exactly while background mode is on.
 pub fn sync_tray(on: bool) {
     if side_process() {
@@ -164,7 +170,8 @@ pub fn quit_all(cx: &mut App) {
 pub fn op_finished(ops: &Entity<Ops>, id: u64, cx: &mut App) {
     let (notify, sound) = {
         let s = cx.global::<crate::settings::Settings>();
-        (s.notify_long_ops, s.sound_long_ops)
+        // (the notification is the tray icon's: none on Linux yet, and the sound is not held back for it)
+        (s.notify_long_ops && cfg!(windows), s.sound_long_ops)
     };
     if !notify && !sound {
         return;

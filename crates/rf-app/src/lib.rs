@@ -102,6 +102,10 @@ mod select_box;
 mod settings_nav;
 mod settings_related;
 mod spring_load;
+#[cfg(windows)]
+mod suggest;
+#[cfg(not(windows))]
+#[path = "suggest/off.rs"]
 mod suggest;
 mod settings_view;
 mod share;
@@ -229,12 +233,14 @@ pub(crate) fn install_panic_log() {
     }));
 }
 
-/// Whether rustyfiles is registered as the default file manager (HKCU).
+/// Whether rustyfiles is registered as the default file manager (HKCU). This and the next stay false on Linux: both are registered
+/// with Windows.
 pub static DEFAULT_FM: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 /// rustyfiles answers other apps' Open/Save dialogs (registry state, read off the UI thread).
 pub static FILE_DIALOGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What [`dialog_registration`] does with the Open/Save dialog registration.
+#[cfg(windows)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DialogReg {
     /// Leave it on or off, but while it is on, point it at this build's copy (start-up, after an update).
@@ -251,6 +257,7 @@ pub(crate) enum DialogReg {
 /// the copy registered now is never deleted, all of it runs under a lock every rustyfiles process takes (two builds starting
 /// together, as at an update, deleted each other's copy), and a registration of ours whose DLL is gone, with no copy to point it at
 /// instead, is removed. Returns whether the registration changed.
+#[cfg(windows)]
 pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
     use rf_win::dialog_reg as reg;
     let root = PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or_else(|| anyhow::anyhow!("no LOCALAPPDATA"))?).join("rusty-explorer").join("dialog");
@@ -283,6 +290,7 @@ pub(crate) fn dialog_registration(mode: DialogReg) -> anyhow::Result<bool> {
 
 /// Deletes the copies under `root` except those in `keep` (one registered now: another build may have just registered it). A copy
 /// whose DLL an app has loaded stays whole, so the loaded DLL still finds rustyfiles-exe.txt.
+#[cfg(windows)]
 fn delete_old_copies(root: &std::path::Path, keep: &[PathBuf]) {
     let same = |a: &std::path::Path, b: &std::path::Path| a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy());
     let Ok(rd) = std::fs::read_dir(root) else { return };
@@ -298,7 +306,7 @@ fn delete_old_copies(root: &std::path::Path, keep: &[PathBuf]) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod dialog_copy_tests {
     use std::os::windows::fs::OpenOptionsExt as _;
 
@@ -328,6 +336,7 @@ mod dialog_copy_tests {
 }
 
 /// This build's copy of the dialog DLL under `root` (made when missing), with `rustyfiles-exe.txt` beside it.
+#[cfg(windows)]
 fn dialog_copy(root: &std::path::Path) -> Option<String> {
     let exe = std::env::current_exe().ok()?;
     let src = exe.with_file_name(rf_win::dialog_reg::DLL_NAME);
@@ -348,8 +357,10 @@ fn dialog_copy(root: &std::path::Path) -> Option<String> {
 
 /// A lock across processes: a file held open with no sharing. Waits up to three seconds for it, then goes on without it (better
 /// than never registering).
+#[cfg(windows)]
 struct FileLock(#[allow(dead_code)] Option<std::fs::File>);
 
+#[cfg(windows)]
 impl FileLock {
     fn take(path: &std::path::Path) -> FileLock {
         use std::os::windows::fs::OpenOptionsExt as _;
@@ -367,6 +378,7 @@ impl FileLock {
 /// app packages may read it; LocalAppData gives them no access, and the failed load makes the
 /// picker fail (Snipping Tool crashed on Save as). Read and execute for ALL APPLICATION PACKAGES
 /// and ALL RESTRICTED APPLICATION PACKAGES, inherited by the files copied in after.
+#[cfg(windows)]
 fn grant_app_packages(dir: &std::path::Path) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -379,7 +391,7 @@ fn grant_app_packages(dir: &std::path::Path) {
         .status();
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod grant_tests {
     #[test]
     fn app_packages_can_read_the_dialog_folder() {
@@ -958,6 +970,7 @@ pub fn main() {
                 // Explorer opens folders through the verb we took over: what we just handed it may
                 // come straight back. Never ping-pong; a path is then shown here (with its error).
                 rf_win::handover::trace("main: not a folder for us (or a namespace we do not list): to Explorer unless it just came from there");
+                #[cfg(windows)]
                 if !rf_win::default_fm::forwarded_recently(&arg) {
                     rf_win::default_fm::note_forward(&arg);
                     rf_win::handover::trace("main: handed to Explorer, this process ends");
@@ -999,6 +1012,7 @@ pub fn main() {
         }
         // default file manager whose registered exe vanished (moved / rebuilt elsewhere):
         // re-point it here, or Windows can't open any folder. Not from test instances.
+        #[cfg(windows)]
         if registers {
             if let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
                 if rf_win::default_fm::heal(&me.display().to_string(), rf_win::default_fm::CLASSES) {
@@ -1011,6 +1025,7 @@ pub fn main() {
         }
         // Open/Save dialogs: a registration of another build is pointed at this one's copy, one whose DLL is gone is removed
         // (not from tests)
+        #[cfg(windows)]
         if registers {
             match dialog_registration(DialogReg::Follow) {
                 Ok(true) => log::warn!("file dialogs: registration updated"),
@@ -1018,7 +1033,9 @@ pub fn main() {
                 Err(e) => log::warn!("file dialogs: {e:#}"),
             }
         }
+        #[cfg(windows)]
         FILE_DIALOGS.store(rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES), std::sync::atomic::Ordering::Relaxed);
+        #[cfg(windows)]
         DEFAULT_FM.store(
             rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES),
             std::sync::atomic::Ordering::Relaxed,
@@ -1045,6 +1062,7 @@ pub fn main() {
     // folder opens at once; the file, if one comes, is selected in it.
     const SHELL_SELECT_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
     let shell_select = match &start {
+        #[cfg(windows)]
         Some(Location::Path(dir)) if select.is_none() && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() && std::env::var_os("RUSTY_EXPLORER_INSTANCE").is_none() && rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) => {
             let (tx, rx) = std::sync::mpsc::channel();
             let dir = dir.clone();

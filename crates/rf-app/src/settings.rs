@@ -2144,7 +2144,7 @@ pub fn solid_backdrop() -> bool {
 /// whole frame (issue 24). Mica is not among them: there it left the window see-through. Issue 78: a Windows 10 user found Acrylic
 /// right on their PC and asked for it and HyperGlass back.
 pub fn main_window_only(b: BackdropPref) -> bool {
-    matches!(b, BackdropPref::Acrylic | BackdropPref::Glass)
+    cfg!(windows) && matches!(b, BackdropPref::Acrylic | BackdropPref::Glass)
 }
 
 /// Whether Windows gives windows a material (Mica, Mica Alt, Acrylic): from Windows 11 22H2 on (`rf_win::osver`, issue 24). Where it
@@ -2152,16 +2152,21 @@ pub fn main_window_only(b: BackdropPref) -> bool {
 /// `RUSTY_EXPLORER_NO_BACKDROP=1` answers "no" on any Windows, to look at that state on a developer's PC. Read once.
 pub fn materials_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_none() && rf_win::osver::system_backdrops())
+    #[cfg(windows)]
+    let system = rf_win::osver::system_backdrops;
+    // (the materials are Windows': every window is "Solid" on Linux)
+    #[cfg(not(windows))]
+    let system = || false;
+    *V.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_none() && system())
 }
 
 /// Whether rustyfiles's own HyperGlass (D3D11 + DirectComposition) may attach to the dock and glass popups.
 /// Unlike Windows's Mica and Acrylic (`materials_available`, Windows 11 22H2+), HyperGlass does not use
 /// `DWMWA_SYSTEMBACKDROP_TYPE` and runs on Windows 10 via Desktop Duplication (as the main window already
-/// does, issue 78). `RUSTY_EXPLORER_NO_BACKDROP=1` still turns it off for testing the plain fallback.
+/// does, issue 78). `RUSTY_EXPLORER_NO_BACKDROP=1` still turns it off for testing the plain fallback. There is no engine on Linux.
 pub fn glass_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| glass_available_for(std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_some()))
+    *V.get_or_init(|| cfg!(windows) && glass_available_for(std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_some()))
 }
 
 /// Pure check behind [`glass_available`].

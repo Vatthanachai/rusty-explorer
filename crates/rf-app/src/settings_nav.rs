@@ -155,7 +155,7 @@ pub static SUBS: [SubInfo; 45] = [
     s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Dock: middle island", "Apps, previews, icons", cfg!(windows)),
     s(Sub::DockRight, Cat::Shell, L::PanelRight, "Dock: right island", "Tray, clock, calendar, notifications", cfg!(windows)),
     s(Sub::Desktop, Cat::Shell, L::Monitor, "Desktop", "The rustyfiles desktop and its icons", cfg!(windows)),
-    s(Sub::Integration, Cat::Shell, L::AppWindow, "Windows integration #2", "Default file manager, Windows shell, Open / Save", true),
+    s(Sub::Integration, Cat::Shell, L::AppWindow, "Windows integration #2", "Default file manager, Windows shell, Open / Save", cfg!(windows)),
     s(Sub::LookWindow, Cat::Look, L::Eye, "Window", "Turning DirectLook on, its window and behaviour", true),
     s(Sub::LookContent, Cat::Look, L::FileText, "Contains", "Picture background, videos, text", true),
     s(Sub::LookTypes, Cat::Look, L::FileType, "Files to preview", "Which files are previewed", true),
