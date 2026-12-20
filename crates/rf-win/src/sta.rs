@@ -166,9 +166,27 @@ pub fn call<R: Send + 'static>(limit: std::time::Duration, f: impl FnOnce() -> R
     rx.recv_timeout(limit).ok()
 }
 
+/// A test's own work on the shell thread, waited for as long as it takes. The program's limits for one answer of the shell are too
+/// short there: every test of the crate shares this one thread, and some keep it busy on purpose, so an icon asked for meanwhile
+/// missed its 4 s in the queue. What `f` asks of the shell ([`call`]) runs at once, with no queue before it.
+#[cfg(test)]
+pub(crate) fn test_on_shell_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    call(std::time::Duration::from_secs(60), f).expect("the test's own work on the shell thread ended (its panic is above)")
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    /// Keeps the shell thread busy until the answer is dropped (a slow property handler, a menu being built). Not for a set time: the
+    /// other thread's job then had to be done before it ran out, which a PC busy with the rest of the suite did not always manage.
+    fn hold_the_shell_thread() -> std::sync::mpsc::Sender<()> {
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        super::run(move |_| {
+            let _ = held.recv();
+        });
+        hold
+    }
 
     #[test]
     fn a_call_gives_its_answer_and_a_call_from_inside_a_call_does_not_wait_for_itself() {
@@ -179,8 +197,7 @@ mod tests {
 
     #[test]
     fn a_drag_does_not_wait_for_the_work_of_the_shell_thread() {
-        // the shell thread is busy for a long while (a slow property handler, a menu being built)
-        super::run(|_| std::thread::sleep(Duration::from_millis(1500)));
+        let hold = hold_the_shell_thread();
         let (tx, rx) = std::sync::mpsc::channel();
         super::run_drag(move |owner| {
             let (mut kind, mut qualifier) = Default::default();
@@ -188,7 +205,8 @@ mod tests {
             let name = std::thread::current().name().map(str::to_string);
             let _ = tx.send((owner.0 as isize, apartment, name));
         });
-        let (owner, apartment, name) = rx.recv_timeout(Duration::from_millis(700)).expect("the drag's job ran while the shell thread was busy");
+        let (owner, apartment, name) = rx.recv_timeout(Duration::from_secs(30)).expect("the drag's job ran while the shell thread was busy");
+        drop(hold);
         assert_ne!(owner, 0, "it has an owner window of its own");
         // (a single-threaded apartment, as OLE's drag needs. The first one made in a process is its "main" one: which thread that is
         // depends on the order the tests of a full run start in)
@@ -207,7 +225,7 @@ mod tests {
 
     #[test]
     fn a_preview_job_does_not_wait_for_the_shell_thread() {
-        super::run(|_| std::thread::sleep(Duration::from_millis(1200)));
+        let hold = hold_the_shell_thread();
         let (tx, rx) = std::sync::mpsc::channel();
         super::run_preview(move |owner| {
             let (mut kind, mut qualifier) = Default::default();
@@ -215,7 +233,8 @@ mod tests {
             let name = std::thread::current().name().map(str::to_string);
             let _ = tx.send((owner.0 as isize, apartment.ok(), name));
         });
-        let (owner, apartment, name) = rx.recv_timeout(Duration::from_millis(700)).expect("preview job ran while shell thread was busy");
+        let (owner, apartment, name) = rx.recv_timeout(Duration::from_secs(30)).expect("preview job ran while shell thread was busy");
+        drop(hold);
         assert_ne!(owner, 0);
         use windows::Win32::System::Com::{APTTYPE_MAINSTA, APTTYPE_STA};
         assert!(apartment == Some(APTTYPE_STA) || apartment == Some(APTTYPE_MAINSTA), "{apartment:?}");

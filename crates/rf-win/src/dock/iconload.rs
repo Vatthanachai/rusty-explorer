@@ -737,10 +737,12 @@ mod tests {
 
     #[test]
     fn up_to_48_px_a_program_keeps_the_shells_answer() {
-        let src = IconSource::File(r"C:\Windows\explorer.exe".into());
-        let got = load_levels(&[src], &[44]).unwrap();
-        assert_eq!(got.used, Used::Shell);
-        assert_eq!((got.levels[0].width, got.levels[0].height), (44, 44));
+        crate::sta::test_on_shell_thread(|| {
+            let src = IconSource::File(r"C:\Windows\explorer.exe".into());
+            let got = load_levels(&[src], &[44]).unwrap();
+            assert_eq!(got.used, Used::Shell);
+            assert_eq!((got.levels[0].width, got.levels[0].height), (44, 44));
+        });
     }
 
     /// A bitmap of `side` px, to stand for what a source gives.

@@ -377,16 +377,18 @@ mod tests {
 
     #[test]
     fn the_chain_takes_the_first_source_that_gives_a_picture() {
-        let good = IconSource::File(r"C:\Windows\explorer.exe".into());
-        let bad = IconSource::File(r"C:\no\such\program.exe".into());
-        // a window that does not exist has no icon either
-        let no_window = IconSource::Window(0x7fff_0001);
-        let img = icon_bgra_chain(&[bad.clone(), no_window.clone(), good.clone()], 44).expect("the third source works");
-        assert_eq!((img.width, img.height), (44, 44));
-        assert_eq!(icon_bgra_chain(&[good.clone(), bad.clone()], 44).unwrap().data, icon_bgra(&good, 44).unwrap().data, "the first that works is the one used");
-        // nothing works: an error, not a panic (the dock draws its letter)
-        assert!(icon_bgra_chain(&[bad, no_window], 44).is_err());
-        assert!(icon_bgra_chain(&[], 44).is_err());
+        crate::sta::test_on_shell_thread(|| {
+            let good = IconSource::File(r"C:\Windows\explorer.exe".into());
+            let bad = IconSource::File(r"C:\no\such\program.exe".into());
+            // a window that does not exist has no icon either
+            let no_window = IconSource::Window(0x7fff_0001);
+            let img = icon_bgra_chain(&[bad.clone(), no_window.clone(), good.clone()], 44).expect("the third source works");
+            assert_eq!((img.width, img.height), (44, 44));
+            assert_eq!(icon_bgra_chain(&[good.clone(), bad.clone()], 44).unwrap().data, icon_bgra(&good, 44).unwrap().data, "the first that works is the one used");
+            // nothing works: an error, not a panic (the dock draws its letter)
+            assert!(icon_bgra_chain(&[bad, no_window], 44).is_err());
+            assert!(icon_bgra_chain(&[], 44).is_err());
+        });
     }
 
     #[test]
@@ -399,34 +401,42 @@ mod tests {
 
     #[test]
     fn a_program_has_an_icon_at_the_exact_size_with_alpha() {
-        let img = icon_bgra(&IconSource::File(r"C:\Windows\explorer.exe".into()), 44).unwrap();
-        assert_eq!((img.width, img.height), (44, 44));
-        assert!(img.data.as_chunks::<4>().0.iter().any(|p| p[3] == 255), "something opaque");
-        assert!(img.data.as_chunks::<4>().0.iter().any(|p| p[3] < 255), "and something transparent around it");
+        crate::sta::test_on_shell_thread(|| {
+            let img = icon_bgra(&IconSource::File(r"C:\Windows\explorer.exe".into()), 44).unwrap();
+            assert_eq!((img.width, img.height), (44, 44));
+            assert!(img.data.as_chunks::<4>().0.iter().any(|p| p[3] == 255), "something opaque");
+            assert!(img.data.as_chunks::<4>().0.iter().any(|p| p[3] < 255), "and something transparent around it");
+        });
     }
 
     #[test]
     fn the_recycle_bin_and_downloads_have_icons() {
-        let rb = icon_bgra(&IconSource::Shell("shell:RecycleBinFolder".into()), 56).unwrap();
-        assert_eq!((rb.width, rb.height), (56, 56));
-        assert!(rb.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
-        let dl = icon_bgra(&super::super::model::Place::Downloads.icon_source(), 56).unwrap();
-        assert!(dl.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        crate::sta::test_on_shell_thread(|| {
+            let rb = icon_bgra(&IconSource::Shell("shell:RecycleBinFolder".into()), 56).unwrap();
+            assert_eq!((rb.width, rb.height), (56, 56));
+            assert!(rb.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+            let dl = icon_bgra(&super::super::model::Place::Downloads.icon_source(), 56).unwrap();
+            assert!(dl.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        });
     }
 
     #[test]
     fn an_icon_stored_in_a_file_is_found_by_index() {
-        let img = icon_bgra(&IconSource::Resource { file: r"C:\Windows\System32\shell32.dll".into(), index: 3 }, 44).unwrap();
-        assert_eq!((img.width, img.height), (44, 44));
-        assert!(img.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        crate::sta::test_on_shell_thread(|| {
+            let img = icon_bgra(&IconSource::Resource { file: r"C:\Windows\System32\shell32.dll".into(), index: 3 }, 44).unwrap();
+            assert_eq!((img.width, img.height), (44, 44));
+            assert!(img.data.as_chunks::<4>().0.iter().any(|p| p[3] > 0));
+        });
     }
 
     #[test]
     fn a_packaged_app_has_an_icon() {
-        // Settings is on every Windows 10 and 11
-        let img = icon_bgra(&IconSource::Packaged("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel".into()), 44);
-        if let Ok(img) = img {
-            assert_eq!((img.width, img.height), (44, 44));
-        }
+        crate::sta::test_on_shell_thread(|| {
+            // Settings is on every Windows 10 and 11
+            let img = icon_bgra(&IconSource::Packaged("windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel".into()), 44);
+            if let Ok(img) = img {
+                assert_eq!((img.width, img.height), (44, 44));
+            }
+        });
     }
 }

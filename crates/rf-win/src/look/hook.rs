@@ -218,20 +218,26 @@ mod tests {
     /// The hook's work per key (classifying the foreground, the typing check, the filter): 99% of 1000
     /// strokes under 1 ms. (The single worst value measures thread preemption under machine load:
     /// 35 ms was seen once while the whole test suite ran in parallel.)
+    ///
+    /// The best of a few rounds counts: alone the 1000 strokes take under 10 ms together, but with the rest of the suite on every
+    /// core 1% of them were interrupted for over 1 ms in one run of two. Work that really got slower is slow in every round.
     #[test]
     fn hook_work_under_one_ms() {
         let _quiet = crate::TEST_QUIET.lock().unwrap_or_else(|p| p.into_inner());
-        let (tx, _rx) = channel();
-        let mut st = HookState { gate: KeyGate::new(), tx, trace: None };
-        let mut times = Vec::with_capacity(1000);
-        for i in 0..1000u32 {
-            let info = KBDLLHOOKSTRUCT { vkCode: super::super::keys::VK_SPACE, time: i * 10, ..Default::default() };
-            let t = Instant::now();
-            handle_key(&mut st, if i % 2 == 0 { WM_KEYDOWN } else { WM_KEYUP }, &info);
-            times.push(t.elapsed());
-        }
-        times.sort();
-        let p99 = times[989];
-        assert!(p99 < Duration::from_millis(1), "p99 {p99:?}, worst {:?}", times[999]);
+        let round = || {
+            let (tx, _rx) = channel();
+            let mut st = HookState { gate: KeyGate::new(), tx, trace: None };
+            let mut times = Vec::with_capacity(1000);
+            for i in 0..1000u32 {
+                let info = KBDLLHOOKSTRUCT { vkCode: super::super::keys::VK_SPACE, time: i * 10, ..Default::default() };
+                let t = Instant::now();
+                handle_key(&mut st, if i % 2 == 0 { WM_KEYDOWN } else { WM_KEYUP }, &info);
+                times.push(t.elapsed());
+            }
+            times.sort();
+            times[989]
+        };
+        let rounds: Vec<Duration> = (0..10).map(|_| round()).collect();
+        assert!(rounds.iter().any(|p99| *p99 < Duration::from_millis(1)), "p99 of each round: {rounds:?}");
     }
 }
