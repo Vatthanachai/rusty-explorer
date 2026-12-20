@@ -34,7 +34,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Última versión" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Descargas" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 y ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Cada versión se analiza en VirusTotal: los informes están enlazados al final de sus notas" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="Licencia MIT" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -344,7 +343,7 @@ El mismo gestor de archivos, dibujado de forma nativa con AppKit y Liquid Glass 
 doble panel, todas las vistas, Quick Look con <kbd>Space</kbd>, archivos comprimidos como carpetas, renombrado masivo, uso de disco,
 el Shelf, etiquetas de color, estado de Git, Conectar al servidor, Ferry y los mismos 49 idiomas. El Dock, el escritorio,
 HyperSearch y DirectLook siguen en Windows por ahora, y la versión para Mac de HyperDownload llegará en su propia versión.
-Apple silicon e Intel, con macOS 26 (Tahoe). Se actualiza sola, igual que la app de Windows.
+Apple silicon e Intel, con macOS 26 (Tahoe). No se actualiza sola; descarga la siguiente versión de la misma manera.
 
 ## Instalación
 
@@ -352,20 +351,19 @@ Apple silicon e Intel, con macOS 26 (Tahoe). Se actualiza sola, igual que la app
 
 **Windows.** [Descargar rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (unos 50 MB) y ábrelo. Si Windows dice «Windows protegió su PC», haz clic en **Más información** y luego en
-**Ejecutar de todas formas**: el instalador todavía no tiene firma de código, y cada versión se analiza en
-[VirusTotal](https://www.virustotal.com) (los informes están enlazados al final de sus notas de versión).
-Rusty Explorer se abre solo y aparece en tu menú Inicio. No hace falta contraseña de administrador; las actualizaciones
-se instalan en silencio en segundo plano.
+**Ejecutar de todas formas**: el instalador todavía no tiene firma de código.
+Rusty Explorer se abre solo y aparece en tu menú Inicio. No hace falta contraseña de administrador. Las actualizaciones
+no se instalan solas: Configuración › Acerca de › **Buscar actualizaciones** descarga la nueva versión.
 
-**macOS (beta).** [Descargar rusty-explorer-mac.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
-ábrelo y arrastra Rusty Explorer a Aplicaciones. Apple lo ha firmado y notarizado, así que se abre como cualquier otra app de Mac.
+**macOS (beta).** [Descargar rusty-explorer-vX.Y.Z-mac-universal.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
+ábrelo y arrastra Rusty Explorer a Aplicaciones. La app solo tiene una firma ad hoc y Apple no la ha notarizado, así que macOS la rechaza la primera vez: haz clic derecho en ella y elige **Abrir**, o permítela en Ajustes del Sistema › Privacidad y seguridad › **Abrir igualmente**.
 
 <details>
 <summary><b>Portátil, ARM64, gestor de archivos predeterminado, desinstalación</b></summary>
 
 **Portátil o ARM64:** un zip portátil y un instalador ARM64 (`rusty-explorer-win-arm64-Setup.exe`) están
 en la página de [Versiones](https://github.com/Vatthanachai/rusty-explorer/releases). Se requiere Windows 11
-(Windows 10 no está probado). Linux está previsto.
+(Windows 10 no está probado). Linux está en desarrollo: [docs/linux-plan.th.md](docs/linux-plan.th.md) (en tailandés).
 
 **Carpetas y <kbd>Win</kbd>+<kbd>E</kbd> en Rusty Explorer:** activa Configuración › Avanzado › Establecer como
 gestor de archivos predeterminado. Puedes desactivarlo en cualquier momento.

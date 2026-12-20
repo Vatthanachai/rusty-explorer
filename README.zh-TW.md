@@ -34,7 +34,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="最新版本" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="下載次數" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11，x64 與 ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="每個版本都會在 VirusTotal 掃描：報告連結列在其發行說明結尾" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT 授權" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -281,25 +280,24 @@ Rusty Explorer 會保存本機磁碟的名稱索引，並從索引回答搜尋�
 
 同一個檔案管理員，以 AppKit 與 Liquid Glass 原生繪製，架構於同一個 Rust 核心之上：分頁、雙窗格、所有檢視、以 <kbd>Space</kbd> 使用 Quick Look、壓縮檔如資料夾、批次重新命名、磁碟用量、
 Shelf、色彩標籤、Git 狀態、連線到伺服器、Ferry，以及相同的 49 種語言。Dock、桌面、HyperSearch 與 DirectLook 目前仍留在 Windows 上，而 HyperDownload 的 Mac 版本將在其自己的版本中推出。
-支援 Apple 晶片與 Intel 晶片的 Mac，需要 macOS 26（Tahoe）。它會像 Windows 版一樣自行更新。
+支援 Apple 晶片與 Intel 晶片的 Mac，需要 macOS 26（Tahoe）。它不會自行更新；請以同樣的方式下載下一個版本。
 
 ## 安裝
 
 > **請只從本儲存庫的 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 下載 Rusty Explorer。** rustyfiles.com 以及 winget、Scoop 與 SourceForge 上的 rustyfiles 套件屬於原專案，而不是這個分支。
 
 **Windows。** [下載 rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
-（約 50 MB）並開啟。若 Windows 顯示「Windows 已保護你的電腦」，請按一下 **其他資訊**，再按 **仍要執行**：安裝程式尚未經過程式碼簽章，而每個版本都會在
-[VirusTotal](https://www.virustotal.com) 掃描（報告連結列在其發行說明結尾）。
-Rusty Explorer 會自動開啟，並出現在你的開始功能表中。不需要系統管理員密碼；更新會在背景安靜地安裝。
+（約 50 MB）並開啟。若 Windows 顯示「Windows 已保護你的電腦」，請按一下 **其他資訊**，再按 **仍要執行**：安裝程式尚未經過程式碼簽章。
+Rusty Explorer 會自動開啟，並出現在你的開始功能表中。不需要系統管理員密碼。更新不會自動安裝：在 設定 › 關於 › **檢查更新** 下載新版本。
 
-**macOS（測試版）。** [下載 rusty-explorer-mac.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest)，
-開啟後將 Rusty Explorer 拖到「應用程式」。它已由 Apple 簽署並完成公證，因此與其他 Mac 應用程式一樣可以直接開啟。
+**macOS（測試版）。** [下載 rusty-explorer-vX.Y.Z-mac-universal.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest)，
+開啟後將 Rusty Explorer 拖到「應用程式」。此應用程式僅有 ad-hoc 簽章，未經 Apple 公證，因此 macOS 第一次會拒絕開啟：在應用程式上按右鍵並選擇 **打開**，或在 系統設定 › 隱私權與安全性 › **強制打開** 中允許它。
 
 <details>
 <summary><b>可攜式、ARM64、預設檔案管理員、解除安裝</b></summary>
 
 **可攜式或 ARM64：** 可攜式 zip 與 ARM64 安裝程式（`rusty-explorer-win-arm64-Setup.exe`）都位於 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) 頁面。
-需要 Windows 11（Windows 10 未經測試）。Linux 已列入規劃。
+需要 Windows 11（Windows 10 未經測試）。Linux 版正在開發中：[docs/linux-plan.th.md](docs/linux-plan.th.md)（泰文）。
 
 **在 Rusty Explorer 中開啟資料夾與 <kbd>Win</kbd>+<kbd>E</kbd>：** 開啟 設定 › 進階 › 設為預設檔案管理員。你隨時都可以關閉它。
 

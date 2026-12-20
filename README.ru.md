@@ -34,7 +34,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Последняя версия" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Загрузки" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 и ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Каждый релиз проверяется в VirusTotal: отчёты приведены в конце его заметок" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="Лицензия MIT" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -338,7 +337,7 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 двухпанельный режим, все виды, Quick Look по <kbd>Space</kbd>, архивы как папки, массовое переименование, использование диска,
 Полка, цветные метки, статус Git, Connect to Server, Ferry и те же 49 языков. Dock, рабочий стол, HyperSearch и DirectLook
 пока остаются на Windows, а сборка HyperDownload для Mac выйдет в собственном релизе. Apple silicon и Intel, macOS 26 (Tahoe).
-Обновляется сама, как приложение для Windows.
+Сама не обновляется: следующую версию скачайте так же.
 
 ## Установка
 
@@ -346,20 +345,21 @@ Rusty Explorer ведёт индекс имён локальных дисков 
 
 **Windows.** [Скачайте rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (около 50 МБ) и откройте его. Если Windows пишет «Windows защитила ваш ПК», нажмите **Подробнее**, затем
-**Всё равно запустить**: установщик пока не подписан кодом, а каждый релиз проверяется в
-[VirusTotal](https://www.virustotal.com) (отчёты приведены в конце заметок к релизу). Rusty Explorer запускается сам и есть
-в меню «Пуск». Пароль администратора не нужен; обновления устанавливаются тихо, в фоне.
+**Всё равно запустить**: установщик пока не подписан кодом. Rusty Explorer запускается сам и есть
+в меню «Пуск». Пароль администратора не нужен. Обновления сами не устанавливаются: Настройки › О приложении ›
+**Проверить наличие обновлений** скачивает новую версию.
 
-**macOS (бета).** [Скачайте rusty-explorer-mac.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
-откройте его и перетащите Rusty Explorer в «Программы». Приложение подписано и нотариально заверено Apple, поэтому открывается
-как любое другое приложение для Mac.
+**macOS (бета).** [Скачайте rusty-explorer-vX.Y.Z-mac-universal.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
+откройте его и перетащите Rusty Explorer в «Программы». Приложение имеет только ad-hoc-подпись и не заверено Apple,
+поэтому в первый раз macOS откажется его открыть: щёлкните по нему правой кнопкой и выберите **Открыть** или разрешите его в
+Системных настройках › Конфиденциальность и безопасность › **Всё равно открыть**.
 
 <details>
 <summary><b>Портативная версия, ARM64, файловый менеджер по умолчанию, удаление</b></summary>
 
 **Портативная версия или ARM64:** портативный zip и установщик ARM64 (`rusty-explorer-win-arm64-Setup.exe`) есть на странице
 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). Требуется Windows 11 (Windows 10 не проверялась).
-Linux запланирован.
+Поддержка Linux в работе: [docs/linux-plan.th.md](docs/linux-plan.th.md) (на тайском).
 
 **Папки и <kbd>Win</kbd>+<kbd>E</kbd> в Rusty Explorer:** включите Параметры › Дополнительно › Сделать файловым менеджером
 по умолчанию. Это можно отключить в любой момент.
