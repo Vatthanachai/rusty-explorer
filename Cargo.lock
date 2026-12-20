@@ -6966,6 +6966,7 @@ dependencies = [
  "log",
  "md-5",
  "notify",
+ "parking_lot",
  "rayon",
  "rf-core",
  "serde",

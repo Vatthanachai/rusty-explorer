@@ -21,6 +21,9 @@ pub mod dock;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/foldersize.rs"]
+pub mod foldersize;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/git.rs"]
 pub mod git;
 #[cfg(target_os = "linux")]
