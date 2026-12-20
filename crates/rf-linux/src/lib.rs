@@ -10,6 +10,8 @@
 #[path = "../../rf-win/src/accent.rs"]
 pub mod accent;
 #[cfg(target_os = "linux")]
+pub mod clipboard;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/complete.rs"]
 pub mod complete;
 #[cfg(target_os = "linux")]
@@ -101,6 +103,7 @@ pub mod tray;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/tree_watch.rs"]
 pub mod tree_watch;
+pub mod vfiles;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/watch.rs"]
 pub mod watch;

@@ -1184,6 +1184,13 @@ pub fn main() {
         });
     }
 
+    // the clipboard is reached through GPUI's connection to the display (see rf-linux's `clipboard`)
+    #[cfg(target_os = "linux")]
+    rf_win::clipboard::set_backend({
+        use gpui_linux::raw_clipboard as raw;
+        rf_win::clipboard::Backend { sequence: raw::sequence, formats: raw::formats, read: raw::read, write: raw::write }
+    });
+
     // a drag of files that live inside the source (a mail's attachment, a browser's image) is dropped as files (see rf_win::vfiles)
     gpui_windows::dnd_hint::set_virtual_reader(rf_win::vfiles::drag_paths);
     // (issue 590: files another program makes in %TEMP% for a drag and takes away after it are kept at the drop)

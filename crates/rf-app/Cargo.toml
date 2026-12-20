@@ -68,6 +68,8 @@ windows.workspace = true
 
 # Linux's platform layer under rf-win's name, so that rf-app's calls to rf_win:: are the same on both (docs/linux-plan.th.md)
 [target.'cfg(target_os = "linux")'.dependencies]
+# (the clipboard's formats, which our copy of it in vendor/ adds: files for `rf_win::clipboard`)
+gpui-pre-linux = { version = "0.3.11", default-features = false }
 rf_win = { package = "rf-linux", path = "../rf-linux" }
 
 [dev-dependencies]

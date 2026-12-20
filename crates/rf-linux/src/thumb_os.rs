@@ -124,7 +124,7 @@ fn cached_name(path: &Path) -> Option<PathBuf> {
 
 /// The file's address as GLib writes it (`g_filename_to_uri`), which is what the desktops hash: another escaping of the same path
 /// would be another name.
-fn file_uri(path: &Path) -> Option<String> {
+pub(crate) fn file_uri(path: &Path) -> Option<String> {
     if !path.is_absolute() {
         return None;
     }
