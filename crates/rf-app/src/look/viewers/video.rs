@@ -22,6 +22,10 @@ use super::rd_video;
 use crate::look::viewer::{Prepared, Probe, Viewer};
 use crate::look::config::LookSettings;
 use crate::t;
+#[cfg(not(windows))]
+use rf_win::preview_host::RECT;
+#[cfg(windows)]
+use windows::Win32::Foundation::RECT;
 
 /// Kontroller fare durunca bu kadar sonra gizlenir.
 const HIDE_AFTER: Duration = Duration::from_millis(1500);
@@ -1088,7 +1092,7 @@ impl Render for MediaView {
                 let owner = crate::look::window::hwnd_of(window);
                 self.mf_owner = owner;
                 let path = self.path.clone();
-                let r = windows::Win32::Foundation::RECT { left: rect[0], top: rect[1], right: rect[2], bottom: rect[3] };
+                let r = RECT { left: rect[0], top: rect[1], right: rect[2], bottom: rect[3] };
                 if first {
                     rf_win::preview_host::begin_show(owner);
                 }

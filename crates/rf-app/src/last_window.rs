@@ -30,7 +30,7 @@ pub(crate) fn next(main_window_open: bool, desktop_preview_open: bool, run_in_ba
 pub(crate) fn settle(cx: &mut App, switcher_preview: bool) {
     let main = crate::workspace::any_main_window(cx);
     let desktop = crate::shell::desktop::window_open(cx);
-    let background = cx.global::<crate::settings::Settings>().run_in_background;
+    let background = crate::background::stays(cx.global::<crate::settings::Settings>());
     let what = next(main, desktop, background, crate::background::quitting(), switcher_preview);
     if what == Next::Nothing {
         return;

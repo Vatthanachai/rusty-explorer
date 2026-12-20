@@ -41,7 +41,10 @@ pub fn applies_update_at_start(first_arg: Option<&str>) -> bool {
 
 /// First thing in `main`: Velopack's install / update / uninstall hooks run here and exit.
 pub fn startup() {
+    // (Velopack installs on Windows only so far: docs/linux-plan.th.md, steps 5 and 6)
+    #[cfg(windows)]
     let first = std::env::args().nth(1);
+    #[cfg(windows)]
     VelopackApp::build()
         .set_auto_apply_on_startup(APP_UPDATES_ENABLED && applies_update_at_start(first.as_deref()))
         .on_after_install_fast_callback(|_| {
@@ -55,6 +58,7 @@ pub fn startup() {
 
 /// Registrations that are on follow this install: the default file manager, DirectLook's start
 /// with Windows, and the Open/Save dialog DLL (a per-build copy).
+#[cfg(windows)]
 fn after_install_or_update() {
     let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return };
     if rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) {
@@ -77,6 +81,7 @@ fn after_install_or_update() {
 
 /// A fresh install turns on rustyfiles' Open/Save dialogs (per user, no admin rights; Settings →
 /// Advanced turns them off). Updates don't, so someone who turned them off keeps them off.
+#[cfg(windows)]
 fn dialogs_on_by_default() {
     if !rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES) {
         let _ = crate::dialog_registration(crate::DialogReg::Enable);
@@ -84,6 +89,7 @@ fn dialogs_on_by_default() {
 }
 
 /// Everything rustyfiles changed in Windows goes back (settings in %APPDATA% stay).
+#[cfg(windows)]
 fn before_uninstall() {
     let classes = rf_win::default_fm::CLASSES;
     if rf_win::default_fm::is_enabled(classes) {
@@ -612,6 +618,7 @@ pub fn count_start(cx: &mut gpui_kit::App) {
         }
         s.starts = s.starts.saturating_add(1);
     });
+    #[cfg(windows)]
     if first {
         first_start_defaults(cx);
     }
@@ -627,6 +634,7 @@ fn takes_over_at_first_start(portable: bool, other_handler: bool) -> bool {
 /// the default file manager (Win+E, folders on the desktop, other programs' "Show in folder") and the catch of the Explorer windows
 /// other programs open, which closes the gap the registration leaves. Existing installs keep what they chose; Quick setup on Home
 /// offers it. Both are undone by their switches in Settings and by uninstalling.
+#[cfg(windows)]
 fn first_start_defaults(cx: &mut gpui_kit::App) {
     let portable = rf_win::portable::data_dir().is_some();
     cx.spawn(async move |cx| {

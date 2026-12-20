@@ -81,7 +81,7 @@ fn map_strings(v: &mut toml::Value, f: &dyn Fn(&str) -> String) {
 }
 
 /// The text of an exported settings file: the settings with the profile's paths made portable, and the Open / Save dialog choice.
-pub fn export_text(settings: &toml::Table, dialogs_on: bool, profile: &str) -> Result<String, toml::ser::Error> {
+pub fn export_text(settings: &toml::Table, dialogs_on: Option<bool>, profile: &str) -> Result<String, toml::ser::Error> {
     let mut t = settings.clone();
     for k in PRIVATE_KEYS {
         t.remove(*k);
@@ -89,7 +89,10 @@ pub fn export_text(settings: &toml::Table, dialogs_on: bool, profile: &str) -> R
     let mut v = toml::Value::Table(t);
     map_strings(&mut v, &|s| without_password(&to_portable(s, profile)));
     let toml::Value::Table(mut t) = v else { unreachable!() };
-    t.insert(DIALOGS_KEY.into(), toml::Value::Boolean(dialogs_on));
+    // (a PC without those dialogs says nothing of them: "off" would turn them off where the file is imported)
+    if let Some(on) = dialogs_on {
+        t.insert(DIALOGS_KEY.into(), toml::Value::Boolean(on));
+    }
     toml::to_string_pretty(&t)
 }
 
@@ -116,8 +119,10 @@ pub fn profile() -> String {
 ///
 /// [`PROGRAM_KEYS`]: crate::settings_transfer::PROGRAM_KEYS
 pub fn apply_import(text: String, dialogs: Option<bool>, take_programs: bool, cx: &mut gpui_kit::App) {
+    #[cfg(windows)]
     let classes = rf_win::dialog_reg::CLASSES;
     // the file's Open / Save dialog choice, when it has one (issue 432); switching them on only when the programs were taken
+    #[cfg(windows)]
     if let Some(want) = dialogs
         && want != rf_win::dialog_reg::is_enabled(classes)
         && (!want || take_programs)
@@ -173,7 +178,7 @@ mod tests {
         let mut s = toml::Table::new();
         s.insert("search_history".into(), toml::Value::Array(vec!["secret".into()]));
         s.insert("show_hidden".into(), true.into());
-        let text = export_text(&s, false, r"C:\Users\Me").unwrap();
+        let text = export_text(&s, Some(false), r"C:\Users\Me").unwrap();
         assert!(!text.contains("secret") && text.contains("show_hidden"));
         let (back, _) = import_text("search_history = [\"theirs\"]\nshow_hidden = true\n", r"C:\Users\Me").unwrap();
         assert!(!back.contains("theirs"));
@@ -194,7 +199,7 @@ mod tests {
             ]),
         );
         t.insert("theme".into(), "dark".into());
-        let text = export_text(&t, false, r"C:\Users\Myself").unwrap();
+        let text = export_text(&t, Some(false), r"C:\Users\Myself").unwrap();
         assert!(text.contains(r"%USERPROFILE%\Downloads"), "{text}");
         assert!(text.contains(r"C:\Users\Myselfie\Desktop"), "another user's folder is not the profile");
         assert!(text.contains(r"D:\Work"));
@@ -205,6 +210,8 @@ mod tests {
         let pinned: Vec<&str> = t["pinned"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
         assert_eq!(pinned, [r"C:\Users\Other\Downloads", r"C:\Users\Other", r"C:\Users\Myselfie\Desktop", r"D:\Work"]);
         assert!(!t.contains_key(DIALOGS_KEY), "not a setting of the file");
+        let (_, dialogs) = import_text(&export_text(&t, None, r"C:\Users\Myself").unwrap(), r"C:\Users\Other").unwrap();
+        assert_eq!(dialogs, None, "a file from a PC without the dialogs leaves them as they are");
     }
 
     #[test]
@@ -212,7 +219,7 @@ mod tests {
         let mut t = toml::Table::new();
         t.insert("pinned".into(), toml::Value::Array(vec!["ftp://user:secret@host:2121/pub/x".into(), "ftp://anon@host/y".into(), r"D:\a:b@c".into()]));
         t.insert("toolbar_commands".into(), toml::Value::Array(vec!["git log --format=%an:%ae@x".into()]));
-        let text = export_text(&t, false, r"C:\Users\Me").unwrap();
+        let text = export_text(&t, Some(false), r"C:\Users\Me").unwrap();
         assert!(!text.contains("secret"), "{text}");
         let (back, _) = import_text(&text, r"C:\Users\Me").unwrap();
         let t: toml::Table = toml::from_str(&back).unwrap();

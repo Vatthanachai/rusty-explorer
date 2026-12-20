@@ -2233,6 +2233,8 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
             // a product name: only the "(experimental)" is translated
             (BackdropPref::Glass, "HyperGlass".into()),
         ]
+    } else if !cfg!(windows) {
+        vec![(BackdropPref::Solid, t!("Solid").into())]
     } else {
         // Windows 10: Acrylic and HyperGlass for the main window only (issue 78); Mica left the window see-through there
         vec![
@@ -2269,7 +2271,7 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
         ))
         .children(notes.into_iter().map(|n| div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(n)))
         // with Solid: ClearType text (opaque windows; Mica under it otherwise, so that a switch back is instant)
-        .when(s.backdrop_in_use() == BackdropPref::Solid, |d| {
+        .when(cfg!(windows) && s.backdrop_in_use() == BackdropPref::Solid, |d| {
             d.child(sub(
                 p,
                 t!("ClearType text"),
@@ -5041,13 +5043,18 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         hybrid::switch_count(),
         t!("switches")
     );
+    // (what these say is registered with Windows: their rows are left out on Linux)
+    #[cfg(windows)]
     let dfm_on = crate::DEFAULT_FM.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(windows)]
     let dialogs_on = crate::FILE_DIALOGS.load(std::sync::atomic::Ordering::Relaxed);
     // (only looks: the copy is made when the switch is turned on)
+    #[cfg(windows)]
     let has_dll = std::env::current_exe().is_ok_and(|e| e.with_file_name(rf_win::dialog_reg::DLL_NAME).exists());
     // while rustyfiles is the default file manager: archives can be given to it too (only the
     // user can pick the default app, in Windows' own page)
     note_as(Sub::FilesArchives);
+    #[cfg(windows)]
     let archives = dfm_on.then(|| {
         card(
             p,
@@ -5090,23 +5097,28 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 window.refresh();
             }),
         ),
-        card(
+    ]);
+    // (both need the notification area's icon, which Linux does not have yet: rf-linux's `tray`)
+    if cfg!(windows) {
+        out.push(card(
             p,
             L::PanelBottom,
             t!("Keep running in the background when the window is closed"),
             Some(t!("An icon stays in the notification area; new windows open instantly")),
             sw("background", p, s.run_in_background, |s, v| s.run_in_background = v),
-        ),
-    ]);
+        ));
+    }
     part_at(out.len(), Sub::GeneralOps);
-    out.extend(vec![
-        card(
+    if cfg!(windows) {
+        out.push(card(
             p,
             L::Bell,
             t!("Notify when long operations finish"),
             Some(t!("When copying, moving or compressing took over 10 seconds and rustyfiles isn't in front")),
             sw("notify-ops", p, s.notify_long_ops, |s, v| s.notify_long_ops = v),
-        ),
+        ));
+    }
+    out.extend(vec![
         card(
             p,
             L::Volume2,
@@ -5234,6 +5246,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             .into_any_element(),
     ]);
     part_at(out.len(), Sub::Integration);
+    #[cfg(windows)]
     out.extend(vec![
         card(
             p,
@@ -5339,6 +5352,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     }
     // another program is the folder handler for this user (Discord, 2026-11-29: File Pilot's leftover entry, its program gone, made
     // every folder answer "Application not found", and it also wins over the switch above): said, with a way to take its place
+    #[cfg(windows)]
     if let Some(other) = rf_win::default_fm::other_folder_handler(rf_win::default_fm::CLASSES) {
         let who = other.program.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| other.command.clone());
         let mut text = t!("{program} is registered as the program that opens folders: Windows opens them with it, and rustyfiles' default file manager setting has no effect.").replace("{program}", &who);
@@ -5362,9 +5376,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         out.push(card(p, L::TriangleAlert, t!("Another program opens folders"), Some(&text), take));
     }
     part_at(out.len(), Sub::FilesArchives);
+    #[cfg(windows)]
     out.extend(archives);
     part_at(out.len(), Sub::Integration);
     // other apps' Open / Save / folder dialogs show rustyfiles (needs rusty_explorer_dialog.dll)
+    #[cfg(windows)]
     out.push(card(
         p,
         L::FolderOpen,
@@ -5975,7 +5991,10 @@ fn pick_into(_window: &mut Window, cx: &mut App, title: &str, target: PickTarget
             2 => {
                 let s = cx.global::<Settings>().clone();
                 // (the Open / Save dialog choice is in the registry, and profile paths name this PC's folders: issue 432)
-                let dialogs = rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES);
+                #[cfg(windows)]
+                let dialogs = Some(rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES));
+                #[cfg(not(windows))]
+                let dialogs = None;
                 std::thread::spawn(move || {
                     let table = toml::Table::try_from(&s).unwrap_or_default();
                     if let Ok(text) = crate::settings_transfer::export_text(&table, dialogs, &crate::settings_transfer::profile()) {
@@ -5990,11 +6009,13 @@ fn pick_into(_window: &mut Window, cx: &mut App, title: &str, target: PickTarget
                 if let Some((text, dialogs)) = read {
                     // Programs the file would have rustyfiles start, and the Open / Save dialog registration, are asked about first:
                     // a settings file may come from someone else (a private security report).
-                    let classes = rf_win::dialog_reg::CLASSES;
                     let current = toml::Table::try_from(cx.global::<Settings>()).unwrap_or_default();
                     let imported: toml::Table = toml::from_str(&text).unwrap_or_default();
                     let programs = crate::settings_transfer::changed_programs(&imported, &current);
-                    let dialogs_on = dialogs == Some(true) && !rf_win::dialog_reg::is_enabled(classes);
+                    #[cfg(windows)]
+                    let dialogs_on = dialogs == Some(true) && !rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES);
+                    #[cfg(not(windows))]
+                    let dialogs_on = false;
                     if programs.is_empty() && !dialogs_on {
                         crate::settings_transfer::apply_import(text, dialogs, true, cx);
                         return;
