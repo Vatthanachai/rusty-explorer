@@ -132,6 +132,8 @@ pub mod snip;
 // the text in a picture, read by Windows' own OCR engine (the snip's Copy text)
 pub mod ocr;
 pub mod handover;
+// (what it asks of Windows; Linux has its own)
+mod handover_os;
 pub mod shell_window;
 pub mod shellhost;
 pub mod sta;
