@@ -32,18 +32,14 @@
 //!
 //! `RUSTY_EXPLORER_TRACE_HANDOVER=1` writes the steps with time marks to `rustyfiles-handover.log` in the temp folder (or to the
 //! file the variable names); off, a step costs one atomic load.
+//!
+//! This file is Linux's as well (rf-linux compiles it): the mutex and the pipe themselves are in `handover_os`.
 
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE};
-use windows::Win32::Storage::FileSystem::{CreateFileW, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_NONE, OPEN_EXISTING, PIPE_ACCESS_DUPLEX, ReadFile, WriteFile};
-use windows::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT, PeekNamedPipe};
-use windows::Win32::System::Threading::CreateMutexW;
-use windows::core::{HRESULT, PCWSTR};
-
-use crate::single_instance::{InstanceGuard, Role, instance_name, names_for};
-use crate::wide::wide;
+use crate::handover_os::{self as os, Conn, Taken};
+use crate::single_instance::{Role, instance_name, names_for};
 
 // ---------------------------------------------------------------------------------------------------------------------------
 // the rules (pure)
@@ -334,8 +330,8 @@ pub fn trace(step: &str) {
 /// A taken request. Whoever acts on it calls [`done`](Ack::done); one that is dropped instead closes the pipe without the last word
 /// (the second launch then shows the folder itself).
 pub struct Ack {
-    /// The client's end of the conversation (-1: none, an extra line of a client of the old kind).
-    pipe: isize,
+    /// The client's end of the conversation (none for an extra line of a client of the old kind).
+    pipe: Option<Conn>,
     /// Still counted in the gate's requests in flight.
     counted: bool,
     gate: &'static Gate,
@@ -346,8 +342,8 @@ impl Ack {
     /// request has to be looked at again.
     pub fn done(mut self) -> bool {
         trace("first: request acted on, telling the second launch");
-        if self.pipe != -1 {
-            say(self.pipe, "ok\n");
+        if let Some(p) = &self.pipe {
+            p.say("ok\n");
         }
         self.release()
     }
@@ -356,20 +352,15 @@ impl Ack {
     /// Same return as [`done`](Ack::done).
     pub fn refuse(mut self) -> bool {
         trace("first: request could not be shown, telling the second launch");
-        if self.pipe != -1 {
-            say(self.pipe, "failed\n");
+        if let Some(p) = &self.pipe {
+            p.say("failed\n");
         }
         self.release()
     }
 
     fn release(&mut self) -> bool {
-        if self.pipe != -1 {
-            // (not DisconnectNamedPipe: that throws away what the client has not read yet)
-            unsafe {
-                let _ = CloseHandle(HANDLE(self.pipe as *mut _));
-            }
-            self.pipe = -1;
-        }
+        // (closes it)
+        self.pipe = None;
         std::mem::take(&mut self.counted) && self.gate.finished()
     }
 }
@@ -380,12 +371,6 @@ impl Drop for Ack {
             trace("first: request dropped without being acted on");
             self.release();
         }
-    }
-}
-
-fn say(pipe: isize, text: &str) {
-    unsafe {
-        let _ = WriteFile(HANDLE(pipe as *mut _), Some(text.as_bytes()), None, None);
     }
 }
 
@@ -402,88 +387,49 @@ pub fn serve_with(app: &str, gate: &'static Gate, on_message: impl Fn(String, Ac
     std::thread::Builder::new()
         .name("rf-handover-pipe".into())
         .spawn(move || {
-            let w = wide(&pipe_name);
-            let mut refused = 0u32;
-            loop {
-                let pipe = unsafe {
-                    CreateNamedPipeW(
-                        PCWSTR(w.as_ptr()),
-                        PIPE_ACCESS_DUPLEX,
-                        PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                        PIPE_UNLIMITED_INSTANCES,
-                        4096,
-                        64 * 1024,
-                        0,
-                        None,
-                    )
-                };
-                if pipe.is_invalid() {
-                    // an instance of the same name made by an older copy that is still going down has another mode, and Windows refuses a
-                    // second kind of instance: look again for a few seconds before giving up
-                    refused += 1;
-                    if refused > 60 {
-                        log::warn!("single instance pipe failed");
-                        return;
-                    }
-                    std::thread::sleep(Duration::from_millis(50));
-                    continue;
-                }
-                refused = 0;
-                unsafe {
-                    let _ = ConnectNamedPipe(pipe, None);
-                }
+            os::listen(&pipe_name, |pipe| {
                 // each client on its own thread so a stalled client can't block the next one
-                let raw = pipe.0 as isize;
                 let cb = on_message.clone();
-                std::thread::spawn(move || serve_client(raw, gate, cb));
-            }
+                std::thread::spawn(move || serve_client(pipe, gate, cb));
+            });
         })
         .ok();
 }
 
-fn serve_client(raw: isize, gate: &'static Gate, cb: Arc<dyn Fn(String, Ack) + Send + Sync>) {
-    let pipe = HANDLE(raw as *mut _);
+fn serve_client(pipe: Conn, gate: &'static Gate, cb: Arc<dyn Fn(String, Ack) + Send + Sync>) {
     let mut buf = vec![0u8; 16 * 1024];
     let mut total: Vec<u8> = Vec::new();
     // up to the end of the first line: a client of the two-way kind waits for the answer, so reading to the end of the pipe would
     // wait for it for ever
     loop {
-        let mut n = 0u32;
-        if unsafe { ReadFile(pipe, Some(&mut buf), Some(&mut n), None) }.is_err() || n == 0 {
+        let n = pipe.read(&mut buf);
+        if n == 0 {
             break;
         }
-        total.extend_from_slice(&buf[..n as usize]);
+        total.extend_from_slice(&buf[..n]);
         if total.contains(&b'\n') || total.len() > 64 * 1024 {
             break;
         }
     }
     let text = String::from_utf8_lossy(&total).into_owned();
     let mut lines: Vec<&str> = text.lines().collect();
-    let Some(last) = lines.pop() else {
-        unsafe {
-            let _ = CloseHandle(pipe);
-        }
-        return;
-    };
+    let Some(last) = lines.pop() else { return };
     trace("first: request read from the pipe");
     if !gate.admit() {
         // (a client of the old kind has gone already and never reads this)
         trace("first: leaving, refusing the request");
-        say(raw, "leaving\n");
-        unsafe {
-            let _ = CloseHandle(pipe);
-        }
+        pipe.say("leaving\n");
         return;
     }
-    say(raw, "q\n");
+    pipe.say("q\n");
     trace("first: request taken");
     // (a client of the old kind could in principle send several lines at once: only the last one is waited for)
     for line in lines {
         if gate.admit() {
-            cb(line.to_string(), Ack { pipe: -1, counted: true, gate });
+            cb(line.to_string(), Ack { pipe: None, counted: true, gate });
         }
     }
-    cb(last.to_string(), Ack { pipe: raw, counted: true, gate });
+    cb(last.to_string(), Ack { pipe: Some(pipe), counted: true, gate });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------
@@ -501,75 +447,21 @@ enum Sent {
     NoPipe,
 }
 
-fn open_pipe(w: &[u16], access: u32) -> Result<HANDLE, HRESULT> {
-    unsafe {
-        CreateFileW(PCWSTR(w.as_ptr()), access, FILE_SHARE_NONE, None, OPEN_EXISTING, FILE_FLAGS_AND_ATTRIBUTES(0), None).map_err(|e| e.code())
-    }
-}
-
-/// Lets the first instance (the server of the pipe) take the foreground. This process was started by whoever is in front (Explorer,
-/// the taskbar) and so may pass the right on; the first instance was not, and without it Windows refuses its `SetForegroundWindow`
-/// and the folder opens behind the other windows with a flashing taskbar button. Granted before the write, so that it is there
-/// when the first instance acts. When Windows refuses the grant (this process has no right to pass either) nothing else can be
-/// done from here; the trace says so.
-fn grant_foreground(h: HANDLE) {
-    use windows::Win32::System::Pipes::GetNamedPipeServerProcessId;
-    use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
-    let mut pid = 0u32;
-    let granted = unsafe { GetNamedPipeServerProcessId(h, &mut pid) }.is_ok() && pid != 0 && unsafe { AllowSetForegroundWindow(pid) }.is_ok();
-    trace(if granted { "second: foreground right passed to the first instance" } else { "second: foreground right could not be passed" });
-}
-
 fn request(pipe_name: &str, message: &str, lim: &Limits) -> Sent {
-    let w = wide(pipe_name);
-    let denied = HRESULT::from_win32(ERROR_ACCESS_DENIED.0);
-    // asked to read too: a pipe of the old kind refuses that, and then it is written to as before
-    let (h, two_way) = match open_pipe(&w, GENERIC_READ.0 | GENERIC_WRITE.0) {
-        Ok(h) => (h, true),
-        Err(e) if e == denied => match open_pipe(&w, GENERIC_WRITE.0) {
-            Ok(h) => (h, false),
-            Err(_) => return Sent::NoPipe,
-        },
-        Err(_) => return Sent::NoPipe,
-    };
-    grant_foreground(h);
-    let mut bytes = message.as_bytes().to_vec();
-    bytes.push(b'\n');
+    let Some((pipe, two_way)) = os::connect(pipe_name) else { return Sent::NoPipe };
+    trace(if pipe.grant_foreground() { "second: foreground right passed to the first instance" } else { "second: foreground right could not be passed" });
     let sent_at = Instant::now();
-    let wrote = unsafe { WriteFile(h, Some(&bytes), None, None) }.is_ok();
-    let close = |h: HANDLE| unsafe {
-        let _ = CloseHandle(h);
-    };
-    if !wrote {
-        close(h);
+    if !pipe.say(&format!("{message}\n")) {
         return Sent::Failed(Why::Dropped);
     }
     if !two_way {
-        close(h);
         return Sent::Old;
     }
     let mut seen = Seen::default();
     let mut pending = Vec::<u8>::new();
     loop {
-        // everything that can be read now
-        loop {
-            let mut avail = 0u32;
-            match unsafe { PeekNamedPipe(h, None, 0, None, Some(&mut avail), None) } {
-                Ok(()) if avail > 0 => {
-                    let mut buf = vec![0u8; avail as usize];
-                    let mut n = 0u32;
-                    if unsafe { ReadFile(h, Some(&mut buf), Some(&mut n), None) }.is_err() || n == 0 {
-                        seen.closed = true;
-                        break;
-                    }
-                    pending.extend_from_slice(&buf[..n as usize]);
-                }
-                Ok(()) => break,
-                Err(_) => {
-                    seen.closed = true;
-                    break;
-                }
-            }
+        if !pipe.read_now(&mut pending) {
+            seen.closed = true;
         }
         while let Some(i) = pending.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = pending.drain(..=i).collect();
@@ -579,38 +471,8 @@ fn request(pipe_name: &str, message: &str, lim: &Limits) -> Sent {
         }
         match judge(seen, sent_at.elapsed(), lim) {
             Verdict::Wait => std::thread::sleep(Duration::from_millis(3)),
-            Verdict::Handed => {
-                close(h);
-                return Sent::Handed;
-            }
-            Verdict::Failed(w) => {
-                close(h);
-                return Sent::Failed(w);
-            }
-        }
-    }
-}
-
-enum Taken {
-    /// The mutex did not exist: we made it, and so we are the first instance.
-    Fresh(HANDLE),
-    Exists,
-    Error,
-}
-
-/// Tries to be the first instance. A handle to an existing mutex is closed again at once: a waiting second launch must not be the
-/// one that keeps the mutex alive after the first instance has gone.
-fn take_mutex(w: &[u16]) -> Taken {
-    unsafe {
-        let h = CreateMutexW(None, false, PCWSTR(w.as_ptr()));
-        let exists = GetLastError() == ERROR_ALREADY_EXISTS;
-        match h {
-            Ok(h) if !exists => Taken::Fresh(h),
-            Ok(h) => {
-                let _ = CloseHandle(h);
-                Taken::Exists
-            }
-            Err(_) => Taken::Error,
+            Verdict::Handed => return Sent::Handed,
+            Verdict::Failed(w) => return Sent::Failed(w),
         }
     }
 }
@@ -646,19 +508,18 @@ pub fn send_followup(message: &str) -> bool {
 /// [`acquire`] for a named group with the given limits (the tests use their own).
 pub fn acquire_in(app: &str, message: &str, lim: &Limits) -> Role {
     let (mutex_name, pipe_name) = names_for(app);
-    let w = wide(&mutex_name);
     let begun = Instant::now();
     // since when no pipe has been found / the first instance has been leaving (each ends at the first real answer)
     let mut no_pipe_since: Option<Instant> = None;
     let mut leaving_since: Option<Instant> = None;
     trace("second: launch, looking for a first instance");
     loop {
-        match take_mutex(&w) {
-            Taken::Fresh(h) => {
+        match os::take(&mutex_name) {
+            Taken::Fresh(guard) => {
                 trace(&format!("second: no first instance, this process is it (after {} ms)", begun.elapsed().as_millis()));
-                return Role::Primary(InstanceGuard(h));
+                return Role::Primary(guard);
             }
-            Taken::Error => return Role::Primary(InstanceGuard(HANDLE::default())),
+            Taken::Error => return Role::Primary(os::no_guard()),
             Taken::Exists => {}
         }
         let first = match request(&pipe_name, message, lim) {
@@ -700,9 +561,9 @@ pub fn acquire_in(app: &str, message: &str, lim: &Limits) -> Role {
             trace("second: the first instance is still there, showing the folder beside it");
         }
         // beside a first instance that does not answer: a handle to the same mutex, as before
-        return match take_mutex(&w) {
-            Taken::Fresh(h) => Role::Primary(InstanceGuard(h)),
-            _ => Role::Primary(InstanceGuard(unsafe { CreateMutexW(None, false, PCWSTR(w.as_ptr())) }.unwrap_or_default())),
+        return match os::take(&mutex_name) {
+            Taken::Fresh(guard) => Role::Primary(guard),
+            _ => Role::Primary(os::beside(&mutex_name)),
         };
     }
 }
@@ -1076,6 +937,8 @@ mod tests {
         assert!(t.elapsed() >= quick().connect && t.elapsed() < ms(2_000), "{:?}", t.elapsed());
     }
 
+    // (Linux has no older copies)
+    #[cfg(windows)]
     #[test]
     fn the_old_kind_of_pipe_is_still_written_to() {
         // a pipe that only takes writes, as an older copy's: no answer is possible and none is waited for
@@ -1083,11 +946,13 @@ mod tests {
         let Role::Primary(_guard) = acquire_in(&name, "x", &quick()) else { panic!("nobody ran") };
         let (_, pipe_name) = names_for(&name);
         let (tx, rx) = mpsc::channel();
-        let w = wide(&pipe_name);
+        let w = crate::wide::wide(&pipe_name);
         let ready = Arc::new(std::sync::Barrier::new(2));
         let r2 = ready.clone();
         std::thread::spawn(move || unsafe {
-            use windows::Win32::Storage::FileSystem::PIPE_ACCESS_INBOUND;
+            use windows::Win32::Storage::FileSystem::{PIPE_ACCESS_INBOUND, ReadFile};
+            use windows::Win32::System::Pipes::{ConnectNamedPipe, CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT};
+            use windows::core::PCWSTR;
             let p = CreateNamedPipeW(PCWSTR(w.as_ptr()), PIPE_ACCESS_INBOUND, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, PIPE_UNLIMITED_INSTANCES, 0, 64 * 1024, 0, None);
             r2.wait();
             let _ = ConnectNamedPipe(p, None);
@@ -1114,17 +979,8 @@ mod tests {
             tx.lock().unwrap().send(m).unwrap();
             ack.done();
         });
-        let (_, pipe_name) = names_for(&name);
         let t = Instant::now();
-        loop {
-            let w = wide(&pipe_name);
-            if let Ok(h) = open_pipe(&w, GENERIC_WRITE.0) {
-                unsafe {
-                    let _ = WriteFile(h, Some(b"folder-f\n"), None, None);
-                    let _ = CloseHandle(h);
-                }
-                break;
-            }
+        while !crate::single_instance::send_to(&name, "folder-f") {
             assert!(t.elapsed() < ms(3_000), "pipe never came up");
             std::thread::sleep(ms(10));
         }
