@@ -152,10 +152,10 @@ fn undo_op(op: UndoOp, cx: &mut App) {
                 let r = rf_win::recycle::restore_moved(&pairs, &|| cancel.load(std::sync::atomic::Ordering::Relaxed));
                 // an item whose old place is taken goes to the shell's restore, which asks what to do
                 if !r.taken.is_empty() {
-                    let wanted: Vec<String> = r.taken.iter().map(|(_, bin)| bin.to_string_lossy().to_lowercase()).collect();
+                    let wanted: Vec<String> = r.taken.iter().map(|(_, bin)| rf_core::recycle_bin::key_of(&bin.to_string_lossy())).collect();
                     let items: Vec<_> = rf_win::recycle::list()?
                         .into_iter()
-                        .filter(|it| wanted.contains(&it.parsing_path.to_lowercase()))
+                        .filter(|it| wanted.contains(&rf_core::recycle_bin::key_of(&it.parsing_path)))
                         .collect();
                     if !items.is_empty() {
                         rf_win::recycle::restore(&items)?;

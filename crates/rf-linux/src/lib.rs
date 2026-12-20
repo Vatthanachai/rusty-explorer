@@ -12,6 +12,8 @@ pub mod accent;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/complete.rs"]
 pub mod complete;
+#[cfg(target_os = "linux")]
+pub mod copy_os;
 #[path = "../../rf-win/src/design.rs"]
 pub mod design;
 // (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
@@ -26,6 +28,19 @@ pub mod drives;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/engine_guard.rs"]
+pub mod engine_guard;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/fastcopy.rs"]
+pub mod fastcopy;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/fastdelete.rs"]
+pub mod fastdelete;
+#[cfg(target_os = "linux")]
+pub mod fastrecycle;
+#[cfg(target_os = "linux")]
+pub mod fileops;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/foldersize.rs"]
 pub mod foldersize;
 #[cfg(target_os = "linux")]
@@ -38,6 +53,9 @@ pub mod glass;
 #[path = "../../rf-win/src/hash.rs"]
 pub mod hash;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/journal.rs"]
+pub mod journal;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/known.rs"]
 pub mod known;
 #[cfg(target_os = "linux")]
@@ -47,9 +65,14 @@ pub mod mounts;
 #[path = "../../rf-win/src/panic_net.rs"]
 pub mod panic_net;
 pub mod preview_host;
+#[cfg(target_os = "linux")]
+pub mod recycle;
 pub mod sta;
 #[path = "../../rf-win/src/tr.rs"]
 pub mod tr;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/transfer.rs"]
+pub mod transfer;
 pub mod tray;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/tree_watch.rs"]

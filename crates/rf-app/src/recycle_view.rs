@@ -147,6 +147,31 @@ fn arrange(items: &[RecycleItem], query: &str, col: Col, desc: bool) -> Vec<usiz
     v
 }
 
+/// Linux's trash has no question of its own, as Windows' bin has: ours is shown in the window in front, and `empty` runs on a yes.
+#[cfg(not(windows))]
+pub(crate) fn ask_then_empty(cx: &mut App, empty: impl Fn(&mut App) + 'static) {
+    // (after this click is over: the window is busy with it until then)
+    cx.defer(move |cx| {
+        let Some(w) = cx.active_window().or_else(|| cx.windows().first().copied()) else { return };
+        let _ = w.update(cx, |_, window, cx| {
+            crate::prompt::show(
+                t!("Empty the Recycle Bin"),
+                Some(t!("This cannot be undone.").to_string()),
+                None,
+                vec![
+                    crate::prompt::Button::new(t!("Empty Recycle Bin"), crate::prompt::Kind::Danger, move |_, _, cx| {
+                        empty(cx);
+                        Ok(())
+                    }),
+                    crate::prompt::Button::cancel(),
+                ],
+                window,
+                cx,
+            );
+        });
+    });
+}
+
 impl RecycleView {
     pub fn new(images: Entity<ImageCache>, cx: &mut Context<Self>) -> Self {
         // (an icon arrives later than the row: the page draws again when the cache has news)
@@ -337,7 +362,15 @@ impl RecycleView {
         }
         self.status = None;
         // confirm = true → Windows asks the user first
+        #[cfg(windows)]
         self.run(cx, || rf_win::recycle::empty(true));
+        #[cfg(not(windows))]
+        {
+            let me = cx.entity().downgrade();
+            ask_then_empty(cx, move |cx| {
+                let _ = me.update(cx, |v, cx| v.run(cx, || rf_win::recycle::empty(false)));
+            });
+        }
     }
 
     /// Delete, Shift+Delete and Ctrl+D reach the page also while the search box has the keyboard (the box does not take the
