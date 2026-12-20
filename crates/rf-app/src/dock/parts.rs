@@ -117,6 +117,7 @@ impl Part {
 /// A dock the guard started as the Windows shell IS the shell (the desktop, Start, the tray, the keys): it runs with the Dock's switch
 /// on whatever the file says. Issue 1085: with `dock_enabled = false` the shell's host ran with its parts off, and turning the switch
 /// off stopped the host, which the guard started again at once. Applied to this process's copy of the settings where it reads them.
+#[cfg(windows)]
 pub fn hold_on_as_shell(s: &mut Settings) {
     hold_on(std::env::var_os(rf_win::shellhost::ready::VAR).is_some(), s);
 }

@@ -7,6 +7,9 @@
 
 #[path = "../../rf-win/src/design.rs"]
 pub mod design;
+// (only on Linux: one of its files has a call into Windows, which is left out there and has no `windows` crate here)
+#[cfg(target_os = "linux")]
+pub mod dock;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
 #[path = "../../rf-win/src/hash.rs"]

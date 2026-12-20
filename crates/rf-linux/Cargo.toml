@@ -18,3 +18,8 @@ crc32fast.workspace = true
 rayon.workspace = true
 anyhow.workspace = true
 thiserror.workspace = true
+
+# (the dock's tray order file, in the part of `dock` that is compiled on Linux only)
+[target.'cfg(target_os = "linux")'.dependencies]
+serde.workspace = true
+serde_json.workspace = true

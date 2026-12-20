@@ -239,6 +239,7 @@ impl DockMaximizedBackdrop {
     }
 }
 
+#[cfg(windows)]
 impl DockMagnify {
     /// What the dock's magnification takes.
     pub fn strength(self) -> rf_win::dock::magnify::Strength {
@@ -296,6 +297,7 @@ pub enum DockAppsWhere {
     Main,
 }
 
+#[cfg(windows)]
 impl DockAppsWhere {
     /// The rule `rf_win::dock::monitors` works with, on the main screen's dock (`home`) or another's.
     pub fn rule_on(self, home: bool) -> rf_win::dock::monitors::AppsWhere {
@@ -2506,6 +2508,7 @@ impl Settings {
 
     pub(crate) fn apply_side_effects(&self) {
         rf_win::dock::layout::set_radius(self.dock_corner_radius as f32);
+        #[cfg(windows)]
         rf_win::dock::preview::set_size(self.dock_preview_size.max(1) as f32 / 100.0);
         sync_name_index(self.name_index, &self.index_excluded, self.index_hard_drives, &self.index_drives, &self.index_clouds);
         crate::i18n::set(self.language);
@@ -2714,6 +2717,7 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
             crate::look::ipc::send(crate::look::ipc::Msg::Reload, false);
         }
         // after the save: the dock process reads the file when it is told to reload
+        #[cfg(windows)]
         crate::dock::control::sync_process(&s);
     });
     // (Ferry follows its settings: started, stopped, started anew, or shown to others differently)
@@ -2754,6 +2758,7 @@ pub fn update_live(cx: &mut App, f: impl FnOnce(&mut Settings)) {
                 std::thread::spawn(move || {
                     snapshot.save();
                     // the running dock takes the look from the file: tell it, or it hears of a slider only at its next look at the file
+                    #[cfg(windows)]
                     crate::dock::control::sync_process(&snapshot);
                 });
             });

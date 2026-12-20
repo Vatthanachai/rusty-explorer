@@ -40,8 +40,15 @@ mod conflict_dialog;
 mod ctx_menu;
 mod disk_dupes;
 mod disk_usage;
+#[cfg(windows)]
 pub mod dock;
+// (Linux has no dock and no desktop shell: what the rest of the app still asks of them, docs/linux-plan.th.md)
+#[cfg(not(windows))]
+#[path = "dock/off.rs"]
+pub mod dock;
+#[cfg(windows)]
 mod desktop_page;
+#[cfg(windows)]
 mod dock_page;
 mod fluent_menu;
 mod flyout;
@@ -83,7 +90,12 @@ mod places;
 mod settings;
 mod settings_merge;
 mod shellless;
+#[cfg(windows)]
 pub mod shell;
+#[cfg(not(windows))]
+#[path = "shell/off.rs"]
+pub mod shell;
+#[cfg(windows)]
 mod snip;
 mod shell_view;
 mod select_box;
@@ -93,6 +105,7 @@ mod spring_load;
 mod suggest;
 mod settings_view;
 mod share;
+#[cfg(windows)]
 mod taskbar_preview;
 mod update_splash;
 mod shelf_view;
@@ -210,6 +223,7 @@ pub(crate) fn install_panic_log() {
             }
         }
         // (the shell host's process also says it in the log, where the other exit reasons are)
+        #[cfg(windows)]
         shell::exits::on_panic(info);
         prev(info);
     }));
@@ -574,6 +588,7 @@ pub(crate) fn restart(cx: &mut App) {
     let pid = std::process::id().to_string();
     std::thread::spawn(move || {
         rf_win::single_instance::send_to(&look::ipc::app_name(), &look::ipc::Msg::Quit.encode());
+        #[cfg(windows)]
         dock::control::stop_for_update();
         // (no folder: the new process opens the last session; its working directory is never the installation folder)
         let dir = std::env::temp_dir();
@@ -769,6 +784,7 @@ pub fn main() {
         std::process::exit(convert_picture_helper::run(&rest));
     }
     // `--shell-probe`: what the shell host finds, windowless and read-only, before anything else is done (see shell::probe)
+    #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some(shell::probe::ARG) {
         std::process::exit(shell::probe::run());
     }
@@ -795,6 +811,7 @@ pub fn main() {
     // The start at sign-in: the dock first, before anything of the app's own is prepared (see `dock::control::start_early`). One
     // line in the log says how long after Explorer this process came, so that a slow sign-in can be read from the log afterwards.
     // Not for a test copy that runs beside the real app.
+    #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some(background::START_ARG) && std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_none() {
         let age = rf_win::process_age_ms();
         let started = dock::control::start_early(&settings::Settings::load());
@@ -821,10 +838,14 @@ pub fn main() {
     let pick = (std::env::args().nth(1).as_deref() == Some("--pick")).then(|| std::env::args().nth(2)).flatten();
     // `--bar-preview`: our taskbar, as an ordinary window (see taskbar_preview)
     // `--desktop-preview`: our desktop, as an ordinary window (see shell::desktop); treated like the bar preview everywhere below
+    #[cfg(windows)]
     let desktop_preview = std::env::args().nth(1).as_deref() == Some(shell::desktop::args::ARG);
     // `--switcher-preview`: our window switcher, shown once (see shell::switcher); also treated like the bar preview below
+    #[cfg(windows)]
     let switcher_preview = std::env::args().nth(1).as_deref() == Some(shell::switcher::ARG);
-    let bar_preview = desktop_preview || switcher_preview || std::env::args().nth(1).as_deref() == Some("--bar-preview");
+    #[cfg(not(windows))]
+    let (desktop_preview, switcher_preview) = (false, false);
+    let bar_preview = desktop_preview || switcher_preview || (cfg!(windows) && std::env::args().nth(1).as_deref() == Some("--bar-preview"));
     // `--quick-search`: the quick search window, as its hotkey opens it (a shortcut of the
     // user's own can run this)
     let quick_search = std::env::args().nth(1).as_deref() == Some(quick_search::LAUNCH_ARG);
@@ -834,7 +855,10 @@ pub fn main() {
     // its new name, the shell host (see shell/): the one with the desktop cover, the shell mode and the probe.
     let dock = shell::is_host_arg(std::env::args().nth(1).as_deref());
     // `--snip`: our own screen snip and nothing else (see snip/): no window of the app, no forwarding to a running copy
+    #[cfg(windows)]
     let snip_only = snip::is_arg(std::env::args().nth(1).as_deref());
+    #[cfg(not(windows))]
+    let snip_only = false;
     // `--no-window`: the main app with no window, started by the dock so that its search has the file index (see search_pipe)
     let no_window = std::env::args().nth(1).as_deref() == Some(search_pipe::START_ARG);
     // the start at sign-in: no window (see background::START_ARG)
@@ -846,6 +870,7 @@ pub fn main() {
         // before the settings are loaded: the dock owns no tray icon, no name index and no hotkey
         background::DOCK_PROCESS.store(true, std::sync::atomic::Ordering::Relaxed);
         // which mode it runs in: found by looking at the shell window (read-only); only logged for now
+        #[cfg(windows)]
         shell::note_host_start(&std::env::args().skip(1).collect::<Vec<_>>());
     }
     let arg = std::env::args().nth(1).map(|a| a.trim().trim_matches('"').to_string()).filter(|a| !a.is_empty());
@@ -1059,6 +1084,7 @@ pub fn main() {
     // RUSTY_EXPLORER_MULTI_INSTANCE=1 skips forwarding (automated tests run several copies).
     let multi = std::env::var_os("RUSTY_EXPLORER_MULTI_INSTANCE").is_some() || bar_preview || dock || snip_only;
     // the dock is a single instance of its own group: a second `--dock` greets the first and ends; the guard lives to the end
+    #[cfg(windows)]
     let dock_instance = if dock {
         match dock::acquire() {
             Some(held) => Some(held),
@@ -1071,6 +1097,7 @@ pub fn main() {
     } else {
         None
     };
+    #[cfg(windows)]
     let (_dock_guard, mut dock_messages) = match dock_instance {
         Some((guard, rx)) => (Some(guard), Some(rx)),
         None => (None, None),
@@ -1156,6 +1183,7 @@ pub fn main() {
         cx.set_global({
             let mut s = settings::Settings::load();
             // (the shell's own dock runs with the Dock's switch on: issue 1085)
+            #[cfg(windows)]
             if dock {
                 dock::parts::hold_on_as_shell(&mut s);
             }
@@ -1204,20 +1232,25 @@ pub fn main() {
         match pick.clone() {
             // started only to answer a dialog: no main window
             Some(pipe) => picker::begin(pipe, cx),
+            #[cfg(windows)]
             None if desktop_preview => {
                 let args: Vec<String> = std::env::args().skip(1).collect();
                 shell::desktop::open_preview(shell::desktop::args::parse(&args, std::env::var(shell::desktop::args::ENV_DIR).ok().as_deref()), cx)
             }
             // (when no window could be made the process would stay with nothing on the screen and no tray icon: it ends here)
+            #[cfg(windows)]
             None if switcher_preview => {
                 if !shell::switcher::open_preview(cx) {
                     cx.quit();
                 }
             }
+            #[cfg(windows)]
             None if bar_preview => taskbar_preview::open(cx),
             // the dock: three islands, no main window
+            #[cfg(windows)]
             None if dock => dock::run(dock_messages.take(), cx),
             // the screen snip alone: it ends by itself when it is over
+            #[cfg(windows)]
             None if snip_only => snip::run_standalone(cx),
             // started for the quick search only: no main window (it quits when that closes,
             // unless running in the background)
@@ -1259,6 +1292,7 @@ pub fn main() {
             let on = cx.global::<settings::Settings>().state_api;
             state_api::apply(on, cx);
         }
+        #[cfg(windows)]
         if pick.is_none() && !quick_search && !multi {
             dock::control::start_if_wanted(cx.global::<settings::Settings>());
             // Win+E for the default file manager while no dock takes it (issue 44: Windows' newer Win+E skips the registry)
@@ -1345,5 +1379,6 @@ pub fn main() {
     });
     rf_win::handover::trace("main: event loop ended");
     // (the host's process says why it ended when no earlier line did)
+    #[cfg(windows)]
     shell::exits::after_run();
 }

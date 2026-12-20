@@ -7,7 +7,7 @@
 | ขั้น | งาน | สถานะ |
 |---|---|---|
 | 1 | job Linux ใน CI สำหรับ crate ที่ใช้ร่วมกัน | เสร็จ (18 ธันวาคม 2026) |
-| 2 | ให้ `rf-app` compile บน Linux (`rf-linux` ในชื่อ `rf_win`) | กำลังทำ: `rf-player` build บน Linux แล้ว และมี crate `rf-linux` แล้ว (error ของ `rf-app` เหลือ 2 567 จุด) |
+| 2 | ให้ `rf-app` compile บน Linux (`rf-linux` ในชื่อ `rf_win`) | กำลังทำ: `rf-player` build บน Linux แล้ว มี crate `rf-linux` แล้ว และปิด Dock กับ desktop shell บน Linux แล้ว (error ของ `rf-app` เหลือ 1 614 จุด) |
 | 3 | `rf-linux` รุ่นแรกที่ใช้เป็น file manager ได้ | ยังไม่เริ่ม |
 | 4 | เปิดแอปบน CI แล้วถ่ายภาพหน้าจอ | ยังไม่เริ่ม |
 | 5 | ไฟล์ Linux ใน workflow Release | ยังไม่เริ่ม |
@@ -47,6 +47,7 @@
 - crate ที่ `rf-app` ใช้ต้อง build บน Linux ก่อน การ `cargo check -p rf-app` บน Linux หยุดที่ `rf-player` crate เดียว แยกส่วนของ Windows ออกแล้ว (18 ธันวาคม 2026) และ job Linux ของ CI รันเทสต์ของ library นี้ด้วย
 - หลังจากนั้น error ทั้งหมดอยู่ใน `rf-app` เอง 2 580 จุด ส่วนใหญ่เพราะไม่มี crate ของ Windows: `rf_win` (4 694 ครั้ง), `windows` (266), `gpui_windows` (112), `rf_elevate` (28), `windows_registry` (12) และ `velopack` (3)
 - **ทำแล้ว (19 ธันวาคม 2026)** crate `rf-linux` มีแล้ว และ `rf-app` ใช้ในชื่อ `rf_win` เฉพาะบน Linux module ของ `rf-win` ที่ไม่เรียก Windows และมีความหมายเดียวกันบน Linux (`design`, `elf`, `hash`, `panic_net`, `tr`) ใช้ไฟล์เดียวกันผ่าน `#[path]` เทสต์ 11 ข้อผ่านทั้งบน Linux และ Windows ส่วน `ownfolder` ไม่เอามา เพราะแก้ปัญหาการ rename โฟลเดอร์ที่มีแค่บน Windows (เทสต์ของมันล้มบน Linux) จุดที่ `rf-app` เรียกจึงต้องปิดด้วย `cfg` error ของ `rf-app` บน Linux ลดจาก 2 580 เหลือ 2 567 จุด
+- **ทำแล้ว (20 ธันวาคม 2026)** Dock, desktop shell (`shell/`), snip และตัวอย่าง taskbar ไม่ถูก compile บน Linux ไฟล์ `dock/off.rs` และ `shell/off.rs` แทนที่ `mod.rs` โดยมีเฉพาะสิ่งที่ส่วนอื่นของแอปยังถาม หน้า Dock และ Desktop ไม่อยู่ในรายการของ Settings บน Linux ส่วนค่าในไฟล์ settings ยังอยู่ครบ ไฟล์คำนวณล้วนของ `rf-win/src/dock` (`layout`, `size`, `size_live`, `spring` และไฟล์ที่พวกมันใช้) `rf-linux` ใช้ร่วมกัน เทสต์ 164 ข้อผ่านบน Linux error ลดจาก 2 567 เหลือ 1 614 จุด เทสต์ของ `rf-app` เองยังไม่ได้ปิดส่วนที่อ้างหน้า Dock (ทำตอนที่ `rf-app` compile ได้แล้ว)
 - เติม module และชื่อที่ `rf-app` เรียกใน `rf-linux` ทีละกลุ่ม ของที่ยังไม่ได้ทำจริงคืน error ที่บอกว่ายังไม่รองรับ
 - ความสามารถของ Windows ล้วน และจุดที่เรียก `windows::`, `gpui_windows::`, `rf_elevate` หรือ `windows_registry` ตรง ๆ ปิดด้วย `cfg` ใน `rf-app` ตรงจุดที่สร้างความสามารถนั้น
 - บน Windows พฤติกรรมต้องไม่เปลี่ยน เทสต์ทั้งหมดต้องผ่านเหมือนเดิม และห้ามมี refactor อื่นปน (AGENTS.md)
