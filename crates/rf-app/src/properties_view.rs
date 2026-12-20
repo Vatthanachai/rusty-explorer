@@ -1363,7 +1363,7 @@ impl PropsView {
                 div().text_xs().text_color(p.text_secondary).child(format!("{} {}", t!("Full:"), crate::i18n::pct(frac * 100.0))).into_any_element(),
             ],
         ));
-        if d.kind != DriveKind::Network && d.kind != DriveKind::Optical {
+        if cfg!(windows) && d.kind != DriveKind::Network && d.kind != DriveKind::Optical {
             let letter = d.letter;
             out.push(
                 link_button(p, "cleanup", L::Eraser, t!("Disk Cleanup…"))
@@ -1934,6 +1934,12 @@ fn load_one(p: &Path) -> Loaded {
         l.desc = rf_win::props::editable(p);
     }
     l.caps = rf_win::fileinfo::volume_caps(p);
+    // (a drive of Linux is the folder it is mounted on)
+    #[cfg(not(windows))]
+    if is_dir {
+        l.drive = rf_win::drives::list_drives().into_iter().find(|d| d.root == p);
+    }
+    #[cfg(windows)]
     if is_dir && is_root(p) {
         let letter = p.to_string_lossy().chars().next().unwrap_or('C').to_ascii_uppercase();
         l.drive = rf_win::drives::list_drives().into_iter().find(|d| d.letter.to_ascii_uppercase() == letter);

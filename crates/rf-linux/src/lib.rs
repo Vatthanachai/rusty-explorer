@@ -18,6 +18,11 @@ pub mod design;
 // the workspace, without the `windows` crate)
 #[cfg(target_os = "linux")]
 pub mod dock;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/drive_kinds.rs"]
+pub mod drive_kinds;
+#[cfg(target_os = "linux")]
+pub mod drives;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
 #[cfg(target_os = "linux")]
@@ -56,6 +61,8 @@ pub mod window;
 
 #[cfg(target_os = "linux")]
 pub use known::{KnownFolder, known_folders};
+#[cfg(target_os = "linux")]
+pub use drives::{Drive, DriveKind, list_drives};
 #[cfg(target_os = "linux")]
 pub use listing::{ListError, has_subfolder, list_dir, stat_entry};
 

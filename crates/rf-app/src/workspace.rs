@@ -5683,7 +5683,8 @@ impl Workspace {
         let pin_label = label.clone();
         let pin_id = id.clone();
         // a USB stick's or a disc's row: "Güvenle çıkar" at its end, as in Explorer's navigation pane
-        let eject_letter = if rail {
+        // (it goes by letter, which a drive of Linux has not)
+        let eject_letter = if rail || cfg!(not(windows)) {
             None
         } else {
             target.path().and_then(|path| {

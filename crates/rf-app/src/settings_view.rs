@@ -4077,7 +4077,10 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Spinning hard drives (HDD) are left out by default: reading one takes minutes and can be heard. When on, the drive is read while the PC is idle.")),
             sw("index-hard-drives", p, s.index_hard_drives, |s, v| s.index_hard_drives = v),
         ));
-        v.push(index_drives_card(p, s, cx));
+        // (this card and the two others of drives go by letter, which a drive of Linux has not)
+        if cfg!(windows) {
+            v.push(index_drives_card(p, s, cx));
+        }
         v.push(index_exclusions(p, s));
     }
     part_at(v.len(), Sub::GeneralLanguage);
@@ -4169,7 +4172,9 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // Files' folder aliases: "@name" in the address box
     part_at(v.len(), Sub::AppearanceSidebar);
     v.push(section(p, t!("Drives")));
-    v.push(hidden_drives_card(p, s));
+    if cfg!(windows) {
+        v.push(hidden_drives_card(p, s));
+    }
     if !s.hidden_places.is_empty() {
         v.push(hidden_places_card(p, s));
     }
@@ -5167,8 +5172,10 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Copying, moving to another drive and permanent deletion use our own parallel engine. When off, Windows' engine does everything.")),
             sw("fast-ops", p, s.fast_file_ops, |s, v| s.fast_file_ops = v),
         ),
-        disk_kinds(p, s, cx),
     ]);
+    if cfg!(windows) {
+        out.push(disk_kinds(p, s, cx));
+    }
     part_at(out.len(), Sub::FilesDelete);
     out.extend(vec![
         card(

@@ -88,7 +88,8 @@ pub fn drive_name(d: &Drive) -> String {
             DriveKind::Optical => crate::t!("DVD Drive"),
             _ => crate::t!("Local Disk"),
         };
-        format!("{kind} ({}:)", d.letter)
+        // (a drive of Linux has no letter)
+        if d.letter == '\0' { kind.to_string() } else { format!("{kind} ({}:)", d.letter) }
     } else {
         d.display_name()
     }
