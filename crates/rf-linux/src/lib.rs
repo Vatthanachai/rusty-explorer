@@ -66,6 +66,11 @@ pub mod glass;
 #[path = "../../rf-win/src/hash.rs"]
 pub mod hash;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/handover.rs"]
+pub mod handover;
+#[cfg(target_os = "linux")]
+mod handover_os;
+#[cfg(target_os = "linux")]
 pub mod inproc_thumbs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/journal.rs"]
@@ -92,6 +97,8 @@ pub mod psd_thumb;
 pub mod recycle;
 #[cfg(target_os = "linux")]
 pub mod shell;
+#[cfg(target_os = "linux")]
+pub mod single_instance;
 pub mod sta;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/thumb_disk.rs"]
