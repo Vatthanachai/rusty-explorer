@@ -26,5 +26,6 @@ rf-core.workspace = true
 dirs.workspace = true
 notify.workspace = true
 crossbeam-channel.workspace = true
+log.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -20,6 +20,12 @@ pub mod design;
 pub mod dock;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/git.rs"]
+pub mod git;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/git_program.rs"]
+pub mod git_program;
 pub mod glass;
 #[path = "../../rf-win/src/hash.rs"]
 pub mod hash;
