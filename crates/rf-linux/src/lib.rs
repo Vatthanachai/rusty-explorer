@@ -12,6 +12,9 @@ pub mod accent;
 #[cfg(target_os = "linux")]
 pub mod app_icon;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/apppkg.rs"]
+pub mod apppkg;
+#[cfg(target_os = "linux")]
 pub mod bench;
 #[cfg(target_os = "linux")]
 pub mod cert;
@@ -39,6 +42,9 @@ pub mod dialogs;
 pub mod dnd;
 #[cfg(target_os = "linux")]
 pub mod dock;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/docs/mod.rs"]
+pub mod docs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/drive_kinds.rs"]
 pub mod drive_kinds;
