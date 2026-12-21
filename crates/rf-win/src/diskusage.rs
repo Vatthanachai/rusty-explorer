@@ -26,7 +26,9 @@ use parking_lot::Mutex;
 use rf_core::attrs;
 
 use crate::mft::Table;
+#[cfg(windows)]
 use crate::search::for_each_raw;
+#[cfg(windows)]
 use crate::wide::from_wide;
 
 const DIR: u8 = 1;
@@ -92,6 +94,7 @@ struct Build<'a> {
     skipped: &'a AtomicU32,
 }
 
+#[cfg(windows)]
 fn walk<'s>(sc: &rayon::Scope<'s>, b: &'s Build<'s>, dir: PathBuf, id: u32) {
     if b.cancel.load(Ordering::Relaxed) {
         return;
@@ -137,6 +140,52 @@ fn walk<'s>(sc: &rayon::Scope<'s>, b: &'s Build<'s>, dir: PathBuf, id: u32) {
     b.chunks.lock().push(Chunk { base, parent: id, names, lens, sizes, flags });
 }
 
+/// The walk on Linux: the same tree from `read_dir`. A symbolic link is neither counted nor followed (what a reparse point is on
+/// Windows), and a name that is not UTF-8 is kept as near as it can be (the folder below it is still walked, by its own path).
+#[cfg(not(windows))]
+fn walk<'s>(sc: &rayon::Scope<'s>, b: &'s Build<'s>, dir: PathBuf, id: u32) {
+    if b.cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    let (mut names, mut lens, mut sizes, mut flags, mut subs) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut bytes, mut entries) = (0u64, 0u64);
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        b.skipped.fetch_add(1, Ordering::Relaxed);
+        return;
+    };
+    for e in rd.flatten() {
+        let Ok(ft) = e.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        let is_dir = ft.is_dir();
+        // (a file whose size cannot be read counts as empty, as one Windows lists without a size)
+        let size = if is_dir { 0 } else { e.metadata().map_or(0, |m| m.len()) };
+        let name = e.file_name().to_string_lossy().into_owned();
+        if is_dir {
+            subs.push((flags.len() as u32, e.path()));
+        }
+        lens.push(name.len().min(u16::MAX as usize) as u16);
+        names.extend_from_slice(&name.as_bytes()[..name.len().min(u16::MAX as usize)]);
+        sizes.push(size);
+        flags.push(if is_dir { DIR } else { 0 });
+        bytes += size;
+        entries += 1;
+    }
+    if lens.is_empty() {
+        return;
+    }
+    b.progress.entries.fetch_add(entries, Ordering::Relaxed);
+    b.progress.bytes.fetch_add(bytes, Ordering::Relaxed);
+    let base = b.next.fetch_add(lens.len() as u32, Ordering::Relaxed);
+    for (k, sub) in subs {
+        let child = base + k;
+        sc.spawn(move |sc| walk(sc, b, sub, child));
+    }
+    b.chunks.lock().push(Chunk { base, parent: id, names, lens, sizes, flags });
+}
+
+#[cfg(windows)]
 fn pool() -> rayon::ThreadPool {
     rayon::ThreadPoolBuilder::new()
         .num_threads(std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(4, 8))
@@ -145,6 +194,16 @@ fn pool() -> rayon::ThreadPool {
             use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
         })
+        .build()
+        .expect("disk usage thread pool")
+}
+
+/// (Linux's scheduler shares the cores fairly; the threads keep their priority.)
+#[cfg(not(windows))]
+fn pool() -> rayon::ThreadPool {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(4, 8))
+        .thread_name(|i| format!("rf-diskusage-{i}"))
         .build()
         .expect("disk usage thread pool")
 }
@@ -439,6 +498,7 @@ impl DiskTree {
 /// The drive letter of `root` when its volume's file table may be used for it: `D:` and `D:\\anything` (also `\\\\?\\D:`), a fixed
 /// local NTFS drive on a disk with a seek penalty (a spinning one: the table read wins there, #1155 measured 38 s against a walk
 /// that was not done after 21 minutes; on an SSD the walk is faster). Anything else, and a disk that cannot tell, walks.
+#[cfg(windows)]
 pub fn mft_volume(root: &Path) -> Option<char> {
     let letter = drive_letter(root)?;
     if crate::drives::kind_of(letter) != crate::drives::DriveKind::Fixed || !is_ntfs(letter) {
@@ -461,6 +521,13 @@ pub fn mft_pays_off(seek_penalty: Option<bool>) -> bool {
     seek_penalty == Some(true)
 }
 
+/// Linux has no drive letters, and reads no NTFS table: every folder walks.
+#[cfg(not(windows))]
+pub fn mft_volume(_root: &Path) -> Option<char> {
+    None
+}
+
+#[cfg(windows)]
 fn is_ntfs(letter: char) -> bool {
     use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
     use windows::core::PCWSTR;
@@ -667,6 +734,8 @@ mod tests {
         DiskTree::from_mft(Path::new(root), &table(), &AtomicBool::new(false), &Progress::default())
     }
 
+    // (a Windows volume's table, read by its drive-letter paths: Linux never takes this path)
+    #[cfg(windows)]
     #[test]
     fn a_tree_from_the_file_table_has_the_walks_totals() {
         let progress = Progress::default();
@@ -697,6 +766,8 @@ mod tests {
         assert!(!t.cancelled() && t.skipped() == 0);
     }
 
+    // (a Windows volume's table, read by its drive-letter paths: Linux never takes this path)
+    #[cfg(windows)]
     #[test]
     fn a_subfolder_is_its_own_tree() {
         let t = from_table(r"D:\Docs").unwrap();
@@ -720,6 +791,8 @@ mod tests {
         assert!(DiskTree::from_mft(Path::new(r"D:\"), &table(), &AtomicBool::new(true), &Progress::default()).is_none());
     }
 
+    // (a Windows volume's table, read by its drive-letter paths: Linux never takes this path)
+    #[cfg(windows)]
     #[test]
     fn a_damaged_table_cannot_loop_or_panic() {
         // Docs claims to be inside Deep, which is inside Docs: neither is reachable from the root, and a folder listed under two
@@ -743,6 +816,8 @@ mod tests {
         assert!(empty.is_none_or(|t| t.is_empty()));
     }
 
+    // (a Windows volume's table, read by its drive-letter paths: Linux never takes this path)
+    #[cfg(windows)]
     #[test]
     fn a_scan_takes_the_fast_tree_and_falls_back_to_the_walk() {
         let root = temp_tree("fast");

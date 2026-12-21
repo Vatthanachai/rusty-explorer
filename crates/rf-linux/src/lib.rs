@@ -50,6 +50,9 @@ pub mod dc_thumb;
 pub mod design;
 #[cfg(target_os = "linux")]
 pub mod dialogs;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/diskusage.rs"]
+pub mod diskusage;
 // (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
 // the workspace, without the `windows` crate)
 #[cfg(target_os = "linux")]
@@ -67,6 +70,9 @@ pub mod drives;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/drop_rules.rs"]
 pub mod drop_rules;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/duplicates.rs"]
+pub mod duplicates;
 #[cfg(target_os = "linux")]
 pub mod editors;
 #[path = "../../rf-win/src/elf.rs"]
@@ -157,6 +163,9 @@ pub mod look;
 pub mod memory;
 #[cfg(target_os = "linux")]
 pub mod menu_theme;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/mft.rs"]
+pub mod mft;
 pub mod mounts;
 #[cfg(target_os = "linux")]
 pub mod neighbours;
