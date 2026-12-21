@@ -1,4 +1,5 @@
 //! Lossless URL editing for Windows Internet shortcut files.
+//! (rf-linux compiles this file too, for `.url` files that came from Windows: what asks Windows itself is marked `cfg(windows)`.)
 
 use std::path::Path;
 
@@ -46,7 +47,7 @@ fn decode(data: &[u8]) -> Result<(String, Encoding), String> {
             return Ok((s.to_owned(), Encoding::Utf8(false)));
         }
     }
-    let cp = unsafe { windows::Win32::Globalization::GetACP() };
+    let cp = ansi_code_page();
     let label = match cp {
         932 => "shift_jis".to_string(),
         936 => "gbk".into(),
@@ -66,6 +67,17 @@ fn decode(data: &[u8]) -> Result<(String, Encoding), String> {
         return Err("Shortcut encoding cannot be preserved".into());
     }
     Ok((s.into_owned(), Encoding::Ansi(enc)))
+}
+
+#[cfg(windows)]
+fn ansi_code_page() -> u32 {
+    unsafe { windows::Win32::Globalization::GetACP() }
+}
+
+/// Linux has no ANSI code page: a `.url` that is neither Unicode nor UTF-8 was most likely written on a Western Windows.
+#[cfg(not(windows))]
+fn ansi_code_page() -> u32 {
+    1252
 }
 
 fn encode(s: &str, enc: Encoding) -> Result<Vec<u8>, String> {
@@ -153,7 +165,9 @@ pub fn save(
     // The shell caches Internet shortcuts independently of file contents. Saving through
     // IUniformResourceLocator tells Windows to invalidate that cache; restore the exact edited
     // text afterwards because the shell may add or rewrite unrelated INI entries.
+    #[cfg(windows)]
     crate::shell::ensure_com();
+    #[cfg(windows)]
     unsafe {
         use windows::Win32::System::Com::{
             CLSCTX_INPROC_SERVER, CoCreateInstance, IPersistFile, STGM_READWRITE,
@@ -212,6 +226,16 @@ mod tests {
             assert_eq!(replace_url(&source, "https://новий").unwrap(), expected);
         }
     }
+    /// A `.url` in a Western code page, copied to Linux: read as Windows-1252, and written back in it.
+    #[test]
+    #[cfg(not(windows))]
+    fn an_ansi_shortcut_from_windows_reads_on_linux() {
+        let source = b"[InternetShortcut]\r\nURL=https://old.test\r\nIconFile=caf\xe9.ico\r\n";
+        let (text, enc) = decode(source).unwrap();
+        assert!(text.contains("caf\u{e9}.ico"), "{text}");
+        assert_eq!(replace_url(source, "https://new.test").unwrap(), encode(&text.replace("old", "new"), enc).unwrap());
+    }
+
     #[test]
     fn refuses_duplicate_or_missing_url() {
         assert!(replace_url(b"[InternetShortcut]\nURL=one\nURL=two\n", "new").is_err());
@@ -243,6 +267,7 @@ mod tests {
         assert_eq!(std::fs::read(&file).unwrap(), b"changed externally");
         std::fs::remove_dir_all(dir).unwrap();
     }
+    #[cfg(windows)]
     fn shell_url(path: &Path) -> String {
         use windows::Win32::System::Com::{
             CLSCTX_INPROC_SERVER, CoCreateInstance, CoTaskMemFree, IPersistFile, STGM_READ,
@@ -263,6 +288,7 @@ mod tests {
         }
     }
     #[test]
+    #[cfg(windows)]
     fn windows_reloads_new_url_after_save() {
         let dir = std::env::temp_dir().join(format!(
             "rusty-explorer-url-shell-{}-{:?}",
@@ -284,6 +310,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn shell_cache_reader_child() {
         let Some(dir) = std::env::var_os("RUSTY_EXPLORER_URL_TEST_READER") else {
             return;
@@ -301,6 +328,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn saving_refreshes_windows_reader_in_another_process() {
         let dir = std::env::temp_dir().join(format!(
             "rusty-explorer-url-cross-{}-{:?}",
@@ -338,6 +366,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn saving_utf16_preserves_original_encoding_and_metadata() {
         let dir = std::env::temp_dir().join(format!(
             "rusty-explorer-url-utf16-{}-{:?}",

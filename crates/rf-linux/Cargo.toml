@@ -38,6 +38,8 @@ fast_image_resize = { version = "6.2", features = ["only_u8x4"] }
 resvg = { version = "0.46", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 kamadak-exif = "0.6"
 psd = "0.3"
+# (the code pages of `.url` files from Windows: the version rf-win reads them with)
+encoding_rs = "0.8"
 # (a video's length, size and sound for the media details: the workspace's own container reader, which rf-app already builds)
 rustdecoder.workspace = true
 # (the user's keyring, for FTP passwords: the version and features GPUI's Linux layer already builds; move it together with GPUI)
