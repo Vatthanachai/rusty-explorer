@@ -96,10 +96,14 @@ pub mod mounts;
 #[cfg(target_os = "linux")]
 pub mod network;
 #[cfg(target_os = "linux")]
+pub mod package;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/pane_picture.rs"]
 pub mod pane_picture;
 #[path = "../../rf-win/src/panic_net.rs"]
 pub mod panic_net;
+#[cfg(target_os = "linux")]
+pub mod portable;
 pub mod preview_host;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/psd_thumb.rs"]
