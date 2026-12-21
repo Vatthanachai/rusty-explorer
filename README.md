@@ -554,7 +554,9 @@ Explorer and changes nothing of Windows on disk.
 ## Status
 
 This fork builds Windows x64 and ARM64 installers and, from 1.2.5, the Mac app (Apple silicon and Intel). Linux support is in
-progress: the shared crates are tested on Linux in CI, and the plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
+progress: the app builds and starts on Linux (x86_64 and aarch64; CI opens it on a virtual screen and keeps a picture), the
+next release is set to carry it as an AppImage and a .tar.gz, and it has not yet been tried on a real Linux desktop. The plan and
+its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
 
 ## Where the upstream project is listed
 

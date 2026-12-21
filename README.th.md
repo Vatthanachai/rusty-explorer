@@ -84,7 +84,7 @@ Windows เก็บไอคอนที่เคยแสดงไว้ใน
 
 ## รองรับ Linux
 
-กำลังทำอยู่ crate ที่ใช้ร่วมกันผ่านเทสต์บน Linux ใน CI แล้ว แผนและสถานะอยู่ใน [docs/linux-plan.th.md](docs/linux-plan.th.md)
+กำลังทำอยู่ แอป build และเปิดบน Linux ได้แล้ว (x86_64 และ aarch64 ใน CI เปิดแอปบนจอเสมือนแล้วเก็บภาพหน้าจอไว้) รุ่นถัดไปจะมีไฟล์ AppImage และ `.tar.gz` แต่ยังไม่เคยลองบน desktop Linux จริง แผนและสถานะอยู่ใน [docs/linux-plan.th.md](docs/linux-plan.th.md)
 
 ## Build จากซอร์สบน Windows
 
