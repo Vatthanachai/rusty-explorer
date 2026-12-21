@@ -163,7 +163,10 @@ fn read_fast_local_100ns(path: &Path) -> Option<u64> {
     if !has_fast_header_ext(path) {
         return None;
     }
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::MetadataExt;
     let md = std::fs::symlink_metadata(path).ok()?;
     wp::precheck(md.file_attributes()).ok()?;
     rf_core::media_duration::duration_100ns(path)

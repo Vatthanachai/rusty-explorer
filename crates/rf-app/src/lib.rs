@@ -1,6 +1,10 @@
 //! The code rustyfiles and DirectLook share; both programs use this library.
 
 mod actions;
+#[cfg(windows)]
+mod admin_helper;
+#[cfg(not(windows))]
+#[path = "admin_helper/off.rs"]
 mod admin_helper;
 mod torrent_choice;
 mod state_api;
@@ -125,6 +129,10 @@ mod properties_view;
 mod quick_commands;
 mod quick_search;
 mod release_check;
+#[cfg(windows)]
+mod quicklook;
+#[cfg(not(windows))]
+#[path = "quicklook/off.rs"]
 mod quicklook;
 mod run_names;
 mod settings_rows;
@@ -459,6 +467,23 @@ pub fn open_main_window_in_front_at(
     open_main_window_in_front_with_start(start.into(), bounds, cx)
 }
 
+/// Linux: no window has a handle there, and the compositor alone brings one forward: GPUI asks it, and the folder view gets the keys
+/// once the first frame is drawn.
+#[cfg(not(windows))]
+fn open_main_window_in_front_with_start(
+    start: workspace::WindowStart,
+    bounds: Option<WindowBounds>,
+    cx: &mut App,
+) -> Option<rf_win::switcher::activate::Outcome> {
+    let (handle, ws) = open_main_window_handle(start, None, bounds, cx)?;
+    let _ = handle.update(cx, |_, window, _| {
+        window.activate_window();
+        window.on_next_frame(move |window, cx| ws.update(cx, |ws, cx| ws.focus_active(window, cx)));
+    });
+    Some(rf_win::switcher::activate::Outcome::Done)
+}
+
+#[cfg(windows)]
 fn open_main_window_in_front_with_start(
     start: workspace::WindowStart,
     bounds: Option<WindowBounds>,
@@ -627,6 +652,22 @@ fn wait_for_the_old_one() {
     let Some(pid) = std::env::var(AFTER_EXIT_ENV).ok().and_then(|p| p.trim().parse::<u32>().ok()) else { return };
     // (not inherited by what this process starts)
     unsafe { std::env::remove_var(AFTER_EXIT_ENV) };
+    wait_for_exit(pid);
+}
+
+/// Waits up to ten seconds for process `pid` to end. Linux has no handle to wait on for a process that is not our child: its folder
+/// in /proc is there while it runs.
+#[cfg(not(windows))]
+fn wait_for_exit(pid: u32) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while std::path::Path::new(&format!("/proc/{pid}")).exists() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+}
+
+/// Waits up to ten seconds for process `pid` to end.
+#[cfg(windows)]
+fn wait_for_exit(pid: u32) {
     use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
     // SAFETY: a handle to wait on, closed right after
     unsafe {
@@ -747,6 +788,7 @@ pub fn main() {
     }
     // `--ime-settings <text service> <language> <profile>`: an IME's own settings, asked of the IME in a process that ends with them,
     // from the dock's menu on the input language (see rf_win::inputlang::settings_helper_main)
+    #[cfg(windows)]
     if std::env::args().nth(1).as_deref() == Some(rf_win::inputlang::SETTINGS_ARG) {
         let rest: Vec<String> = std::env::args().skip(2).collect();
         std::process::exit(rf_win::inputlang::settings_helper_main(&rest));

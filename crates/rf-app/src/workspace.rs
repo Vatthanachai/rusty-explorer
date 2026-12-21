@@ -294,6 +294,7 @@ impl MainPlacement {
         // placement cannot be read then (every closed window logged "failed to get window placement: Invalid window handle"),
         // and the one kept while the window was alive is the one to save (issue 1380).
         // SAFETY: IsWindow only asks whether the handle still names a window.
+        #[cfg(windows)]
         if Workspace::hwnd(window).is_some_and(|h| !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(windows::Win32::Foundation::HWND(h as _))) }.as_bool()) {
             return None;
         }
@@ -1269,6 +1270,7 @@ impl Workspace {
         }));
 
         // Repaint the status-bar renderer badge when the hybrid renderer switches devices.
+        #[cfg(windows)]
         cx.spawn(async move |this, cx| {
             let mut last = (gpui_windows::hybrid::switch_count(), gpui_windows::hybrid::mode());
             loop {
@@ -4037,15 +4039,22 @@ impl Workspace {
     /// Right-click on a sidebar folder/drive: the Explorer menu (eject, properties, format…)
     /// plus open in new tab/window and pin/unpin.
     fn sidebar_menu(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(windows)]
         let shift = unsafe {
             windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT.0 as i32) < 0
         };
+        // (Linux has no menu of Windows' own to give with Shift: always ours)
+        #[cfg(not(windows))]
+        let shift = false;
         self.sidebar_menu_at(path, shift, window.mouse_position(), window, cx);
     }
 
     /// The sidebar's folder menu at `at`; `classic`: Windows' own menu (extended verbs) instead of ours.
     fn sidebar_menu_at(&mut self, path: PathBuf, classic: bool, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use crate::fluent_menu::{Item, Menu, MenuIcon, Sub};
+        #[cfg(not(windows))]
+        let _ = classic;
+        #[cfg(windows)]
         if classic {
             // the classic Explorer menu, extended verbs included, with our terminal rows as in the file list's Shift menu; none
             // where no terminal can start. (Made here, on the interface's thread, as `show_native_menu` makes its rows.)
@@ -7198,7 +7207,9 @@ pub fn edit_in_text_editor(paths: Vec<PathBuf>, editor: String) {
 /// Opens `dir` in the user's editor (`ide` path, else VS Code's `code` launcher).
 pub fn open_in_ide(dir: PathBuf, ide: String) {
     std::thread::spawn(move || {
+        #[cfg(windows)]
         use std::os::windows::process::CommandExt;
+        #[cfg(windows)]
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let r = if ide.is_empty() {
             // "automatic": the first of the editors we know that is installed (`rf_win::editors`; looked for here, on this thread)
@@ -7208,12 +7219,16 @@ pub fn open_in_ide(dir: PathBuf, ide: String) {
                 // cmd looks for a program in its working folder before the PATH, so a `code.bat` inside the folder being
                 // opened (a downloaded or extracted one) would run instead of the editor; this variable makes cmd skip that
                 // folder, the same rule `rf_win::runcmd` keeps for the address bar
+                #[cfg(windows)]
                 None => std::process::Command::new("cmd")
                     .args(["/c", "code", "."])
                     .current_dir(&dir)
                     .env("NoDefaultCurrentDirectoryInExePath", "1")
                     .creation_flags(CREATE_NO_WINDOW)
                     .spawn(),
+                // (on Linux `code` is a program of its own, found on the PATH)
+                #[cfg(not(windows))]
+                None => std::process::Command::new("code").arg(&dir).spawn(),
             }
         } else {
             std::process::Command::new(&ide).arg(&dir).spawn()
@@ -7553,7 +7568,14 @@ mod archiver_drop_tests {
     }
 }
 
+/// Linux has one renderer (Vulkan, through GPUI's Linux platform), which is not switched: no badge.
+#[cfg(not(windows))]
+fn render_backend_badge(_p: &Palette) -> impl IntoElement + use<> {
+    div()
+}
+
 /// Shows which device draws the window (hybrid renderer) and cycles Auto → GPU → CPU on click.
+#[cfg(windows)]
 fn render_backend_badge(p: &Palette) -> impl IntoElement + use<> {
     use gpui_windows::hybrid::{self, RendererMode};
     let mode = hybrid::mode();

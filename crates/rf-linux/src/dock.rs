@@ -20,3 +20,11 @@ pub mod spring;
 pub mod tray_order;
 #[path = "../../rf-win/src/dock/tray_strip.rs"]
 pub mod tray_strip;
+
+/// rf-win's `monitors` asks Windows which monitor a window is on, by its handle. Linux gives rf-app no handle (see `window`): rf-app
+/// takes the display GPUI reports.
+pub mod monitors {
+    pub fn monitor_of_window(_hwnd: isize) -> Option<isize> {
+        None
+    }
+}

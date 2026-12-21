@@ -78,7 +78,10 @@ pub(crate) fn takes_drops(path: &Path) -> bool {
 /// Starts an executable or a batch script, or returns the directory a shortcut points to.
 /// Run off the UI thread. Paths are passed as individual arguments.
 pub(crate) fn launch(program: PathBuf, arguments: Vec<Arg>, folder: Option<PathBuf>) -> anyhow::Result<Option<PathBuf>> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt as _;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt as _;
     let uses_paths = arguments.iter().any(|a| matches!(a, Arg::Path(_)));
     let (exe, existing, working_dir) = if program.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
         let shortcut = rf_win::shortcut::resolve(&program)?;

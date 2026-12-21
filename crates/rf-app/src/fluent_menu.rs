@@ -397,6 +397,7 @@ fn show_ex(
         let wins: Wins = Default::default();
         view.update(cx, |m, _| m.popup = Some(PopupState { anchor, area, display, wins: wins.clone() }));
         cx.set_global(Host(Some(HostState { main, view: view.clone(), restore: restore.clone(), popup: true, wins, on_dismiss: Default::default() })));
+        #[cfg(windows)]
         gpui_windows::KEEP_ACTIVE_LOOK.store(true, std::sync::atomic::Ordering::Relaxed);
         if sync_popups(&view, cx) {
             // follow level changes (submenus opening, shell items arriving)
@@ -410,6 +411,7 @@ fn show_ex(
             return view;
         }
         log::warn!("menu: popup window failed, drawing in-window");
+        #[cfg(windows)]
         gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
         view.update(cx, |m, _| m.popup = None);
     }
@@ -538,6 +540,7 @@ fn close_inner(restore_window: bool, window: &mut Window, cx: &mut App) {
         window.refresh();
         return;
     }
+    #[cfg(windows)]
     gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
     let wins: Vec<AnyWindowHandle> = h.wins.borrow().iter().map(|w| w.0).collect();
     // after the current update: a window can't be removed while it is the one being updated
@@ -599,6 +602,7 @@ fn run_in_main(run: Run, window: &mut Window, cx: &mut App) {
     }
     let before: Vec<WindowId> = cx.windows().into_iter().map(|w| w.window_id()).collect();
     cx.set_global(Host(None));
+    #[cfg(windows)]
     gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
     let wins: Vec<AnyWindowHandle> = h.wins.borrow().iter().map(|w| w.0).collect();
     let main = h.main;

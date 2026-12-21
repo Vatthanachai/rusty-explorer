@@ -200,6 +200,12 @@ fn test_failure() {
 
 /// This process's CPU priority below normal: the helper's work gives way to the file manager's window and to other programs, as the
 /// video thumbnail helper's does (`video_thumb_helper`). Nothing happens when Windows refuses.
+#[cfg(not(windows))]
+fn lower_priority() {
+    rf_win::os_ext::lower_priority();
+}
+
+#[cfg(windows)]
 fn lower_priority() {
     use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, SetPriorityClass};
     unsafe {

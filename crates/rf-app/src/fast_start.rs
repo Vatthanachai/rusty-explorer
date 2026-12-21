@@ -40,6 +40,13 @@ fn remembered() -> Option<u32> {
     parse(&std::fs::read_to_string(file()?).ok()?)
 }
 
+// (Linux has one renderer, made when the first window opens, and nothing to start fast: neither is needed there)
+#[cfg(not(windows))]
+pub fn before_app(_main_window: bool) {}
+
+#[cfg(not(windows))]
+pub fn remember(_cx: &mut gpui_kit::App) {}
+
 /// Before the platform is created: tells the windowing layer what this machine is like. One small file read; a machine that has
 /// none yet opens on the card.
 ///
@@ -49,6 +56,7 @@ fn remembered() -> Option<u32> {
 /// stood in the middle of the screen, and with Explorer's taskbar hidden by the dock there was no taskbar at all. The fast start
 /// was measured with one window only. Every other kind of process (the dock, DirectLook, the Open/Save picker, previews) opens on
 /// the card, as before 0.8.6.
+#[cfg(windows)]
 pub fn before_app(main_window: bool) {
     gpui_windows::hybrid::set_fast_start(main_window && wanted(remembered()));
 }
@@ -57,6 +65,7 @@ pub fn before_app(main_window: bool) {
 /// opened on the card (the device is made before the first window), and a few seconds in, for the device the fast start makes
 /// meanwhile. WHY AT ONCE: 0.8.6 only looked after five seconds, so a run that ended sooner never remembered anything. The speed
 /// test's runs last about a second each: there the fast start never came on, and its numbers did not show it.
+#[cfg(windows)]
 pub fn remember(cx: &mut gpui_kit::App) {
     cx.spawn(async move |cx| {
         for wait in [std::time::Duration::ZERO, std::time::Duration::from_secs(5)] {

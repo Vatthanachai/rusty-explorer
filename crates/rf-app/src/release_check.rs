@@ -261,9 +261,14 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
 /// `path` opened so that, while the handle lives, nobody else can write, rename or delete it (others may still read it, which is
 /// what starting it takes), and its SHA-256 read through that handle.
 fn hold_and_hash(path: &Path) -> std::io::Result<(std::fs::File, String)> {
+    #[cfg(windows)]
     use std::os::windows::fs::OpenOptionsExt;
     // FILE_SHARE_READ alone: no FILE_SHARE_WRITE, no FILE_SHARE_DELETE
+    #[cfg(windows)]
     let mut file = std::fs::OpenOptions::new().read(true).share_mode(0x1).open(path)?;
+    // (Linux has no sharing mode: a file open for reading does not keep others from changing it. Nothing is installed from it there)
+    #[cfg(not(windows))]
+    let mut file = std::fs::OpenOptions::new().read(true).open(path)?;
     let (hash, _) = copy_hashing(&mut file, std::io::sink(), u64::MAX, |_| {})?;
     Ok((file, hash))
 }
