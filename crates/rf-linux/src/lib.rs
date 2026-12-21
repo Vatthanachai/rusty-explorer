@@ -262,6 +262,8 @@ pub mod tree_watch;
 pub mod ui_watch;
 pub mod vfiles;
 #[cfg(target_os = "linux")]
+pub mod volume;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/watch.rs"]
 pub mod watch;
 pub mod window;

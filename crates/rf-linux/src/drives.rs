@@ -73,7 +73,7 @@ fn shown(mounts: &[Mount]) -> Vec<Mount> {
 }
 
 /// The bytes of the file system at `dir` and those free to this user.
-fn space(dir: &Path) -> Option<(u64, u64)> {
+pub(crate) fn space(dir: &Path) -> Option<(u64, u64)> {
     let s = rustix::fs::statvfs(dir).map_err(|e| log::debug!("drives: {}: {e}", dir.display())).ok()?;
     Some((s.f_blocks.saturating_mul(s.f_frsize), s.f_bavail.saturating_mul(s.f_frsize)))
 }
@@ -102,7 +102,7 @@ fn share_name(source: &str) -> Option<String> {
 }
 
 /// The labels udev read from the disks: the device and its label.
-fn labels() -> Vec<(PathBuf, String)> {
+pub(crate) fn labels() -> Vec<(PathBuf, String)> {
     let Ok(dir) = std::fs::read_dir("/dev/disk/by-label") else { return Vec::new() };
     dir.flatten().filter_map(|e| Some((std::fs::canonicalize(e.path()).ok()?, unescape(&e.file_name().to_string_lossy())))).collect()
 }
