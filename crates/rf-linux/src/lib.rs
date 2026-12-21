@@ -129,6 +129,8 @@ pub mod mounts;
 #[cfg(target_os = "linux")]
 pub mod network;
 #[cfg(target_os = "linux")]
+pub mod openrules;
+#[cfg(target_os = "linux")]
 pub mod os_ext;
 #[cfg(target_os = "linux")]
 pub mod osver;

@@ -98,7 +98,7 @@ pub fn open_with(path: &Path) -> anyhow::Result<()> {
 
 /// Starts a program that lives on without us, and listens `answer` long for a failure. Its own process group: a Ctrl+C in the terminal
 /// the app was started from does not reach it.
-fn start(mut c: Command, answer: Duration) -> anyhow::Result<()> {
+pub(crate) fn start(mut c: Command, answer: Duration) -> anyhow::Result<()> {
     use std::os::unix::process::CommandExt;
     let name = c.get_program().to_string_lossy().into_owned();
     let mut child = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn().map_err(|e| anyhow::anyhow!("{name}: {e}"))?;
@@ -121,7 +121,7 @@ fn reap(mut child: Child) {
 }
 
 /// A program by its path, or by its name in `PATH` (only its absolute folders: never one in the folder the app was started in).
-fn find_program(name: &OsStr) -> Option<PathBuf> {
+pub(crate) fn find_program(name: &OsStr) -> Option<PathBuf> {
     find_in(name, &std::env::var_os("PATH").unwrap_or_default())
 }
 
