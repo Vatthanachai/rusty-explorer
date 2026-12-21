@@ -126,6 +126,61 @@ jobs:
         # (its tests and examples draw with Direct3D and play through WASAPI: Windows only)
         run: cargo test --locked -p rf-player --lib
 
+  linux-app:
+    # Step 4 of docs/linux-plan.th.md: the Linux app built and started on a screen with no GPU (Xvfb, with Mesa's software Vulkan,
+    # lavapipe, doing the drawing), as the mac job does for the Mac app. An app that does not build, quits on the way up or never
+    # shows its window fails the job; the picture lets people with no Linux machine see it (the job's artifacts).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # the stable branch
+        with:
+          toolchain: stable
+      - name: Install the libraries and the screen
+        # GPUI's X11, Wayland, Vulkan and font libraries and the C parts' tools for the build; Xvfb, Mesa's Vulkan, xdotool (to wait
+        # for the window) and xwd with ImageMagick (the picture) to start it
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang cmake nasm pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev libvulkan-dev libfontconfig-dev libfreetype-dev libssl-dev \
+            libasound2-dev libzstd-dev xvfb mesa-vulkan-drivers xdotool x11-apps imagemagick
+      - name: Build the app
+        run: cargo build --locked -p rf-app --bin rusty-explorer
+      - name: Start the app
+        # with settings of its own in an empty folder, on a folder of the checkout; 60 seconds for the window to show (a debug build
+        # drawing in software is slow to start), then a few more for it to draw before the picture
+        run: |
+          Xvfb :99 -screen 0 1600x1000x24 > /dev/null 2>&1 &
+          export DISPLAY=:99
+          sleep 2
+          mkdir -p "$RUNNER_TEMP/cfg"
+          RUSTY_EXPLORER_CONFIG_DIR="$RUNNER_TEMP/cfg" RUSTY_EXPLORER_MULTI_INSTANCE=1 \
+            target/debug/rusty-explorer "$GITHUB_WORKSPACE/docs" > "$RUNNER_TEMP/linux-app.log" 2>&1 &
+          pid=$!
+          if ! timeout 60 xdotool search --sync --onlyvisible --name 'Rusty Explorer' > /dev/null; then
+            echo "::error::the app's window did not show within 60 seconds"
+            cat "$RUNNER_TEMP/linux-app.log"
+            exit 1
+          fi
+          sleep 10
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "::error::the app ended after its window showed"
+            cat "$RUNNER_TEMP/linux-app.log"
+            exit 1
+          fi
+          xwd -root -silent | convert xwd:- "$RUNNER_TEMP/linux-window.png"
+          kill "$pid"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: rustyfiles-linux-window
+          path: |
+            ${{ runner.temp }}/linux-window.png
+            ${{ runner.temp }}/linux-app.log
+          if-no-files-found: warn
+
   mac:
     # The Mac app's Rust side and the shared crates on macOS. rf-mac is a workspace of its own that the Windows builds leave out, so
     # nothing built it: its Cargo.lock still named the shared crates 1.1.6 when they were 1.2.4 (and held chrono after the
