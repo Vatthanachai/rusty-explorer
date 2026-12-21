@@ -193,6 +193,9 @@ pub mod network;
 #[cfg(target_os = "linux")]
 pub mod openrules;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/organize.rs"]
+pub mod organize;
+#[cfg(target_os = "linux")]
 pub mod os_ext;
 #[cfg(target_os = "linux")]
 pub mod osver;
