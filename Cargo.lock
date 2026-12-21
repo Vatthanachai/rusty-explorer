@@ -6973,6 +6973,7 @@ dependencies = [
  "rayon",
  "resvg 0.46.0",
  "rf-core",
+ "rustdecoder",
  "rustix",
  "serde",
  "serde_json",

@@ -142,6 +142,8 @@ pub mod pkgverbs;
 pub mod portable;
 #[cfg(target_os = "linux")]
 pub mod press_activate;
+#[cfg(target_os = "linux")]
+pub mod props;
 pub mod preview_host;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/psd_thumb.rs"]
