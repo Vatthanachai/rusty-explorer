@@ -117,7 +117,7 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น และแอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
+Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น แอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc และแอป Linux (x86_64 และ aarch64 เป็น AppImage และ `.tar.gz`) พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
 ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.2.0-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา
