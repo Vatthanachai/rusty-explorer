@@ -353,7 +353,10 @@ pub fn set_helper_exe(path: PathBuf) {
 
 /// Starts `rusty-explorer.exe --thumb-helper` with its input and output piped to us.
 fn spawn_helper() -> io::Result<Conn> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let exe = match HELPER_EXE.get() {

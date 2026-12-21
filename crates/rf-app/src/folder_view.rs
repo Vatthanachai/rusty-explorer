@@ -2647,7 +2647,10 @@ impl FolderView {
             let generation = self.generation;
             let (tx, mut rx) = mpsc::unbounded::<Msg>();
             std::thread::spawn(move || {
+                #[cfg(windows)]
                 use std::os::windows::fs::MetadataExt;
+                #[cfg(not(windows))]
+                use rf_win::os_ext::MetadataExt;
                 let mut es = Vec::new();
                 let mut ps: Vec<Arc<std::path::Path>> = Vec::new();
                 for p in paths {
@@ -2755,7 +2758,10 @@ impl FolderView {
                         let mut es = Vec::new();
                         let mut ps: Vec<Arc<std::path::Path>> = Vec::new();
                         for p in paths {
+                            #[cfg(windows)]
                             use std::os::windows::fs::MetadataExt;
+                            #[cfg(not(windows))]
+                            use rf_win::os_ext::MetadataExt;
                             let Ok(m) = std::fs::metadata(&p) else { continue };
                             let ms = |t: std::io::Result<std::time::SystemTime>| {
                                 t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
@@ -5652,6 +5658,7 @@ impl FolderView {
                 let Some(now) = v.visible.iter().position(|&e| e == ei) else { return };
                 // with Ctrl held the item joins the selection, with Shift the selection runs from the anchor to it, as in Explorer's
                 // "point to select" (issue 101: each hover replaced the selection)
+                #[cfg(windows)]
                 let (ctrl, shift, mouse_down) = unsafe {
                     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_LBUTTON, VK_RBUTTON, VK_SHIFT};
                     (
@@ -5660,6 +5667,9 @@ impl FolderView {
                         GetKeyState(VK_LBUTTON.0 as i32) < 0 || GetKeyState(VK_RBUTTON.0 as i32) < 0,
                     )
                 };
+                // (Linux: the keys held are known to a window's events only, and this runs after a timer: the item is selected alone)
+                #[cfg(not(windows))]
+                let (ctrl, shift, mouse_down) = (false, false, false);
                 // not while a press, a drag, a rubber band, a rename, or a context menu is open, and not over an already-selected item
                 // inside a multi-selection (issue 603: hovering a selected item to right-click collapsed the selection to that item alone)
                 let busy = v.drag_origin.is_some()
@@ -5711,7 +5721,7 @@ impl FolderView {
     /// a folder in the list and a file with its program, whatever stands under the pointer by now (the listing is a new one, so
     /// the list itself does not take the pair for a double click). `false`: no such pick was waiting.
     fn finish_col_pick(&mut self, cx: &mut Context<Self>) -> bool {
-        let wait = std::time::Duration::from_millis(unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64);
+        let wait = double_click_time();
         let Some(pick) = self.col_pick.take().filter(|p| p.at.elapsed() <= wait) else { return false };
         if pick.is_dir {
             self.clear_reselect();
@@ -5764,7 +5774,7 @@ impl FolderView {
         self.slow_click_serial += 1;
         let serial = self.slow_click_serial;
         self.slow_click = Some((ei, serial));
-        let wait = std::time::Duration::from_millis(unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64);
+        let wait = double_click_time();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
             let _ = this.update(cx, |v, cx| {
@@ -10436,8 +10446,27 @@ fn tag_layout_key(id: u32) -> PathBuf {
     PathBuf::from(format!("<tag {id}>"))
 }
 
+/// The system's double-click time (Control Panel › Mouse; 500 ms out of the box).
+#[cfg(windows)]
+fn double_click_time() -> std::time::Duration {
+    std::time::Duration::from_millis(unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64)
+}
+
+/// GTK's default double-click time: the desktop's own one is not read yet.
+#[cfg(not(windows))]
+fn double_click_time() -> std::time::Duration {
+    std::time::Duration::from_millis(400)
+}
+
+/// Windows' hover time out of the box: Linux desktops have no such setting.
+#[cfg(not(windows))]
+fn hover_time() -> std::time::Duration {
+    std::time::Duration::from_millis(400)
+}
+
 /// How long the pointer rests on an item before "Select on hover" selects it: the system's hover time (Control Panel › Mouse;
 /// 400 ms out of the box), as Explorer's "point to select" waits.
+#[cfg(windows)]
 fn hover_time() -> std::time::Duration {
     use windows::Win32::UI::WindowsAndMessaging::{SPI_GETMOUSEHOVERTIME, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
     let mut ms: u32 = 0;
@@ -10853,7 +10882,10 @@ mod tagged_hit_tests {
 /// at a time, and sent in order; paths gone since they were indexed are left out. Returns how
 /// many were sent.
 fn send_index_hits(paths: &[PathBuf], tx: &mpsc::UnboundedSender<Msg>, cancel: &AtomicBool) -> usize {
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::MetadataExt;
     let ms = |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
     let row = |p: &PathBuf| -> Option<(Entry, Arc<std::path::Path>)> {
         let m = std::fs::symlink_metadata(p).ok()?;
@@ -11375,9 +11407,21 @@ fn location_way(ctrl: bool, shift: bool) -> LocationWay {
     }
 }
 
+#[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_CONTROL, VK_SHIFT};
 
+// (Linux has no way to ask for a key's state outside a window's events: "Open file location" opens in this tab there)
+#[cfg(not(windows))]
+const VK_CONTROL: () = ();
+#[cfg(not(windows))]
+const VK_SHIFT: () = ();
+#[cfg(not(windows))]
+fn key_held(_vk: ()) -> bool {
+    false
+}
+
 /// Whether a key is held now (the hardware's state, not the window's queue: a menu's click comes after its own window).
+#[cfg(windows)]
 fn key_held(vk: VIRTUAL_KEY) -> bool {
     (unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk.0 as i32) } as u16 & 0x8000) != 0
 }

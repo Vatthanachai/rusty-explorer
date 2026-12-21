@@ -1419,7 +1419,14 @@ fn should_close_after_drag(effect: u32, me: isize, front: isize) -> bool {
     effect != 0 || !stays_open(me, front)
 }
 
+/// Linux tells a program nothing of other programs' windows (and gives rf-app no handles): the log says so.
+#[cfg(not(windows))]
+fn window_owner(_hwnd: isize) -> String {
+    "a window (not known on Linux)".into()
+}
+
 /// The class and the program of a window, for the log: "Chrome_WidgetWin_1 of chrome.exe".
+#[cfg(windows)]
 fn window_owner(hwnd: isize) -> String {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowThreadProcessId};

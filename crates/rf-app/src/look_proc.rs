@@ -505,7 +505,10 @@ impl Drop for Pool {
 
 /// Starts `rusty-explorer.exe --look-helper` with its input and output piped to us.
 fn spawn_helper() -> io::Result<Conn> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut child = Command::new(std::env::current_exe()?)

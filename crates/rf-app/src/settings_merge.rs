@@ -240,8 +240,35 @@ pub fn save_tracked(cell: &BaselineCell, path: &Path, mine: Table, default_base:
 /// A mutex shared by every process of the user's session that saves this file, so that two saves do not read-modify-write at the
 /// same moment. Waits at most three seconds; if it cannot be had the save goes on without it (the window for a lost change is the few
 /// milliseconds between a read and a rename, against a settings file that would never be saved at all).
+#[cfg(windows)]
 struct FileLock(windows::Win32::Foundation::HANDLE);
 
+/// On Linux the lock is the file's own `.lock` file beside it, held with `flock` (any process of the user that saves the file takes
+/// the same one; the system lets it go when the process ends, as Windows does an abandoned mutex).
+#[cfg(not(windows))]
+struct FileLock(#[allow(dead_code)] std::fs::File);
+
+#[cfg(not(windows))]
+impl FileLock {
+    fn acquire(path: &Path) -> Option<FileLock> {
+        let mut name = path.as_os_str().to_owned();
+        name.push(".lock");
+        let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(std::path::PathBuf::from(name)).ok()?;
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Some(FileLock(file)),
+                Err(std::fs::TryLockError::WouldBlock) if std::time::Instant::now() < until => std::thread::sleep(std::time::Duration::from_millis(20)),
+                Err(_) => {
+                    log::warn!("settings: the save lock could not be had in 3 s; saving without it");
+                    return None;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
 impl FileLock {
     fn acquire(path: &Path) -> Option<FileLock> {
         use windows::Win32::Foundation::{CloseHandle, WAIT_ABANDONED, WAIT_OBJECT_0};
@@ -265,6 +292,7 @@ impl FileLock {
     }
 }
 
+#[cfg(windows)]
 impl Drop for FileLock {
     fn drop(&mut self) {
         use windows::Win32::Foundation::CloseHandle;
@@ -279,6 +307,21 @@ impl Drop for FileLock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(not(windows))]
+    #[test]
+    fn the_save_lock_is_held_until_it_goes() {
+        let dir = std::env::temp_dir().join(format!("rf-settings-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("settings.toml");
+        let held = FileLock::acquire(&path).expect("the first one has it");
+        let other = std::fs::OpenOptions::new().write(true).open(dir.join("settings.toml.lock")).unwrap();
+        assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)), "a second save waits");
+        drop(held);
+        assert!(other.try_lock().is_ok(), "and has it once the first one is done");
+        drop(other);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn table(text: &str) -> Table {
         toml::from_str(text).unwrap()

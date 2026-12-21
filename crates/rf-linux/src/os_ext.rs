@@ -1,0 +1,116 @@
+//! What rf-app takes from `std::os::windows` on Windows, with the same names on Linux, so a place that reads a file's attributes and
+//! times or starts a program without a console window is written once: `#[cfg(not(windows))] use rf_win::os_ext::MetadataExt;`
+//! beside the Windows `use`.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use rf_core::attrs;
+
+/// Windows' `std::os::windows::fs::MetadataExt`, from a Linux file's metadata.
+pub trait MetadataExt {
+    /// The Windows attributes the metadata gives: a folder, a link (as a reparse point), read-only when nobody may write it. Not
+    /// hidden: a Linux file is hidden by its name (a leading dot), which the metadata does not have.
+    fn file_attributes(&self) -> u32;
+    fn file_size(&self) -> u64;
+    /// The last change, in Windows' FILETIME (100 ns since 1601); 0 when not known.
+    fn last_write_time(&self) -> u64;
+    /// The creation (birth) time, as [`MetadataExt::last_write_time`]; 0 where the file system does not keep it.
+    fn creation_time(&self) -> u64;
+}
+
+impl MetadataExt for std::fs::Metadata {
+    fn file_attributes(&self) -> u32 {
+        let mut a = if self.is_dir() { attrs::DIRECTORY } else { 0 };
+        if self.file_type().is_symlink() {
+            a |= attrs::REPARSE_POINT;
+        }
+        if self.permissions().mode() & 0o222 == 0 {
+            a |= attrs::READONLY;
+        }
+        a
+    }
+
+    fn file_size(&self) -> u64 {
+        self.len()
+    }
+
+    fn last_write_time(&self) -> u64 {
+        filetime(self.modified())
+    }
+
+    fn creation_time(&self) -> u64 {
+        filetime(self.created())
+    }
+}
+
+/// 100 ns intervals between 1601-01-01 and 1970-01-01.
+const EPOCH_1601: u64 = 116_444_736_000_000_000;
+
+fn filetime(t: std::io::Result<SystemTime>) -> u64 {
+    match t.map(|t| t.duration_since(UNIX_EPOCH)) {
+        Ok(Ok(d)) => EPOCH_1601.saturating_add(d.as_secs().saturating_mul(10_000_000)).saturating_add(u64::from(d.subsec_nanos() / 100)),
+        // (before 1970: what is before 1601 too is not known)
+        Ok(Err(e)) => {
+            let back = e.duration();
+            EPOCH_1601.saturating_sub(back.as_secs().saturating_mul(10_000_000).saturating_add(u64::from(back.subsec_nanos() / 100)))
+        }
+        Err(_) => 0,
+    }
+}
+
+/// Windows' `std::os::windows::process::CommandExt`: its creation flags keep a console window from opening, and a Linux program
+/// opens none, so they are taken and dropped.
+pub trait CommandExt {
+    fn creation_flags(&mut self, flags: u32) -> &mut std::process::Command;
+}
+
+impl CommandExt for std::process::Command {
+    fn creation_flags(&mut self, _flags: u32) -> &mut std::process::Command {
+        self
+    }
+}
+
+/// This process's CPU priority below normal, as Windows' BELOW_NORMAL_PRIORITY_CLASS: five steps of `nice`, the step `nice` takes
+/// by itself. Nothing happens when the system refuses.
+pub fn lower_priority() {
+    let _ = rustix::process::nice(5);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::MetadataExt;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    #[test]
+    fn times_are_counted_from_1601() {
+        assert_eq!(super::filetime(Ok(UNIX_EPOCH)), super::EPOCH_1601);
+        // 2000-01-01, the value rf-core's own test turns back into Unix milliseconds
+        let y2k = UNIX_EPOCH + Duration::from_secs(946_684_800);
+        assert_eq!(super::filetime(Ok(y2k)), 125_911_584_000_000_000);
+        assert_eq!(rf_core::format::filetime_to_unix_ms(super::filetime(Ok(y2k))), 946_684_800_000);
+        assert_eq!(super::filetime(Ok(UNIX_EPOCH - Duration::from_secs(1))), super::EPOCH_1601 - 10_000_000);
+        assert_eq!(super::filetime(Ok(UNIX_EPOCH - Duration::from_secs(20_000_000_000))), 0, "before 1601");
+        assert_eq!(super::filetime(Err(std::io::Error::other("no birth time"))), 0);
+    }
+
+    #[test]
+    fn a_file_a_folder_and_a_link() {
+        let d = std::env::temp_dir().join(format!("rf-linux-osext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("a.txt");
+        std::fs::write(&f, b"12345").unwrap();
+        std::os::unix::fs::symlink(&f, d.join("link")).unwrap();
+        let m = std::fs::metadata(&f).unwrap();
+        assert_eq!((m.file_size(), m.file_attributes()), (5, 0));
+        assert!(rf_core::format::filetime_to_unix_ms(m.last_write_time()) > 0);
+        assert_eq!(std::fs::metadata(&d).unwrap().file_attributes(), rf_core::attrs::DIRECTORY);
+        assert_eq!(std::fs::symlink_metadata(d.join("link")).unwrap().file_attributes(), rf_core::attrs::REPARSE_POINT);
+        let mut ro = m.permissions();
+        std::os::unix::fs::PermissionsExt::set_mode(&mut ro, 0o444);
+        std::fs::set_permissions(&f, ro).unwrap();
+        assert_eq!(std::fs::metadata(&f).unwrap().file_attributes(), rf_core::attrs::READONLY);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}

@@ -110,7 +110,10 @@ fn read_reply(text: &str) -> anyhow::Result<(Vec<PathBuf>, Vec<String>)> {
 /// `source` converted by a helper process: the new files and what was not kept. `Ok(None)` when `cancel` was raised (the helper is
 /// ended).
 pub fn convert(source: &Path, job: Job, cancel: &AtomicBool) -> anyhow::Result<Option<(Vec<PathBuf>, Vec<String>)>> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut child = Command::new(std::env::current_exe()?)
