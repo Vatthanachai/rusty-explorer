@@ -497,6 +497,11 @@ pub fn folder_size(
     progress: &mut dyn FnMut(&FolderSize),
 ) -> anyhow::Result<FolderSize> {
     anyhow::ensure!(dir.is_dir(), crate::tr::tr("Folder not found: {path}").replace("{path}", &dir.display().to_string()));
+    // (a walk asked to stop before it starts is not started: a small folder was otherwise measured whole before the loop below
+    // looked, and the stop was lost)
+    if cancelled() {
+        return Err(Cancelled.into());
+    }
     // measure afresh (Properties / preview ask for the truth, the cache may be stale)
     shared_cache().invalidate(dir);
     let b = SizeBatch::start(vec![dir.to_path_buf()]);
