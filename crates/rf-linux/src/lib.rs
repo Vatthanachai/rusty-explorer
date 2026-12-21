@@ -23,6 +23,8 @@ pub mod copy_os;
 #[cfg(target_os = "linux")]
 pub mod credentials;
 #[cfg(target_os = "linux")]
+pub mod ctxmenu;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/dc_thumb.rs"]
 pub mod dc_thumb;
 #[path = "../../rf-win/src/design.rs"]
@@ -97,6 +99,8 @@ pub mod journal;
 #[cfg(target_os = "linux")]
 pub mod jumplist;
 #[cfg(target_os = "linux")]
+pub mod keys;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/known.rs"]
 pub mod known;
 #[cfg(target_os = "linux")]
@@ -129,6 +133,8 @@ pub mod pe;
 #[cfg(target_os = "linux")]
 pub mod picker_uia;
 #[cfg(target_os = "linux")]
+pub mod pkgverbs;
+#[cfg(target_os = "linux")]
 pub mod portable;
 #[cfg(target_os = "linux")]
 pub mod press_activate;
@@ -140,6 +146,8 @@ pub mod psd_thumb;
 pub mod recycle;
 #[cfg(target_os = "linux")]
 pub mod scrollbars;
+#[cfg(target_os = "linux")]
+pub mod sendto;
 #[cfg(target_os = "linux")]
 pub mod shell;
 #[cfg(target_os = "linux")]
