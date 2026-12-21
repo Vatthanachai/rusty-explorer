@@ -98,6 +98,9 @@ pub mod hotkey;
 #[cfg(target_os = "linux")]
 pub mod inproc_thumbs;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/internet_shortcut.rs"]
+pub mod internet_shortcut;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/journal.rs"]
 pub mod journal;
 #[cfg(target_os = "linux")]

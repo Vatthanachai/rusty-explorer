@@ -6961,6 +6961,7 @@ dependencies = [
  "crc32fast",
  "crossbeam-channel",
  "dirs 6.0.0",
+ "encoding_rs",
  "fast_image_resize",
  "image",
  "kamadak-exif",
