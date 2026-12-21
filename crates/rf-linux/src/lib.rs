@@ -197,6 +197,10 @@ pub mod removal;
 #[cfg(target_os = "linux")]
 pub mod rotate;
 #[cfg(target_os = "linux")]
+pub mod runcmd;
+#[cfg(target_os = "linux")]
+pub mod runfind;
+#[cfg(target_os = "linux")]
 pub mod scrollbars;
 #[cfg(target_os = "linux")]
 pub mod security;
