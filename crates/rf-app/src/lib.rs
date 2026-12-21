@@ -64,6 +64,11 @@ mod layout_panel;
 mod git_ui;
 mod prompt;
 mod text_menu;
+#[cfg(windows)]
+mod hover_tip;
+// (a click-through window of its own placed at the pointer, which Wayland does not let a program do)
+#[cfg(not(windows))]
+#[path = "hover_tip/off.rs"]
 mod hover_tip;
 mod prop_chooser;
 mod hash_panel;

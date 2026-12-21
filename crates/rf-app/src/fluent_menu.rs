@@ -446,6 +446,7 @@ pub fn current(window: &Window, cx: &App) -> Option<Entity<MenuView>> {
 }
 
 /// The screen rectangle of a window of ours (device px); `None` when it is gone.
+#[cfg(windows)]
 fn screen_rect(w: AnyWindowHandle, cx: &mut App) -> Option<rf_win::dock::layout::Rect> {
     let hwnd = w.update(cx, |_, window, _| crate::look::window::hwnd_of(window)).ok()?;
     let mut r = windows::Win32::Foundation::RECT::default();
@@ -455,6 +456,7 @@ fn screen_rect(w: AnyWindowHandle, cx: &mut App) -> Option<rf_win::dock::layout:
 }
 
 /// Whether the window in front belongs to this process.
+#[cfg(windows)]
 fn front_is_ours() -> bool {
     use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
     // SAFETY: plain reads.
@@ -473,6 +475,7 @@ fn front_is_ours() -> bool {
 /// Watches an open pop-up menu from outside and puts it away when the usual way cannot (`geo::menu_orphaned`: a menu whose window
 /// never got the foreground is never told that it lost it). A look every [`ORPHAN_LOOK`] while this menu is the open one; nothing
 /// runs once it is closed.
+#[cfg(windows)]
 fn watch_orphan(view: Entity<MenuView>, cx: &mut App) {
     use rf_win::dock::panel as geo;
     let opened = Instant::now();
@@ -506,6 +509,11 @@ fn watch_orphan(view: Entity<MenuView>, cx: &mut App) {
     })
     .detach();
 }
+
+/// No watch on Linux: Wayland tells a program neither the window in front nor the buttons outside its own windows, which it reads.
+/// Whether a menu can be left open there the way a Win32 one is, is not tried yet (docs/linux-plan.th.md).
+#[cfg(not(windows))]
+fn watch_orphan(_view: Entity<MenuView>, _cx: &mut App) {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum AfterClose {
