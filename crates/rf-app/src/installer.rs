@@ -7,8 +7,15 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+// (Velopack installs on Windows only so far: on Linux its names come from a stand-in that finds no install, docs/linux-plan.th.md)
+#[cfg(not(windows))]
+#[path = "installer/velopack_off.rs"]
+mod velopack;
+
 use velopack::sources::GithubSource;
-use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
+use velopack::{UpdateCheck, UpdateInfo, UpdateManager};
+#[cfg(windows)]
+use velopack::VelopackApp;
 
 pub const REPO: &str = "https://github.com/Vatthanachai/rusty-explorer";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
