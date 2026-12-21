@@ -137,7 +137,14 @@ mod tests {
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         let file = d.join("-a \"b\" $c.txt");
         std::fs::write(&file, b"x").unwrap();
-        open_in(&script.to_string_lossy(), &file).unwrap();
+        // (a test of another thread that starts a program at the moment the script was written holds the script open for writing in
+        // its child until that child execs: the exec here then fails with ETXTBSY, os error 26, for a moment)
+        let mut tries = 0;
+        while let Err(e) = open_in(&script.to_string_lossy(), &file) {
+            tries += 1;
+            assert!(tries < 100 && format!("{e:#}").contains("os error 26"), "{e:#}");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         let got = d.join("got.txt");
         let until = std::time::Instant::now() + Duration::from_secs(5);
         while !got.exists() && std::time::Instant::now() < until {
