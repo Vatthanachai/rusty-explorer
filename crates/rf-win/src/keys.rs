@@ -10,6 +10,23 @@ pub fn left_button_down() -> bool {
     (unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } as u16 & 0x8000) != 0
 }
 
+/// Whether Shift is held right now (the keyboard state of this thread's last message, as `GetKeyState` gives it).
+pub fn shift_down() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
+    unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 }
+}
+
+/// Where the pointer is on the screen, in physical pixels; the origin if Windows won't say.
+pub fn cursor_pos() -> (i32, i32) {
+    use windows::Win32::Foundation::POINT;
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut pt = POINT::default();
+    unsafe {
+        let _ = GetCursorPos(&mut pt);
+    }
+    (pt.x, pt.y)
+}
+
 /// Character the current keyboard layout produces for `vk` with Shift held, if printable.
 pub fn shifted_char(vk: u16) -> Option<String> {
     let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) };

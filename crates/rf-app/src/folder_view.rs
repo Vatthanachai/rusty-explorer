@@ -9033,15 +9033,10 @@ impl FolderView {
                                 return;
                             }
                             let path = target.clone();
-                            let shift = unsafe {
-                                windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT.0 as i32) < 0
-                            };
+                            let shift = rf_win::keys::shift_down();
                             rf_win::sta::run(move |owner| {
-                                let mut pt = windows::Win32::Foundation::POINT::default();
-                                unsafe {
-                                    let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt);
-                                }
-                                if let Err(e) = rf_win::ctxmenu::show_for_one(owner, &path, (pt.x, pt.y), shift, &[]) {
+                                let (x, y) = rf_win::keys::cursor_pos();
+                                if let Err(e) = rf_win::ctxmenu::show_for_one(owner, &path, (x, y), shift, &[]) {
                                     log::warn!("recent item menu: {e:#}");
                                 }
                             });
