@@ -83,8 +83,66 @@ pub fn lower_priority() {
     let _ = rustix::process::nice(5);
 }
 
+/// Windows' `std::os::windows::ffi::{OsStrExt, OsStringExt}`, for the helper processes' requests, which carry a path as UTF-16.
+/// A Linux name is bytes and need not be UTF-8: each byte that is not part of valid UTF-8 travels as a lone surrogate of its own
+/// (U+DC80 + the byte, Python's "surrogateescape"), so any name comes back as it went.
+pub mod ffi {
+    use std::ffi::{OsStr, OsString};
+    use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
+
+    pub trait OsStrExt {
+        fn encode_wide(&self) -> std::vec::IntoIter<u16>;
+    }
+
+    impl OsStrExt for OsStr {
+        fn encode_wide(&self) -> std::vec::IntoIter<u16> {
+            let mut out = Vec::with_capacity(self.len());
+            for chunk in self.as_bytes().utf8_chunks() {
+                out.extend(chunk.valid().encode_utf16());
+                out.extend(chunk.invalid().iter().map(|&b| 0xDC00 | u16::from(b)));
+            }
+            out.into_iter()
+        }
+    }
+
+    pub trait OsStringExt {
+        fn from_wide(wide: &[u16]) -> Self;
+    }
+
+    impl OsStringExt for OsString {
+        fn from_wide(wide: &[u16]) -> Self {
+            let mut out = Vec::with_capacity(wide.len());
+            for c in char::decode_utf16(wide.iter().copied()) {
+                match c {
+                    Ok(c) => out.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+                    // (a byte that went as U+DC80..U+DCFF; any other lone surrogate stands for nothing a name can hold)
+                    Err(e) if (0xDC80..=0xDCFF).contains(&e.unpaired_surrogate()) => out.push(e.unpaired_surrogate() as u8),
+                    Err(_) => out.extend_from_slice("\u{FFFD}".as_bytes()),
+                }
+            }
+            OsString::from_vec(out)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
+    /// A name that is not UTF-8 goes out as UTF-16 and comes back byte for byte; a UTF-8 one is plain UTF-16.
+    #[test]
+    fn any_name_makes_the_round_trip_through_utf16() {
+        use super::ffi::{OsStrExt, OsStringExt};
+        use std::os::unix::ffi::OsStrExt as _;
+        let names: [&[u8]; 4] = [b"/home/u/a.txt", "/tmp/ไทย 😀".as_bytes(), b"/tmp/caf\xe9\xff.txt", b""];
+        for n in names {
+            let os = std::ffi::OsStr::from_bytes(n);
+            let wide: Vec<u16> = os.encode_wide().collect();
+            assert_eq!(std::ffi::OsString::from_wide(&wide).as_bytes(), n);
+        }
+        let wide: Vec<u16> = std::ffi::OsStr::new("ไทย").encode_wide().collect();
+        assert_eq!(wide, "ไทย".encode_utf16().collect::<Vec<_>>());
+        assert_eq!(std::ffi::OsString::from_wide(&[0xD800, 0x41]), "\u{FFFD}A", "a lone high surrogate is no byte");
+    }
+
     use super::MetadataExt;
     use std::time::{Duration, UNIX_EPOCH};
 

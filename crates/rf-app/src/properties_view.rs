@@ -1078,7 +1078,10 @@ impl PropsView {
         let owner = Self::hwnd(window);
         let (tx, rx) = futures::channel::oneshot::channel();
         rf_win::sta::run(move |_| {
+            #[cfg(windows)]
             let _ = tx.send(rf_win::folder_custom::pick_icon(windows::Win32::Foundation::HWND(owner as *mut _), &start.0, start.1));
+            #[cfg(not(windows))]
+            let _ = tx.send(rf_win::folder_custom::pick_icon(rf_win::sta::HWND(owner), &start.0, start.1));
         });
         cx.spawn(async move |this, cx| {
             if let Ok(Some((file, index))) = rx.await {

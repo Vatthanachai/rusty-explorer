@@ -87,6 +87,12 @@ pub fn new_folder(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
     Ok(p)
 }
 
+/// A new folder in a shell folder with no file-system path (Windows' phones over MTP). On Linux such a folder has a path (the
+/// desktop's gvfs mounts it), and [`new_folder`] makes it: there is no shell folder to ask.
+pub fn new_folder_in_shell(_parsing: &str, _name: &str) -> anyhow::Result<bool> {
+    anyhow::bail!("no shell folders on Linux")
+}
+
 pub fn new_text_file(dir: &Path, name: &str) -> anyhow::Result<PathBuf> {
     let p = unique_name(dir, name, ".txt");
     std::fs::OpenOptions::new().write(true).create_new(true).open(&p)?;
