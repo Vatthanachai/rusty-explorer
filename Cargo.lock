@@ -6975,6 +6975,7 @@ dependencies = [
  "psd",
  "rayon",
  "resvg 0.46.0",
+ "rf-convert",
  "rf-core",
  "roxmltree 0.20.0",
  "rustdecoder",

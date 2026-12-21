@@ -121,7 +121,7 @@ mod tests {
     use super::*;
 
     fn data(name: &str) -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../rf-win/tests/data").join(name)
     }
 
     /// A folder of this test's own with copies of the sample pictures.
@@ -157,6 +157,7 @@ mod tests {
 
     /// JPEG XR (Windows' own photo format) is read by Windows' codec like any other source: the Convert menu offers it now, so the
     /// work has to carry it out. The file is made here by the same codec, as no sample of it is kept in tests/data.
+    #[cfg(windows)]
     #[test]
     fn a_jpeg_xr_picture_is_converted() {
         use windows::Win32::Foundation::GENERIC_WRITE;

@@ -182,11 +182,12 @@ mod tests {
     }
 
     fn data(name: &str) -> PathBuf {
-        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../rf-win/tests/data").join(name)
     }
 
     /// A Markdown document written as a PDF by our own writer is drawn by Windows' engine: the title is there as dark pixels on white,
     /// and the PDF's text pages come out as one picture each.
+    #[cfg(windows)]
     #[test]
     fn our_pdf_is_drawn_by_windows_and_split_into_page_pictures() {
         let dir = temp("pdf");
@@ -237,11 +238,15 @@ mod tests {
         assert_eq!(made.skipped.len(), 1);
         assert_eq!(made.skipped[0].0, broken);
         assert!(made.path.file_name().unwrap().to_string_lossy().ends_with(".pdf"));
+        // (drawn back by Windows' engine; Linux has no PDF engine yet)
+        #[cfg(windows)]
+        {
         let pdf = crate::look::pdf::Pdf::open(&made.path, None).unwrap();
         assert_eq!(pdf.page_count(), 3);
         let img = pdf.render(0, 200).unwrap();
         assert!(img.data.chunks_exact(4).any(|p| p[0] < 250 || p[1] < 250), "the picture is drawn");
         drop(pdf);
+        }
         let each = pictures_to_pdfs(&files[..2], &PictureOptions::default(), &AtomicBool::new(false), &|_, _, _| {});
         assert_eq!(each.len(), 2);
         assert_eq!(each[0].result.as_ref().unwrap(), &dir.join("img10.pdf"));
