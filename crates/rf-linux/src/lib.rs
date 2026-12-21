@@ -60,6 +60,8 @@ pub mod dc_thumb;
 #[path = "../../rf-win/src/design.rs"]
 pub mod design;
 #[cfg(target_os = "linux")]
+pub mod desktop;
+#[cfg(target_os = "linux")]
 pub mod dialogs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/diskusage.rs"]
