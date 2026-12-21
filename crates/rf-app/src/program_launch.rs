@@ -7,6 +7,79 @@ use gpui_kit::{App, Window};
 
 use crate::i18n::tx;
 
+/// The words of a command's arguments as a POSIX shell splits them (no variables, globs or command substitution: nothing runs). Linux
+/// has no `CommandLineToArgvW`. Built on Windows too, for its tests.
+#[cfg(any(not(windows), test))]
+fn split_posix(text: &str) -> anyhow::Result<Vec<OsString>> {
+    anyhow::ensure!(!text.contains('\0'), "Invalid command arguments");
+    let mut out = Vec::new();
+    let mut word = String::new();
+    // (a word that is only quotes, `''`, is still a word)
+    let mut in_word = false;
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            c if c.is_whitespace() => {
+                if in_word {
+                    out.push(OsString::from(std::mem::take(&mut word)));
+                    in_word = false;
+                }
+            }
+            '\'' => {
+                in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('\'') => break,
+                        Some(c) => word.push(c),
+                        None => anyhow::bail!("An argument's quote is not closed"),
+                    }
+                }
+            }
+            '"' => {
+                in_word = true;
+                loop {
+                    match chars.next() {
+                        Some('"') => break,
+                        // inside double quotes a backslash escapes only these, as in sh
+                        Some('\\') => match chars.next() {
+                            Some(c @ ('"' | '\\' | '$' | '`')) => word.push(c),
+                            Some('\n') => {}
+                            Some(c) => {
+                                word.push('\\');
+                                word.push(c);
+                            }
+                            None => anyhow::bail!("An argument's quote is not closed"),
+                        },
+                        Some(c) => word.push(c),
+                        None => anyhow::bail!("An argument's quote is not closed"),
+                    }
+                }
+            }
+            '\\' => {
+                in_word = true;
+                match chars.next() {
+                    Some('\n') | None => {}
+                    Some(c) => word.push(c),
+                }
+            }
+            c => {
+                in_word = true;
+                word.push(c);
+            }
+        }
+    }
+    if in_word {
+        out.push(OsString::from(word));
+    }
+    Ok(out)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn split_arguments(text: &str) -> anyhow::Result<Vec<OsString>> {
+    split_posix(text)
+}
+
+#[cfg(windows)]
 pub(crate) fn split_arguments(text: &str) -> anyhow::Result<Vec<OsString>> {
     use std::os::windows::ffi::{OsStrExt, OsStringExt};
     use windows::Win32::Foundation::{HLOCAL, LocalFree};
@@ -180,6 +253,20 @@ pub(crate) fn launch_error(error: anyhow::Error, window: &mut Window, cx: &mut A
 #[cfg(test)]
 mod tests {
     use super::{Arg, launch};
+
+    #[test]
+    fn posix_arguments_split_like_a_shell_and_run_nothing() {
+        let s = |t: &str| super::split_posix(t).unwrap().into_iter().map(|w| w.into_string().unwrap()).collect::<Vec<_>>();
+        assert_eq!(s("  -a  b\tc "), ["-a", "b", "c"]);
+        assert_eq!(s("'a b' \"c d\" e\\ f"), ["a b", "c d", "e f"]);
+        assert_eq!(s("'$(x)' \"\\$HOME\" \"a\\qb\""), ["$(x)", "$HOME", "a\\qb"]);
+        assert_eq!(s("'' x\"\""), ["", "x"]);
+        assert_eq!(s("ไทย 'ชื่อ ไฟล์'"), ["ไทย", "ชื่อ ไฟล์"]);
+        assert!(s("").is_empty());
+        assert!(super::split_posix("'open").is_err());
+        assert!(super::split_posix("\"open\\").is_err());
+        assert!(super::split_posix("a\0b").is_err());
+    }
 
     #[test]
     fn powershell_takes_paths_only_after_file() {

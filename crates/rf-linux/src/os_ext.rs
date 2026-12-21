@@ -60,14 +60,20 @@ fn filetime(t: std::io::Result<SystemTime>) -> u64 {
 }
 
 /// Windows' `std::os::windows::process::CommandExt`: its creation flags keep a console window from opening, and a Linux program
-/// opens none, so they are taken and dropped.
+/// opens none, so they are taken and dropped. `raw_arg` writes an argument into Windows' one command line unquoted; a Linux program
+/// gets its arguments one by one, so it is a plain argument.
 pub trait CommandExt {
     fn creation_flags(&mut self, flags: u32) -> &mut std::process::Command;
+    fn raw_arg<S: AsRef<std::ffi::OsStr>>(&mut self, arg: S) -> &mut std::process::Command;
 }
 
 impl CommandExt for std::process::Command {
     fn creation_flags(&mut self, _flags: u32) -> &mut std::process::Command {
         self
+    }
+
+    fn raw_arg<S: AsRef<std::ffi::OsStr>>(&mut self, arg: S) -> &mut std::process::Command {
+        self.arg(arg)
     }
 }
 
@@ -112,5 +118,13 @@ mod tests {
         std::fs::set_permissions(&f, ro).unwrap();
         assert_eq!(std::fs::metadata(&f).unwrap().file_attributes(), rf_core::attrs::READONLY);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_raw_argument_is_one_plain_argument() {
+        use super::CommandExt;
+        let mut c = std::process::Command::new("true");
+        c.raw_arg("\"a b\"").creation_flags(0x0800_0000);
+        assert_eq!(c.get_args().collect::<Vec<_>>(), ["\"a b\""]);
     }
 }
