@@ -215,6 +215,9 @@ pub mod press_activate;
 pub mod props;
 pub mod preview_host;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/propcols.rs"]
+pub mod propcols;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/psd_thumb.rs"]
 pub mod psd_thumb;
 #[cfg(target_os = "linux")]
