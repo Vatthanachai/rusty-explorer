@@ -157,6 +157,8 @@ pub mod sendto;
 #[cfg(target_os = "linux")]
 pub mod shell;
 #[cfg(target_os = "linux")]
+pub mod shortcut;
+#[cfg(target_os = "linux")]
 pub mod signature;
 #[cfg(target_os = "linux")]
 pub mod single_instance;

@@ -51,6 +51,11 @@ pub fn resolve(path: &Path) -> anyhow::Result<ShortcutInfo> {
     }
 }
 
+/// The name a new shortcut gets in a folder: `<base>.lnk` (on Linux a shortcut is a symbolic link, which needs no extension).
+pub fn file_name(base: &str) -> String {
+    format!("{base}.lnk")
+}
+
 /// Creates (or overwrites) `link_path` (should end in `.lnk`) pointing at `target`.
 /// The working directory defaults to the target's folder (or the target itself for folders).
 pub fn create(link_path: &Path, target: &Path) -> anyhow::Result<()> {

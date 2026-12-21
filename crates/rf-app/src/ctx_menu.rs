@@ -2145,10 +2145,10 @@ fn create_shortcuts(items: Vec<PathBuf>) {
         for target in items {
             let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else { continue };
             let base = format!("{} - {}", name.to_string_lossy(), t!("Shortcut"));
-            let mut link = parent.join(format!("{base}.lnk"));
+            let mut link = parent.join(rf_win::shortcut::file_name(&base));
             let mut n = 2;
             while link.exists() {
-                link = parent.join(format!("{base} ({n}).lnk"));
+                link = parent.join(rf_win::shortcut::file_name(&format!("{base} ({n})")));
                 n += 1;
             }
             match rf_win::shortcut::create(&link, &target) {
