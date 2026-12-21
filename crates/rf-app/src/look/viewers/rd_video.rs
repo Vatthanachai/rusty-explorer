@@ -8,6 +8,8 @@ use std::path::Path;
 
 use rustdecoder::mp4::Codec;
 use rustdecoder::window::{Placement, VideoWindow, WindowOptions, WindowState};
+// (the viewer names them through this module, which Linux has without rustdecoder's window: `rd_video/off.rs`)
+pub use rustdecoder::window::{WindowEvent, WindowState as State};
 
 /// The route is on only when `RUSTY_EXPLORER_RUSTDECODER=1`.
 pub fn enabled() -> bool {

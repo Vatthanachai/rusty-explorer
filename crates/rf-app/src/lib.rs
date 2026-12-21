@@ -80,6 +80,11 @@ mod layouts;
 pub mod look;
 mod image_cache;
 pub mod video_thumb;
+#[cfg(windows)]
+mod video_thumb_helper;
+// (it decodes through rustdecoder's D3D11 route: none on Linux)
+#[cfg(not(windows))]
+#[path = "video_thumb_helper/off.rs"]
 mod video_thumb_helper;
 mod look_proc;
 mod look_proc_helper;
