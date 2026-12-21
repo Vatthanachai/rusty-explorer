@@ -36,6 +36,15 @@ pub mod compat;
 #[path = "../../rf-win/src/complete.rs"]
 pub mod complete;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/convert.rs"]
+pub mod convert;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/convert_audio.rs"]
+pub mod convert_audio;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/convert_documents.rs"]
+pub mod convert_documents;
+#[cfg(target_os = "linux")]
 pub mod copy_os;
 #[cfg(target_os = "linux")]
 pub mod credentials;

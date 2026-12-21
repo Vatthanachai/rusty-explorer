@@ -42,6 +42,8 @@ psd = "0.3"
 encoding_rs = "0.8"
 # (the duplicate files' hashes: the version rf-win hashes them with)
 blake3 = "1"
+# (the converter's core: what turns into what, and the writing; rf-win's converter files are shared)
+rf-convert.workspace = true
 # (dates written the way the region writes them: the version rf-win and rf-core use)
 jiff.workspace = true
 # (app packages' and documents' XML, for the preview and the info pane: the version rf-win reads it with)

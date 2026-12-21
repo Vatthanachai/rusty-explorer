@@ -7,12 +7,16 @@
 
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::sync::Once;
 
 use anyhow::{Context, bail};
 use rf_convert::audio::{AudioFormat, AudioOptions, AudioReader, PcmSink, create_new_in, output_bits, plain_output, transcode};
+#[cfg(windows)]
 use windows::Win32::Media::MediaFoundation::*;
+#[cfg(windows)]
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
+#[cfg(windows)]
 use windows::core::{GUID, Interface, PCWSTR};
 
 /// What one output type of an encoder is: its sample rate, channels and bits a second.
@@ -40,9 +44,11 @@ pub fn pick_output(types: &[OutputType], want_rate: u32, want_channels: u16, wan
     with_channels.into_iter().filter(|&i| types[i].rate == rate).min_by_key(|&i| (types[i].bps.abs_diff(want_bps), types[i].bps))
 }
 
+#[cfg(windows)]
 static START: Once = Once::new();
 
 /// Media Foundation and COM (multithreaded, on this thread) for the encoders.
+#[cfg(windows)]
 fn startup() {
     START.call_once(|| unsafe {
         let _ = MFStartup(MF_VERSION, MFSTARTUP_FULL);
@@ -53,6 +59,7 @@ fn startup() {
     }
 }
 
+#[cfg(windows)]
 fn subtype(format: AudioFormat) -> GUID {
     match format {
         AudioFormat::Mp3 => MFAudioFormat_MP3,
@@ -61,6 +68,7 @@ fn subtype(format: AudioFormat) -> GUID {
 }
 
 /// The output types Windows' encoder of `format` has (sample rate, channels, bitrate), with the types themselves.
+#[cfg(windows)]
 fn encoder_types(format: AudioFormat) -> anyhow::Result<(Vec<OutputType>, Vec<IMFMediaType>)> {
     let sub = subtype(format);
     // (the encoders of the system, of any kind: hardware ones included)
@@ -83,6 +91,7 @@ fn encoder_types(format: AudioFormat) -> anyhow::Result<(Vec<OutputType>, Vec<IM
 }
 
 /// A file written by Windows' MP3 or AAC encoder, fed 16-bit samples.
+#[cfg(windows)]
 struct MfSink {
     writer: IMFSinkWriter,
     rate: u32,
@@ -90,6 +99,7 @@ struct MfSink {
     frames: u64,
 }
 
+#[cfg(windows)]
 impl MfSink {
     fn new(path: &Path, format: AudioFormat, target: &IMFMediaType, rate: u32, channels: u16) -> anyhow::Result<Self> {
         unsafe {
@@ -123,6 +133,7 @@ impl MfSink {
     }
 }
 
+#[cfg(windows)]
 impl PcmSink for MfSink {
     fn write(&mut self, interleaved: &[f32]) -> anyhow::Result<()> {
         if interleaved.is_empty() {
@@ -152,6 +163,40 @@ impl PcmSink for MfSink {
 
     fn finish(self: Box<Self>) -> anyhow::Result<()> {
         unsafe { self.writer.Finalize() }.map_err(|e| anyhow::anyhow!("the file could not be finished ({e})"))
+    }
+}
+
+// Linux has no MP3 or AAC encoder here yet (docs/linux-plan.th.md): WAV and FLAC are written as on Windows, and the lossy two say
+// so before a file is made (`encoder_types`). The encoder's type and sink are stand-ins that are never reached.
+#[cfg(not(windows))]
+type IMFMediaType = ();
+
+#[cfg(not(windows))]
+fn startup() {}
+
+#[cfg(not(windows))]
+fn encoder_types(format: AudioFormat) -> anyhow::Result<(Vec<OutputType>, Vec<IMFMediaType>)> {
+    bail!("Linux has no {} encoder yet", format.label())
+}
+
+#[cfg(not(windows))]
+struct MfSink;
+
+#[cfg(not(windows))]
+impl MfSink {
+    fn new(_path: &Path, _format: AudioFormat, _target: &IMFMediaType, _rate: u32, _channels: u16) -> anyhow::Result<Self> {
+        Ok(MfSink)
+    }
+}
+
+#[cfg(not(windows))]
+impl PcmSink for MfSink {
+    fn write(&mut self, _interleaved: &[f32]) -> anyhow::Result<()> {
+        bail!("Linux has no MP3 or AAC encoder yet")
+    }
+
+    fn finish(self: Box<Self>) -> anyhow::Result<()> {
+        bail!("Linux has no MP3 or AAC encoder yet")
     }
 }
 
