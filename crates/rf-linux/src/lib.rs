@@ -249,6 +249,8 @@ pub mod share;
 #[cfg(target_os = "linux")]
 pub mod shell;
 #[cfg(target_os = "linux")]
+pub mod shellfolder;
+#[cfg(target_os = "linux")]
 pub mod shortcut;
 #[cfg(target_os = "linux")]
 pub mod signature;
