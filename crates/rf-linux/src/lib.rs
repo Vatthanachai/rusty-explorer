@@ -68,6 +68,8 @@ pub mod fastdelete;
 #[cfg(target_os = "linux")]
 pub mod fastrecycle;
 #[cfg(target_os = "linux")]
+pub mod fileinfo;
+#[cfg(target_os = "linux")]
 pub mod fileops;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/foldersize.rs"]
