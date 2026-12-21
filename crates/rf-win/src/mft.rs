@@ -430,6 +430,7 @@ impl Table {
 
 /// Reads the whole MFT of a volume (`C:`, a drive letter with its colon) into a [`Table`]. Needs administrator rights (the volume is
 /// opened for reading); `cancel` stops it. The records are read in large sequential pieces, the way the disk is fastest.
+#[cfg(windows)]
 pub fn read_volume(volume: &str, cancel: &std::sync::atomic::AtomicBool) -> std::io::Result<Table> {
     use std::os::windows::fs::{FileExt, OpenOptionsExt};
     let file = std::fs::OpenOptions::new()
@@ -441,6 +442,8 @@ pub fn read_volume(volume: &str, cancel: &std::sync::atomic::AtomicBool) -> std:
 
 /// Before the most entries are made room for at once: what a volume's own numbers ask for beyond it is made room for as its records
 /// are read (8 million entries, more than a C: drive of 5.4 million records has).
+// (the reading below is Windows' only, through the elevated helper; on Linux only the tests read a volume made by hand)
+#[cfg(any(windows, test))]
 const ROOM_AT_ONCE: usize = 8 << 20;
 
 /// [`read_volume`] on any reader of the volume's bytes (`read(buf, offset)`, as `FileExt::seek_read`), so that a volume made by
@@ -452,6 +455,7 @@ const ROOM_AT_ONCE: usize = 8 << 20;
 /// extension record naming base 4 billion, made the helper ask for gigabytes it does not have and end (plan item 7 in
 /// docs/hardening-plan.th.md). Now an entry exists only for a record that was read from the disk, so the memory follows the bytes
 /// actually on it, as for a real volume of that size.
+#[cfg(any(windows, test))]
 pub(crate) fn read_table(
     read: &(dyn Fn(&mut [u8], u64) -> std::io::Result<usize> + Sync),
     cancel: &std::sync::atomic::AtomicBool,
@@ -567,11 +571,13 @@ pub(crate) fn read_table(
 }
 
 /// A buffer aligned to 4096 bytes (any sector size divides it).
+#[cfg(any(windows, test))]
 struct Aligned {
     mem: Vec<u8>,
     start: usize,
 }
 
+#[cfg(any(windows, test))]
 impl Aligned {
     fn new(len: usize) -> Aligned {
         let mem = vec![0u8; len + 4096];

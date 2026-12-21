@@ -92,10 +92,11 @@ fn below_normal() {
 #[cfg(not(windows))]
 fn below_normal() {}
 
-/// Linux: files give their own size on the disk ([`list`]), so the cluster is never needed; it is only said to be known.
+/// Linux: the file system's block, what a file's size on the disk is rounded up to. The folder sizes do not need it (files give
+/// their own size on the disk, [`list`]); the disk usage view does. `Some(1)` (the size as it is) when the system does not say.
 #[cfg(not(windows))]
-fn cluster_size(_dir: &Path) -> Option<u64> {
-    Some(1)
+pub(crate) fn cluster_size(dir: &Path) -> Option<u64> {
+    Some(rustix::fs::statvfs(dir).ok().map(|s| s.f_bsize).filter(|&b| b > 0 && b <= 1 << 20).unwrap_or(1))
 }
 
 /// Bytes per cluster of the volume holding `dir`.

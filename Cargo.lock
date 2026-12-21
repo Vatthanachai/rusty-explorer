@@ -6958,6 +6958,7 @@ name = "rf-linux"
 version = "1.2.5"
 dependencies = [
  "anyhow",
+ "blake3",
  "crc32fast",
  "crossbeam-channel",
  "dirs 6.0.0",
