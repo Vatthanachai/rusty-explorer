@@ -242,6 +242,9 @@ pub mod security;
 #[cfg(target_os = "linux")]
 pub mod sendto;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/settingscat.rs"]
+pub mod settingscat;
+#[cfg(target_os = "linux")]
 pub mod share;
 #[cfg(target_os = "linux")]
 pub mod shell;
