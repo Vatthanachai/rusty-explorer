@@ -23,6 +23,9 @@ pub mod cert;
 #[cfg(target_os = "linux")]
 pub mod clipboard;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/compat.rs"]
+pub mod compat;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/complete.rs"]
 pub mod complete;
 #[cfg(target_os = "linux")]
@@ -125,6 +128,8 @@ pub mod keys;
 #[path = "../../rf-win/src/known.rs"]
 pub mod known;
 #[cfg(target_os = "linux")]
+pub mod libraries;
+#[cfg(target_os = "linux")]
 pub mod listing;
 pub mod localized;
 #[cfg(target_os = "linux")]
@@ -172,6 +177,8 @@ pub mod recycle;
 #[cfg(target_os = "linux")]
 pub mod scrollbars;
 #[cfg(target_os = "linux")]
+pub mod security;
+#[cfg(target_os = "linux")]
 pub mod sendto;
 #[cfg(target_os = "linux")]
 pub mod shell;
@@ -186,6 +193,8 @@ pub mod sta;
 pub mod statepipe;
 #[cfg(target_os = "linux")]
 pub mod switcher;
+#[cfg(target_os = "linux")]
+pub mod syncroots;
 #[cfg(target_os = "linux")]
 pub mod sysparams;
 #[cfg(target_os = "linux")]
