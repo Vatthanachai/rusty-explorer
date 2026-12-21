@@ -15,6 +15,8 @@ pub mod app_icon;
 #[path = "../../rf-win/src/apppkg.rs"]
 pub mod apppkg;
 #[cfg(target_os = "linux")]
+pub mod apps;
+#[cfg(target_os = "linux")]
 pub mod bench;
 #[cfg(target_os = "linux")]
 pub mod cert;
@@ -53,6 +55,8 @@ pub mod drives;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/drop_rules.rs"]
 pub mod drop_rules;
+#[cfg(target_os = "linux")]
+pub mod editors;
 #[path = "../../rf-win/src/elf.rs"]
 pub mod elf;
 #[cfg(target_os = "linux")]
@@ -73,6 +77,8 @@ pub mod fastcopy;
 pub mod fastdelete;
 #[cfg(target_os = "linux")]
 pub mod fastrecycle;
+#[cfg(target_os = "linux")]
+pub mod fileactions;
 #[cfg(target_os = "linux")]
 pub mod fileinfo;
 #[cfg(target_os = "linux")]
