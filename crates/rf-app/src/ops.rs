@@ -1848,10 +1848,10 @@ pub(crate) fn make_shortcuts(paths: &[std::path::PathBuf], dir: &std::path::Path
     let mut made = Vec::new();
     for p in paths {
         let stem = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Shortcut").into());
-        let mut link = dir.join(format!("{stem}.lnk"));
+        let mut link = dir.join(rf_win::shortcut::file_name(&stem));
         let mut n = 2;
         while link.exists() {
-            link = dir.join(format!("{stem} ({n}).lnk"));
+            link = dir.join(rf_win::shortcut::file_name(&format!("{stem} ({n})")));
             n += 1;
         }
         match rf_win::shortcut::create(&link, p) {
