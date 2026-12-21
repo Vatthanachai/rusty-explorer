@@ -17,6 +17,11 @@ pub mod apppkg;
 #[cfg(target_os = "linux")]
 pub mod apps;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/appvolume.rs"]
+pub mod appvolume;
+#[cfg(target_os = "linux")]
+pub mod appvolume_sys;
+#[cfg(target_os = "linux")]
 pub mod bench;
 #[cfg(target_os = "linux")]
 pub mod cert;
