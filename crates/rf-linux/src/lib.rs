@@ -12,6 +12,8 @@ pub mod accent;
 #[cfg(target_os = "linux")]
 pub mod app_icon;
 #[cfg(target_os = "linux")]
+pub mod bench;
+#[cfg(target_os = "linux")]
 pub mod cert;
 #[cfg(target_os = "linux")]
 pub mod clipboard;

@@ -179,6 +179,7 @@ fn make_files(dir: &Path, n: usize, report: &dyn Fn(f32)) -> std::io::Result<()>
 }
 
 /// The "done" marker, hidden so it doesn't show in the listings.
+#[cfg(windows)]
 fn hide(p: &Path) -> std::io::Result<()> {
     std::fs::write(p, b"")?;
     use std::os::windows::ffi::OsStrExt;
@@ -190,6 +191,12 @@ fn hide(p: &Path) -> std::io::Result<()> {
         );
     }
     Ok(())
+}
+
+/// The "done" marker. Linux has no hidden attribute (only a leading dot), and the speed test is not shown there (settings_nav).
+#[cfg(not(windows))]
+fn hide(p: &Path) -> std::io::Result<()> {
+    std::fs::write(p, b"")
 }
 
 fn make_images(dir: &Path, n: usize, report: &dyn Fn(f32)) -> anyhow::Result<()> {
@@ -276,6 +283,7 @@ pub fn delete_test_files() -> std::io::Result<()> {
     if d.exists() { std::fs::remove_dir_all(d) } else { Ok(()) }
 }
 
+#[cfg(windows)]
 fn free_space(p: &Path) -> u64 {
     use std::os::windows::ffi::OsStrExt;
     let w: Vec<u16> = p.as_os_str().encode_wide().chain([0]).collect();
@@ -284,6 +292,12 @@ fn free_space(p: &Path) -> u64 {
         let _ = windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(windows::core::PCWSTR(w.as_ptr()), Some(&mut free), None, None);
     }
     free
+}
+
+/// Not asked on Linux, where the speed test is not shown (settings_nav): no room is assumed, so no copy test is made.
+#[cfg(not(windows))]
+fn free_space(_p: &Path) -> u64 {
+    0
 }
 
 // ------------------------------------------------------------------ running

@@ -166,7 +166,7 @@ pub static SUBS: [SubInfo; 45] = [
     s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", true),
     s(Sub::Developer, Cat::Advanced, L::Code, "Developer", "Editor, Git status", true),
     s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Diagnostics", "Log file, cache, scripts", true),
-    s(Sub::Speed, Cat::Advanced, L::Gauge, "Speed test", "Measuring rustyfiles' speed on this PC", true),
+    s(Sub::Speed, Cat::Advanced, L::Gauge, "Speed test", "Measuring rustyfiles' speed on this PC", cfg!(windows)),
     s(Sub::About, Cat::About, L::Info, "About", "Version, updates, licences", true),
 ];
 
