@@ -89,6 +89,8 @@ pub fn shell_copy_quiet(_sources: &[PathBuf], _dest_dir: &Path) -> anyhow::Resul
     Err(not_here())
 }
 
+// (kept with the results, as on Windows)
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub struct Machine {
     pub cpu: String,
     pub cores: u32,
