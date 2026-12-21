@@ -136,6 +136,9 @@ mod handover_os;
 #[cfg(target_os = "linux")]
 pub mod hotkey;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/indexer.rs"]
+pub mod indexer;
+#[cfg(target_os = "linux")]
 pub mod inproc_thumbs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/internet_shortcut.rs"]
@@ -167,6 +170,9 @@ pub mod menu_theme;
 #[path = "../../rf-win/src/mft.rs"]
 pub mod mft;
 pub mod mounts;
+#[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/nameindex.rs"]
+pub mod nameindex;
 #[cfg(target_os = "linux")]
 pub mod neighbours;
 #[cfg(target_os = "linux")]
@@ -269,6 +275,8 @@ pub mod tray;
 pub mod tree_watch;
 #[cfg(target_os = "linux")]
 pub mod ui_watch;
+#[cfg(target_os = "linux")]
+pub mod usn;
 pub mod vfiles;
 #[cfg(target_os = "linux")]
 pub mod volume;

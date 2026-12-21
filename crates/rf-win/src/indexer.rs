@@ -148,6 +148,7 @@ const IDLE_BEFORE_WALK: Duration = Duration::from_secs(60);
 const RESCAN_NETWORK: Duration = Duration::from_secs(30 * 60);
 
 /// Time since the last keyboard or mouse input in this session.
+#[cfg(windows)]
 fn idle_for() -> Duration {
     use windows::Win32::System::SystemInformation::GetTickCount;
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
@@ -156,6 +157,13 @@ fn idle_for() -> Duration {
         return Duration::MAX;
     }
     Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(li.dwTime) as u64)
+}
+
+/// Linux: the desktops have no common way for a program to ask how long the session has been idle (Wayland keeps it from them), so
+/// the walk does not wait for it.
+#[cfg(not(windows))]
+fn idle_for() -> Duration {
+    Duration::MAX
 }
 
 /// Waits until the PC has been idle for [`IDLE_BEFORE_WALK`]; false when cancelled meanwhile.
@@ -532,12 +540,32 @@ fn is_cloud_drive(root: &Path) -> bool {
 /// like an internal one, and the index keeps a handle on the root of every drive it follows (seen on this PC with a handle list:
 /// one on each indexed drive's root for as long as rustyfiles runs). A drive with an open handle cannot be ejected. A disk picked
 /// by its letter in Settings is still indexed, whatever it is.
+#[cfg(windows)]
 fn indexed_by_itself(d: &crate::drives::Drive) -> bool {
     d.kind == crate::drives::DriveKind::Fixed && !d.external && matches!(d.fs.to_ascii_uppercase().as_str(), "NTFS" | "REFS")
 }
 
+/// Linux: an internal disk with one of Linux's own file systems (a Windows partition mounted beside them too). A FUSE mount is a
+/// cloud folder or a share, and a squashfs one is a snap's packed program: neither is a disk.
+#[cfg(not(windows))]
+fn indexed_by_itself(d: &crate::drives::Drive) -> bool {
+    d.kind == crate::drives::DriveKind::Fixed && !d.external && is_disk_fs(&d.fs)
+}
+
+#[cfg(not(windows))]
+fn is_disk_fs(fs: &str) -> bool {
+    matches!(fs, "ext2" | "ext3" | "ext4" | "btrfs" | "xfs" | "f2fs" | "zfs" | "bcachefs" | "jfs" | "reiserfs" | "ntfs" | "ntfs3")
+}
+
+#[cfg(windows)]
 fn looks_like_cloud(d: &crate::drives::Drive) -> bool {
     d.kind == crate::drives::DriveKind::Fixed && !d.external && !d.fs.is_empty() && !matches!(d.fs.to_ascii_uppercase().as_str(), "NTFS" | "REFS")
+}
+
+/// Linux: a FUSE mount on an internal disk (rclone, Google Drive through GNOME, …): its names are read, no file is downloaded.
+#[cfg(not(windows))]
+fn looks_like_cloud(d: &crate::drives::Drive) -> bool {
+    d.kind == crate::drives::DriveKind::Fixed && !d.external && d.fs.starts_with("fuse")
 }
 
 pub fn running() -> bool {
@@ -589,6 +617,7 @@ fn follow_journal(slot: &Slot, cancel: &AtomicBool) {
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     fn plain_slot(root: &Path, dir: &Path) -> Arc<Slot> {
         Arc::new(Slot {
             root: root.to_path_buf(),
@@ -608,6 +637,7 @@ mod tests {
     }
 
     /// Issue 622: the watcher on a root without a change journal holds the root open; let go of for an eject, the handle is gone.
+    #[cfg(windows)]
     #[test]
     fn a_root_let_go_of_for_an_eject_is_no_longer_held_open() {
         let base = std::fs::canonicalize(std::env::temp_dir()).unwrap().join(format!("rf-indexer-release-{}", std::process::id()));
@@ -652,6 +682,7 @@ mod tests {
 
     /// Google Drive for desktop mounts as a fixed FAT32 volume: it is re-walked now and then. A disk (NTFS, ReFS), a USB stick or
     /// disk, and a share are not: a disk has its journal, and re-walking a USB disk would wake it for nothing.
+    #[cfg(windows)]
     #[test]
     fn only_an_internal_fixed_volume_without_ntfs_counts_as_a_cloud_drive() {
         use crate::drives::DriveKind::*;
@@ -664,6 +695,7 @@ mod tests {
         assert!(!looks_like_cloud(&drive(Fixed, "", false)));
     }
 
+    #[cfg(windows)]
     #[test]
     fn an_external_disk_is_not_indexed_unless_it_is_picked() {
         use crate::drives::DriveKind::*;
@@ -674,6 +706,22 @@ mod tests {
         assert!(!indexed_by_itself(&drive(Removable, "NTFS", false)));
         assert!(!indexed_by_itself(&drive(Fixed, "exFAT", false)));
         assert!(!indexed_by_itself(&drive(Network, "NTFS", false)));
+    }
+
+    /// Linux: Linux's own disks are indexed, a USB disk and a FUSE or snap mount are not; a FUSE mount is re-walked as a cloud drive.
+    #[cfg(not(windows))]
+    #[test]
+    fn linux_disks_are_indexed_and_fuse_mounts_count_as_cloud() {
+        use crate::drives::DriveKind::*;
+        assert!(indexed_by_itself(&drive(Fixed, "ext4", false)));
+        assert!(indexed_by_itself(&drive(Fixed, "btrfs", false)));
+        assert!(!indexed_by_itself(&drive(Fixed, "ext4", true)));
+        assert!(!indexed_by_itself(&drive(Fixed, "squashfs", false)));
+        assert!(!indexed_by_itself(&drive(Fixed, "fuse.rclone", false)));
+        assert!(!indexed_by_itself(&drive(Network, "nfs4", false)));
+        assert!(looks_like_cloud(&drive(Fixed, "fuse.rclone", false)));
+        assert!(!looks_like_cloud(&drive(Fixed, "ext4", false)));
+        assert!(!looks_like_cloud(&drive(Removable, "fuseblk", false)));
     }
 
     /// A start whose saved index can be caught up from the change journal must get through: it caught up, saved the index and went on

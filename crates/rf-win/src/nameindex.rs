@@ -35,7 +35,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use rf_core::attrs;
 
-use crate::search::{Matcher, for_each_raw};
+use crate::search::Matcher;
+#[cfg(windows)]
+use crate::search::for_each_raw;
 
 const NONE: u32 = u32::MAX;
 const DIR: u8 = 1;
@@ -308,6 +310,7 @@ struct Listing {
 /// Lists `dir`: every entry but `.` and `..`, with its file id (what the change journal knows a
 /// folder by). Read with `GetFileInformationByHandleEx` in 64 KB batches; where that isn't
 /// available (some network or FAT volumes), `FindFirstFileEx` without ids.
+#[cfg(windows)]
 fn list(dir: &Path) -> Listing {
     let mut out = Listing { names: Vec::new(), lens: Vec::new(), flags: Vec::new(), ids: Vec::new() };
     let mut push = |name: &[u16], attrs: u32, tag: u32, id: u64| {
@@ -326,6 +329,54 @@ fn list(dir: &Path) -> Listing {
             let end = n.iter().position(|&c| c == 0).unwrap_or(n.len());
             push(&n[..end], d.dwFileAttributes, d.dwReserved0, 0);
         });
+    }
+    out
+}
+
+/// Linux: `read_dir`, with each entry's inode as its id. A name starting with a dot is hidden, as the desktops show it; a symbolic
+/// link reads as a reparse point (listed, never entered); a name that is not UTF-8 is kept as near as it can be. A folder that is
+/// another file system mounted there (`/proc`, `/sys`, a second disk) is listed but not entered, as a walk on Windows stays on its
+/// volume: the walk of `/` would otherwise read the kernel's own folders and every other disk.
+#[cfg(not(windows))]
+fn list(dir: &Path) -> Listing {
+    use std::os::unix::fs::{DirEntryExt, MetadataExt};
+    let mut out = Listing { names: Vec::new(), lens: Vec::new(), flags: Vec::new(), ids: Vec::new() };
+    let Ok(here) = std::fs::metadata(dir) else { return out };
+    let Ok(rd) = std::fs::read_dir(dir) else { return out };
+    for e in rd.flatten() {
+        let Ok(ft) = e.file_type() else { continue };
+        let name = e.file_name();
+        let s = name.to_string_lossy();
+        let mut a = 0;
+        if ft.is_dir() {
+            a |= attrs::DIRECTORY;
+        }
+        if ft.is_symlink() {
+            a |= attrs::REPARSE_POINT;
+            // (a link to a folder is a folder that is not entered, as a junction on Windows)
+            if std::fs::metadata(e.path()).is_ok_and(|m| m.is_dir()) {
+                a |= attrs::DIRECTORY;
+            }
+        }
+        if s.starts_with('.') {
+            a |= attrs::HIDDEN;
+        }
+        let meta = if ft.is_dir() { e.metadata().ok() } else { None };
+        if meta.as_ref().is_some_and(|m| m.dev() != here.dev()) {
+            a |= attrs::REPARSE_POINT;
+        }
+        out.names.extend_from_slice(s.as_bytes());
+        out.lens.push(s.len().min(u16::MAX as usize) as u16);
+        out.flags.push(flags_of(a, 0));
+        // (a folder's id has its time of making in it, see `usn::folder_id`; a file's is its inode)
+        let id = if PLAIN_LISTING.load(Ordering::Relaxed) {
+            0
+        } else if let Some(m) = &meta {
+            crate::usn::folder_id(m)
+        } else {
+            e.ino()
+        };
+        out.ids.push(id);
     }
     out
 }
@@ -460,6 +511,7 @@ pub fn catch_up_locked(lock: &parking_lot::RwLock<Option<Index>>, cancel: &Atomi
 /// used before carries no tag (issue 885: without one, a cloud folder and a junction are
 /// indistinguishable and the walk could enter neither), and where this class is not supported
 /// (some network or FAT volumes) `list` falls back to `FindFirstFileEx`, which has the tag.
+#[cfg(windows)]
 fn list_with_ids(dir: &Path, push: &mut impl FnMut(&[u16], u32, u32, u64)) -> Option<()> {
     use windows::Win32::Foundation::{CloseHandle, GENERIC_READ};
     use windows::Win32::Storage::FileSystem::{
@@ -599,13 +651,22 @@ fn pool(spinning: bool) -> rayon::ThreadPool {
     rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
         .thread_name(|i| format!("rf-index-{i}"))
-        .start_handler(move |_| unsafe {
-            use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN, THREAD_PRIORITY_BELOW_NORMAL};
-            let _ = SetThreadPriority(GetCurrentThread(), if spinning { THREAD_MODE_BACKGROUND_BEGIN } else { THREAD_PRIORITY_BELOW_NORMAL });
-        })
+        .start_handler(move |_| lower_priority(spinning))
         .build()
         .expect("index thread pool")
 }
+
+#[cfg(windows)]
+fn lower_priority(spinning: bool) {
+    unsafe {
+        use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN, THREAD_PRIORITY_BELOW_NORMAL};
+        let _ = SetThreadPriority(GetCurrentThread(), if spinning { THREAD_MODE_BACKGROUND_BEGIN } else { THREAD_PRIORITY_BELOW_NORMAL });
+    }
+}
+
+/// (Linux's scheduler shares the cores fairly; the threads keep their priority.)
+#[cfg(not(windows))]
+fn lower_priority(_spinning: bool) {}
 
 /// Walks of disks with a seek penalty go one at a time: two spinning disks walked at once are twice the noise, and two volumes of one
 /// disk would make its head jump between them.
@@ -1523,8 +1584,13 @@ mod tests {
         std::fs::create_dir_all(target.join("ic")).unwrap();
         std::fs::write(target.join("ic").join("derin.txt"), b"x").unwrap();
         let link = root.join("Baglanti");
+        #[cfg(windows)]
         let out = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&target).output().unwrap();
+        #[cfg(windows)]
         assert!(out.status.success(), "mklink /J failed: {}", String::from_utf8_lossy(&out.stderr));
+        // (Linux: a symbolic link to a folder, its counterpart)
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(&target, &link).unwrap();
         let ix = Index::build(&root, &AtomicBool::new(false));
         // the junction itself is found by name, what is behind it is not
         assert_eq!(ix.search("Baglanti", None, false, 10).unwrap().len(), 1);
@@ -1839,11 +1905,18 @@ mod tests {
     #[test]
     fn hidden_entries_need_asking() {
         let root = tree("hidden");
+        // (hidden by its attribute on Windows, by a leading dot on Linux)
+        #[cfg(windows)]
         let secret = root.join("gizli");
+        #[cfg(not(windows))]
+        let secret = root.join(".gizli");
         std::fs::create_dir_all(&secret).unwrap();
         std::fs::write(secret.join("rapor gizli.txt"), b"x").unwrap();
+        #[cfg(windows)]
         use std::os::windows::ffi::OsStrExt;
+        #[cfg(windows)]
         let w: Vec<u16> = secret.as_os_str().encode_wide().chain([0]).collect();
+        #[cfg(windows)]
         unsafe {
             let _ = windows::Win32::Storage::FileSystem::SetFileAttributesW(windows::core::PCWSTR(w.as_ptr()), windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_HIDDEN);
         }
