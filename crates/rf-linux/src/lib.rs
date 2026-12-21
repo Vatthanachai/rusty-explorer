@@ -23,6 +23,8 @@ pub mod cert;
 #[cfg(target_os = "linux")]
 pub mod clipboard;
 #[cfg(target_os = "linux")]
+pub mod collate;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/compat.rs"]
 pub mod compat;
 #[cfg(target_os = "linux")]
@@ -34,6 +36,8 @@ pub mod copy_os;
 pub mod credentials;
 #[cfg(target_os = "linux")]
 pub mod ctxmenu;
+#[cfg(target_os = "linux")]
+pub mod datefmt;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/dc_thumb.rs"]
 pub mod dc_thumb;
@@ -88,6 +92,8 @@ pub mod fileactions;
 pub mod fileinfo;
 #[cfg(target_os = "linux")]
 pub mod fileops;
+#[cfg(target_os = "linux")]
+pub mod folder_procs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/foldersize.rs"]
 pub mod foldersize;
@@ -188,6 +194,8 @@ pub mod shortcut;
 pub mod signature;
 #[cfg(target_os = "linux")]
 pub mod single_instance;
+#[cfg(target_os = "linux")]
+pub mod sound;
 pub mod sta;
 #[cfg(target_os = "linux")]
 pub mod statepipe;
