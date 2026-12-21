@@ -93,6 +93,8 @@ pub mod fileinfo;
 #[cfg(target_os = "linux")]
 pub mod fileops;
 #[cfg(target_os = "linux")]
+pub mod folder_custom;
+#[cfg(target_os = "linux")]
 pub mod folder_procs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/foldersize.rs"]
