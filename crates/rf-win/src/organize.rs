@@ -13,8 +13,11 @@
 //!
 //! Blocking: call from a worker thread.
 
+#[cfg(windows)]
 use std::ffi::OsString;
+#[cfg(windows)]
 use std::os::windows::ffi::OsStringExt;
+#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,9 +26,12 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use rf_core::organize::safety::{ProtectedPaths, is_inside, is_partial_download, norm};
 use rf_core::organize::{Dest, FileFact, FileKind, Step, numbered_name};
 use rf_core::{Entry, attrs};
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceExW, GetDriveTypeW, GetVolumeNameForVolumeMountPointW, MoveFileExW};
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
+#[cfg(windows)]
 use crate::wide::{long_path, wide};
 
 /// Marks a user-facing text, an English key (the app translates it; a test there checks every one has its
@@ -193,6 +199,7 @@ impl Recycler for ShellRecycler {
     }
 }
 
+#[cfg(windows)]
 pub(crate) fn on_fixed_drive(path: &Path) -> bool {
     let s = path.to_string_lossy();
     let s = s.strip_prefix(r"\\?\").unwrap_or(&s);
@@ -203,6 +210,13 @@ pub(crate) fn on_fixed_drive(path: &Path) -> bool {
     let root = wide(format!("{}:\\", b[0] as char));
     // DRIVE_FIXED
     unsafe { GetDriveTypeW(PCWSTR(root.as_ptr())) == 3 }
+}
+
+/// Linux: the desktop's trash takes files on every disk, a USB one too (its `.Trash-<uid>` folder); a share may have none, so
+/// only it is refused, and its files stay where they are.
+#[cfg(not(windows))]
+pub(crate) fn on_fixed_drive(path: &Path) -> bool {
+    !crate::drives::is_network_path(path)
 }
 
 /// What a drive's Recycle Bin is set to take.
@@ -230,6 +244,7 @@ pub fn bin_accepts(s: BinSettings, size: u64) -> bool {
 }
 
 /// Reads the Recycle Bin settings of the drive `path` is on (read only: nothing is written).
+#[cfg(windows)]
 pub fn bin_settings(path: &Path) -> BinSettings {
     use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
     let mut out = BinSettings::default();
@@ -267,17 +282,32 @@ pub fn bin_settings(path: &Path) -> BinSettings {
     out
 }
 
+/// Linux: the desktop's trash has no size limit and cannot be turned off.
+#[cfg(not(windows))]
+pub fn bin_settings(_path: &Path) -> BinSettings {
+    BinSettings::default()
+}
+
 /// The path in the `\\?\` form: names with a trailing dot or space, and long paths, mean what
 /// they say there.
+#[cfg(windows)]
 fn verbatim(p: &Path) -> PathBuf {
     let mut w = long_path(p);
     w.pop(); // NUL
     PathBuf::from(OsString::from_wide(&w))
 }
 
+/// (Linux: a path means what it says as it is.)
+#[cfg(not(windows))]
+fn verbatim(p: &Path) -> PathBuf {
+    p.to_path_buf()
+}
+
+#[cfg(windows)]
 const ERROR_NOT_SAME_DEVICE: i32 = 17;
 
 /// `std::fs::rename` replaces an existing target; this fails instead (and moves across drives).
+#[cfg(windows)]
 pub fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
     let (a, b) = (long_path(from), long_path(to));
     // (no flags: MoveFileEx never replaces without MOVEFILE_REPLACE_EXISTING, and without
@@ -288,6 +318,15 @@ pub fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
             let code = e.code().0 & 0xFFFF;
             if code == ERROR_NOT_SAME_DEVICE { copy_then_remove(from, to) } else { Err(std::io::Error::from_raw_os_error(code)) }
         }
+    }
+}
+
+/// Linux: a rename that refuses a taken name (`renameat2` with `RENAME_NOREPLACE`), and the careful copy to another disk.
+#[cfg(not(windows))]
+pub fn move_no_replace(from: &Path, to: &Path) -> std::io::Result<()> {
+    match crate::copy_os::rename_no_replace(from, to) {
+        Err(e) if e.kind() == std::io::ErrorKind::CrossesDevices => copy_then_remove(from, to),
+        r => r,
     }
 }
 
@@ -353,6 +392,7 @@ fn entry_is_link(dir: &Path, e: &Entry) -> bool {
 
 /// Opens the file for reading while letting others only read: this fails when another program
 /// has it open for writing, i.e. while it is still being written.
+#[cfg(windows)]
 fn free_to_take(path: &Path, a: u32) -> bool {
     // an online-only cloud file: opening it would download it
     if a & (attrs::OFFLINE | attrs::RECALL_ON_OPEN | attrs::RECALL_ON_DATA_ACCESS) != 0 {
@@ -362,16 +402,35 @@ fn free_to_take(path: &Path, a: u32) -> bool {
     std::fs::OpenOptions::new().read(true).share_mode(1).open(verbatim(path)).is_ok()
 }
 
+/// Linux keeps no file from others: a file still being written cannot be told by opening it. A move does no harm to it there (the
+/// writer goes on writing the same file under its new name); a partial download is still told by its name, and an automatic run
+/// still waits for a file to settle.
+#[cfg(not(windows))]
+fn free_to_take(_path: &Path, _a: u32) -> bool {
+    true
+}
+
+/// Linux has no hidden attribute: a name with a leading dot is hidden, as the desktops show it.
+#[cfg(not(windows))]
+fn hidden_by_name(p: &Path) -> u32 {
+    if p.file_name().is_some_and(|n| n.as_encoded_bytes().starts_with(b".")) { attrs::HIDDEN } else { 0 }
+}
+
 fn time_ms(t: std::io::Result<std::time::SystemTime>) -> i64 {
     t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// The checks every step passes just before it runs (the plan may be minutes old).
 fn inspect(step: &Step, opts: &RunOptions) -> Result<(), Why> {
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
+    #[cfg(not(windows))]
+    use crate::os_ext::MetadataExt;
     let src = &step.source;
     let meta = std::fs::symlink_metadata(verbatim(src)).map_err(|_| Why::Gone)?;
     let a = meta.file_attributes();
+    #[cfg(not(windows))]
+    let a = a | hidden_by_name(src);
     if is_link_meta(&meta) {
         return Err(Why::Link);
     }
@@ -414,7 +473,10 @@ fn inspect(step: &Step, opts: &RunOptions) -> Result<(), Why> {
 /// The folders from the file's own up to (not including) the watched folder: any that is hidden,
 /// a system folder or a link makes the file off limits.
 fn bad_ancestor(src: &Path, root_norm: &str) -> Option<Why> {
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
+    #[cfg(not(windows))]
+    use crate::os_ext::MetadataExt;
     let mut cur = src.parent();
     while let Some(dir) = cur {
         let n = norm(dir);
@@ -427,6 +489,10 @@ fn bad_ancestor(src: &Path, root_norm: &str) -> Option<Why> {
                     return Some(Why::Link);
                 }
                 if m.file_attributes() & (attrs::HIDDEN | attrs::SYSTEM) != 0 {
+                    return Some(Why::Hidden);
+                }
+                #[cfg(not(windows))]
+                if hidden_by_name(dir) != 0 {
                     return Some(Why::Hidden);
                 }
             }
@@ -711,6 +777,8 @@ pub fn exists(p: &Path) -> bool {
 }
 
 #[cfg(test)]
+// (Windows' own: its paths, attributes, junctions and share modes)
+#[cfg(windows)]
 mod tests {
     use super::*;
     use rf_core::organize::{Action, Condition, Join, NameOp, PlanContext, Rule, plan};
@@ -1413,5 +1481,94 @@ mod tests {
         let rep = go(&p.steps, &RunOptions::manual(now()), &FakeBin::new(&d));
         assert_eq!(rep.record.moves.len(), 2);
         assert_eq!(names(&d.0), ["c.bin", "hedef"]);
+    }
+}
+
+/// Linux: a hidden name is one with a leading dot, a move never replaces, and links and dot folders are not entered.
+#[cfg(all(test, not(windows)))]
+mod linux_tests {
+    use super::*;
+
+    struct Dir(PathBuf);
+    impl Dir {
+        fn new(name: &str) -> Dir {
+            let d = std::env::temp_dir().join(format!("rf-organize-linux-{}-{name}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&d);
+            std::fs::create_dir_all(&d).unwrap();
+            Dir(d)
+        }
+        fn write(&self, rel: &str) -> PathBuf {
+            let p = self.0.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, rel).unwrap();
+            p
+        }
+    }
+    impl Drop for Dir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn classify(_ext: &str) -> FileKind {
+        FileKind::Other
+    }
+
+    struct NoBin;
+    impl Recycler for NoBin {
+        fn can_recycle(&self, _: &Path) -> bool {
+            false
+        }
+        fn recycle(&self, _: &[PathBuf]) -> anyhow::Result<Vec<(PathBuf, PathBuf)>> {
+            anyhow::bail!("not asked")
+        }
+    }
+
+    #[test]
+    fn dot_files_and_dot_folders_are_hidden_and_the_rest_moves() {
+        let d = Dir::new("hidden");
+        let files = [d.write(".gizli.txt"), d.write(".git/HEAD.txt"), d.write("film.mp4.crdownload"), d.write("iyi.txt")];
+        let step = |p: &PathBuf| Step {
+            source: p.clone(),
+            dest: Dest::Move(d.0.join("hedef").join(p.file_name().unwrap())),
+            rule_id: 1,
+            rule_name: "r".into(),
+            root: d.0.clone(),
+            subfolders: true,
+            size: 0,
+            modified_ms: 0,
+        };
+        let steps: Vec<Step> = files.iter().map(step).collect();
+        let now = time_ms(Ok(std::time::SystemTime::now()));
+        let rep = run(&steps, &RunOptions::manual(now), &NoBin, &|_, _, _| {}, &AtomicBool::new(false));
+        let why: Vec<(String, Why)> = rep.skipped.iter().map(|s| (s.path.file_name().unwrap().to_string_lossy().into_owned(), s.why)).collect();
+        assert_eq!(why, [(".gizli.txt".to_string(), Why::Hidden), ("HEAD.txt".to_string(), Why::Hidden), ("film.mp4.crdownload".to_string(), Why::Partial)]);
+        assert!(rep.failed.is_empty(), "{:?}", rep.failed);
+        assert!(d.0.join("hedef/iyi.txt").exists() && !files[3].exists());
+    }
+
+    #[test]
+    fn a_move_never_replaces() {
+        let d = Dir::new("move");
+        let (a, b) = (d.write("a.txt"), d.write("b.txt"));
+        assert_eq!(move_no_replace(&a, &b).unwrap_err().kind(), std::io::ErrorKind::AlreadyExists);
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "b.txt", "the file in the way is untouched");
+        move_no_replace(&a, &d.0.join("c.txt")).unwrap();
+        assert!(!a.exists() && d.0.join("c.txt").exists());
+    }
+
+    #[test]
+    fn a_scan_enters_neither_dot_folders_nor_links() {
+        let d = Dir::new("scan");
+        d.write("a.txt");
+        d.write("alt/b.txt");
+        d.write(".cache/c.txt");
+        let elsewhere = Dir::new("scan-elsewhere");
+        elsewhere.write("z.txt");
+        std::os::unix::fs::symlink(&elsewhere.0, d.0.join("link")).unwrap();
+        let mut names: Vec<String> = scan(&d.0, true, classify, &ProtectedPaths::default(), &|| false).iter().map(|f| f.name.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["a.txt", "b.txt"]);
+        assert!(on_fixed_drive(&d.0) && bin_accepts(bin_settings(&d.0), u64::MAX / 2));
     }
 }
