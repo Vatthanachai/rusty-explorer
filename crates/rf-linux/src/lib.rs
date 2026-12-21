@@ -66,6 +66,8 @@ pub mod dialogs;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/diskusage.rs"]
 pub mod diskusage;
+#[cfg(target_os = "linux")]
+pub mod dll_search;
 // (the modules marked so are only on Linux: their files call Windows or Linux, and this crate is built on Windows too, as a member of
 // the workspace, without the `windows` crate)
 #[cfg(target_os = "linux")]
