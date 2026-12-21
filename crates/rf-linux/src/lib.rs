@@ -63,6 +63,8 @@ pub mod elf;
 #[path = "../../rf-win/src/embedded_thumb.rs"]
 pub mod embedded_thumb;
 #[cfg(target_os = "linux")]
+pub mod encoding;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/engine_guard.rs"]
 pub mod engine_guard;
 #[cfg(target_os = "linux")]
