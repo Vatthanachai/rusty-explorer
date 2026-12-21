@@ -439,8 +439,8 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-The **Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers and an ad-hoc signed Mac app (Apple
-silicon and Intel, as a .dmg and a .zip) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
+The **Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers, an ad-hoc signed Mac app (Apple
+silicon and Intel, as a .dmg and a .zip) and the Linux app (x86_64 and aarch64, as an AppImage and a .tar.gz) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 <details>
