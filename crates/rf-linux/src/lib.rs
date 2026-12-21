@@ -45,6 +45,8 @@ pub mod convert_audio;
 #[path = "../../rf-win/src/convert_documents.rs"]
 pub mod convert_documents;
 #[cfg(target_os = "linux")]
+pub mod convert_video;
+#[cfg(target_os = "linux")]
 pub mod copy_os;
 #[cfg(target_os = "linux")]
 pub mod credentials;
