@@ -40,6 +40,8 @@ kamadak-exif = "0.6"
 psd = "0.3"
 # (the code pages of `.url` files from Windows: the version rf-win reads them with)
 encoding_rs = "0.8"
+# (dates written the way the region writes them: the version rf-win and rf-core use)
+jiff.workspace = true
 # (app packages' and documents' XML, for the preview and the info pane: the version rf-win reads it with)
 roxmltree = "0.20"
 # (a video's length, size and sound for the media details: the workspace's own container reader, which rf-app already builds)
