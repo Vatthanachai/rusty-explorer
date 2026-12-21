@@ -129,8 +129,18 @@ jobs:
   linux-app:
     # Step 4 of docs/linux-plan.th.md: the Linux app built and started on a screen with no GPU (Xvfb, with Mesa's software Vulkan,
     # lavapipe, doing the drawing), as the mac job does for the Mac app. An app that does not build, quits on the way up or never
-    # shows its window fails the job; the picture lets people with no Linux machine see it (the job's artifacts).
-    runs-on: ubuntu-latest
+    # shows its window fails the job; the picture lets people with no Linux machine see it (the job's artifacts). On ARM as well:
+    # the release builds the Linux app for aarch64 too (fork-release.yml), and nothing else would build it there before a tag.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: linux-app (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -175,7 +185,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: rustyfiles-linux-window
+          name: rustyfiles-linux-window-${{ matrix.arch }}
           path: |
             ${{ runner.temp }}/linux-window.png
             ${{ runner.temp }}/linux-app.log
