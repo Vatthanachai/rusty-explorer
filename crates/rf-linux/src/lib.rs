@@ -208,6 +208,9 @@ pub mod runfind;
 #[cfg(target_os = "linux")]
 pub mod scrollbars;
 #[cfg(target_os = "linux")]
+#[path = "../../rf-win/src/search.rs"]
+pub mod search;
+#[cfg(target_os = "linux")]
 pub mod security;
 #[cfg(target_os = "linux")]
 pub mod sendto;
@@ -262,6 +265,8 @@ pub mod vfiles;
 #[path = "../../rf-win/src/watch.rs"]
 pub mod watch;
 pub mod window;
+#[cfg(target_os = "linux")]
+pub mod wsearch;
 
 #[cfg(target_os = "linux")]
 pub use known::{KnownFolder, known_folders};

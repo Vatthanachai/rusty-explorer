@@ -5,21 +5,30 @@
 //! streamed in batches to the calling thread (which owns `on_batch` and `cancelled`).
 //! Blocking: call off the UI thread.
 
-use std::path::{Path, PathBuf};
+#[cfg(windows)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use crossbeam_channel::{RecvTimeoutError, Sender, unbounded};
 use rf_core::{Entry, attrs};
+// (rf-linux compiles this file too: there a folder is read through its own `listing`, and the threads keep their priority)
+#[cfg(windows)]
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_FILES, GetLastError};
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{
     FIND_FIRST_EX_LARGE_FETCH, FindClose, FindExInfoBasic, FindExSearchNameMatch, FindFirstFileExW, FindNextFileW,
     WIN32_FIND_DATAW,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
+#[cfg(windows)]
 use crate::listing::to_entry;
+#[cfg(windows)]
 use crate::wide::long_path;
 
 const BATCH: usize = 200;
@@ -138,6 +147,7 @@ fn glob_match(p: &[char], n: &[char]) -> bool {
 }
 
 /// Enumerates `dir`, calling `f` per raw find record (including "." and ".."). Err = Win32 error code.
+#[cfg(windows)]
 pub(crate) fn for_each_raw(dir: &Path, mut f: impl FnMut(&WIN32_FIND_DATAW)) -> Result<(), u32> {
     let mut pattern = long_path(dir);
     pattern.pop();
@@ -186,6 +196,7 @@ struct Shared<'a> {
     tx: &'a Sender<Vec<SearchHit>>,
 }
 
+#[cfg(windows)]
 fn walk<'s>(sc: &rayon::Scope<'s>, sh: &'s Shared<'s>, dir: PathBuf) {
     if sh.stop.load(Ordering::Relaxed) {
         return;
@@ -233,6 +244,74 @@ fn walk<'s>(sc: &rayon::Scope<'s>, sh: &'s Shared<'s>, dir: PathBuf) {
     }
 }
 
+/// [`walk`] over the folder as rf-linux's `listing` reads it (a link to a folder is marked a reparse point there too: listed, not
+/// entered).
+#[cfg(not(windows))]
+fn walk<'s>(sc: &rayon::Scope<'s>, sh: &'s Shared<'s>, dir: PathBuf) {
+    if sh.stop.load(Ordering::Relaxed) {
+        return;
+    }
+    let mut batch: Vec<SearchHit> = Vec::new();
+    let mut subdirs: Vec<PathBuf> = Vec::new();
+    let mut count = 0usize;
+    let stopped = || sh.stop.load(Ordering::Relaxed);
+    let r = crate::listing::list_dir(&dir, 512, &stopped, &mut |entries| {
+        for entry in entries {
+            if sh.stop.load(Ordering::Relaxed) {
+                return;
+            }
+            count += 1;
+            let a = entry.attrs;
+            if a & attrs::HIDDEN != 0 && !sh.include_hidden {
+                continue;
+            }
+            if entry.is_dir() && a & attrs::REPARSE_POINT == 0 {
+                subdirs.push(dir.join(&*entry.name));
+            }
+            if sh.matcher.is_match(&entry.name) {
+                if sh.reserved.fetch_add(1, Ordering::Relaxed) >= sh.max {
+                    sh.stop.store(true, Ordering::Relaxed);
+                    return;
+                }
+                let path = dir.join(&*entry.name);
+                batch.push(SearchHit { path, entry });
+                if batch.len() >= BATCH {
+                    let _ = sh.tx.send(std::mem::take(&mut batch));
+                }
+            }
+        }
+    });
+    sh.dirs.fetch_add(1, Ordering::Relaxed);
+    sh.entries.fetch_add(count, Ordering::Relaxed);
+    match r {
+        Ok(_) | Err(crate::listing::ListError::Cancelled) => {}
+        Err(e) => {
+            log::debug!("search: {} failed ({e})", dir.display());
+            sh.skipped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+    if !batch.is_empty() {
+        let _ = sh.tx.send(batch);
+    }
+    for sub in subdirs {
+        sc.spawn(move |sc| walk(sc, sh, sub));
+    }
+}
+
+/// The search threads' priority: below normal on Windows, so the interface's thread always wins.
+#[cfg(windows)]
+fn lower_priority() {
+    // Below-normal CPU priority (the UI thread always wins). Not background mode: that also drops the I/O priority to the floor,
+    // and the walk crawled at ~30 000 entries a second.
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+/// (Linux's scheduler shares the cores fairly; the threads keep their priority.)
+#[cfg(not(windows))]
+fn lower_priority() {}
+
 /// Searches `q.root` recursively. `on_batch` receives ~200 hits at a time on the calling thread;
 /// `cancelled` is polled there too (every few milliseconds). Hidden entries are skipped (and
 /// hidden directories not entered) unless `include_hidden`; reparse points (junctions, symlinks)
@@ -255,12 +334,7 @@ pub fn search(
     let pool = rayon::ThreadPoolBuilder::new()
         .num_threads(threads)
         .thread_name(|i| format!("rf-search-{i}"))
-        .start_handler(|_| unsafe {
-            // Below-normal CPU priority (the UI thread always wins). Not background mode: that
-            // also drops the I/O priority to the floor, and the walk crawled at ~30 000
-            // entries a second.
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        })
+        .start_handler(|_| lower_priority())
         .build()?;
 
     let shared = Shared {
@@ -325,6 +399,7 @@ pub fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     fn tree(tag: &str) -> PathBuf {
         let root = std::env::temp_dir().join(format!("rf-search-{tag}-{}", std::process::id()));
@@ -403,6 +478,22 @@ mod tests {
         search(&q, &|| false, &mut |b| sizes.push(b.len())).unwrap();
         assert_eq!(sizes.iter().sum::<usize>(), 450);
         assert!(sizes.iter().all(|&s| s <= BATCH) && sizes.len() >= 3);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// Linux: a dot file is hidden, and a link to a folder is found but not entered (a link to a parent would never end).
+    #[test]
+    #[cfg(unix)]
+    fn hidden_dot_files_and_links_to_folders() {
+        let root = tree("unix");
+        std::fs::write(root.join(".report-secret"), b"x").unwrap();
+        std::os::unix::fs::symlink(&root, root.join("a/loop")).unwrap();
+        assert_eq!(run(&root, "report", 100).0, vec!["Report.TXT", "deep_report.md", "report2.txt"]);
+        let q = SearchQuery { root: root.clone(), pattern: "report".into(), include_hidden: true, max_results: 100 };
+        let mut n = 0;
+        search(&q, &|| false, &mut |b| n += b.len()).unwrap();
+        assert_eq!(n, 4, "the dot file with include_hidden");
+        assert_eq!(run(&root, "loop", 100).0, vec!["loop"]);
         std::fs::remove_dir_all(&root).unwrap();
     }
 
