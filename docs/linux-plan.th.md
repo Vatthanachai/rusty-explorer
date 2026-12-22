@@ -8,7 +8,7 @@
 |---|---|---|
 | 1 | job Linux ใน CI สำหรับ crate ที่ใช้ร่วมกัน | เสร็จ (18 ธันวาคม 2026) |
 | 2 | ให้ `rf-app` compile บน Linux (`rf-linux` ในชื่อ `rf_win`) | เสร็จ (21 ธันวาคม 2026): `rf-app` ทั้ง library และโปรแกรมผ่าน `cargo check` บน Linux แล้ว และโปรแกรม link ได้ (สิ่งที่ทำแต่ละอย่างอยู่ในรายการ "ทำแล้ว" ด้านล่าง) |
-| 3 | `rf-linux` รุ่นแรกที่ใช้เป็น file manager ได้ | เกณฑ์ทุกข้อผ่านบน X11 ใน Xvfb (21 ธันวาคม 2026) รอลองบน Ubuntu GNOME จริง: เปิดโฟลเดอร์ แท็บ และย้อนกลับ คัดลอก ย้าย เปลี่ยนชื่อ เปิด zip และสร้าง zip ค้นหาชื่อไฟล์ เปิดไฟล์ (แอปเรียก `xdg-open` ด้วย path เต็ม ลองกับ `xdg-open` ตัวบันทึก ไม่ใช่โปรแกรมจริง) ไดรฟ์ใน sidebar และหน้า Home ลบเข้าถังขยะ (`.trashinfo` ตามสเปก freedesktop) และกู้คืนจาก Recycle Bin ของแอป ยังไม่ได้ลอง: Wayland, ให้ Files ของ GNOME กู้ไฟล์ที่แอปลบ, IME ภาษาไทย, HiDPI |
+| 3 | `rf-linux` รุ่นแรกที่ใช้เป็น file manager ได้ | เกณฑ์ทุกข้อผ่านบน X11 ใน Xvfb (21 ธันวาคม 2026) รอลองบน Ubuntu GNOME จริง: เปิดโฟลเดอร์ แท็บ และย้อนกลับ คัดลอก ย้าย เปลี่ยนชื่อ เปิด zip และสร้าง zip ค้นหาชื่อไฟล์ เปิดไฟล์ (แอปเรียก `xdg-open` ด้วย path เต็ม ลองกับ `xdg-open` ตัวบันทึก ไม่ใช่โปรแกรมจริง) ไดรฟ์ใน sidebar และหน้า Home ลบเข้าถังขยะ (`.trashinfo` ตามสเปก freedesktop) และกู้คืนจาก Recycle Bin ของแอป ลองซ้ำบน Ubuntu 24.04 ใน WSL (22 ธันวาคม 2026): บน Wayland ของ WSLg (Weston ไม่ใช่ GNOME) เปิดหน้าต่าง แท็บ เข้าโฟลเดอร์และย้อนกลับ คัดลอกและวาง (clipboard ของ Wayland) ย้าย เปลี่ยนชื่อ (รวมชื่อภาษาไทย) ค้นหาชื่อไฟล์ และเปิดไฟล์ผ่าน ส่วน zip ถังขยะ การกู้คืน และหน้า Home ลองบน X11 ใน Xvfb ผ่าน ไม่มี panic ตอนแสดงชื่อภาษาไทย log มี `ICU4X data error: No segmentation model for complex script: Thai` (ยังไม่ได้ดูว่ากระทบการตัดคำหรือไม่) ยังไม่ได้ลอง: GNOME จริง, ให้ Files ของ GNOME กู้ไฟล์ที่แอปลบ, IME ภาษาไทย, HiDPI |
 | 4 | เปิดแอปบน CI แล้วถ่ายภาพหน้าจอ | เสร็จ (21 ธันวาคม 2026): job `linux-app` ใน `ci.yml` build แอปแล้วเปิดใน Xvfb (Mesa lavapipe แทน GPU) บน x86_64 และ aarch64 รอหน้าต่างขึ้นภายใน 60 วินาที แล้วเก็บภาพหน้าจอกับ log เป็น artifact `rustyfiles-linux-window-<arch>` |
 | 5 | ไฟล์ Linux ใน workflow Release | ทำแล้ว (21 ธันวาคม 2026) รอออกรุ่นแรก: job `linux` ใน `fork-release.yml` ทำ AppImage และ `.tar.gz` สำหรับ x86_64 และ aarch64 พร้อม `.sha256` ลายเซ็น `.sig` และ attestation ใช้ appimagetool 1.9.1 กับ runtime ของ AppImage รุ่น 20251108 ที่ปักด้วย SHA-256 (เจ้าของอนุมัติ 21 ธันวาคม 2026) ไม่อัปเดตตัวเอง ลองขั้นทำไฟล์บน Ubuntu 24.04 x86_64 แล้ว AppImage และโปรแกรมใน `.tar.gz` เปิดหน้าต่างได้ใน Xvfb ยังไม่ได้ลอง aarch64 และ AppImage กับ FUSE จริง |
 | 6 | ความสามารถที่เหลือ | ยังไม่เริ่ม |
@@ -128,7 +128,7 @@ thumbnail cache ตามสเปก freedesktop, เครือข่าย (
 
 ## การทดสอบโดยไม่มีเครื่อง Linux
 
-- **WSL2 กับ WSLg** บน Windows 11 รันแอป GUI ของ Linux ผ่าน Wayland ได้ ใช้ลองด้วยตัวเอง
+- **WSL2 กับ WSLg** บน Windows 11 รันแอป GUI ของ Linux ผ่าน Wayland ได้ ใช้ลองด้วยตัวเอง ติดตั้ง Ubuntu 24.04 (`wsl --install Ubuntu-24.04`) แล้วลง library ชุดเดียวกับ job `linux-app` ใน `ci.yml` และ Rust ผ่าน rustup ให้ `CARGO_TARGET_DIR` อยู่ใน filesystem ของ WSL (ไม่ใช่ `/mnt/...`) เพื่อให้ build เร็ว Vulkan ของ WSLg ไม่มี GPU แอปจึงวาดด้วย llvmpipe ส่วน compositor เป็น Weston จึงแทนการลองบน GNOME จริงไม่ได้ และ WSL แสดงแค่ `/` ในไดรฟ์ ไม่แสดง `/mnt/c`
 - **runner ubuntu ของ GitHub** สำหรับ build เทสต์ และภาพหน้าจอ (คิวไม่แน่นแบบ runner Mac)
 
 ## ความเสี่ยง
