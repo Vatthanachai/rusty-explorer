@@ -54,7 +54,6 @@ fn programs() -> Option<(PathBuf, PathBuf)> {
 /// An open document: its path and what `pdfinfo` has told of it so far. The file itself is read again for every page.
 pub struct Pdf {
     path: PathBuf,
-    password: Option<String>,
     info: PathBuf,
     draw: PathBuf,
     count: u32,
@@ -89,12 +88,17 @@ impl std::fmt::Display for PdfError {
 impl std::error::Error for PdfError {}
 
 impl Pdf {
+    /// With a `password` it is refused as a locked one: Poppler's programs take it on their command line only, which every user of the
+    /// computer can read while they run. (rf-app asks for none so far.)
     pub fn open(path: &Path, password: Option<&str>) -> anyhow::Result<Pdf> {
+        if password.is_some() {
+            return Err(PdfError::Password.into());
+        }
         // (a name that begins with `-` would be an option)
         ensure!(path.is_absolute(), "not a full path");
         ensure!(std::fs::metadata(path).with_context(|| path.display().to_string())?.is_file(), "not a file");
         let (info, draw) = programs().context("PDFs need the programs pdfinfo and pdftoppm (Poppler)")?;
-        let mut pdf = Pdf { path: path.to_path_buf(), password: password.map(str::to_string), info, draw, count: 0, sizes: RefCell::default() };
+        let mut pdf = Pdf { path: path.to_path_buf(), info, draw, count: 0, sizes: RefCell::default() };
         let said = pdf.ask_sizes(0)?;
         if !said.ok {
             return Err(if String::from_utf8_lossy(&said.err).contains("Incorrect password") { PdfError::Password } else { PdfError::Unreadable }.into());
@@ -133,23 +137,16 @@ impl Pdf {
     fn draw_page(&self, index: u32, ask: (u32, u32), (w, h): (u32, u32)) -> anyhow::Result<Bgra> {
         let page = (index + 1).to_string();
         let mut args: Vec<OsString> = ["-q", "-singlefile", "-cropbox", "-f", &page, "-l", &page, "-scale-to-x", &ask.0.to_string(), "-scale-to-y", &ask.1.to_string()].map(OsString::from).into();
-        self.name_file(&mut args);
+        args.push(self.path.clone().into());
         let said = thumbnailers::ask(&self.draw, &args, &self.path, w as u64 * h as u64 * 3 + 64, PATIENCE)?;
         ensure!(said.ok, "pdftoppm drew no page");
         picture_in(&said.out, (w, h))
     }
 
-    fn name_file(&self, args: &mut Vec<OsString>) {
-        if let Some(p) = &self.password {
-            args.extend(["-upw".into(), p.into()]);
-        }
-        args.push(self.path.clone().into());
-    }
-
     /// `pdfinfo` about the pages from `from` (0-based) on.
     fn ask_sizes(&self, from: u32) -> anyhow::Result<Said> {
         let mut args: Vec<OsString> = vec!["-f".into(), (from + 1).to_string().into(), "-l".into(), from.saturating_add(SIZES).to_string().into()];
-        self.name_file(&mut args);
+        args.push(self.path.clone().into());
         thumbnailers::ask(&self.info, &args, &self.path, MAX_FACTS, PATIENCE)
     }
 
@@ -297,6 +294,12 @@ mod tests {
         assert!(pdf.render(0, 400).is_err());
         assert!(Pdf::open(&dir, None).is_err() && Pdf::open(Path::new("a.pdf"), None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_password_never_reaches_a_command_line() {
+        let e = Pdf::open(Path::new("/a.pdf"), Some("secret")).err().unwrap();
+        assert_eq!(e.downcast_ref::<PdfError>(), Some(&PdfError::Password));
     }
 
     #[test]
