@@ -150,6 +150,15 @@ pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Rele
     best
 }
 
+/// Whether a release's Setup.exe is for this system. On Linux the release's page is offered instead: its AppImage or archive replaces
+/// a file the user has put where they like.
+pub const INSTALLS: bool = cfg!(windows);
+
+/// The release as this system is told of it: without its Setup.exe where that is no use.
+fn offered(r: Release, installs: bool) -> Release {
+    if installs { r } else { Release { setup: None, checksum: None, signature: None, ..r } }
+}
+
 /// Asks GitHub and sets the state. Blocking: call it off the interface thread.
 pub fn check(betas: bool) {
     set(State::Checking);
@@ -168,7 +177,7 @@ pub fn check(betas: bool) {
             Err(e) => State::Failed(e.to_string()),
             Ok(text) if serde_json::from_str::<Vec<serde_json::Value>>(&text).is_err() => State::Failed("GitHub".to_string()),
             Ok(text) => match newest(&text, &current, betas, arch()) {
-                Some(r) => State::Available(r),
+                Some(r) => State::Available(offered(r, INSTALLS)),
                 None => State::UpToDate,
             },
         },
@@ -471,6 +480,17 @@ mod tests {
         assert_eq!(arm.setup.map(|s| s.1), Some(url("rusty-explorer-v1.1.7-win-arm64-Setup.exe")));
         assert_eq!(arm.checksum, None, "this release published no .sha256 for ARM64");
         assert!(!newest(&json, "1.1.6", false, "arm64").unwrap().verifiable(), "so it is not downloaded");
+    }
+
+    #[test]
+    fn the_setup_for_windows_is_offered_only_there() {
+        let name = "rusty-explorer-v1.1.7-win-x64-Setup.exe";
+        let json = list(vec![release("v1.1.7", false, false, &[name, &format!("{name}.sha256"), &format!("{name}.sha256.sig")])]);
+        let r = newest(&json, "1.1.6", false, "x64").unwrap();
+        assert!(offered(r.clone(), true).verifiable());
+        let linux = offered(r.clone(), false);
+        assert!(linux.setup.is_none() && !linux.verifiable());
+        assert_eq!((linux.version, linux.page), (r.version, r.page), "its page still is");
     }
 
     #[test]
