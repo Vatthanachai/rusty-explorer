@@ -410,6 +410,11 @@ pub(crate) struct WaylandClientState {
     loop_handle: LoopHandle<'static, ()>,
     cursor_style: Option<CursorStyle>,
     cursor_hidden_window: Option<WaylandWindowStatePtr>,
+    /// rf: the open popups that hold a grab, the topmost last. xdg-shell ends the connection of a client that opens a grabbing
+    /// popup on anything but the topmost one, or destroys them out of order.
+    grabbed_popups: Vec<ObjectId>,
+    /// rf: the button whose press only put popups away: its release is not told either.
+    swallowed_button: Option<MouseButton>,
     clipboard: Clipboard,
     data_offers: Vec<DataOffer<WlDataOffer>>,
     primary_data_offer: Option<DataOffer<ZwpPrimarySelectionOfferV1>>,
@@ -851,6 +856,7 @@ impl WaylandClientStatePtr {
         let client = self.get_client();
         let mut state = client.borrow_mut();
         let closed_window = state.windows.remove(surface_id).unwrap();
+        state.grabbed_popups.retain(|id| id != surface_id);
         if let Some(window) = state.mouse_focused_window.take()
             && !window.ptr_eq(&closed_window)
         {
@@ -870,6 +876,36 @@ impl WaylandClientStatePtr {
 }
 
 impl WaylandClientState {
+    /// rf: whether `window` is the one the pointer is in.
+    pub(crate) fn pointer_is_in(&self, window: &WaylandWindowStatePtr) -> bool {
+        self.mouse_focused_window
+            .as_ref()
+            .is_some_and(|focused| focused.ptr_eq(window))
+    }
+
+    /// rf: the grabbing popups, topmost first, that a press where the pointer is now is outside of: all above the one the pointer is
+    /// in (or in a child of), and every one when it is in none. The compositor puts them away only for a press in another program.
+    fn popups_left_by_press(&self) -> Vec<WaylandWindowStatePtr> {
+        if self.grabbed_popups.is_empty() {
+            return Vec::new();
+        }
+        let mut at = self.mouse_focused_window.clone();
+        let mut keep = 0;
+        while let Some(window) = at {
+            let id = window.surface().id();
+            if let Some(ix) = self.grabbed_popups.iter().position(|popup| *popup == id) {
+                keep = ix + 1;
+                break;
+            }
+            at = window.parent();
+        }
+        self.grabbed_popups[keep..]
+            .iter()
+            .rev()
+            .filter_map(|id| self.windows.get(id).cloned())
+            .collect()
+    }
+
     fn hide_cursor_until_mouse_moves(&mut self) {
         if self.cursor_hidden_window.is_some() {
             return;
@@ -1177,6 +1213,8 @@ impl WaylandConnection {
             enter_token: None,
             cursor_style: None,
             cursor_hidden_window: None,
+            grabbed_popups: Vec::new(),
+            swallowed_button: None,
             clipboard: Clipboard::new(conn.clone(), handle.clone()),
             data_offers: Vec::new(),
             primary_data_offer: None,
@@ -1455,7 +1493,12 @@ impl WaylandConnection {
                 // A popup grab must reference a press event or the compositor declines it and
                 // immediately dismisses the popup, so use the most recent press serial, or no
                 // grab before any press.
-                let popup_grab = options.grab.then(|| {
+                // rf: and only on the topmost grabbing popup, or the compositor ends the connection
+                let on_top = state
+                    .grabbed_popups
+                    .last()
+                    .is_none_or(|top| *top == parent.surface().id());
+                let popup_grab = (options.grab && on_top).then(|| {
                     let serial = state
                         .serial_tracker
                         .get(SerialKind::MousePress)
@@ -1479,6 +1522,7 @@ impl WaylandConnection {
 
         let appearance = state.common.borrow().appearance;
         let compositor_gpu = state.compositor_gpu.take();
+        let grabbed = popup_grab.is_some();
 
         let (window, surface_id) = WaylandWindow::new(
             handle,
@@ -1495,6 +1539,9 @@ impl WaylandConnection {
 
         if window.0.toplevel().is_some() {
             state.consume_startup_activation_token(&window.0.surface());
+        }
+        if grabbed {
+            state.grabbed_popups.push(surface_id.clone());
         }
         state.windows.insert(surface_id, window.0.clone());
 
@@ -2695,6 +2742,27 @@ impl Dispatch<wl_pointer::WlPointer, ()> for WaylandClientStatePtr {
                 }
                 let button = linux_button_to_gpui(button);
                 let Some(button) = button else { return };
+                // rf: a press in another window of ours puts the grabbing popups away, and does nothing else (as in GTK)
+                match button_state {
+                    wl_pointer::ButtonState::Pressed => {
+                        state.swallowed_button = None;
+                        let left = state.popups_left_by_press();
+                        if !left.is_empty() {
+                            state.swallowed_button = Some(button);
+                            drop(state);
+                            for popup in left {
+                                popup.close();
+                            }
+                            return;
+                        }
+                    }
+                    _ => {
+                        if state.swallowed_button == Some(button) {
+                            state.swallowed_button = None;
+                            return;
+                        }
+                    }
+                }
                 if state.mouse_focused_window.is_none() {
                     return;
                 }
