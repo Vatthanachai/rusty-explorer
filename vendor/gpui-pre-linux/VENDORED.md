@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with five changes
+# gpui-pre-linux 0.3.11, vendored with six changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -28,6 +28,9 @@ The fifth change: popups on Wayland (`src/linux/wayland/client.rs`, `window.rs`)
 popups that hold a grab and goes no further, as in GTK: the compositor closes them only for a press in another program. And a popup
 asks for a grab only on the topmost grabbing one, since anything else ends the connection. And a popup the pointer is not in says so,
 instead of giving a place in another window. A size asked for before the first configure is applied after it, not dropped.
+
+The sixth change: a window's place on X11 (`src/linux/x11/client.rs`, `window.rs`). The server tells it inside the window manager's
+frame; it is asked for the place on the screen, which the program's menus are placed by.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its

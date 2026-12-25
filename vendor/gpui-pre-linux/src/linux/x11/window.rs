@@ -1296,6 +1296,23 @@ impl X11WindowStatePtr {
         bounds.map(|b| b.scale(scale_factor))
     }
 
+    /// rf: `bounds` with the window's place on the screen, or as they are if the server does not tell it.
+    pub fn on_screen(&self, bounds: Bounds<i32>) -> Bounds<i32> {
+        let root = self.state.borrow().x_root_window;
+        let place = get_reply(
+            || "X11 TranslateCoordinates failed.",
+            self.xcb.translate_coordinates(self.x_window, root, 0, 0),
+        )
+        .log_err();
+        match place {
+            Some(place) => Bounds {
+                origin: gpui::point(place.dst_x.into(), place.dst_y.into()),
+                size: bounds.size,
+            },
+            None => bounds,
+        }
+    }
+
     pub fn set_bounds(&self, bounds: Bounds<i32>) -> anyhow::Result<()> {
         let (is_resize, content_size, scale_factor) = {
             let mut state = self.state.borrow_mut();
@@ -1304,13 +1321,8 @@ impl X11WindowStatePtr {
             let is_resize = bounds.size.width != state.bounds.size.width
                 || bounds.size.height != state.bounds.size.height;
 
-            // If it's a resize event (only width/height changed), we ignore `bounds.origin`
-            // because it contains wrong values.
-            if is_resize {
-                state.bounds.size = bounds.size;
-            } else {
-                state.bounds = bounds;
-            }
+            // rf: the origin is the place on the screen for a resize too (see `on_screen`)
+            state.bounds = bounds;
 
             let gpu_size = query_render_extent(&self.xcb, self.x_window)?;
             if let Some(renderer) = &mut state.renderer {

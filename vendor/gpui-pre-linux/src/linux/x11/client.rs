@@ -1127,6 +1127,14 @@ impl X11Client {
                     },
                 };
                 let window = self.get_window(event.window)?;
+                // rf: an event of the server's own (not one sent by the window manager) has the place inside the window manager's
+                // frame, not on the screen
+                let from_window_manager = event.response_type & 0x80 != 0;
+                let bounds = if from_window_manager {
+                    bounds
+                } else {
+                    window.on_screen(bounds)
+                };
                 window
                     .set_bounds(bounds)
                     .context("X11: Failed to set window bounds")
