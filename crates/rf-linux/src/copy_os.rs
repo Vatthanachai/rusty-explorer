@@ -110,11 +110,15 @@ pub fn part_name(dst: &Path, tag: &str) -> PathBuf {
 
 /// Moves `from` to `to`, replacing what is there only when asked.
 pub fn move_into_place(from: &Path, to: &Path, replace: bool) -> io::Result<()> {
-    if replace { std::fs::rename(from, to) } else { rename_no_replace(from, to) }
+    if replace { std::fs::rename(from, to).inspect(|()| crate::folder_custom::moved(from, to)) } else { rename_no_replace(from, to) }
 }
 
 /// A rename that fails when the new name is taken (a plain one replaces it without a word).
 pub fn rename_no_replace(from: &Path, to: &Path) -> io::Result<()> {
+    rename_only(from, to).inspect(|()| crate::folder_custom::moved(from, to))
+}
+
+fn rename_only(from: &Path, to: &Path) -> io::Result<()> {
     match rustix::fs::renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
         Ok(()) => Ok(()),
         // "a.txt" to "A.txt" on a drive that takes both for one name (a USB stick): what is in the way is the item itself
