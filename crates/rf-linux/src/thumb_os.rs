@@ -1,9 +1,10 @@
 //! What thumbnails need of Linux: where rf-win's `thumbs` asks the shell, this reads the file with our own decoders, and for a type
-//! they do not know (a video, a PDF, a document) takes the thumbnail the desktop has already made.
+//! they do not know (a video, a PDF, a document) takes the thumbnail the desktop has already made, or has the desktop's program for
+//! the type make one (`thumbnailers`).
 //!
 //! The desktop's thumbnails are files every Linux file manager shares (freedesktop.org's Thumbnail Managing Standard): PNGs named by
 //! the MD5 of the file's address in `~/.cache/thumbnails`, with the file's time written inside. They are only read here: ours are kept
-//! in our own cache (`thumb_disk`), and no thumbnailer program is started.
+//! in our own cache (`thumb_disk`).
 //!
 //! There are no icons here: a request for one is an error, and the app draws its own symbol for the type.
 
@@ -19,7 +20,7 @@ const BACKGROUND_NICE: i32 = 15;
 /// Nothing bigger than this is held in memory for one picture: the file itself (where it is read whole) or its pixels.
 const MAX_BYTES: u64 = 512 << 20;
 /// A thumbnail of the desktop's has 1024 px at most: a file much bigger than such a PNG can be is none.
-const MAX_CACHED: u64 = 16 << 20;
+pub(crate) const MAX_CACHED: u64 = 16 << 20;
 const MAX_CACHED_SIDE: u32 = 2048;
 
 /// The calling thread gives way to the user's work from now on. (Linux keeps the nice value per thread, and 0 means the caller.)
@@ -39,6 +40,13 @@ pub fn image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     }
     if let Some(b) = desktop_thumbnail(path, size) {
         return Ok(b);
+    }
+    // (a common picture our decoder refused is broken or too big: no program is asked for it)
+    if !crate::pane_picture::handles(path)
+        && !other_picture(path)
+        && let Some(img) = crate::thumbnailers::make(path, size).and_then(|png| decode_png(&png))
+    {
+        return Ok(crate::look::decode::bgra_within(img, size.max(1)));
     }
     anyhow::ensure!(other_picture(path) && std::fs::metadata(path)?.len() <= MAX_BYTES, "no picture of its own");
     crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| crate::look::decode::own_picture_thumbnail(path, size)))
@@ -152,7 +160,12 @@ fn read_cached(file: &Path, changed: i64) -> Option<image::RgbaImage> {
     if made_of != changed {
         return None;
     }
-    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(&bytes), image::ImageFormat::Png);
+    decode_png(&bytes)
+}
+
+/// A thumbnail another program wrote; `None` when it is broken or far bigger than one.
+fn decode_png(bytes: &[u8]) -> Option<image::RgbaImage> {
+    let mut reader = image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Png);
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(MAX_CACHED_SIDE);
     limits.max_image_height = Some(MAX_CACHED_SIDE);
