@@ -440,7 +440,7 @@ cd rusty-explorer
 | `macos/`, `crates/rf-mac` | Приложение для macOS (AppKit) и его мост к ядру на Rust |
 
 Интерфейс Windows построен на [GPUI](https://gpui.rs), фреймворке редактора Zed. Его слой для Windows — форк, который добавляет
-переключение GPU/CPU: [Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+переключение GPU/CPU: [Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

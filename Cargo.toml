@@ -227,4 +227,4 @@ velopack = { path = "vendor/velopack" }
 # GPUI's Linux layer with file lists on the clipboard, see vendor/gpui-pre-linux/VENDORED.md
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
 # our fork of GPUI's Windows layer (GPU/CPU hot-swap renderer), see its FORK.md
-gpui-pre-windows = { git = "https://github.com/Vatthanachai/gpui-pre-windows", rev = "2db16dabfd5cba5b61da3ee512605d5e7150f6c8" }
+gpui-pre-windows = { git = "https://github.com/Vatthanachai/rust-gpui-pre-windows", rev = "ebfdfb8301ba00dca0f0e01bc04046bf5f9cf108" }

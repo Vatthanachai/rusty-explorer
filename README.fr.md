@@ -376,7 +376,7 @@ Chaque raccourci se modifie dans Paramètres › Actions : cliquez sur une comma
 | `macos/`, `crates/rf-mac` | L'application macOS (AppKit) et son pont vers le cœur Rust |
 
 L'interface Windows est construite avec [GPUI](https://gpui.rs), le framework derrière l'éditeur Zed. Sa couche Windows est un fork qui ajoute le basculement GPU/CPU :
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

@@ -3382,7 +3382,7 @@ dependencies = [
 [[package]]
 name = "gpui-pre-windows"
 version = "0.3.11"
-source = "git+https://github.com/Vatthanachai/gpui-pre-windows?rev=2db16dabfd5cba5b61da3ee512605d5e7150f6c8#2db16dabfd5cba5b61da3ee512605d5e7150f6c8"
+source = "git+https://github.com/Vatthanachai/rust-gpui-pre-windows?rev=ebfdfb8301ba00dca0f0e01bc04046bf5f9cf108#ebfdfb8301ba00dca0f0e01bc04046bf5f9cf108"
 dependencies = [
  "accesskit",
  "accesskit_windows",

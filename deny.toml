@@ -26,5 +26,5 @@ allow-git = [
     # the video decoding crates, pinned to a commit in Cargo.toml
     "https://github.com/storytold/filmcraft",
     # our fork of the interface's Windows layer ([patch.crates-io] in Cargo.toml)
-    "https://github.com/Vatthanachai/gpui-pre-windows",
+    "https://github.com/Vatthanachai/rust-gpui-pre-windows",
 ]
