@@ -490,9 +490,10 @@ fn texts(q: &Question) -> (String, Vec<String>, Option<String>, &'static str, &'
 }
 
 /// Windows shows our toasts only for the installed app: its Start menu shortcut carries the AppUserModelID. A build from the source
-/// tree or the portable zip has none, and a toast would vanish without a word: those ask in the window.
+/// tree or the portable zip has none, and a toast would vanish without a word: those ask in the window. Linux's notifications come
+/// from any copy, and turn into the window by themselves when the desktop has no service for them.
 fn toasts_usable() -> bool {
-    dirs::data_dir().is_some_and(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\Rusty Explorer.lnk").exists())
+    cfg!(target_os = "linux") || dirs::data_dir().is_some_and(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\Rusty Explorer.lnk").exists())
 }
 
 fn toast_question(q: &Question, cx: &App) -> bool {
