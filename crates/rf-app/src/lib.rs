@@ -659,11 +659,16 @@ const AFTER_EXIT_ENV: &str = "RUSTY_EXPLORER_AFTER_EXIT";
 /// hand. Ctrl+Alt+Shift+R and the command palette.
 pub(crate) fn restart(cx: &mut App) {
     let Ok(me) = std::env::current_exe() else { return };
+    // (an AppImage's program is in a folder that goes with this process: the new one starts from the file)
+    #[cfg(not(windows))]
+    let me = rf_win::package::launch_path(&me);
     let pid = std::process::id().to_string();
     std::thread::spawn(move || {
         rf_win::single_instance::send_to(&look::ipc::app_name(), &look::ipc::Msg::Quit.encode());
         #[cfg(windows)]
         dock::control::stop_for_update();
+        #[cfg(not(windows))]
+        rf_win::package::keep_open_files_here();
         // (no folder: the new process opens the last session; its working directory is never the installation folder)
         let dir = std::env::temp_dir();
         if let Err(e) = std::process::Command::new(&me).env(AFTER_EXIT_ENV, &pid).current_dir(dir).spawn() {

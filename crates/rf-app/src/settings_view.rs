@@ -5950,7 +5950,7 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Idle => t!("New versions are looked for in this repository's GitHub releases.").to_string(),
         State::Checking => t!("Checking…").to_string(),
         State::UpToDate => t!("rustyfiles is up to date.").to_string(),
-        State::Available(r) if r.verifiable() || !crate::release_check::INSTALLS => format!("{} {}", t!("New version available:"), r.version),
+        State::Available(r) if r.verifiable() || !crate::release_check::installs() => format!("{} {}", t!("New version available:"), r.version),
         // (nothing to check it against: not downloaded, the page is offered)
         State::Available(r) => format!("{} {}. {}", t!("New version available:"), r.version, t!("This release publishes no signed SHA-256; the installer is not downloaded.")),
         State::Failed(e) => format!("{} {e}", t!("Could not check:")),
@@ -5995,7 +5995,7 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Verified { .. } => h_flex()
             .gap_2()
             .child(button("rel-show", p, t!("Show in folder"), |_, cx| crate::release_check::show_setup(cx)))
-            .child(button("rel-run", p, t!("Run the installer"), |_, cx| crate::release_check::run_setup(cx)))
+            .child(button("rel-run", p, if cfg!(windows) { t!("Run the installer") } else { t!("Restart with the new version") }, |_, cx| crate::release_check::run_setup(cx)))
             .into_any_element(),
         State::UpToDate | State::Failed(_) | State::DownloadFailed(_) => check(t!("Check again")),
         State::Idle => check(t!("Check for updates")),

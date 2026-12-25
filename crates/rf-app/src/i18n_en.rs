@@ -2902,6 +2902,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Kullanıcı adı ya da parola yanlış. Yeniden deneyin.", "The user name or the password is wrong. Try again."),
     ("Sunucu kim olduğunuzu soruyor. Windows etki alanı addan önce yazılır: ALAN\\ad.", "The server asks who you are. A Windows domain goes before the name: DOMAIN\\name."),
     ("Videoları dönüştürmek için ffmpeg programı gerekir", "Converting videos needs the ffmpeg program"),
+    ("Yeni sürümle yeniden başlat", "Restart with the new version"),
+    ("AppImage bulunduğu yerde değiştirilemiyor.", "The AppImage cannot be replaced where it is."),
     ("Kullanıcı adı", "User name"),
     ("Bağlantıyı kes", "Disconnect"),
     ("Kullanıcı adı boş olamaz", "The user name can't be empty"),
