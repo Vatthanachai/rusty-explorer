@@ -389,6 +389,8 @@ mod tests {
         assert!(!m.fallback());
     }
 
+    // (without Windows' glass the fill is opaque)
+    #[cfg(windows)]
     #[test]
     fn a_popup_without_glass_paints_a_plain_fill_and_over_glass_a_wash() {
         let near = |c: gpui_kit::Hsla, a: f32| (c.a - a).abs() < 1e-6;

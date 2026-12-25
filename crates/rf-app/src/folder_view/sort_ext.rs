@@ -90,17 +90,14 @@ pub(super) fn tag_table(store: &rf_core::tags::TagStore) -> HashMap<String, u32>
 /// (a seek and the folder's own tagged items), not a pass over every tagged file on the machine;
 /// this runs on the UI thread, before the work goes to a worker.
 pub(super) fn tag_table_in(store: &rf_core::tags::TagStore, folder: &Path) -> HashMap<String, u32> {
-    let mut prefix = folder.to_string_lossy().to_lowercase();
-    if !prefix.ends_with('\\') {
-        prefix.push('\\');
-    }
+    let prefix = rf_core::tags::below(folder);
     let order: HashMap<u32, u32> = store.defs.iter().enumerate().map(|(i, d)| (d.id, i as u32)).collect();
     store
         .items
         .range::<str, _>((std::ops::Bound::Included(prefix.as_str()), std::ops::Bound::Unbounded))
         .take_while(|(k, _)| k.starts_with(&prefix))
         // (deeper items belong to subfolders: no entry of this listing is one of them)
-        .filter(|(k, _)| !k[prefix.len()..].contains('\\'))
+        .filter(|(k, _)| !rf_core::tags::deeper(&prefix, &k[prefix.len()..]))
         .map(|(k, v)| (k.clone(), sortkeys::tag_rank(&v.tags, &|t| order.get(&t).copied())))
         .filter(|&(_, r)| r != NO_RANK)
         .collect()
@@ -407,7 +404,8 @@ mod tests {
         s.defs.push(TagDef { id: 7, name: "Mavi".into(), color: 1 });
         s.defs.push(TagDef { id: 3, name: "Kırmızı".into(), color: 2 });
         let mut add = |path: &str, tags: &[u32]| {
-            s.items.insert(path.to_lowercase(), Tagged { path: path.into(), tags: tags.to_vec() });
+            let path = crate::test_path::here(path);
+            s.items.insert(path.to_string_lossy().to_lowercase(), Tagged { path, tags: tags.to_vec() });
         };
         add(r"C:\Docs\Report.txt", &[3]);
         add(r"C:\Docs\both.txt", &[3, 7]);
@@ -415,13 +413,18 @@ mod tests {
         s
     }
 
+    /// The key of an example's path in the table.
+    fn key(path: &str) -> String {
+        crate::test_path::here(path).to_string_lossy().into_owned()
+    }
+
     #[test]
     fn the_tag_table_holds_the_lowest_position_of_each_tagged_path() {
         let t = tag_table(&store());
-        assert_eq!(t.get(r"c:\docs\report.txt"), Some(&1));
-        assert_eq!(t.get(r"c:\docs\both.txt"), Some(&0));
+        assert_eq!(t.get(&key(r"c:\docs\report.txt")), Some(&1));
+        assert_eq!(t.get(&key(r"c:\docs\both.txt")), Some(&0));
         // a tag the list does not know leaves the item out of the table (it counts as untagged)
-        assert!(!t.contains_key(r"c:\docs\gone.txt"));
+        assert!(!t.contains_key(&key(r"c:\docs\gone.txt")));
         assert_eq!(t.len(), 2);
     }
 
@@ -469,24 +472,25 @@ mod tests {
     fn the_table_of_a_plain_folder_holds_only_the_tagged_items_directly_in_it() {
         let mut s = store();
         let mut add = |path: &str| {
-            s.items.insert(path.to_lowercase(), Tagged { path: path.into(), tags: vec![3] });
+            let path = crate::test_path::here(path);
+            s.items.insert(path.to_string_lossy().to_lowercase(), Tagged { path, tags: vec![3] });
         };
         add(r"C:\Docs\Sub\deep.txt"); // a subfolder's item
         add(r"C:\DocsX\near.txt"); // a folder whose name starts the same
         add(r"D:\Docs\other.txt");
         add(r"C:\Doc\before.txt");
-        let t = tag_table_in(&s, Path::new(r"C:\Docs"));
+        let t = tag_table_in(&s, &crate::test_path::here(r"C:\Docs"));
         let mut keys: Vec<&String> = t.keys().collect();
         keys.sort();
         // report.txt and both.txt (gone.txt has a tag the list does not know)
-        assert_eq!(keys, vec![r"c:\docs\both.txt", r"c:\docs\report.txt"]);
-        assert_eq!(t[r"c:\docs\both.txt"], 0);
+        assert_eq!(keys, vec![&key(r"c:\docs\both.txt"), &key(r"c:\docs\report.txt")]);
+        assert_eq!(t[&key(r"c:\docs\both.txt")], 0);
         // a trailing separator and a drive root work the same
-        assert_eq!(tag_table_in(&s, Path::new(r"C:\Docs\")), t);
-        assert_eq!(tag_table_in(&s, Path::new(r"C:\")).len(), 0);
+        assert_eq!(tag_table_in(&s, &crate::test_path::here(r"C:\Docs\")), t);
+        assert_eq!(tag_table_in(&s, &crate::test_path::here(r"C:\")).len(), 0);
         let mut root = store();
-        root.items.insert(r"c:\top.txt".into(), Tagged { path: r"C:\top.txt".into(), tags: vec![7] });
-        assert_eq!(tag_table_in(&root, Path::new(r"C:\")).keys().collect::<Vec<_>>(), vec![r"c:\top.txt"]);
+        root.items.insert(key(r"c:\top.txt"), Tagged { path: crate::test_path::here(r"C:\top.txt"), tags: vec![7] });
+        assert_eq!(tag_table_in(&root, &crate::test_path::here(r"C:\")).keys().collect::<Vec<_>>(), vec![&key(r"c:\top.txt")]);
         // the plain folder's table and the whole table agree on every item in the folder
         for (k, v) in &t {
             assert_eq!(tag_table(&s)[k], *v);
@@ -497,10 +501,10 @@ mod tests {
     fn tag_ranks_are_found_by_the_lower_cased_path_of_each_entry() {
         let t = tag_table(&store());
         let es = vec![file("REPORT.txt"), file("other.txt"), file("both.txt"), file("gone.txt")];
-        let r = make_ranks(SortKey::Tag, &es, &Folders::Same(PathBuf::from(r"C:\Docs")), &t);
+        let r = make_ranks(SortKey::Tag, &es, &Folders::Same(crate::test_path::here(r"C:\Docs")), &t);
         assert_eq!(r, vec![1, NO_RANK, 0, NO_RANK]);
         // search hits: each entry has its own folder
-        let each = Folders::Each(vec![Path::new(r"C:\Docs").into(), Path::new(r"D:\Elsewhere").into(), Path::new(r"C:\Docs").into(), Path::new(r"C:\Docs").into()]);
+        let each = Folders::Each(vec![crate::test_path::here(r"C:\Docs").into(), crate::test_path::here(r"D:\Elsewhere").into(), crate::test_path::here(r"C:\Docs").into(), crate::test_path::here(r"C:\Docs").into()]);
         assert_eq!(make_ranks(SortKey::Tag, &es, &each, &t), vec![1, NO_RANK, 0, NO_RANK]);
     }
 
@@ -545,7 +549,7 @@ mod tests {
     fn a_sort_by_tag_made_from_the_table_puts_the_users_first_tag_first() {
         let t = tag_table(&store());
         let es = vec![file("zeta.txt"), file("report.txt"), file("both.txt"), file("alpha.txt")];
-        let ranks = make_ranks(SortKey::Tag, &es, &Folders::Same(PathBuf::from(r"C:\Docs")), &t);
+        let ranks = make_ranks(SortKey::Tag, &es, &Folders::Same(crate::test_path::here(r"C:\Docs")), &t);
         let mut idx: Vec<u32> = (0..4).collect();
         SortSpec { key: SortKey::Tag, ..SortSpec::default() }.sort_indices_ranked(&es, &ranks, &mut idx);
         // both (blue), report (red), then the untagged by name

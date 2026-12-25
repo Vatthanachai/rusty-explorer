@@ -2497,6 +2497,8 @@ mod tests {
         assert!(is_pe(Path::new(r"C:\a\b.EXE")) && is_pe(Path::new("x.dll")) && !is_pe(Path::new("x.txt")));
         assert!(signable(Path::new("kur.msi")) && signable(Path::new("a.ps1")) && !signable(Path::new("a.png")));
         assert!(is_root(Path::new("/")) && !is_root(Path::new("/home")) && !is_root(Path::new("")));
+        // (a drive's root)
+        #[cfg(windows)]
         assert!(is_root(Path::new(r"C:\")) && !is_root(Path::new(r"C:\Windows")));
     }
 

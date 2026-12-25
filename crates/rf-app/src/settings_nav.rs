@@ -344,9 +344,10 @@ mod tests {
             assert_eq!(cat_of(i.sub), i.cat);
             assert_eq!(place_from_arg(&format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub))), Place::sub(i.sub), "{:?}", i.sub);
         }
-        // every category has at least one sub-page that is ready (else it would be an empty entry in the list)
+        // every category has at least one sub-page that is ready (else it would be an empty entry in the list; the Dock and the
+        // shell are Windows' own, and the list leaves an empty category out)
         for (cat, _, _) in CATS {
-            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu), "{cat:?} has nothing ready");
+            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu) || (cfg!(not(windows)) && cat == Cat::Shell), "{cat:?} has nothing ready");
         }
     }
 

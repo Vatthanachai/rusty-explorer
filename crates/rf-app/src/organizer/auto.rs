@@ -323,11 +323,11 @@ mod tests {
         Rule {
             id,
             name: format!("r{id}"),
-            folder: PathBuf::from(folder),
+            folder: crate::test_path::here(folder),
             subfolders: sub,
             auto,
             conditions: vec![Condition::Extension { list: vec!["jpg".into()] }],
-            action: Action::MoveTo { folder: PathBuf::from(r"D:\Resimler") },
+            action: Action::MoveTo { folder: crate::test_path::here(r"D:\Resimler") },
             ..Rule::default()
         }
     }
@@ -341,7 +341,7 @@ mod tests {
     }
 
     fn prot() -> ProtectedPaths {
-        ProtectedPaths { user_profile: Some(PathBuf::from(r"C:\Users\Ali")), windows: Some(PathBuf::from(r"C:\Windows")), ..ProtectedPaths::default() }
+        ProtectedPaths { user_profile: Some(crate::test_path::here(r"C:\Users\Ali")), windows: Some(crate::test_path::here(r"C:\Windows")), ..ProtectedPaths::default() }
     }
 
     #[test]
@@ -357,6 +357,8 @@ mod tests {
         assert!(wanted(&file(true, vec![off]), &prot(), &yes).is_empty(), "a switched-off rule does not watch");
     }
 
+    // (a drive's root and Windows' folder)
+    #[cfg(windows)]
     #[test]
     fn rules_that_cannot_work_do_not_watch() {
         let yes = |_: &std::path::Path| true;
@@ -389,7 +391,7 @@ mod tests {
         );
         let w = wanted(&f, &prot(), &yes);
         assert_eq!(w.len(), 2);
-        assert_eq!(w.iter().map(|w| (w.key.as_str(), w.tree)).collect::<Vec<_>>(), [(r"c:\users\ali\downloads", true), (r"d:\gelen", false)]);
+        assert_eq!(w.iter().map(|w| (w.key.as_str(), w.tree)).collect::<Vec<_>>(), [(super::norm(&f.rules[0].folder).as_str(), true), (super::norm(&f.rules[2].folder).as_str(), false)]);
     }
 
     #[test]

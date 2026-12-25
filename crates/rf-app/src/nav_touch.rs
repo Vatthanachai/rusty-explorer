@@ -156,12 +156,12 @@ mod tests {
 
     #[test]
     fn a_path_into_an_archive_still_splits() {
-        let disk = SlowDisk::new(0).with_file(r"C:\data\x.zip");
-        let got = archive_split(&disk, Path::new(r"C:\data\x.zip\in\a.txt"));
-        assert_eq!(got, Some((PathBuf::from(r"C:\data\x.zip"), PathBuf::from(r"in\a.txt"))));
+        let disk = SlowDisk::new(0).with_file(&crate::test_path::here(r"C:\data\x.zip").to_string_lossy());
+        let got = archive_split(&disk, &crate::test_path::here(r"C:\data\x.zip\in\a.txt"));
+        assert_eq!(got, Some((crate::test_path::here(r"C:\data\x.zip"), crate::test_path::here(r"in\a.txt"))));
         // the archive itself splits as its own root
-        let got = archive_split(&disk, Path::new(r"C:\data\x.zip"));
-        assert_eq!(got, Some((PathBuf::from(r"C:\data\x.zip"), PathBuf::new())));
+        let got = archive_split(&disk, &crate::test_path::here(r"C:\data\x.zip"));
+        assert_eq!(got, Some((crate::test_path::here(r"C:\data\x.zip"), PathBuf::new())));
     }
 
     #[test]
@@ -176,12 +176,12 @@ mod tests {
     #[test]
     fn the_names_alone_tell_what_may_hold_an_archive() {
         assert!(!may_hold_archive(Path::new(r"\\wsl.localhost\Ubuntu\home\me")));
-        assert!(!may_hold_archive(Path::new(r"C:\")));
-        assert!(may_hold_archive(Path::new(r"C:\data\x.zip")));
-        assert!(may_hold_archive(Path::new(r"\\wsl.localhost\Ubuntu\home\me\x.tar.gz\inner")));
+        assert!(!may_hold_archive(&crate::test_path::here(r"C:\")));
+        assert!(may_hold_archive(&crate::test_path::here(r"C:\data\x.zip")));
+        assert!(may_hold_archive(&crate::test_path::here(r"\\wsl.localhost\Ubuntu\home\me\x.tar.gz\inner")));
         // a split set, by its name or (a bare `.001`) as a maybe
-        assert!(may_hold_archive(Path::new(r"C:\data\x.7z.001")));
-        assert!(may_hold_archive(Path::new(r"C:\data\backup.001\sub")));
+        assert!(may_hold_archive(&crate::test_path::here(r"C:\data\x.7z.001")));
+        assert!(may_hold_archive(&crate::test_path::here(r"C:\data\backup.001\sub")));
     }
 
     /// The answers did not change with the order of the questions: the same table through a copy of the first version.
@@ -235,6 +235,8 @@ mod tests {
     /// A file called `x.001` that is locked against being opened: the first bytes of it cannot be read. What the UI thread asks
     /// (name only) must not depend on that: it did, while `may_hold_archive` and the tab icon went through `is_browsable`, which
     /// opens a `.001` file to see what it is. Reading the file on a WSL path is the first touch of it.
+    // (only Windows can hold a file so that nobody else opens it; the checks are the same code on both systems)
+    #[cfg(windows)]
     #[test]
     fn a_split_volume_name_is_never_opened_by_the_name_checks() {
         use std::os::windows::fs::OpenOptionsExt;
@@ -261,6 +263,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    // (drives and shares)
+    #[cfg(windows)]
     #[test]
     fn the_folders_a_breadcrumb_asks_for() {
         let got = label_paths(Path::new(r"C:\Users\demo"));

@@ -786,6 +786,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 
+    // (the lock is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn the_held_installer_cannot_be_changed_or_deleted_until_it_is_let_go() {
         let p = std::env::temp_dir().join(format!("rf-release-held-{}.exe", std::process::id()));
