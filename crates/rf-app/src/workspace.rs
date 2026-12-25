@@ -1208,7 +1208,7 @@ impl Workspace {
                 this.enter_address_text(text, from_completion, window, cx);
             }
             // (not while the box's own right-click menu has the keyboard: text_menu.rs)
-            InputEvent::Blur if !crate::fluent_menu::is_open(cx) => {
+            InputEvent::Blur if !crate::text_menu::keeps_box(window, cx) => {
                 this.finish_address_edit();
                 cx.notify();
             }
@@ -1262,7 +1262,7 @@ impl Workspace {
             }
             // clicking elsewhere: the Omnibar shows the path again (the query stays as a chip)
             if let InputEvent::Blur = ev {
-                if this.search_mode && !crate::fluent_menu::is_open(cx) {
+                if this.search_mode && !crate::text_menu::keeps_box(window, cx) {
                     this.search_mode = false;
                     cx.notify();
                 }
@@ -1333,6 +1333,8 @@ impl Workspace {
             if !window.is_window_active() {
                 // Key-up may be delivered to a different application after switching away.
                 this.parent_backspace.reset();
+            } else if cfg!(target_os = "linux") {
+                cx.on_next_frame(window, |this, window, cx| this.end_left_boxes(window, cx));
             }
             // (a drag picture left on the screen after a drag goes when rustyfiles comes to the front: issue 80)
             if window.is_window_active() {
@@ -3092,6 +3094,27 @@ impl Workspace {
         self.editing_address = false;
         self.address_edit_loc = None;
         self.clear_suggestions();
+    }
+
+    /// Linux keeps a text box open while another window has the keyboard (text_menu.rs `window_left`). Coming back with a click
+    /// somewhere else moves the focus before the box is seen with the keyboard again, and then it gets no `Blur`: it ends here.
+    fn end_left_boxes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::fluent_menu::is_open(cx) || !window.is_window_active() {
+            return;
+        }
+        let away = |input: &Entity<InputState>, cx: &App| !input.read(cx).focus_handle(cx).is_focused(window);
+        if self.editing_address && away(&self.address, cx) {
+            self.finish_address_edit();
+            cx.notify();
+        }
+        if self.search_mode && away(&self.search, cx) {
+            self.search_mode = false;
+            cx.notify();
+        }
+        let typed = self.bookmark_rename.as_ref().filter(|(_, input, _)| away(input, cx)).map(|(_, input, _)| input.read(cx).value().to_string());
+        if let Some(typed) = typed {
+            self.finish_bookmark_rename(typed, cx);
+        }
     }
 
     fn nav_history(&mut self, window: &mut Window, cx: &mut Context<Self>, f: impl FnOnce(&mut FolderView, &mut Context<FolderView>)) {

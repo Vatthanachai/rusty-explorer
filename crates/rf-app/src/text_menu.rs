@@ -19,6 +19,24 @@ pub fn input(state: &Entity<InputState>) -> Input {
     })
 }
 
+/// Whether a box that lost the keyboard is still being edited, so its `Blur` must not end the edit: its own right-click menu has
+/// the keyboard, or [`window_left`].
+pub(crate) fn keeps_box(window: &Window, cx: &App) -> bool {
+    crate::fluent_menu::is_open(cx) || window_left(window)
+}
+
+/// Whether it was the whole window that lost the keyboard, not the box alone. Only Linux keeps the edit then: GNOME's popup for
+/// switching the keyboard layout (Super+Space) takes the keyboard for a moment, and a name begun in one language was saved half
+/// typed. The window gives the box the keyboard back when it is active again. On Windows leaving the window ends the edit, as in
+/// Explorer.
+pub(crate) fn window_left(window: &Window) -> bool {
+    kept_when_left(cfg!(target_os = "linux"), window.is_window_active())
+}
+
+fn kept_when_left(linux: bool, active: bool) -> bool {
+    linux && !active
+}
+
 /// What the menu offers for a box: whether it can be changed, and whether it has a selection that may be copied.
 fn offers(editable: bool, masked: bool, selected: bool) -> (bool, bool, bool) {
     let copy = selected && !masked;
@@ -56,7 +74,14 @@ pub(crate) fn show_at(state: &Entity<InputState>, at: Point<Pixels>, window: &mu
 
 #[cfg(test)]
 mod tests {
-    use super::offers;
+    use super::{kept_when_left, offers};
+
+    #[test]
+    fn only_linux_keeps_an_edit_when_the_window_loses_the_keyboard() {
+        assert!(kept_when_left(true, false), "the layout popup of GNOME has the keyboard");
+        assert!(!kept_when_left(true, true), "a click elsewhere in the window ends the edit");
+        assert!(!kept_when_left(false, false), "Windows: as Explorer does");
+    }
 
     #[test]
     fn a_selection_is_cut_and_copied_where_the_box_allows_it() {
