@@ -554,8 +554,8 @@ Explorer and changes nothing of Windows on disk.
 ## Status
 
 This fork builds Windows x64 and ARM64 installers and, from 1.2.5, the Mac app (Apple silicon and Intel). Linux support is in
-progress: the app is an early version (x86_64 and aarch64), tried on Ubuntu 24.04 with GNOME on Wayland and X11 but not on other
-desktops, and the next release is set to carry it as an AppImage and a .tar.gz. The plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
+progress: the app is an early version (x86_64 and aarch64), tried on Ubuntu 24.04 with GNOME (Wayland and X11) and
+KDE Plasma (Wayland), and the next release is set to carry it as an AppImage and a .tar.gz. The plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
 
 ## Where the upstream project is listed
 
