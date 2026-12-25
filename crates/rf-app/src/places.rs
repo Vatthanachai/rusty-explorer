@@ -301,7 +301,21 @@ fn arrivals() -> Vec<Recent> {
         .collect()
 }
 
+/// The desktop's recent files on Linux (`rf_linux::recent_files`), those still there, newest first.
+#[cfg(not(windows))]
+fn windows_recent(limit: usize) -> Vec<Recent> {
+    rf_win::recent_files::list(limit * 3)
+        .into_iter()
+        .filter_map(|(used_ms, target)| {
+            let meta = std::fs::metadata(&target).ok()?;
+            Some(Recent { name: target.file_name()?.to_string_lossy().into_owned(), target, used_ms, is_dir: meta.is_dir() })
+        })
+        .take(limit)
+        .collect()
+}
+
 /// Windows' own "recent items" (%APPDATA%\Microsoft\Windows\Recent\*.lnk), newest first.
+#[cfg(windows)]
 fn windows_recent(limit: usize) -> Vec<Recent> {
     let Some(dir) = dirs::data_dir().map(|d| d.join("Microsoft").join("Windows").join("Recent")) else {
         return Vec::new();

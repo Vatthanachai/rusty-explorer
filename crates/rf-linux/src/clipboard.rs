@@ -187,7 +187,7 @@ fn files_of(formats: &[String], read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Optio
 
 /// The files of this computer among the addresses, one a line (`#` starts a remark). Another program wrote them: what is no full
 /// path is left out.
-fn paths_of(uris: &str) -> Vec<PathBuf> {
+pub(crate) fn paths_of(uris: &str) -> Vec<PathBuf> {
     uris.lines()
         .map(str::trim)
         .filter(|l| !l.starts_with('#'))

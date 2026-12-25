@@ -230,6 +230,8 @@ pub mod propcols;
 #[path = "../../rf-win/src/psd_thumb.rs"]
 pub mod psd_thumb;
 #[cfg(target_os = "linux")]
+pub mod recent_files;
+#[cfg(target_os = "linux")]
 pub mod recycle;
 #[cfg(target_os = "linux")]
 pub mod recycle_settings;

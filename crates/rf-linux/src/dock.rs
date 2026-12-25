@@ -123,13 +123,13 @@ pub mod startlist {
     }
 }
 
-/// rf-win's `startrecent` reads Windows' Recent folder of shortcuts. The desktop's recent files on Linux are in one file
-/// (`recently-used.xbel`), not read yet: there is no folder to watch, and nothing says the list is switched off.
+/// rf-win's `startrecent` reads Windows' Recent folder of shortcuts; on Linux the list is one file (see `recent_files`). A desktop told
+/// to keep no list leaves it empty: nothing here says it is switched off.
 pub mod startrecent {
     use std::path::PathBuf;
 
     pub fn recent_dir() -> Option<PathBuf> {
-        None
+        crate::recent_files::dir()
     }
 
     pub fn recent_tracking_on() -> bool {
