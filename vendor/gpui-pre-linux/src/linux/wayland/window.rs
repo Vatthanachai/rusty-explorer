@@ -252,6 +252,7 @@ impl WaylandSurfaceState {
                 xdg_popup,
                 options: options.clone(),
                 next_reposition_token: Cell::new(0),
+                size_before_configure: Cell::new(None),
             }));
         }
 
@@ -322,6 +323,8 @@ pub struct WaylandPopupSurfaceState {
     // Kept so the popup can be re-anchored via `xdg_popup.reposition` when resized.
     options: PopupOptions,
     next_reposition_token: Cell<u32>,
+    /// rf: a size asked for before the first configure, when the popup cannot be repositioned yet.
+    size_before_configure: Cell<Option<Size<Pixels>>>,
 }
 
 fn build_popup_positioner(
@@ -935,6 +938,11 @@ impl WaylandWindowStatePtr {
         Rc::ptr_eq(&self.state, &other.state)
     }
 
+    /// rf: the window this one was opened on.
+    pub fn parent(&self) -> Option<WaylandWindowStatePtr> {
+        self.state.borrow().parent.clone()
+    }
+
     pub fn add_child(&self, child: ObjectId, blocking: bool) {
         let mut state = self.state.borrow_mut();
         state.children.insert(child, blocking);
@@ -1172,6 +1180,21 @@ impl WaylandWindowStatePtr {
             );
 
             let initial_configure = self.frame_loop.get() == FrameLoop::Unconfigured;
+            // rf: a popup whose content changed while it was opening gets its size now
+            if initial_configure
+                && let WaylandSurfaceState::Popup(popup) = &state.surface_state
+                && let Some(size) = popup.size_before_configure.take()
+                && size != state.bounds.size
+            {
+                let parent_geometry = state
+                    .parent
+                    .as_ref()
+                    .map(|parent| parent.window_geometry())
+                    .unwrap_or_default();
+                state
+                    .surface_state
+                    .reposition_popup(&state.globals, size, parent_geometry);
+            }
             update_window(state);
             if initial_configure {
                 self.frame(None, FrameRequestSource::NativeCallback);
@@ -1764,7 +1787,12 @@ impl PlatformWindow for WaylandWindow {
         // configure reply drives the buffer resize. Before the first configure the popup is
         // unmapped and cannot reposition, but the initial positioner already carries the size.
         if matches!(state.surface_state, WaylandSurfaceState::Popup(_)) {
-            if self.0.is_configured() {
+            if !self.0.is_configured() {
+                // rf: kept for the first configure
+                if let WaylandSurfaceState::Popup(popup) = &state.surface_state {
+                    popup.size_before_configure.set(Some(size));
+                }
+            } else {
                 let parent_geometry = state
                     .parent
                     .as_ref()
@@ -1830,12 +1858,17 @@ impl PlatformWindow for WaylandWindow {
     }
 
     fn mouse_position(&self) -> Point<Pixels> {
-        self.borrow()
-            .client
-            .get_client()
-            .borrow()
-            .mouse_location
-            .unwrap_or_default()
+        let state = self.borrow();
+        let client = state.client.get_client();
+        let client = client.borrow();
+        // rf: the location is in the window the pointer is in. Read as one in a popup that just opened, it lit the row that happened
+        // to be there and opened its submenu.
+        if matches!(state.surface_state, WaylandSurfaceState::Popup(_))
+            && !client.pointer_is_in(&self.0)
+        {
+            return Point::new(px(-1.0), px(-1.0));
+        }
+        client.mouse_location.unwrap_or_default()
     }
 
     fn modifiers(&self) -> Modifiers {

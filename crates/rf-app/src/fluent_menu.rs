@@ -289,6 +289,8 @@ const ORPHAN_LOOK: Duration = Duration::from_millis(120);
 #[derive(Clone)]
 struct HostState {
     main: AnyWindowHandle,
+    /// The size of `main` when the menu opened.
+    main_size: Size<Pixels>,
     view: Entity<MenuView>,
     /// Focus to give back on close — kept here, not in the view, so closing from inside the
     /// menu's own handlers never has to read the view being updated.
@@ -396,7 +398,7 @@ fn show_ex(
         let display = crate::theme::popup_display(window, cx);
         let wins: Wins = Default::default();
         view.update(cx, |m, _| m.popup = Some(PopupState { anchor, area, display, wins: wins.clone() }));
-        cx.set_global(Host(Some(HostState { main, view: view.clone(), restore: restore.clone(), popup: true, wins, on_dismiss: Default::default() })));
+        cx.set_global(Host(Some(HostState { main, main_size: window.viewport_size(), view: view.clone(), restore: restore.clone(), popup: true, wins, on_dismiss: Default::default() })));
         #[cfg(windows)]
         gpui_windows::KEEP_ACTIVE_LOOK.store(true, std::sync::atomic::Ordering::Relaxed);
         if sync_popups(&view, cx) {
@@ -415,7 +417,7 @@ fn show_ex(
         gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
         view.update(cx, |m, _| m.popup = None);
     }
-    cx.set_global(Host(Some(HostState { main, view: view.clone(), restore, popup: false, wins: Default::default(), on_dismiss: Default::default() })));
+    cx.set_global(Host(Some(HostState { main, main_size: window.viewport_size(), view: view.clone(), restore, popup: false, wins: Default::default(), on_dismiss: Default::default() })));
     window.focus(&view.read(cx).focus.clone(), cx);
     window.refresh();
     view
@@ -553,7 +555,7 @@ fn close_inner(restore_window: bool, window: &mut Window, cx: &mut App) {
     let wins: Vec<AnyWindowHandle> = h.wins.borrow().iter().map(|w| w.0).collect();
     // after the current update: a window can't be removed while it is the one being updated
     cx.defer(move |cx| {
-        for w in wins {
+        for w in crate::anchored::closing_order(wins) {
             let _ = w.update(cx, |_, window, _| window.remove_window());
         }
         // A menu opened meanwhile (a right click on another file while this one was open, which closes this one first): the app's
@@ -616,7 +618,7 @@ fn run_in_main(run: Run, window: &mut Window, cx: &mut App) {
     let main = h.main;
     let restore = h.restore;
     cx.defer(move |cx| {
-        for w in wins {
+        for w in crate::anchored::closing_order(wins) {
             let _ = w.update(cx, |_, window, _| window.remove_window());
         }
         let _ = main.update(cx, |_, window, cx| {
@@ -645,7 +647,7 @@ fn run_in_main(run: Run, window: &mut Window, cx: &mut App) {
 /// Opens / rebuilds / closes level windows to match the menu state. False if the root popup
 /// could not be created.
 fn sync_popups(view: &Entity<MenuView>, cx: &mut App) -> bool {
-    let (wanted, have, dark, liquid, display, background) = {
+    let (wanted, have, dark, liquid, display, background, pos) = {
         let m = view.read(cx);
         let Some(pp) = &m.popup else { return false };
         let display = pp.display;
@@ -663,6 +665,7 @@ fn sync_popups(view: &Entity<MenuView>, cx: &mut App) -> bool {
             m.liquid,
             display,
             m.background,
+            m.pos,
         )
     };
     let dark = match crate::settings::theme_override() {
@@ -670,12 +673,31 @@ fn sync_popups(view: &Entity<MenuView>, cx: &mut App) -> bool {
         crate::settings::ThemePref::Dark | crate::settings::ThemePref::Black => true,
         crate::settings::ThemePref::System => dark,
     };
-    let keep = have.iter().zip(&wanted).take_while(|(h, w)| h.1 == **w).count();
+    let mut keep = have.iter().zip(&wanted).take_while(|(h, w)| h.1 == **w).count();
     let mut wins: Vec<(AnyWindowHandle, LevelKey)> = have[..keep].to_vec();
+    // Wayland: the first level holds the grab, and a second window with one beside it would end the connection. The level draws what
+    // the menu holds now, so its window is only made as tall as that.
+    if keep == 0 && crate::anchored::needed(cx)
+        && let (Some((w, old)), Some(new)) = (have.first(), wanted.first())
+    {
+        let want = new.bounds.size;
+        if old.bounds.size != want {
+            let _ = w.update(cx, |_, window, _| window.resize(want));
+        }
+        wins.push((*w, new.clone()));
+        keep = 1;
+    }
     // open the new ones first (so focus moves to a menu window, never to nothing), then drop
     // the stale ones
     for (lv, key) in wanted.iter().enumerate().skip(keep) {
-        match open_level(view.clone(), lv, key.bounds, lv == 0, dark, liquid, display, background, cx) {
+        let kind = match wins.last() {
+            Some((parent, at)) => crate::anchored::submenu(*parent, at.bounds, key.bounds, cx),
+            None => {
+                let Some(h) = host(cx) else { return false };
+                crate::anchored::at(h.main, pos, h.main_size, true, cx)
+            }
+        };
+        match open_level(view.clone(), lv, key.bounds, kind, lv == 0, dark, liquid, display, background, cx) {
             Some(h) => wins.push((h, key.clone())),
             None if lv == 0 => return false,
             None => break,
@@ -687,7 +709,7 @@ fn sync_popups(view: &Entity<MenuView>, cx: &mut App) -> bool {
     }
     if !stale.is_empty() {
         cx.defer(move |cx| {
-            for w in stale {
+            for w in crate::anchored::closing_order(stale) {
                 let _ = w.update(cx, |_, window, _| window.remove_window());
             }
         });
@@ -700,6 +722,7 @@ fn open_level(
     view: Entity<MenuView>,
     level: usize,
     bounds: Bounds<Pixels>,
+    kind: WindowKind,
     focus: bool,
     dark: bool,
     liquid: bool,
@@ -716,7 +739,7 @@ fn open_level(
         titlebar: None,
         focus,
         show: true,
-        kind: WindowKind::PopUp,
+        kind,
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -781,8 +804,20 @@ impl LevelView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let own = window.window_handle();
         let subs = vec![
             cx.observe(&menu, |_, _, cx| cx.notify()),
+            // Wayland's desktop closes the menu's window itself (a press elsewhere, a refused grab): the menu is over then too
+            cx.on_release(move |this: &mut Self, cx| {
+                let menu = this.menu.clone();
+                if level != 0 || !crate::anchored::needed(cx) {
+                    return;
+                }
+                cx.defer(move |cx| {
+                    let Some(h) = host(cx).filter(|h| h.view == menu && h.wins.borrow().first().is_some_and(|w| w.0 == own)) else { return };
+                    let _ = h.main.update(cx, |_, window, cx| close_inner(false, window, cx));
+                });
+            }),
             // clicking anywhere outside the menu's windows closes it
             cx.observe_window_activation(window, |this: &mut Self, window, cx| {
                 if window.is_window_active() {

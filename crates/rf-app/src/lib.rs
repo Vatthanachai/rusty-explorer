@@ -1,6 +1,7 @@
 //! The code rustyfiles and DirectLook share; both programs use this library.
 
 mod actions;
+mod anchored;
 #[cfg(windows)]
 mod admin_helper;
 #[cfg(not(windows))]
