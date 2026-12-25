@@ -14,7 +14,6 @@ pub mod window;
 
 use std::path::PathBuf;
 
-use gpui_kit::component::TitleBar;
 use gpui_kit::*;
 
 use crate::look::config::LookSettings;
@@ -148,7 +147,7 @@ impl LookManager {
             window_min_size: Some(gpui_kit::size(px(320.), px(180.))),
             window_background: backdrop(&s),
             focus: s.look_focus_on_open,
-            ..TitleBar::window_options()
+            ..crate::window_options()
         };
         let show_in_taskbar = s.look_show_in_taskbar;
         match cx.open_window(options, move |window, cx| {

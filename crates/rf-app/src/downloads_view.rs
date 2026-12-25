@@ -687,7 +687,7 @@ pub fn open_window(cx: &mut App) {
         window_bounds: Some(bounds),
         window_min_size: Some(size(px(560.), px(360.))),
         window_background: crate::theme::cleartype_material(WindowBackgroundAppearance::MicaBackdrop),
-        ..gpui_kit::component::TitleBar::window_options()
+        ..crate::window_options()
     };
     match cx.open_window(options, |window, cx| {
         window.set_window_title("HyperDownload");
