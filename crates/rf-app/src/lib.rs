@@ -816,6 +816,8 @@ pub(crate) fn set_linux_backends() {
     // (and "Open with" and the file dialogs through the desktop portal it talks to)
     rf_win::shell::set_open_with(gpui_linux::open_with::ask);
     rf_win::dialogs::set_picker(gpui_linux::file_chooser::pick);
+    // (and the quick search's shortcut, which KDE holds for the whole desktop)
+    rf_win::hotkey::set_backend(gpui_linux::kde_shortcut::set, gpui_linux::kde_shortcut::on_press);
     // (and the signs of Shift and a digit, for the shortcuts with them: see `actions::bind_layout_shifted`)
     rf_win::keys::set_shifted(gpui_linux::shifted_keys::shifted);
 }

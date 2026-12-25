@@ -49,6 +49,9 @@ The tenth change: a shortcut on a layout without Latin letters is read by the si
 The eleventh change: `src/linux/desktop_settings.rs` is new and public: the accent colour, the animations and the scrollbars the desktop
 asks for, through its portal, now and after each change.
 
+The twelfth change: `src/linux/kde_shortcut.rs` is new and public: one shortcut for the whole desktop on KDE, held by its KGlobalAccel
+service over D-Bus.
+
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its
 `gpui` dependency the `test-support` feature.

@@ -1419,6 +1419,10 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
     let keys_desc = match crate::quick_search::problem() {
         Some(rf_win::hotkey::HotkeyError::Taken) if s.quick_search => t!("Another app uses this shortcut (ChatGPT, Gemini, PowerToys…): choose another one"),
         Some(rf_win::hotkey::HotkeyError::Invalid) if s.quick_search => t!("This shortcut can't be used: choose a key with Ctrl, Alt, Shift or Win"),
+        #[cfg(target_os = "linux")]
+        Some(rf_win::hotkey::HotkeyError::Unsupported) if s.quick_search => {
+            t!("Only KDE lets a program have such a shortcut. On another desktop, add one in its keyboard settings that runs this program with --quick-search")
+        }
         _ => t!("Click and press the new keys to change it"),
     };
     let warn = s.quick_search && crate::quick_search::problem().is_some();

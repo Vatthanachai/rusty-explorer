@@ -141,6 +141,12 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
+    // KDE holds the keys itself, and would keep them from every program after this one has ended
+    #[cfg(target_os = "linux")]
+    cx.on_app_quit(|_| async {
+        let _ = rf_win::hotkey::set(None);
+    })
+    .detach();
     // the first press should not wait for "All apps" (about a second cold)
     if cx.global::<Settings>().quick_search {
         std::thread::Builder::new()
