@@ -90,17 +90,14 @@ pub(super) fn tag_table(store: &rf_core::tags::TagStore) -> HashMap<String, u32>
 /// (a seek and the folder's own tagged items), not a pass over every tagged file on the machine;
 /// this runs on the UI thread, before the work goes to a worker.
 pub(super) fn tag_table_in(store: &rf_core::tags::TagStore, folder: &Path) -> HashMap<String, u32> {
-    let mut prefix = folder.to_string_lossy().to_lowercase();
-    if !prefix.ends_with('\\') {
-        prefix.push('\\');
-    }
+    let prefix = rf_core::tags::below(folder);
     let order: HashMap<u32, u32> = store.defs.iter().enumerate().map(|(i, d)| (d.id, i as u32)).collect();
     store
         .items
         .range::<str, _>((std::ops::Bound::Included(prefix.as_str()), std::ops::Bound::Unbounded))
         .take_while(|(k, _)| k.starts_with(&prefix))
         // (deeper items belong to subfolders: no entry of this listing is one of them)
-        .filter(|(k, _)| !k[prefix.len()..].contains('\\'))
+        .filter(|(k, _)| !rf_core::tags::deeper(&prefix, &k[prefix.len()..]))
         .map(|(k, v)| (k.clone(), sortkeys::tag_rank(&v.tags, &|t| order.get(&t).copied())))
         .filter(|&(_, r)| r != NO_RANK)
         .collect()

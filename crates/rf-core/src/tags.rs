@@ -55,6 +55,22 @@ fn key(p: &Path) -> String {
     if s.len() > 3 { s.trim_end_matches(['\\', '/']).to_string() } else { s }
 }
 
+/// What the keys of everything in and below `dir` begin with: its own key and the separator of its system, told by the path itself (a
+/// Linux or Mac path begins with "/", and "\" may be in a name there). It was always "\", so on Linux no folder held a tagged item.
+pub fn below(dir: &Path) -> String {
+    let mut k = key(dir);
+    let sep = if k.starts_with('/') { '/' } else { '\\' };
+    if !k.ends_with(sep) {
+        k.push(sep);
+    }
+    k
+}
+
+/// Whether `rest` (a key after what [`below`] gave) lies deeper than directly in that folder.
+pub fn deeper(prefix: &str, rest: &str) -> bool {
+    prefix.chars().next_back().is_some_and(|sep| rest.contains(sep))
+}
+
 impl TagStore {
     pub fn def(&self, id: u32) -> Option<&TagDef> {
         self.defs.iter().find(|d| d.id == id)
@@ -125,12 +141,8 @@ impl TagStore {
     /// The tagged items that lie directly in `dir` (not deeper), without looking at the others: for a list that wants to know what
     /// its tag column will show. `dir` in any letter case, with or without a trailing separator.
     pub fn tagged_in(&self, dir: &Path) -> impl Iterator<Item = &Tagged> + '_ {
-        let mut prefix = key(dir);
-        if !prefix.ends_with('\\') {
-            prefix.push('\\');
-        }
-        let n = prefix.len();
-        self.items.range(prefix.clone()..).take_while(move |(k, _)| k.starts_with(&prefix)).filter(move |(k, _)| !k[n..].contains('\\')).map(|(_, v)| v)
+        let prefix = below(dir);
+        self.items.range(prefix.clone()..).map_while(move |(k, v)| k.strip_prefix(prefix.as_str()).map(|rest| (deeper(&prefix, rest), v))).filter(|(deep, _)| !deep).map(|(_, v)| v)
     }
 
     pub fn paths_with(&self, id: u32) -> Vec<PathBuf> {
@@ -140,10 +152,7 @@ impl TagStore {
     /// Whether `p` itself or anything under it carries a tag (any letter case).
     pub fn holds(&self, p: &Path) -> bool {
         let k = key(p);
-        let mut under = k.clone();
-        if !under.ends_with('\\') {
-            under.push('\\');
-        }
+        let under = below(p);
         self.items.contains_key(&k) || self.items.range(under.clone()..).next().is_some_and(|(key, _)| key.starts_with(&under))
     }
 
@@ -152,10 +161,7 @@ impl TagStore {
     pub fn forget(&mut self, paths: &[PathBuf]) {
         for p in paths {
             let k = key(p);
-            let mut under = k.clone();
-            if !under.ends_with('\\') {
-                under.push('\\');
-            }
+            let under = below(p);
             self.items.remove(&k);
             let inside: Vec<String> = self.items.range(under.clone()..).take_while(|(key, _)| key.starts_with(&under)).map(|(key, _)| key.clone()).collect();
             for key in inside {
@@ -224,6 +230,23 @@ impl TagStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Linux and the Mac: the folder's own items, what is under it, and "\\" as a letter of a name.
+    #[test]
+    fn a_folder_of_a_path_with_slashes_holds_its_tagged_items() {
+        let mut s = TagStore::default();
+        let paths = ["/home/a/Work/a.txt", "/home/a/Work/b\\c.txt", "/home/a/Work/Sub/deep.txt", "/home/a/Workshop/d.txt", "/top.txt"].map(PathBuf::from);
+        s.toggle(&paths, 1);
+        let names = |dir: &str| -> Vec<String> { s.tagged_in(Path::new(dir)).map(|t| t.path.to_string_lossy().rsplit('/').next().unwrap().to_string()).collect() };
+        assert_eq!(names("/home/a/Work"), ["a.txt", "b\\c.txt"]);
+        assert_eq!(names("/home/a/Work/"), ["a.txt", "b\\c.txt"]);
+        assert_eq!(names("/home/a/Work/Sub"), ["deep.txt"]);
+        assert_eq!(names("/"), ["top.txt"]);
+        assert!(s.holds(Path::new("/home/a")) && !s.holds(Path::new("/home/a/Wor")) && !s.holds(Path::new("/home/b")));
+        s.forget(&[PathBuf::from("/home/a/Work")]);
+        let left: Vec<PathBuf> = s.paths_with(1);
+        assert_eq!(left, [PathBuf::from("/home/a/Workshop/d.txt"), PathBuf::from("/top.txt")]);
+    }
 
     #[test]
     #[cfg_attr(not(windows), ignore = "Windows paths and APIs; a Unix test comes when the Mac port uses this")]
