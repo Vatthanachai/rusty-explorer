@@ -2,5 +2,5 @@
 mod linux;
 
 #[cfg(any(feature = "wayland", feature = "x11"))]
-pub use linux::{dnd_hint, file_chooser, open_with, raw_clipboard, raw_drag};
+pub use linux::{dnd_hint, file_chooser, open_with, raw_clipboard, raw_drag, shifted_keys};
 pub use linux::{current_platform, linux_platform};

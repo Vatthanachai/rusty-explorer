@@ -489,6 +489,7 @@ impl X11Connection {
             );
             xkbc::x11::state_new_from_device(&xkb_keymap, &xcb_connection, xkb_device_id)
         };
+        crate::linux::shifted_keys::update(&xkb_state);
         let compose_state = get_xkb_compose_state(&xkb_context);
         let layout_idx = xkb_state.serialize_layout(STATE_LAYOUT_EFFECTIVE);
         let layout_name = xkb_state
@@ -1776,6 +1777,7 @@ impl X11Client {
 
     fn handle_keyboard_layout_change(&self) {
         let mut state = self.0.borrow_mut();
+        crate::linux::shifted_keys::update(&state.xkb);
         let layout_idx = state.xkb.serialize_layout(STATE_LAYOUT_EFFECTIVE);
         let keymap = state.xkb.get_keymap();
         let layout_name = keymap.layout_get_name(layout_idx);

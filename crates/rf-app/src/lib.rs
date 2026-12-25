@@ -1274,6 +1274,9 @@ pub fn main() {
     rf_win::shell::set_open_with(gpui_linux::open_with::ask);
     #[cfg(target_os = "linux")]
     rf_win::dialogs::set_picker(gpui_linux::file_chooser::pick);
+    // (and the signs of Shift and a digit, for the shortcuts with them: see `actions::bind_layout_shifted`)
+    #[cfg(target_os = "linux")]
+    rf_win::keys::set_shifted(gpui_linux::shifted_keys::shifted);
 
     // a drag of files that live inside the source (a mail's attachment, a browser's image) is dropped as files (see rf_win::vfiles)
     #[cfg(windows)]

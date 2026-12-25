@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with seven changes
+# gpui-pre-linux 0.3.11, vendored with eight changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -34,6 +34,9 @@ frame; it is asked for the place on the screen, which the program's menus are pl
 
 The seventh change: a popup opened with `focus` gets the keyboard on X11 (`src/linux/x11/client.rs`). Window managers leave popups
 alone, so the keys of the window with the focus are handed to the topmost one, and it is left on a press in an ordinary window.
+
+The eighth change: `src/linux/shifted_keys.rs` is new and public: the sign each key of the number row gives with Shift on the layout in
+use, which is how GPUI reports such a press. The Wayland and X11 clients read it again whenever the layout may have changed.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its

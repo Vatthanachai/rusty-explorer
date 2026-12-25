@@ -15,6 +15,8 @@ pub mod raw_clipboard;
 pub mod open_with;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod raw_drag;
+#[cfg(any(feature = "wayland", feature = "x11"))]
+pub mod shifted_keys;
 mod system_notifications;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 mod text_system;
