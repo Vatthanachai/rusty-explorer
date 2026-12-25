@@ -10,6 +10,8 @@
 #[path = "../../rf-win/src/accent.rs"]
 pub mod accent;
 #[cfg(target_os = "linux")]
+pub mod activation;
+#[cfg(target_os = "linux")]
 pub mod app_icon;
 #[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/apppkg.rs"]

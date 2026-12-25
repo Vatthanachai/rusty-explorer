@@ -818,6 +818,8 @@ pub(crate) fn set_linux_backends() {
     rf_win::dialogs::set_picker(gpui_linux::file_chooser::pick);
     // (and the signs of Shift and a digit, for the shortcuts with them: see `actions::bind_layout_shifted`)
     rf_win::keys::set_shifted(gpui_linux::shifted_keys::shifted);
+    // (and the right to the front that a second launch or a notification brings)
+    rf_win::activation::set_receiver(gpui_linux::activation::give);
 }
 
 /// rustyfiles' entry point.
@@ -831,6 +833,11 @@ pub(crate) fn start_mark(step: &str) {
 }
 
 pub fn main() {
+    // SAFETY: nothing has started a thread yet.
+    #[cfg(target_os = "linux")]
+    unsafe {
+        gpui_linux::activation::launch_is_over()
+    };
     start_mark("main");
     wait_for_the_old_one();
     // Not in the installation folder: the updater renames it, and Windows refuses while it is a working directory of this process
