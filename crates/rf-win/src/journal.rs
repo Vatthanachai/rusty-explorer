@@ -72,6 +72,16 @@ impl Writer {
     }
 }
 
+/// The lock is let go in so many words, after the last record is written: a program that is being started has a copy of the open file until
+/// it runs, and closing ours alone would leave the lock with that copy.
+#[cfg(not(windows))]
+impl Drop for Writer {
+    fn drop(&mut self) {
+        let _ = self.out.flush();
+        let _ = self.out.get_ref().unlock();
+    }
+}
+
 /// The intact records of a journal, in order: reading stops at the first line that is torn or
 /// fails its checksum.
 pub fn read(path: &Path) -> std::io::Result<Vec<Vec<String>>> {
@@ -133,6 +143,9 @@ mod tests {
             w.record(&["F", "0"]).unwrap();
             w.sync().unwrap();
             assert!(in_use(&p), "an open writer marks the job as running");
+            // (Linux: a program that is being started just then has the file as well)
+            #[cfg(not(windows))]
+            std::mem::forget(w.out.get_ref().try_clone().unwrap());
         }
         assert!(!in_use(&p));
         // a torn record (no newline) and garbage after a crash
