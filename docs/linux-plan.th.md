@@ -124,7 +124,7 @@ crate ใหม่ที่ใช้ API ชุดเดียวกับส่
 
 ### 6. ความสามารถที่เหลือ
 
-thumbnail cache ตามสเปก freedesktop, เครือข่าย (SMB ผ่าน gvfs), เปิด terminal, Ferry (`rf-nearby` ใช้ร่วมได้แล้ว), อัปเดตตัวเองผ่าน AppImage (Velopack รองรับ), X11 และ KDE
+~~thumbnail cache ตามสเปก freedesktop~~ (ทำแล้ว 25 ธันวาคม 2026: ชนิดที่อ่านเองไม่ได้ให้โปรแกรมใน `/usr/share/thumbnailers` ทำภาพย่อ โดยจำกัดสิทธิ์ด้วย Landlock และ seccomp ใน `rf-linux/src/thumbnailers.rs` ต้องใช้ Linux 6.2 ขึ้นไป ไม่อย่างนั้นแสดงสัญลักษณ์เหมือนเดิม), เครือข่าย (SMB ผ่าน gvfs), เปิด terminal, Ferry (`rf-nearby` ใช้ร่วมได้แล้ว), อัปเดตตัวเองผ่าน AppImage (Velopack รองรับ), X11 และ KDE
 
 ## การทดสอบโดยไม่มีเครื่อง Linux
 
