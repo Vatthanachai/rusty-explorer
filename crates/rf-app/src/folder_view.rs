@@ -6544,7 +6544,9 @@ impl FolderView {
         }
         let ei = self.cursor_entry()?;
         let e = self.entries.get(ei as usize)?;
-        Some((self.path_of(ei)?, e.clone()))
+        let path = self.path_of(ei)?;
+        let e = under_new_name(e, self.renamed.as_ref(), &path);
+        Some((path, e))
     }
 
     pub(crate) fn entry(&self, ei: u32) -> &Entry {
@@ -10904,6 +10906,38 @@ fn send_index_hits(paths: &[PathBuf], tx: &mpsc::UnboundedSender<Msg>, cancel: &
         let _ = tx.unbounded_send(Msg::Hits(es, ps));
     }
     sent
+}
+
+/// `e`, whose file is at `path`: under its new name when a rename (`renamed`: old, new) is on the disk but not in the listing yet, as
+/// `path_of` answers then. The preview pane was given the new path with the old name, and kept the name: when the listing came, the
+/// path, the size and the time were the ones it had.
+fn under_new_name(e: &Entry, renamed: Option<&(Arc<str>, Arc<str>)>, path: &Path) -> Entry {
+    match renamed {
+        Some((old, new)) if *old == e.name && path.file_name().is_some_and(|n| n == std::ffi::OsStr::new(&**new)) => {
+            Entry { link: e.link, ..Entry::new(new, e.kind, e.size, e.modified_ms, e.created_ms, e.attrs) }
+        }
+        _ => e.clone(),
+    }
+}
+
+#[cfg(test)]
+mod under_new_name_tests {
+    use super::under_new_name;
+    use rf_core::{Entry, EntryKind};
+    use std::path::Path;
+
+    #[test]
+    fn an_item_whose_rename_is_not_listed_yet_goes_by_its_new_name() {
+        let e = Entry::new("a.png", EntryKind::File, 7, 5, 3, 0);
+        let renamed = (std::sync::Arc::from("a.png"), std::sync::Arc::from("b.txt"));
+        let n = under_new_name(&e, Some(&renamed), Path::new("/x/b.txt"));
+        assert_eq!((&*n.name, &*n.ext, n.size, n.modified_ms, n.created_ms), ("b.txt", "txt", 7, 5, 3));
+        // still under its old name on the disk, another item, no rename
+        assert_eq!(&*under_new_name(&e, Some(&renamed), Path::new("/x/a.png")).name, "a.png");
+        let other = Entry::new("c.png", EntryKind::File, 1, 1, 1, 0);
+        assert_eq!(&*under_new_name(&other, Some(&renamed), Path::new("/x/c.png")).name, "c.png");
+        assert_eq!(&*under_new_name(&e, None, Path::new("/x/a.png")).name, "a.png");
+    }
 }
 
 #[cfg(test)]
