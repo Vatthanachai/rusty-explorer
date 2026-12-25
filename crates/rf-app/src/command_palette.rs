@@ -37,6 +37,11 @@ fn offered(mut cmds: Vec<Cmd>, terminal: bool) -> Vec<Cmd> {
         let link = crate::i18n::t("Download from a link…");
         cmds.retain(|c| c.label != link);
     }
+    // (Windows' own windows; on Linux a share is opened by its address and closed from the sidebar)
+    if cfg!(not(windows)) {
+        let theirs = [crate::i18n::t("Map network drive…"), crate::i18n::t("Disconnect network drive…")];
+        cmds.retain(|c| !theirs.contains(&c.label));
+    }
     cmds
 }
 

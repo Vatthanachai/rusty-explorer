@@ -1,6 +1,6 @@
 //! rf-win's `shellfolder`: places in Windows' shell namespace that have no file-system path (a phone over MTP, Network, a library).
 //! On Linux the desktop mounts a phone or a share as a folder (gvfs, under `/run/user/<uid>/gvfs`), which the app lists like any
-//! other: there is no namespace to ask, no such place resolves, and nothing is listed from one.
+//! other: there is no namespace to ask and no such place resolves. Only Network is listed: what is open, and who shares folders.
 
 use std::path::{Path, PathBuf};
 
@@ -37,8 +37,25 @@ pub fn from_lines(_text: &str) -> Vec<ShellChild> {
     Vec::new()
 }
 
-pub fn list(_parsing: &str, _cancel: &dyn Fn() -> bool, _on_batch: &mut dyn FnMut(Vec<ShellChild>)) -> anyhow::Result<usize> {
-    anyhow::bail!("no shell folders on Linux")
+pub fn list(parsing: &str, cancel: &dyn Fn() -> bool, on_batch: &mut dyn FnMut(Vec<ShellChild>)) -> anyhow::Result<usize> {
+    anyhow::ensure!(parsing.eq_ignore_ascii_case(NETWORK), "no shell folders on Linux");
+    let child = |name: String, parsing: String, fs_path| ShellChild { name, parsing, is_folder: true, fs_path, size: None, modified_ms: None, created_ms: None };
+    let opened: Vec<_> = crate::network::network_shortcuts().into_iter().map(|(name, p)| child(name, p.to_string_lossy().into_owned(), Some(p))).collect();
+    let mut n = opened.len();
+    on_batch(opened);
+    if cancel() {
+        return Ok(n);
+    }
+    match crate::smb::computers() {
+        Ok(all) => {
+            n += all.len();
+            on_batch(all.into_iter().map(|(name, server)| child(name, format!(r"\\{server}"), None)).collect());
+        }
+        // (what is open is shown all the same)
+        Err(e) if n == 0 => anyhow::bail!(e),
+        Err(e) => log::warn!("network: the computers cannot be listed: {e}"),
+    }
+    Ok(n)
 }
 
 pub fn display_name(_parsing: &str) -> Option<String> {
@@ -70,10 +87,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nothing_resolves_and_nothing_is_listed() {
+    fn nothing_resolves_and_only_network_is_listed() {
         assert!(browsable(NETWORK).is_none() && browsable(THIS_PC).is_none() && display_name(THIS_PC).is_none() && parent(NETWORK).is_none());
         assert!(devices().is_empty());
-        assert!(list(NETWORK, &|| false, &mut |_| {}).is_err());
+        assert!(list(THIS_PC, &|| false, &mut |_| {}).is_err());
         assert!(copy_out(&[THIS_PC.into()], Path::new("/tmp")).is_err() && open(THIS_PC).is_err());
     }
 }

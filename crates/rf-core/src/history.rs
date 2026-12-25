@@ -282,6 +282,10 @@ impl History {
         }
         self.forward.clear();
     }
+    /// The place shown turned out to be `to` (a share, once opened, is a folder of this computer): the history keeps that one.
+    pub fn replace(&mut self, to: Location) {
+        self.current = to.cleaned();
+    }
     pub fn can_back(&self) -> bool {
         !self.back.is_empty()
     }
