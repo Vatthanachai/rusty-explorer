@@ -41,10 +41,21 @@ pub fn system_palette() -> Option<AccentPalette> {
     parse_palette(&raw)
 }
 
-/// (Linux: none read yet; rf-linux compiles this file too)
+/// The desktop's accent colour on Linux (rf-linux compiles this file too), as [`set_system_color`] was told last.
+#[cfg(not(windows))]
+static SYSTEM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(NO_OVERRIDE);
+
+/// Tells the desktop's accent colour (0xRRGGBB; `None`: it has none).
+#[cfg(not(windows))]
+pub fn set_system_color(color: Option<u32>) {
+    SYSTEM.store(color.map_or(NO_OVERRIDE, |c| c & 0xFF_FFFF), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The shades of the desktop's accent colour; `None` when it has none or was not asked yet.
 #[cfg(not(windows))]
 pub fn system_palette() -> Option<AccentPalette> {
-    None
+    let c = SYSTEM.load(std::sync::atomic::Ordering::Relaxed);
+    (c != NO_OVERRIDE).then(|| from_color(c))
 }
 
 /// The colour the user chose for rustyfiles in place of Windows' accent (`NO_OVERRIDE`: none). One value for the process, set from the

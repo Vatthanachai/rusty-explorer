@@ -2189,7 +2189,7 @@ fn accent_card(p: &Palette, s: &Settings) -> AnyElement {
             .hover(|d| d.bg(p.pressed))
             .child(label)
     };
-    let mut row = h_flex().flex_wrap().gap_2().items_center().justify_end().child(chip("accent-windows", if cfg!(windows) { t!("Windows' color") } else { t!("rustyfiles' color") }, current.is_none(), p).on_click(|_, _, cx| settings::update(cx, |s| s.accent_color.clear())));
+    let mut row = h_flex().flex_wrap().gap_2().items_center().justify_end().child(chip("accent-windows", if cfg!(windows) { t!("Windows' color") } else { t!("The desktop's color") }, current.is_none(), p).on_click(|_, _, cx| settings::update(cx, |s| s.accent_color.clear())));
     // the swatches as one block: on a narrow window they go down a line together, not one by one (Discord, 2026-12-01: "the accent
     // colour row wraps too much")
     let mut swatches = h_flex().flex_shrink_0().gap_2().items_center();
@@ -2231,7 +2231,7 @@ fn accent_card(p: &Palette, s: &Settings) -> AnyElement {
         p,
         L::Palette,
         t!("Accent color"),
-        Some(if cfg!(windows) { t!("The color of buttons, the selection and highlights: Windows' own, one of these, or a color you write yourself.") } else { t!("The color of buttons, the selection and highlights: rustyfiles' own, one of these, or a color you write yourself.") }),
+        Some(if cfg!(windows) { t!("The color of buttons, the selection and highlights: Windows' own, one of these, or a color you write yourself.") } else { t!("The color of buttons, the selection and highlights: the desktop's own, one of these, or a color you write yourself.") }),
         row.into_any_element(),
     )
 }
@@ -2772,7 +2772,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 p,
                 s.animations,
                 vec![
-                    (AnimPref::System, if cfg!(windows) { t!("Follow Windows") } else { t!("Automatic") }.into()),
+                    (AnimPref::System, if cfg!(windows) { t!("Follow Windows") } else { t!("Follow the desktop") }.into()),
                     (AnimPref::On, t!("On").into()),
                     (AnimPref::Off, t!("Off").into()),
                 ],
@@ -2971,7 +2971,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             p,
             L::PanelRight,
             t!("Always show the scrollbar"),
-            Some(if cfg!(windows) { t!("When off, it shows only while scrolling (or always, when Windows is set to always show scrollbars).") } else { t!("When off, it shows only while scrolling.") }),
+            Some(if cfg!(windows) { t!("When off, it shows only while scrolling (or always, when Windows is set to always show scrollbars).") } else { t!("When off, it shows only while scrolling (or always, when the desktop is set to always show scrollbars).") }),
             sw("scrollbar-always", p, s.scrollbar_always, |s, v| s.scrollbar_always = v),
         )));
     }
