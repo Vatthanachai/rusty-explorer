@@ -636,7 +636,11 @@ fn sync_window(cx: &mut App) {
 
 /// At the bottom right of the main screen, over the other windows, without taking the keyboard from the app in front.
 fn open_window(cx: &mut App) {
-    let Some(display) = cx.primary_display() else { return };
+    // (Wayland names no main screen, and places the window itself: any screen will do there)
+    let Some(display) = cx.primary_display().or_else(|| cx.displays().into_iter().next()) else {
+        log::warn!("ferry: no screen for the question window");
+        return;
+    };
     let area = display.visible_bounds();
     let origin = point(area.origin.x + area.size.width - px(WINDOW_W + 16.), area.origin.y + area.size.height - px(WINDOW_H + 16.));
     let opts = WindowOptions {
