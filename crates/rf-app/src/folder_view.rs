@@ -437,6 +437,9 @@ pub enum FolderEvent {
     Escape,
     /// Browsing into a protected archive: (archive, the given password was wrong).
     NeedPassword(PathBuf, bool),
+    /// A server on Linux wants a name and a password: (the place, the ones given were wrong).
+    #[cfg(not(windows))]
+    NeedSignIn(PathBuf, bool),
     /// Open/Save dialog: files were opened (double click, Enter): they are the answer.
     Picked(Vec<PathBuf>),
     /// Settings → "Typing filters this folder": a letter typed in the list opens the filter bar with it (issue 106).
@@ -752,7 +755,43 @@ enum Msg {
     ShellTrail(Vec<(String, String)>),
     /// What a search is doing now, shown while it runs (issue 67: the steps are shown, so a slow search is understood).
     Stage(SearchStage),
+    /// The place is this folder of the computer (a share on Linux, once it is opened): shown instead.
+    #[cfg(not(windows))]
+    Is(PathBuf),
     Done(Result<usize, String>),
+}
+
+/// Linux: lists a server's shares, or opens a share, on a thread; false when `path` is no such place.
+#[cfg(not(windows))]
+fn open_share(path: &Path, tx: &mpsc::UnboundedSender<Msg>) -> bool {
+    let server = rf_win::network::server_root(path);
+    if server.is_none() && !rf_win::smb::is_share(path) {
+        return false;
+    }
+    let (path, tx) = (path.to_path_buf(), tx.clone());
+    std::thread::spawn(move || {
+        let error = |e| Msg::Done(Err(crate::share_sign_in::error_text(e, &path)));
+        let answer = match server {
+            Some(server) => match rf_win::smb::shares(&server) {
+                Ok(list) => {
+                    let es: Vec<Entry> = list.iter().map(|s| Entry::new(&s.name, rf_core::EntryKind::Dir, 0, 0, 0, 0x10)).collect();
+                    let n = es.len();
+                    let _ = tx.unbounded_send(Msg::Batch(es));
+                    Msg::Done(Ok(n))
+                }
+                Err(e) => error(e),
+            },
+            None => rf_win::smb::open(&path).map_or_else(error, Msg::Is),
+        };
+        let _ = tx.unbounded_send(answer);
+    });
+    true
+}
+
+/// (Windows opens a share like any folder, and lists a server's below)
+#[cfg(windows)]
+fn open_share(_path: &Path, _tx: &mpsc::UnboundedSender<Msg>) -> bool {
+    false
 }
 
 /// The step a search is on.
@@ -1670,6 +1709,12 @@ impl FolderView {
 
     pub fn up(&mut self, cx: &mut Context<Self>) {
         let cur = self.location().clone();
+        // (above an opened share is its server, not the folder gvfs keeps it in)
+        #[cfg(not(windows))]
+        if let Some(server) = cur.path().and_then(|p| rf_win::network::opened(p).filter(|o| o.root == p)).and_then(|o| o.server) {
+            self.navigate(Location::Path(server), cx);
+            return;
+        }
         if let Some(parent) = cur.parent() {
             // Settings → "Select the previous folder when going up"; in the columns layout always, as Left there walks back the way
             // one came (issue 73: "Back (left arrow) always takes you to top of parent folder")
@@ -2700,7 +2745,9 @@ impl FolderView {
         let generation = self.generation;
         let cancel = self.cancel.clone();
         let (tx, mut rx) = mpsc::unbounded::<Msg>();
-        if rf_win::ftp::is_ftp(&path) {
+        if open_share(&path, &tx) {
+            // (its thread answers)
+        } else if rf_win::ftp::is_ftp(&path) {
             let url = path.to_string_lossy().into_owned();
             std::thread::Builder::new()
                 .name("rf-ftp".into())
@@ -2963,6 +3010,14 @@ impl FolderView {
         if generation != self.generation {
             return;
         }
+        #[cfg(not(windows))]
+        if let Some(Msg::Is(dir)) = msgs.iter().find(|m| matches!(m, Msg::Is(_))) {
+            self.history.replace(Location::Path(dir.clone()));
+            // (the sidebar lists it from now on)
+            self.places.update(cx, |p, cx| p.refresh(cx));
+            self.load(cx);
+            return;
+        }
         if self.soft_pending.is_some() {
             self.apply_soft(msgs, cx);
             return;
@@ -3001,6 +3056,8 @@ impl FolderView {
                 Msg::ShellName(n) => self.shell_title = Some(n),
                 Msg::ShellTrail(t) => self.shell_trail = t,
                 Msg::Stage(s) => self.search_stage = Some(s),
+                #[cfg(not(windows))]
+                Msg::Is(_) => {}
                 Msg::Done(r) => {
                     done = true;
                     self.loading = false;
@@ -3024,6 +3081,12 @@ impl FolderView {
                         log::info!("live: listed {} entries in {} ms", self.entries.len(), self.load_started.elapsed().as_millis());
                     }
                     if let Err(e) = r {
+                        #[cfg(not(windows))]
+                        if let Some((place, wrong)) = crate::share_sign_in::wanted(&e) {
+                            self.error = Some(t!("The server wants a user name and a password").to_string());
+                            cx.emit(FolderEvent::NeedSignIn(place, wrong));
+                            continue;
+                        }
                         if let Some(rest) = e.strip_prefix(crate::archive_view::PASSWORD_MARK) {
                             // "<0|1><archive path>": ask the workspace to prompt for it
                             let wrong = rest.starts_with('1');
@@ -3186,6 +3249,8 @@ impl FolderView {
                     }
                 }
                 Msg::Hits(..) | Msg::Shell(..) | Msg::ShellKept(..) | Msg::ShellName(_) | Msg::ShellTrail(_) | Msg::Stage(_) => {}
+                #[cfg(not(windows))]
+                Msg::Is(_) => {}
                 Msg::Done(Err(e)) if e.contains("bulunamadı") => {
                     // The folder we are showing was deleted/renamed away: step up.
                     self.soft_pending = None;

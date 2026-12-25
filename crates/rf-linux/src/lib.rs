@@ -268,6 +268,8 @@ pub mod signature;
 #[cfg(target_os = "linux")]
 pub mod single_instance;
 #[cfg(target_os = "linux")]
+pub mod smb;
+#[cfg(target_os = "linux")]
 pub mod sound;
 pub mod sta;
 #[cfg(target_os = "linux")]

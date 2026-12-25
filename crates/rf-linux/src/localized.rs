@@ -8,8 +8,9 @@ pub fn folder_label(_dir: &Path, _attrs: Option<u32>) -> Option<Arc<str>> {
     None
 }
 
-pub fn label_if_known(_dir: &Path) -> Option<Arc<str>> {
-    None
+/// The share or the server a folder of gvfs shows, whose own name is `smb-share:server=nas,share=media`, and `nas` for `\\nas`.
+pub fn label_if_known(dir: &Path) -> Option<Arc<str>> {
+    crate::network::opened(dir).filter(|o| o.root == dir).map(|o| o.name).or_else(|| crate::network::server_root(dir)).map(Into::into)
 }
 
 /// Whether [`folder_label`] has already answered: it always has.
