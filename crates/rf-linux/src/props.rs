@@ -100,18 +100,78 @@ pub struct Editable {
     pub authors: String,
 }
 
-/// Nothing is written into files' own tags on Linux yet: Properties shows no Description fields.
-pub fn editable(_path: &Path) -> Option<Editable> {
-    None
+/// The attribute a file's description is kept in (freedesktop's "Common Extended Attributes"; KDE's Dolphin shows and writes it as the
+/// file's comment). The file itself is not changed.
+const COMMENT: &str = "user.xdg.comment";
+/// The kernel's own limit of an attribute's value.
+const MAX_ATTR: usize = 64 << 10;
+
+/// The file's description; the other fields stay empty (they would be written into the file, which nothing here does). `None` where
+/// the file system keeps no such attributes (FAT, some network ones): Properties shows no field then.
+pub fn editable(path: &Path) -> Option<Editable> {
+    let mut buf = vec![0u8; MAX_ATTR];
+    let comment = match rustix::fs::getxattr(path, COMMENT, &mut buf[..]) {
+        // (the field is one line: without the line breaks it would count as edited, and the words around them would run together)
+        Ok(n) => String::from_utf8_lossy(&buf[..n]).replace(|c: char| c.is_control(), " "),
+        Err(rustix::io::Errno::NODATA) => String::new(),
+        Err(_) => return None,
+    };
+    Some(Editable { comment, ..Editable::default() })
 }
 
-pub fn set_editable(_path: &Path, _old: &Editable, _new: &Editable) -> anyhow::Result<()> {
-    anyhow::bail!("writing a file's description is not on Linux yet")
+pub fn set_editable(path: &Path, old: &Editable, new: &Editable) -> anyhow::Result<()> {
+    use rustix::io::Errno;
+    if old.comment == new.comment {
+        return Ok(());
+    }
+    let done = if new.comment.trim().is_empty() {
+        match rustix::fs::removexattr(path, COMMENT) {
+            Err(Errno::NODATA) => Ok(()),
+            r => r,
+        }
+    } else {
+        rustix::fs::setxattr(path, COMMENT, new.comment.as_bytes(), rustix::fs::XattrFlags::empty())
+    };
+    done.map_err(|e| match e {
+        // (ext4 keeps all of a file's attributes in 4 KB and answers "no space left on device", which sounds like a full disk)
+        Errno::NOSPC | Errno::TOOBIG | Errno::RANGE => anyhow::anyhow!("the text is too long for this file system"),
+        e => std::io::Error::from(e).into(),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_description_is_kept_with_the_file() {
+        let d = std::env::temp_dir().join(format!("rf-desc-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("a.txt");
+        std::fs::write(&p, b"text").unwrap();
+        let Some(none) = editable(&p) else {
+            eprintln!("skipped: no user attributes in {}", d.display());
+            return;
+        };
+        assert_eq!(none, Editable::default());
+        let said = Editable { comment: "Fatura – Özge".into(), ..Editable::default() };
+        set_editable(&p, &none, &said).unwrap();
+        assert_eq!(editable(&p), Some(said.clone()));
+        assert_eq!(std::fs::read(&p).unwrap(), b"text");
+        // too long for any file system: refused, and the old one stays
+        let long = Editable { comment: "x".repeat(MAX_ATTR + 1), ..Editable::default() };
+        assert!(set_editable(&p, &said, &long).unwrap_err().to_string().contains("too long"));
+        assert_eq!(editable(&p), Some(said.clone()));
+        // another program's bytes that are no text: read, no panic
+        rustix::fs::setxattr(&p, COMMENT, b"a\xff\0b\nc", rustix::fs::XattrFlags::empty()).unwrap();
+        assert_eq!(editable(&p).unwrap().comment, "a\u{fffd} b c");
+        // emptied: the attribute goes, and going twice is no error
+        set_editable(&p, &said, &none).unwrap();
+        set_editable(&p, &said, &none).unwrap();
+        assert_eq!(editable(&p), Some(none));
+        assert!(editable(&d.join("gone")).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 
     #[test]
     fn a_length_reads_back_as_rf_app_reads_it() {
@@ -161,11 +221,5 @@ mod tests {
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("../rf-win/tests/data/look");
         let got = media_props(&data.join("rot6.jpg"));
         assert!(got.iter().any(|(l, _)| *l == "Dimensions"), "{got:?}");
-    }
-
-    #[test]
-    fn nothing_is_editable_yet() {
-        assert_eq!(editable(Path::new("/tmp/a.jpg")), None);
-        assert!(set_editable(Path::new("/tmp/a.jpg"), &Editable::default(), &Editable::default()).is_err());
     }
 }

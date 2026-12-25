@@ -1747,6 +1747,10 @@ impl PropsView {
                     .child(text_field(p, input))
                     .into_any_element()
             };
+            // (Linux keeps a description beside the file; the others would have to be written into it)
+            #[cfg(not(windows))]
+            out.push(card(p, vec![section(p, t!("Description")), field(t!("Comments"), &inputs[3]), note(p, t!("Kept with the file as an attribute; the file itself is not changed."))]));
+            #[cfg(windows)]
             out.push(card(
                 p,
                 vec![

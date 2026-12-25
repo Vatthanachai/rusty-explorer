@@ -1717,6 +1717,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Yorumlar", "Comments"),
     ("Yazarlar", "Authors"),
     ("Dosyanın içine yazılır; birden çok etiket ya da yazar noktalı virgülle ayrılır.", "Written into the file; several tags or authors are separated by semicolons."),
+    ("Kept with the file as an attribute; the file itself is not changed.", "Kept with the file as an attribute; the file itself is not changed."),
     ("tablo", "tables"),
     ("bayt/sayfa", "bytes per page"),
     ("dizin, görünüm ve tetikleyici", "indexes, views and triggers"),
