@@ -798,6 +798,21 @@ fn shell_place_bounded(arg: &str, limit: std::time::Duration) -> Option<rf_win::
     rx.recv_timeout(limit).ok().flatten().filter(|p| p.fs_path.is_none())
 }
 
+/// The clipboard and drags out go through GPUI's connection to the display (see rf-linux's `clipboard` and `dnd`).
+#[cfg(target_os = "linux")]
+pub(crate) fn set_linux_backends() {
+    rf_win::clipboard::set_backend({
+        use gpui_linux::raw_clipboard as raw;
+        rf_win::clipboard::Backend { sequence: raw::sequence, formats: raw::formats, read: raw::read, write: raw::write }
+    });
+    rf_win::dnd::set_backend(gpui_linux::raw_drag::start);
+    // (and "Open with" and the file dialogs through the desktop portal it talks to)
+    rf_win::shell::set_open_with(gpui_linux::open_with::ask);
+    rf_win::dialogs::set_picker(gpui_linux::file_chooser::pick);
+    // (and the signs of Shift and a digit, for the shortcuts with them: see `actions::bind_layout_shifted`)
+    rf_win::keys::set_shifted(gpui_linux::shifted_keys::shifted);
+}
+
 /// rustyfiles' entry point.
 /// Start-up timing (`RUSTY_EXPLORER_TRACE_START=1`, logged at info): milliseconds since the process
 /// was created, at the steps before the first window.
@@ -836,6 +851,11 @@ pub fn main() {
     // look_proc): no window, no settings, no logging; it talks on stdin and stdout and ends with them
     if look_proc_helper::is_arg(std::env::args().nth(1).as_deref()) {
         std::process::exit(look_proc_helper::run());
+    }
+    // `--directlook ...`: the preview window, a process apart (on Windows directlook.exe; see look::ipc::ARG)
+    #[cfg(not(windows))]
+    if std::env::args().nth(1).as_deref() == Some(look::ipc::ARG) {
+        return look::app::main();
     }
     // `--audio-helper <file> ...`: one audio file converted in a process of its own, nothing else (see convert_audio)
     if convert_audio::is_arg(std::env::args().nth(1).as_deref()) {
@@ -1261,22 +1281,8 @@ pub fn main() {
         });
     }
 
-    // the clipboard and drags out go through GPUI's connection to the display (see rf-linux's `clipboard` and `dnd`)
     #[cfg(target_os = "linux")]
-    rf_win::clipboard::set_backend({
-        use gpui_linux::raw_clipboard as raw;
-        rf_win::clipboard::Backend { sequence: raw::sequence, formats: raw::formats, read: raw::read, write: raw::write }
-    });
-    #[cfg(target_os = "linux")]
-    rf_win::dnd::set_backend(gpui_linux::raw_drag::start);
-    // (and "Open with" and the file dialogs through the desktop portal it talks to)
-    #[cfg(target_os = "linux")]
-    rf_win::shell::set_open_with(gpui_linux::open_with::ask);
-    #[cfg(target_os = "linux")]
-    rf_win::dialogs::set_picker(gpui_linux::file_chooser::pick);
-    // (and the signs of Shift and a digit, for the shortcuts with them: see `actions::bind_layout_shifted`)
-    #[cfg(target_os = "linux")]
-    rf_win::keys::set_shifted(gpui_linux::shifted_keys::shifted);
+    set_linux_backends();
 
     // a drag of files that live inside the source (a mail's attachment, a browser's image) is dropped as files (see rf_win::vfiles)
     #[cfg(windows)]
