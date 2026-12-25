@@ -42,7 +42,7 @@ pub fn has_drop_handler(_p: &Path) -> bool {
 }
 
 /// A `file://` address for a path: every byte but the unreserved ones and `/` percent-encoded.
-fn file_uri(path: &Path) -> String {
+pub(crate) fn file_uri(path: &Path) -> String {
     let mut out = String::from("file://");
     for &b in path.as_os_str().as_encoded_bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~') {
@@ -54,7 +54,7 @@ fn file_uri(path: &Path) -> String {
     out
 }
 
-fn run(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<()> {
+pub(crate) fn run(program: &str, args: &[&std::ffi::OsStr]) -> anyhow::Result<()> {
     let exe = crate::shell::find_program(std::ffi::OsStr::new(program)).ok_or_else(|| anyhow::anyhow!("{program} is not installed"))?;
     let out = Command::new(exe).args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped()).output()?;
     anyhow::ensure!(out.status.success(), "{program}: {} {}", out.status, String::from_utf8_lossy(&out.stderr).trim());

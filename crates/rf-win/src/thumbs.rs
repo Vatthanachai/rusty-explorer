@@ -659,6 +659,10 @@ fn hbitmap_to_bgra(hbmp: HBITMAP) -> anyhow::Result<Bgra> {
     }
 }
 
+/// Linux: the listing found an icon the folder was given (`folder_custom`). A bit no file system there gives a meaning, and one that
+/// Windows never sets on a folder (`FILE_ATTRIBUTE_VIRTUAL`).
+pub const OWN_ICON: u32 = 0x1_0000;
+
 /// Whether a folder with these attributes can have an icon of its own. The shell looks into a folder's `desktop.ini` (an icon the
 /// user chose under Properties > Customize, the pictures of Downloads, Documents and the like) only when the folder is read-only or
 /// a system folder: that is how Windows marks a customised folder. Such a folder is asked for its own icon; every other folder shares
@@ -667,8 +671,8 @@ fn hbitmap_to_bgra(hbmp: HBITMAP) -> anyhow::Result<Bgra> {
 pub fn folder_has_own_icon(attrs: u32) -> bool {
     const READONLY: u32 = 0x1;
     const SYSTEM: u32 = 0x4;
-    // (elsewhere a read-only folder is just that, and there are no icons to ask for)
-    cfg!(windows) && attrs & (READONLY | SYSTEM) != 0
+    // (elsewhere a read-only folder is just that: Linux's list marks the ones with an icon)
+    attrs & if cfg!(windows) { READONLY | SYSTEM } else { OWN_ICON } != 0
 }
 
 /// Extensions whose icon differs per file (must not be cached by extension).

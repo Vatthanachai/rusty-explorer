@@ -5,6 +5,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::folder_custom::Icons;
 use rf_core::{Entry, EntryKind, attrs};
 
 #[derive(Debug, thiserror::Error)]
@@ -48,6 +49,8 @@ pub fn list_dir(dir: &Path, batch_size: usize, cancelled: &dyn Fn() -> bool, on_
     let mut total = 0usize;
     let mut batch = Vec::with_capacity(batch_size.min(4096));
     let mut failed = None;
+    // (asked for at the first folder)
+    let mut icons = None;
     for e in std::fs::read_dir(dir)? {
         let e = match e {
             Ok(e) => e,
@@ -62,7 +65,9 @@ pub fn list_dir(dir: &Path, batch_size: usize, cancelled: &dyn Fn() -> bool, on_
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             m => m.ok(),
         };
-        batch.push(to_entry(&e.file_name().to_string_lossy(), &e.path(), kind, meta));
+        let mut entry = to_entry(&e.file_name().to_string_lossy(), &e.path(), kind, meta);
+        mark_icon(&mut entry, &e.path(), &mut icons, dir);
+        batch.push(entry);
         if batch.len() >= batch_size {
             total += batch.len();
             on_batch(std::mem::replace(&mut batch, Vec::with_capacity(batch_size.min(4096))));
@@ -96,12 +101,23 @@ pub fn stat_entry(dir: &Path, name: &str) -> Result<Option<Entry>, ListError> {
     }
     let path = dir.join(name);
     match std::fs::symlink_metadata(&path) {
-        Ok(m) => Ok(Some(to_entry(name, &path, m.file_type(), Some(m)))),
+        Ok(m) => {
+            let mut entry = to_entry(name, &path, m.file_type(), Some(m));
+            mark_icon(&mut entry, &path, &mut None, dir);
+            Ok(Some(entry))
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             std::fs::symlink_metadata(dir)?;
             Ok(None)
         }
         Err(e) => Err(e.into()),
+    }
+}
+
+/// A folder with an icon of its own is marked, as Windows marks one: the views ask for a picture only then.
+fn mark_icon(e: &mut Entry, path: &Path, icons: &mut Option<Icons>, dir: &Path) {
+    if e.is_dir() && icons.get_or_insert_with(|| Icons::inside(dir)).of(path).is_some() {
+        e.attrs |= crate::thumbs::OWN_ICON;
     }
 }
 

@@ -1608,6 +1608,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Klasör simgesi", "Folder icon"),
     ("Varsayılana geri yükle", "Restore default"),
     ("Simge, klasöre bir desktop.ini dosyası yazılarak ayarlanır; Dosya Gezgini de aynı simgeyi gösterir.", "The icon is set by writing a desktop.ini file into the folder; File Explorer shows the same icon."),
+    ("Your desktop's own file manager shows the same icon.", "Your desktop's own file manager shows the same icon."),
     ("imza dosyayla uyuşmuyor", "the signature does not match the file"),
     ("sertifikaya güvenilmiyor", "the certificate is not trusted"),
     ("sertifikanın süresi dolmuş", "the certificate has expired"),
