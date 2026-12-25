@@ -91,7 +91,17 @@ mod tests {
         let Some(sleep) = crate::shell::find_program(std::ffi::OsStr::new("sleep")) else { return };
         let copy = d.join("sleeper");
         std::fs::copy(&sleep, &copy).unwrap();
-        let mut child = std::process::Command::new(&copy).arg("30").spawn().unwrap();
+        // (a test of another thread that starts a program while the copy is written holds it open for writing until that program
+        // runs: starting it here is refused as "busy" for a moment, as in `openrules`)
+        let mut tries = 0;
+        let mut child = loop {
+            match std::process::Command::new(&copy).arg("30").spawn() {
+                Ok(child) => break child,
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && tries < 100 => tries += 1,
+                Err(e) => panic!("{e}"),
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        };
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while running_in(&d).is_empty() && std::time::Instant::now() < until {
             std::thread::sleep(std::time::Duration::from_millis(20));
