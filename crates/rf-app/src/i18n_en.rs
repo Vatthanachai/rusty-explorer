@@ -950,6 +950,8 @@ pub const EN: &[(&str, &str)] = &[
     ("Yer imleri bu bilgisayarda okunur, hiçbir yere gönderilmez", "Bookmarks are read on this PC and sent nowhere"),
     ("Bildirim alanında DirectLook simgesi", "DirectLook icon in the notification area"),
     ("rustyfiles arka planda çalışırken gösterilmez: tek simge rustyfiles'ınkidir", "Not shown while rustyfiles runs in the background: then rustyfiles' icon is the only one"),
+    ("PDF'leri göstermek için Poppler programları gerekir. poppler-utils paketini kurun (bazı sistemlerde poppler).", "Showing PDFs needs Poppler's programs. Install the package poppler-utils (on some systems poppler)."),
+    ("PDF'leri göstermek için, onları okuyan programı dosyalarınızdan uzak tutabilen Linux 6.2 veya sonrası gerekir.", "Showing PDFs needs Linux 6.2 or later, which can keep the program that reads them away from your files."),
     ("Bu PDF'te sayfa yok.", "This PDF has no pages."),
     ("1 sayfa", "1 page"),
     ("sayfa", "pages"),

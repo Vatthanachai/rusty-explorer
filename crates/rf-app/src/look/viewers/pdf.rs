@@ -4,7 +4,7 @@
 //!
 //! WHY A HELPER (hardening plan, item 3, task T2): the engine is not our code, and a file that makes it crash ended the whole file
 //! manager when the engine ran here; the preview pane opens a PDF that is merely selected. Now that file ends only the helper, and the
-//! view says the file can no longer be shown.
+//! view says the file can no longer be shown. On Linux Poppler's programs draw the pages, started by the same helper.
 
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -66,6 +66,8 @@ pub struct PdfViewer {
 
 /// A PDF opened by its worker: the page sizes (or why it can't be shown) and the worker's channels.
 struct Opened {
+    /// Nothing shows PDFs on this computer, and `result` says what is missing.
+    lacking: bool,
     result: Result<Vec<(f32, f32)>, String>,
     req: mpsc::Sender<(u32, u32)>,
     out: futures::channel::mpsc::UnboundedReceiver<Out>,
@@ -75,15 +77,34 @@ struct Opened {
 /// page count and the first page's size (the window takes its shape; the other pages' sizes
 /// follow while it is open), not for any rendering.
 fn open_pdf(path: PathBuf, wait: Duration) -> Opened {
+    let lacks = lacking();
     let (opened_tx, opened_rx) = mpsc::channel::<Result<Vec<(f32, f32)>, String>>();
     let (req, req_rx) = mpsc::channel::<(u32, u32)>();
     let (out_tx, out) = futures::channel::mpsc::unbounded::<Out>();
+    if let Some(why) = lacks {
+        return Opened { lacking: true, result: Err(why), req, out };
+    }
     std::thread::Builder::new()
         .name("directlook-pdf".into())
         .spawn(move || worker(path, opened_tx, req_rx, out_tx))
         .ok();
     let result = opened_rx.recv_timeout(wait).unwrap_or_else(|_| Err(t!("The PDF could not be opened.").to_string()));
-    Opened { result, req, out }
+    Opened { lacking: false, result, req, out }
+}
+
+/// What this computer needs before it can show any PDF: on Linux programs that not every system has.
+#[cfg(not(windows))]
+fn lacking() -> Option<String> {
+    use rf_win::look::pdf::Lacking;
+    rf_win::look::pdf::lacking().map(|l| match l {
+        Lacking::Programs => t!("Showing PDFs needs Poppler's programs. Install the package poppler-utils (on some systems poppler).").to_string(),
+        Lacking::Walls => t!("Showing PDFs needs Linux 6.2 or later, which can keep the program that reads them away from your files.").to_string(),
+    })
+}
+
+#[cfg(windows)]
+fn lacking() -> Option<String> {
+    None
 }
 
 /// The page sizes, or why there is nothing to show.
@@ -105,10 +126,11 @@ pub fn pane_view(path: PathBuf, cx: &mut App) -> Entity<PdfView> {
         // a file on a slow share takes its time here, not on the UI thread
         let task = cx.background_spawn(async move { open_pdf(path, Duration::from_secs(30)) });
         cx.spawn(async move |this, cx| {
-            let Opened { result, req, out } = task.await;
+            let Opened { lacking, result, req, out } = task.await;
             let _ = this.update(cx, |v: &mut PdfView, cx| {
                 let (sizes, error) = pages_or_error(result);
                 v.attach(sizes, error, req, out, cx);
+                v.lacking = lacking;
                 cx.notify();
             });
         })
@@ -142,7 +164,7 @@ impl Viewer for PdfViewer {
     }
     fn prepare(&mut self, f: &Probe, cx: &mut App) -> Prepared {
         let name = super::file_name(&f.path);
-        let Opened { result, req: req_tx, out: out_rx } = self.opened.take().unwrap_or_else(|| open_pdf(f.path.clone(), Duration::from_secs(5)));
+        let Opened { result, req: req_tx, out: out_rx, .. } = self.opened.take().unwrap_or_else(|| open_pdf(f.path.clone(), Duration::from_secs(5)));
         let (sizes, error) = pages_or_error(result);
         let pages = sizes.len();
         let first = sizes.first().copied().unwrap_or((794.0, 1123.0)); // A4
@@ -176,7 +198,10 @@ fn size_from(w: u32, h: u32) -> Option<(f32, f32)> {
 
 /// What the view says when the helper failed on this file.
 fn engine_stopped() -> String {
-    t!("Windows' PDF reader stopped on this file; it may be damaged.").to_string()
+    #[cfg(windows)]
+    return t!("Windows' PDF reader stopped on this file; it may be damaged.").to_string();
+    #[cfg(not(windows))]
+    t!("This file can't be read as a PDF; it may be damaged.").to_string()
 }
 
 fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, req: mpsc::Receiver<(u32, u32)>, out: futures::channel::mpsc::UnboundedSender<Out>) {
@@ -240,10 +265,10 @@ fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, 
                 Err(_) => return,
             }
         };
-        // a fast scroll queues many pages: the newest requests are the ones in view
+        // a fast scroll queues many pages: the newest requests are the ones in view, also those that come while older ones are drawn
         let mut batch = vec![first_req];
         batch.extend(req.try_iter());
-        for (page, width) in batch.into_iter().rev() {
+        while let Some((page, width)) = batch.pop() {
             match helper.ask(&Request { op: Op::PdfRender, path: PathBuf::new(), a: page, b: width }, PAGE_LIMIT) {
                 Ok(Reply::Picture(img)) => {
                     if out.unbounded_send(Out::Page { page, width, img }).is_err() {
@@ -253,6 +278,7 @@ fn worker(path: PathBuf, opened: mpsc::Sender<Result<Vec<(f32, f32)>, String>>, 
                 Ok(_) => log::warn!("pdf page {page}: not drawn"),
                 Err(_) => return failed(&out),
             }
+            batch.extend(req.try_iter());
         }
     }
 }
@@ -272,6 +298,8 @@ pub struct PdfView {
     /// Page sizes in DIPs.
     sizes: Vec<(f32, f32)>,
     error: Option<String>,
+    /// `error` is about this computer, not the file.
+    lacking: bool,
     list: ListState,
     images: HashMap<u32, (u32, Arc<RenderImage>)>,
     pending: HashSet<(u32, u32)>,
@@ -304,6 +332,7 @@ impl PdfView {
         Self {
             sizes: Vec::new(),
             error: None,
+            lacking: false,
             list: ListState::new(0, ListAlignment::Top, px(800.)),
             images: HashMap::new(),
             pending: HashSet::new(),
@@ -367,8 +396,9 @@ impl PdfView {
     }
 
     /// The file could not be shown (not a PDF, damaged, a password, no pages): the preview pane then asks Windows' handler.
+    /// (Where the computer lacks what shows PDFs, the view stays and says so.)
     pub fn failed(&self) -> bool {
-        self.error.is_some()
+        self.error.is_some() && !self.lacking
     }
 
     /// Real sizes of pages that were assumed to be the first page's size: only pages that differ

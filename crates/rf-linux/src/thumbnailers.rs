@@ -6,14 +6,14 @@
 //! know (its AppArmor rule for user namespaces). So the kernel's own Landlock is asked, which needs no rights: the program reads the
 //! system's files and the one file, and writes only to a folder of its own that is deleted afterwards. Landlock does not cover
 //! sockets, and one to the session's bus would lead out of it, so a seccomp filter refuses those. Where the kernel cannot do both,
-//! no program is started and the file keeps its symbol.
+//! no program is started and the file keeps its symbol. The programs that show a PDF (`look::pdf`) run behind the same walls.
 
 use std::collections::HashMap;
 use std::io::Read;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -246,27 +246,13 @@ fn run(t: &Thumbnailer, path: &Path, size: u32) -> anyhow::Result<Vec<u8>> {
     let uri = crate::thumb_os::file_uri(path).ok_or_else(|| anyhow::anyhow!("not a full path"))?;
     let dir = OwnDir::new()?;
     let out = dir.0.join("out.png");
-    let mut c = Command::new(&t.program);
+    let mut c = bare(&t.program, &dir.0);
     c.args(t.args.iter().map(|a| fill(a, path, &uri, &out, size)));
-    // (nothing of our environment that names the session, its bus or a library to load)
-    c.env_clear().current_dir(&dir.0);
-    for keep in ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "XDG_DATA_DIRS"] {
-        if let Some(v) = std::env::var_os(keep) {
-            c.env(keep, v);
-        }
-    }
-    for own in ["HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"] {
-        c.env(own, &dir.0);
-    }
-    c.env("GIO_USE_VFS", "local").env("GSETTINGS_BACKEND", "memory");
-    // Both walls hold for the thread that asks for them and for what it starts, so a thread of its own does: nothing has to run
-    // between fork and exec, and our other threads keep their rights.
-    std::thread::scope(|s| {
-        let work = std::thread::Builder::new().name("rf-thumbnailer".into()).spawn_scoped(s, || {
-            confine(&t.program, path, &dir.0)?;
-            wait_for(c)
-        })?;
-        work.join().unwrap_or_else(|_| Err(anyhow::anyhow!("panicked")))
+    c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    confined(&t.program, path, Some(&dir.0), || {
+        let s = wait_for(&mut start(c, PATIENCE)?, PATIENCE)?;
+        anyhow::ensure!(s.success(), "{s}");
+        Ok(())
     })?;
     // (what it wrote is as little to be trusted as the file: a link or a pipe is no picture)
     let m = std::fs::symlink_metadata(&out)?;
@@ -276,32 +262,103 @@ fn run(t: &Thumbnailer, path: &Path, size: u32) -> anyhow::Result<Vec<u8>> {
     Ok(png)
 }
 
-fn wait_for(mut c: Command) -> anyhow::Result<()> {
-    use rustix::process::{Pid, Resource, Rlimit, Signal, kill_process_group, prlimit};
+/// What a program answered on its output.
+pub(crate) struct Said {
+    pub ok: bool,
+    pub out: Vec<u8>,
+    pub err: Vec<u8>,
+}
+
+/// Runs `program` behind the same walls to read `file`, and takes what it writes to its output, `most` bytes at most (one that
+/// writes more is stopped by it). An error when it cannot be confined, does not start or takes longer than `patience`.
+pub(crate) fn ask(program: &Path, args: &[std::ffi::OsString], file: &Path, most: u64, patience: Duration) -> anyhow::Result<Said> {
+    // (it needs no folder to write to: none is made, which would stay behind when our process is ended meanwhile)
+    let mut c = bare(program, Path::new("/"));
+    // (what it says is read by us, so in English)
+    c.args(args).env("LC_ALL", "C").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    confined(program, file, None, || {
+        let mut child = start(c, patience)?;
+        let read = |from: Option<Box<dyn Read + Send>>, most: u64| {
+            let mut bytes = Vec::new();
+            from.map_or(Ok(0), |f| f.take(most).read_to_end(&mut bytes)).map(|_| bytes)
+        };
+        let (out, err) = (child.stdout.take().map(|o| Box::new(o) as _), child.stderr.take().map(|e| Box::new(e) as _));
+        std::thread::scope(|s| {
+            let (out, err) = (s.spawn(move || read(out, most)), s.spawn(move || read(err, 64 << 10)));
+            let status = wait_for(&mut child, patience);
+            let done = |t: std::thread::ScopedJoinHandle<'_, std::io::Result<Vec<u8>>>| t.join().unwrap_or_else(|_| Err(std::io::Error::other("panicked")));
+            let (out, err) = (done(out), done(err));
+            Ok(Said { ok: status?.success(), out: out?, err: err? })
+        })
+    })
+}
+
+/// Whether the kernel here can confine a program.
+pub(crate) fn can_confine() -> bool {
+    let any = Path::new("/dev/null");
+    confined(any, any, None, || Ok(())).inspect_err(|e| log::info!("programs that read files can't be confined: {e}")).is_ok()
+}
+
+/// `program` with nothing of our environment that names the session, its bus or a library to load.
+fn bare(program: &Path, dir: &Path) -> Command {
+    let mut c = Command::new(program);
+    c.env_clear().current_dir(dir);
+    for keep in ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "XDG_DATA_DIRS"] {
+        if let Some(v) = std::env::var_os(keep) {
+            c.env(keep, v);
+        }
+    }
+    for own in ["HOME", "TMPDIR", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR"] {
+        c.env(own, dir);
+    }
+    c.env("GIO_USE_VFS", "local").env("GSETTINGS_BACKEND", "memory");
+    c
+}
+
+/// Does `work` behind the walls: what it starts reads `file` and the system and writes to `dir` only, if anywhere.
+fn confined<T: Send>(program: &Path, file: &Path, dir: Option<&Path>, work: impl FnOnce() -> anyhow::Result<T> + Send) -> anyhow::Result<T> {
+    // Both walls hold for the thread that asks for them and for what it starts, so a thread of its own does: nothing has to run
+    // between fork and exec, and our other threads keep their rights.
+    std::thread::scope(|s| {
+        let work = std::thread::Builder::new().name("rf-thumbnailer".into()).spawn_scoped(s, || {
+            confine(program, file, dir)?;
+            work()
+        })?;
+        work.join().unwrap_or_else(|_| Err(anyhow::anyhow!("panicked")))
+    })
+}
+
+fn start(mut c: Command, patience: Duration) -> anyhow::Result<Child> {
+    use rustix::process::{Pid, Resource, Rlimit, prlimit};
     use std::os::unix::process::CommandExt;
-    let mut child = c.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).process_group(0).spawn()?;
+    let child = c.process_group(0).spawn()?;
     let pid = Pid::from_child(&child);
-    let secs = PATIENCE.as_secs();
+    let secs = patience.as_secs().max(1);
     for (what, most) in [(Resource::As, MAX_MEMORY), (Resource::Cpu, secs), (Resource::Fsize, MAX_WRITTEN), (Resource::Core, 0)] {
         let _ = prlimit(Some(pid), what, Rlimit { current: Some(most), maximum: Some(most) });
     }
-    let until = Instant::now() + PATIENCE;
+    Ok(child)
+}
+
+/// The end of a program [`start`]ed; it is ended when it takes longer than `patience`.
+fn wait_for(child: &mut Child, patience: Duration) -> anyhow::Result<ExitStatus> {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let until = Instant::now() + patience;
     loop {
         match child.try_wait()? {
-            Some(s) if s.success() => return Ok(()),
-            Some(s) => anyhow::bail!("{s}"),
+            Some(s) => return Ok(s),
             None if Instant::now() >= until => break,
             None => std::thread::sleep(Duration::from_millis(5)),
         }
     }
-    let _ = kill_process_group(pid, Signal::KILL);
+    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
     let _ = child.wait();
     anyhow::bail!("took too long")
 }
 
 /// Takes from the calling thread, for good, every right a thumbnailer has no use for. An error means it is not (fully) confined and
 /// must start nothing.
-fn confine(program: &Path, file: &Path, own: &Path) -> anyhow::Result<()> {
+fn confine(program: &Path, file: &Path, own: Option<&Path>) -> anyhow::Result<()> {
     use landlock::{ABI, Access, AccessFs, CompatLevel, Compatible, PathBeneath, PathFd, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus, Scope};
     // (the third version, Linux 6.2: before it a file could still be cut to nothing)
     let abi = ABI::V3;
@@ -325,10 +382,12 @@ fn confine(program: &Path, file: &Path, own: &Path) -> anyhow::Result<()> {
         }
     }
     // (a program the user installed is outside the system's folders)
+    if let Some(own) = own {
+        rules = rules.add_rule(PathBeneath::new(PathFd::new(own)?, AccessFs::from_all(abi) & !AccessFs::Execute))?;
+    }
     let status = rules
         .add_rule(PathBeneath::new(PathFd::new(program)?, AccessFs::ReadFile | AccessFs::Execute))?
         .add_rule(PathBeneath::new(PathFd::new(file)?, AccessFs::ReadFile))?
-        .add_rule(PathBeneath::new(PathFd::new(own)?, AccessFs::from_all(abi) & !AccessFs::Execute))?
         .restrict_self()?;
     anyhow::ensure!(status.ruleset != RulesetStatus::NotEnforced && status.no_new_privs, "no Landlock here");
     refuse_sockets()
@@ -408,7 +467,7 @@ mod tests {
     /// `script` run as a thumbnailer of `file`; `None` (said aloud) where the kernel cannot confine it.
     fn run_script(script: &str, file: &Path) -> Option<anyhow::Result<Vec<u8>>> {
         let (f, own) = (file.to_path_buf(), file.parent().unwrap().to_path_buf());
-        if let Err(e) = std::thread::spawn(move || confine(Path::new("/bin/sh"), &f, &own)).join().unwrap() {
+        if let Err(e) = std::thread::spawn(move || confine(Path::new("/bin/sh"), &f, Some(&own))).join().unwrap() {
             println!("NOT RUN: {e}");
             return None;
         }
@@ -465,7 +524,7 @@ mod tests {
         std::fs::write(&file, b"x").unwrap();
         let (f, own) = (file.clone(), dir.clone());
         let inside = std::thread::spawn(move || {
-            confine(Path::new("/bin/sh"), &f, &own)?;
+            confine(Path::new("/bin/sh"), &f, Some(&own))?;
             // (a pair joined to each other leads nowhere: programs use it inside themselves)
             UnixStream::pair()?;
             let asks = "import socket\ntry: socket.socket(socket.AF_UNIX)\nexcept PermissionError: raise SystemExit(7)";
@@ -481,6 +540,27 @@ mod tests {
             Err(e) => println!("NOT RUN: {e}"),
         }
         assert!(UnixDatagram::unbound().is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn what_a_program_says_is_taken_up_to_a_limit() {
+        let dir = temp("said");
+        let file = dir.join("a.pdf");
+        std::fs::write(&file, b"the file").unwrap();
+        if !can_confine() {
+            println!("NOT RUN");
+            return;
+        }
+        let ask = |script: &str, patience| ask(Path::new("/bin/sh"), &["-c", script, "x", file.to_str().unwrap()].map(Into::into), &file, 1000, patience);
+        let long = Duration::from_secs(10);
+        let said = ask(r#"cat "$1"; echo no >&2; exit 3"#, long).unwrap();
+        assert_eq!((said.ok, &said.out[..], &said.err[..]), (false, &b"the file"[..], &b"no\n"[..]));
+        let endless = ask("while :; do echo 12345678; done", long).unwrap();
+        assert_eq!((endless.ok, endless.out.len()), (false, 1000));
+        assert!(ask("sleep 30", Duration::from_millis(100)).is_err());
+        let wrote = ask(r#"for f in "$1" /tmp/rf-wrote ./rf-wrote; do (echo x >> "$f") 2>/dev/null && echo "$f"; done; true"#, long).unwrap();
+        assert_eq!((wrote.ok, &wrote.out[..]), (true, &b""[..]), "it writes nowhere");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

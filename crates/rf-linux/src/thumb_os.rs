@@ -51,6 +51,13 @@ pub fn image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
         }
         return Ok(crate::look::decode::bgra_within(img, size.max(1)));
     }
+    // (KDE has no thumbnailer program for PDFs)
+    if path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf"))
+        && !crate::thumbnailers::has("pdf")
+        && let Some(b) = crate::thumbs::pdf_first_page(path, size)
+    {
+        return Ok(b);
+    }
     anyhow::ensure!(other_picture(path) && std::fs::metadata(path)?.len() <= MAX_BYTES, "no picture of its own");
     crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| crate::look::decode::own_picture_thumbnail(path, size)))
         .ok()
