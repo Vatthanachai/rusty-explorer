@@ -576,7 +576,7 @@ impl MediaView {
                 v.player = None;
                 if !windows_may {
                     log::info!("look: neither FilmCraft nor Windows decodes {}: {err}", v.path.display());
-                    v.failed = Some(t!("This format is not supported (neither FilmCraft nor Windows could decode it)").to_string());
+                    v.failed = Some((if cfg!(windows) { t!("This format is not supported (neither FilmCraft nor Windows could decode it)") } else { t!("This format is not supported (FilmCraft could not decode it)") }).to_string());
                 } else if rf_win::preview_host::is_playable(&v.path) {
                     log::info!("look: rf-player cannot decode {}, Media Foundation: {err}", v.path.display());
                     v.opened_at = Instant::now();
@@ -727,7 +727,7 @@ impl MediaView {
                 v.mf_state = st;
                 // if Media Foundation could not open it either (no duration came): the player closes and an explanation is shown
                 if v.failed.is_none() && v.opened_at.elapsed() > v.mf_wait && st.is_none_or(|s| s.duration <= 0.0) {
-                    v.failed = Some(t!("This format is not supported (neither FilmCraft nor Windows could decode it)").to_string());
+                    v.failed = Some((if cfg!(windows) { t!("This format is not supported (neither FilmCraft nor Windows could decode it)") } else { t!("This format is not supported (FilmCraft could not decode it)") }).to_string());
                     v.mf = false;
                     v.video = false;
                     rf_win::preview_host::detach_for_hide();

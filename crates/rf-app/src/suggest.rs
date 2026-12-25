@@ -392,7 +392,8 @@ fn turn(item: Item, on: bool, cx: &mut App) {
 
 /// Whether Home shows Quick setup.
 pub fn quick_setup_shown(cx: &App) -> bool {
-    !cx.global::<Settings>().quick_setup_closed
+    // (all of it is about Windows: Explorer, the taskbar, the notification area)
+    cfg!(windows) && !cx.global::<Settings>().quick_setup_closed
 }
 
 /// Quick setup, at the top of Home: what makes the most of rustyfiles, each a click away; closed with its ✕.
@@ -510,6 +511,10 @@ pub fn wanted(t: Tip, cx: &mut App) {
 
 /// The tip's strip at the window's foot, when one is due.
 pub fn strip(p: &Palette, busy: bool, cx: &mut App) -> Option<AnyElement> {
+    // (the tips offer what Quick setup does: nothing of it is on Linux)
+    if !cfg!(windows) {
+        return None;
+    }
     let p = *p;
     // Disk usage walked a hard disk the helper would have read (admin_helper::fast_tree)
     if crate::admin_helper::WOULD_HELP.swap(false, Relaxed) {

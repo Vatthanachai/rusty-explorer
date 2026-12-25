@@ -2088,7 +2088,8 @@ pub fn animations() -> bool {
 /// setting says and in every process (a side process that never loads these settings asks too).
 /// Settings › Right-click menu › "rustyfiles' menu on Recent items", read by the list's selection (where there is no `App`).
 pub fn home_recent_own_menu() -> bool {
-    HOME_RECENT_OWN_MENU.load(Ordering::Relaxed)
+    // (the other choice is Windows' own menu: on Linux there is none, and the right click did nothing)
+    !cfg!(windows) || HOME_RECENT_OWN_MENU.load(Ordering::Relaxed)
 }
 
 /// Settings › "Windows' icons while pictures load", read where there is no `App` at hand.

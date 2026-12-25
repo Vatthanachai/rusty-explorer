@@ -9133,7 +9133,7 @@ impl FolderView {
                                         .cursor_pointer()
                                         .hover(|s| s.bg(p.hover).text_color(p.text))
                                         .tooltip(|w, cx| {
-                                            gpui_kit::component::tooltip::Tooltip::new(t!("Empties this list; Windows' own list of recent items is left alone")).build(w, cx)
+                                            gpui_kit::component::tooltip::Tooltip::new(if cfg!(windows) { t!("Empties this list; Windows' own list of recent items is left alone") } else { t!("Empties this list; the desktop's own list of recent items is left alone") }).build(w, cx)
                                         })
                                         .child(t!("Clear"))
                                         .on_click(cx.listener(|_, _, _, cx| {

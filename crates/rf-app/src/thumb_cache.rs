@@ -293,7 +293,7 @@ pub fn cards(p: &Palette, s: &Settings, cx: &App) -> Vec<AnyElement> {
             p,
             L::Image,
             t!("Thumbnail cache"),
-            Some(t!("Thumbnails and icons are kept in memory; the limit is for each window's own cache and when it is passed the least recently used go. Windows' own thumbnail cache is left alone.")),
+            Some(if cfg!(windows) { t!("Thumbnails and icons are kept in memory; the limit is for each window's own cache and when it is passed the least recently used go. Windows' own thumbnail cache is left alone.") } else { t!("Thumbnails and icons are kept in memory; the limit is for each window's own cache and when it is passed the least recently used go. The desktop's own thumbnail cache is left alone.") }),
             select_box("thumb-limit", p, format!("{current} MB"), move |_| {
                 choices
                     .iter()

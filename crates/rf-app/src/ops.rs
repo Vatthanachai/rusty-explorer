@@ -351,7 +351,7 @@ impl FolderView {
                     ),
                     Err(e) => {
                         log::warn!("lockers: {e:#}");
-                        (t!("Programs using it"), t!("Windows could not tell this right now.").to_string())
+                        (t!("Programs using it"), (if cfg!(windows) { t!("Windows could not tell this right now.") } else { t!("The system could not tell this right now.") }).to_string())
                     }
                 };
                 crate::prompt::notice(title, text, window, cx);
