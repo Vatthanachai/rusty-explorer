@@ -163,6 +163,15 @@ async fn connect() -> zbus::Result<Service> {
             let header = m.header();
             let call = match header.member().map(|n| n.as_str()) {
                 Some("ActionInvoked") => m.body().deserialize::<(u32, String)>().ok().and_then(|(id, key)| pressed(live().get_or_insert_default(), id, &key)),
+                // (comes before the press it belongs to)
+                Some("ActivationToken") => {
+                    if let Ok((id, token)) = m.body().deserialize::<(u32, String)>()
+                        && live().as_ref().is_some_and(|l| l.contains_key(&id))
+                    {
+                        crate::activation::received(&token);
+                    }
+                    None
+                }
                 Some("NotificationClosed") => m.body().deserialize::<(u32, u32)>().ok().and_then(|(id, _)| closed(live().get_or_insert_default(), id)),
                 _ => None,
             };
