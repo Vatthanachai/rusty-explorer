@@ -1,9 +1,18 @@
 //! rf-win's `sysparams`: Windows' system parameters the interface follows, as Linux answers them. They are the desktop's own
-//! settings there, not read yet, so each has Windows' default.
+//! settings there; one the desktop does not have, or was not asked for, has Windows' default.
 
-/// Windows' "Animation effects": on, as on Windows when it cannot be read.
+use std::sync::atomic::{AtomicBool, Ordering};
+
+static ANIMATION: AtomicBool = AtomicBool::new(true);
+
+/// Tells whether the desktop wants things to move.
+pub fn set_client_area_animation(on: bool) {
+    ANIMATION.store(on, Ordering::Relaxed);
+}
+
+/// Windows' "Animation effects": the desktop's animations, on until it says otherwise.
 pub fn client_area_animation() -> bool {
-    true
+    ANIMATION.load(Ordering::Relaxed)
 }
 
 /// Windows' "move the pointer to the default button": off, as on Windows unless the user turned it on.
