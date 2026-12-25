@@ -281,7 +281,7 @@ impl Item {
             ),
             Item::Dialogs => (L::FolderOpen, t!("Open / Save dialogs"), t!("Other programs' open and save dialogs open with rustyfiles")),
             Item::Background => (L::Zap, t!("Keep running in the background"), t!("Stays ready after the window closes; a new window opens at once")),
-            Item::StartWithWindows => (L::Power, t!("Start with Windows"), t!("Starts in the background when you sign in")),
+            Item::StartWithWindows => (L::Power, if cfg!(windows) { t!("Start with Windows") } else { t!("Start at sign-in") }, t!("Starts in the background when you sign in")),
             Item::Admin => (
                 L::ShieldCheck,
                 t!("Features that need administrator rights"),

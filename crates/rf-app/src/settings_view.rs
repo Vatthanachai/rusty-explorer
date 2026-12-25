@@ -5136,7 +5136,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         card(
             p,
             L::Power,
-            t!("Open rustyfiles when Windows starts"),
+            // (what starts it on Linux is the user's sign-in to the desktop)
+            if cfg!(windows) { t!("Open rustyfiles when Windows starts") } else { t!("Open rustyfiles when you sign in") },
             None,
             switch("start-win", p, start_on, move |window, _| {
                 if let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
