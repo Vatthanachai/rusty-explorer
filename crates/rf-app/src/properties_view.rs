@@ -2378,7 +2378,7 @@ impl Render for PropsView {
                 .child(label)
         };
         let dirty = self.dirty(cx);
-        let bar_w = title_bar_content_width(f32::from(window.viewport_size().width));
+        let bar_w = title_bar_content_width(crate::theme::frame_width(window));
 
         v_flex()
             .size_full()

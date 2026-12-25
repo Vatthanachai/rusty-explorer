@@ -579,6 +579,13 @@ mod tests {
     }
 }
 
+/// The width the content of `window` has. On Linux the window holds its own shadow too, which is not for the content: a title bar as
+/// wide as the whole window had its close button cut off.
+pub fn frame_width(window: &Window) -> f32 {
+    let shadow = gpui_kit::component::window_paddings(window);
+    f32::from(window.viewport_size().width - shadow.left - shadow.right)
+}
+
 /// The display a popup of `owner` (a menu level, a flyout, a dropdown) is opened on: the owner's own.
 ///
 /// WHY IT IS NAMED (issue 47, a 1920x1080 monitor at 100% beside a 3440x1440 one at 125%): positions are logical pixels, and on
