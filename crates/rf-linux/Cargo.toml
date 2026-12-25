@@ -52,3 +52,5 @@ roxmltree = "0.20"
 rustdecoder.workspace = true
 # (the user's keyring, for FTP passwords: the version and features GPUI's Linux layer already builds; move it together with GPUI)
 oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
+# (the walls around the desktop's thumbnailer programs, which read files that may just have been downloaded)
+landlock = "0.4"

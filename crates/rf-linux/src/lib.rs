@@ -286,6 +286,8 @@ pub mod thumb_disk;
 #[cfg(target_os = "linux")]
 pub mod thumb_os;
 #[cfg(target_os = "linux")]
+pub mod thumbnailers;
+#[cfg(target_os = "linux")]
 #[path = "../../rf-win/src/thumbs.rs"]
 pub mod thumbs;
 #[cfg(target_os = "linux")]

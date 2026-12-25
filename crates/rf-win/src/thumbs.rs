@@ -75,10 +75,10 @@ pub fn has_provider(ext: &str) -> bool {
     found
 }
 
-/// (Linux: no program is asked to draw a type; what the desktop has already drawn is used for the types pictured anyway)
+/// (Linux: the types the desktop has a thumbnailer program for)
 #[cfg(not(windows))]
-pub fn has_provider(_ext: &str) -> bool {
-    false
+pub fn has_provider(ext: &str) -> bool {
+    crate::thumbnailers::has(ext)
 }
 
 /// What the shell answers for an extension nobody registered: a provider that stands for every file there is (should one exist)
