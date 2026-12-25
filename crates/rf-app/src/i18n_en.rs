@@ -2901,6 +2901,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Sunucu bir kullanıcı adı ve parola istiyor", "The server wants a user name and a password"),
     ("Kullanıcı adı ya da parola yanlış. Yeniden deneyin.", "The user name or the password is wrong. Try again."),
     ("Sunucu kim olduğunuzu soruyor. Windows etki alanı addan önce yazılır: ALAN\\ad.", "The server asks who you are. A Windows domain goes before the name: DOMAIN\\name."),
+    ("Videoları dönüştürmek için ffmpeg programı gerekir", "Converting videos needs the ffmpeg program"),
     ("Kullanıcı adı", "User name"),
     ("Bağlantıyı kes", "Disconnect"),
     ("Kullanıcı adı boş olamaz", "The user name can't be empty"),
