@@ -30,6 +30,8 @@ const EVERYONE_MINUTES: u32 = 10;
 const QUESTION_LIFE: Duration = Duration::from_secs(185);
 const WINDOW_W: f32 = 380.;
 const WINDOW_H: f32 = 176.;
+/// Room left under the window on Linux: there it grows downwards (a pairing code makes it taller), and must not leave the screen.
+const GROWS: f32 = if cfg!(windows) { 0. } else { 90. };
 
 /// What the crate says, carried to the UI thread.
 enum Ev {
@@ -652,7 +654,7 @@ fn open_window(cx: &mut App) {
         return;
     };
     let area = display.visible_bounds();
-    let origin = point(area.origin.x + area.size.width - px(WINDOW_W + 16.), area.origin.y + area.size.height - px(WINDOW_H + 16.));
+    let origin = point(area.origin.x + area.size.width - px(WINDOW_W + 16.), area.origin.y + area.size.height - px(WINDOW_H + GROWS + 16.));
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(WINDOW_W), px(WINDOW_H))))),
         display_id: Some(display.id()),
@@ -779,6 +781,11 @@ impl Render for QuestionView {
                             let h = b.size.height.ceil();
                             if (f32::from(h) - f32::from(vh)).abs() > 1. {
                                 window.on_next_frame(move |w, _| {
+                                    // (Linux has no window handle to place by: the window is only given its height)
+                                    if !cfg!(windows) {
+                                        w.resize(size(px(WINDOW_W), h));
+                                        return;
+                                    }
                                     let hwnd = crate::look::window::hwnd_of(w);
                                     let new_h = (f32::from(h) * w.scale_factor()).round() as i32;
                                     if let Some((r, _)) = rf_win::window::rect(hwnd) {
