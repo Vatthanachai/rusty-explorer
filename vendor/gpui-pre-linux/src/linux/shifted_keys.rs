@@ -40,3 +40,50 @@ fn read(keymap: &xkb::Keymap, layout: u32) -> Vec<(u32, String)> {
         .map(|&code| (code, super::platform::keystroke_from_xkb(&held, modifiers, code.into()).key))
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keymap(layouts: &str) -> xkb::Keymap {
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        xkb::Keymap::new_from_names(&context, "", "", layouts, "", None, xkb::KEYMAP_COMPILE_NO_FLAGS)
+            .expect("the system has the usual keyboard layouts")
+    }
+
+    fn signs(layouts: &str, layout: u32) -> String {
+        read(&keymap(layouts), layout).into_iter().map(|(_, key)| key).collect()
+    }
+
+    /// The key that `code` arrives as with Ctrl held, or with nothing held.
+    fn pressed(layouts: &str, layout: u32, code: u32, ctrl: bool) -> String {
+        let keymap = keymap(layouts);
+        let mut state = xkb::State::new(&keymap);
+        let held = if ctrl { 1 << keymap.mod_get_index(xkb::MOD_NAME_CTRL) } else { 0 };
+        state.update_mask(held, 0, 0, 0, 0, layout);
+        let modifiers = super::super::platform::modifiers_from_xkb(&state);
+        super::super::platform::keystroke_from_xkb(&state, modifiers, code.into()).key
+    }
+
+    #[test]
+    fn a_layout_without_latin_letters_has_the_us_signs() {
+        for (layouts, layout) in [("us", 0), ("us,th", 1), ("th", 0), ("us,ru", 1)] {
+            assert_eq!(signs(layouts, layout), "!@#$%^&*()~", "{layouts}");
+            assert_eq!(pressed(layouts, layout, 12, true), "3", "{layouts}: Ctrl+3");
+            assert_eq!(pressed(layouts, layout, 54, true), "c", "{layouts}: Ctrl+C");
+        }
+    }
+
+    #[test]
+    fn a_latin_layout_keeps_its_own_signs() {
+        assert!(signs("us,tr", 1).starts_with("!'^+%&/()="));
+        // (AZERTY: the digits are the shifted signs)
+        assert!(signs("us,fr", 1).starts_with("1234567890"));
+        assert_eq!(pressed("us,fr", 1, 24, true), "a");
+    }
+
+    #[test]
+    fn typing_keeps_the_sign_of_the_layout() {
+        assert_eq!(pressed("us,th", 1, 12, false), "-");
+    }
+}

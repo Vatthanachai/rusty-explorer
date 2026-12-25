@@ -1457,6 +1457,37 @@ fn guess_ascii(keycode: Keycode, shift: bool) -> Option<char> {
     Some(c)
 }
 
+/// rf: the sign a US keyboard has on the key, for a shortcut on a layout without Latin letters (Thai, Russian). WHY: only the keys that
+/// give no ASCII there were read that way, the others by their own sign. On the Thai layout 3 gives `-`, so Ctrl+3 zoomed out, and
+/// Shift+5 and Shift+` were both `%`.
+#[cfg(any(feature = "wayland", feature = "x11"))]
+fn us_sign(state: &State, keycode: Keycode, modifiers: &gpui::Modifiers) -> Option<char> {
+    const ROW: [(char, char); 12] = [
+        ('1', '!'), ('2', '@'), ('3', '#'), ('4', '$'), ('5', '%'), ('6', '^'),
+        ('7', '&'), ('8', '*'), ('9', '('), ('0', ')'), ('-', '_'), ('=', '+'),
+    ];
+    if !(modifiers.control || modifiers.alt || modifiers.platform) {
+        return None;
+    }
+    let layout = state.serialize_layout(xkb::STATE_LAYOUT_EFFECTIVE);
+    let keymap = state.get_keymap();
+    // (the keys Q to P)
+    let latin = (24..=33u32).any(|code| {
+        let signs = keymap.key_get_syms_by_level(code.into(), layout, 0);
+        signs.iter().any(|sign| sign.key_char().is_some_and(|c| c.is_ascii_alphabetic()))
+    });
+    if latin {
+        return None;
+    }
+    let pick = |(plain, shifted)| if modifiers.shift { shifted } else { plain };
+    match keycode.raw() {
+        code @ 10..=21 => Some(pick(ROW[code as usize - 10])),
+        59 => Some(pick((',', '<'))),
+        60 => Some(pick(('.', '>'))),
+        _ => guess_ascii(keycode, modifiers.shift),
+    }
+}
+
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub(super) fn keystroke_from_xkb(
     state: &State,
@@ -1561,6 +1592,9 @@ pub(super) fn keystroke_from_xkb(
             }
         }
     };
+
+    // rf: see `us_sign`
+    let key = us_sign(state, keycode, &modifiers).map_or(key, String::from);
 
     if modifiers.shift {
         // we only include the shift for upper-case letters by convention,

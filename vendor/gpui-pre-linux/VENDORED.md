@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with nine changes
+# gpui-pre-linux 0.3.11, vendored with ten changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -42,6 +42,9 @@ use, which is how GPUI reports such a press. The Wayland and X11 clients read it
 The ninth change: a window on Wayland opens no larger than the room the compositor says its screen has (`configure_bounds`, in
 `src/linux/wayland/window.rs`). A program there cannot ask for the size of the screen its window will be on. And a
 window no longer maximized takes the size the compositor gives it.
+
+The tenth change: a shortcut on a layout without Latin letters is read by the sign a US keyboard has on the key (`us_sign` in
+`src/linux/platform.rs`), for every key and not only for those that give no ASCII there.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its
