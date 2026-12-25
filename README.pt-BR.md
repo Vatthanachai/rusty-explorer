@@ -453,7 +453,7 @@ Todo atalho pode ser alterado em Configurações › Ações: clique em um coman
 
 A interface do Windows é construída com [GPUI](https://gpui.rs), o framework por trás do editor Zed. A sua
 camada do Windows é um fork que adiciona a troca GPU/CPU:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

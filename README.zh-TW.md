@@ -373,7 +373,7 @@ cd rusty-explorer
 | `macos/`、`crates/rf-mac` | macOS 應用程式（AppKit）及其與 Rust 核心的橋接 |
 
 Windows 介面以 [GPUI](https://gpui.rs) 建構，這是 Zed 編輯器背後的框架。它的 Windows 層是一個分支，加入了 GPU／CPU 切換功能：
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows)。
 
 </details>
 

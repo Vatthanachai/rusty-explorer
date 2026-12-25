@@ -360,7 +360,7 @@ cd rusty-explorer
 | `macos/`、`crates/rf-mac` | macOS アプリ（AppKit）と Rust コアへのブリッジ |
 
 Windows のインターフェースは [GPUI](https://gpui.rs) で作られています。Zed エディターを支えるフレームワークです。その Windows 層は、GPU/CPU の切り替えを加えたフォークです:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows)。
 
 </details>
 

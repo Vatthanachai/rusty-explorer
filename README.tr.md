@@ -440,7 +440,7 @@ Her kısayol Settings › Actions'da değiştirilebilir: bir komuta tıklayın, 
 | `macos/`, `crates/rf-mac` | macOS uygulaması (AppKit) ve Rust çekirdeğine köprüsü |
 
 Windows arayüzü, Zed editörünün altyapısı olan [GPUI](https://gpui.rs) ile yapıldı. Windows katmanı, GPU/CPU geçişini
-ekleyen bir çatallamadır (fork): [Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+ekleyen bir çatallamadır (fork): [Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

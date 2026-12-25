@@ -445,7 +445,7 @@ Cada atajo se puede cambiar en Configuración › Acciones: haz clic en un coman
 
 La interfaz de Windows está construida con [GPUI](https://gpui.rs), el framework detrás del editor Zed. Su
 capa de Windows es una bifurcación que añade el cambio GPU/CPU:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 
