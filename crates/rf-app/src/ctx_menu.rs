@@ -1440,6 +1440,10 @@ pub(crate) fn convert_rows(items: &[PathBuf]) -> Option<Vec<Item>> {
         return Some(audio_convert_menu(items, &audio_targets));
     }
     // videos: into MP4, the sound alone, a GIF or a picture of one frame (Windows' Media Foundation, in a helper process)
+    #[cfg(not(windows))]
+    if let Some(rows) = crate::convert_video::missing(items) {
+        return Some(rows);
+    }
     let video_targets = crate::convert_video::targets(items);
     (!video_targets.is_empty()).then(|| crate::convert_video::menu(items, &video_targets))
 }

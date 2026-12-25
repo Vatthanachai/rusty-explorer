@@ -1847,6 +1847,13 @@ impl Workspace {
                     let _ = view.update(cx, |v, cx| v.refresh(cx));
                 });
             }
+            #[cfg(not(windows))]
+            FolderEvent::NeedSignIn(place, wrong) => {
+                let view = emitter.downgrade();
+                crate::share_sign_in::ask(place, *wrong, window, cx, move |cx| {
+                    let _ = view.update(cx, |v, cx| v.refresh(cx));
+                });
+            }
             FolderEvent::BulkRename(paths) => this.open_bulk_rename(paths.clone(), window, cx),
             FolderEvent::AddToShelf(paths) => {
                 let paths = paths.clone();
@@ -4179,7 +4186,11 @@ impl Workspace {
         }
         // Windows' own Map / Disconnect network drive, on a drive's row (discussion 1063: they were in the command palette only, and
         // were looked for here, as in File Explorer's This PC)
-        if path.parent().is_none() {
+        #[cfg(not(windows))]
+        if rf_win::network::opened(&path).is_some_and(|o| o.root == path) {
+            items.push(Item::action(t!("Disconnect"), MenuIcon::Lucide(L::Network), with(|ws, p, w, cx| ws.close_share(p, w, cx))));
+        }
+        if cfg!(windows) && path.parent().is_none() {
             items.push(Item::action(t!("Map network drive…"), MenuIcon::Lucide(L::Network), with(|_, _, w, _| {
                 let owner = Self::hwnd(w).unwrap_or(0);
                 std::thread::spawn(move || rf_win::network::map_drive_dialog(owner));
@@ -5563,6 +5574,23 @@ impl Workspace {
 
     /// The eject button of a drive's row: removed the way Explorer removes it (the shell's verb, on the shell thread); a drive that
     /// is still there afterwards has files open on it, and is told so. The sidebar reads the drives again either way.
+    /// Signs out of a server's folder on Linux (gvfs).
+    #[cfg(not(windows))]
+    fn close_share(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let places = self.places.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let done = cx.background_executor().spawn(async move { rf_win::smb::close(&root) }).await;
+            let _ = cx.update(|window, cx| {
+                places.update(cx, |p, cx| p.refresh(cx));
+                if let Err(e) = done {
+                    log::warn!("sidebar: a server was not left: {e:#}");
+                    crate::prompt::notice(t!("Disconnect"), format!("{e:#}"), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn eject_drive(&mut self, letter: char, window: &mut Window, cx: &mut Context<Self>) {
         let places = self.places.clone();
         cx.spawn_in(window, async move |_, cx| {
@@ -7643,6 +7671,19 @@ fn breadcrumbs(path: &Path, real: bool) -> Vec<(String, Location)> {
     }
     let mut out = Vec::new();
     let mut acc = PathBuf::new();
+    // (a server's folder on Linux: the server and the share, not the folders gvfs keeps them in)
+    #[cfg(not(windows))]
+    let path = match rf_win::network::opened(path).filter(|_| !real) {
+        Some(o) => {
+            if let Some(server) = o.server {
+                out.extend(breadcrumbs(&server, real));
+            }
+            out.push((o.name, Location::Path(o.root.clone())));
+            acc = o.root;
+            path.strip_prefix(&acc).unwrap_or(path)
+        }
+        None => path,
+    };
     for comp in path.components() {
         acc.push(comp.as_os_str());
         if matches!(comp, std::path::Component::RootDir) {
@@ -7667,6 +7708,10 @@ fn parse_location(text: &str) -> Option<Location> {
     let t = text.trim().trim_matches('"');
     if t.is_empty() {
         return None;
+    }
+    #[cfg(not(windows))]
+    if let Some(p) = rf_win::smb::place(t) {
+        return Some(Location::Path(p));
     }
     let lower = t.to_lowercase();
     if lower == "home" || lower == "ana sayfa" {

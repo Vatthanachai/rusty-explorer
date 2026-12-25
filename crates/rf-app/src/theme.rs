@@ -78,6 +78,7 @@ fn reread_system_accent() -> bool {
 /// WHY (the user, 2026-12-10: "the app is not updated live with Windows' colour theme"). The palette was read once at start, so a new
 /// accent needed a restart; and GPUI tells the windows about `ImmersiveColorSet` only when light and dark switch, not when the colour
 /// alone changes. Windows writes the palette to `Explorer\Accent`: one registry notification (no polling) reads it again.
+#[cfg(windows)]
 pub fn follow_system_accent(cx: &mut App) {
     use futures::StreamExt as _;
     let (tx, mut rx) = futures::channel::mpsc::unbounded::<()>();
@@ -98,6 +99,27 @@ pub fn follow_system_accent(cx: &mut App) {
                 log::info!("theme: Windows' accent colour changed");
                 let _ = cx.update(|cx| cx.refresh_windows());
             }
+        }
+    })
+    .detach();
+}
+
+/// The same on Linux: the desktop portal tells the accent colour, and with it whether things move and whether scrollbars stay.
+#[cfg(not(windows))]
+pub fn follow_system_accent(cx: &mut App) {
+    use futures::StreamExt as _;
+    let (tx, mut rx) = futures::channel::mpsc::unbounded();
+    gpui_linux::desktop_settings::follow(move |look| {
+        let _ = tx.unbounded_send(look);
+    });
+    cx.spawn(async move |cx| {
+        while let Some(look) = rx.next().await {
+            log::info!("theme: the desktop's settings: {look:?}");
+            rf_win::accent::set_system_color(look.accent);
+            rf_win::sysparams::set_client_area_animation(look.animations.unwrap_or(true));
+            rf_win::scrollbars::set_always_shown(look.scrollbars_always.unwrap_or(false));
+            reread_system_accent();
+            let _ = cx.update(|cx| cx.refresh_windows());
         }
     })
     .detach();

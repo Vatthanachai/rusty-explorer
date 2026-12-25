@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with eleven changes
+# gpui-pre-linux 0.3.11, vendored with twelve changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -46,7 +46,10 @@ window no longer maximized takes the size the compositor gives it.
 The tenth change: a shortcut on a layout without Latin letters is read by the sign a US keyboard has on the key (`us_sign` in
 `src/linux/platform.rs`), for every key and not only for those that give no ASCII there.
 
-The eleventh change: `src/linux/activation.rs` is new and public: a token to come to the front that another program passed on (a second
+The eleventh change: `src/linux/desktop_settings.rs` is new and public: the accent colour, the animations and the scrollbars the desktop
+asks for, through its portal, now and after each change.
+
+The twelfth change: `src/linux/activation.rs` is new and public: a token to come to the front that another program passed on (a second
 launch, a clicked notification) is used by the next window on Wayland that is activated or opened (`client.rs`, `window.rs`). On X11 it tells
 the desktop that a launch is over.
 

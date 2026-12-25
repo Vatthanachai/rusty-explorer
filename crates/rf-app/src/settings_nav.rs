@@ -121,10 +121,17 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
     SubInfo { sub, cat, icon, name, blurb, ready }
 }
 
+/// The Start page's line under its name (on Linux it is the sign-in that starts the app).
+const START_BLURB: &str = if cfg!(windows) {
+    "What opens at start, starting with Windows, running in the background"
+} else {
+    "What opens at start, starting when you sign in, running in the background"
+};
+
 /// Every sub-page, in the order of its category's cards.
 pub static SUBS: [SubInfo; 45] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Language and region", "The interface's language, date and size format", true),
-    s(Sub::GeneralStartup, Cat::General, L::Power, "Start", "What opens at start, starting with Windows, running in the background", true),
+    s(Sub::GeneralStartup, Cat::General, L::Power, "Start", START_BLURB, true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "Operations and notifications", "Copy progress, a notification and a sound when done", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Back up settings", "Exporting and importing settings, the settings file", true),
     s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Theme and colours", "Light and dark theme, background, icon theme, font", true),
@@ -163,7 +170,7 @@ pub static SUBS: [SubInfo; 45] = [
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Sending files to devices nearby", true),
     s(Sub::Organizer, Cat::Addons, L::WandSparkles, "File organizer", "Tidying folders with rules", true),
     s(Sub::Performance, Cat::Advanced, L::Gauge, "Performance", "Rendering method, performance info", true),
-    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", true),
+    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", cfg!(windows)),
     s(Sub::Developer, Cat::Advanced, L::Code, "Developer", "Editor, Git status", true),
     s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Diagnostics", "Log file, cache, scripts", true),
     s(Sub::Speed, Cat::Advanced, L::Gauge, "Speed test", "Measuring rustyfiles' speed on this PC", cfg!(windows)),

@@ -8,6 +8,8 @@ mod power;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod activation;
 #[cfg(any(feature = "wayland", feature = "x11"))]
+pub mod desktop_settings;
+#[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod dnd_hint;
 #[cfg(any(feature = "wayland", feature = "x11"))]
 pub mod file_chooser;

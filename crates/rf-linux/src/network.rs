@@ -1,6 +1,5 @@
 //! Network locations, with rf-win's names. The servers opened in the desktop's own Files are folders here (gvfs mounts them), and the
-//! link of this computer is read from the kernel. Listing a server's shares and the "map a drive" windows are not there yet
-//! (docs/linux-plan.th.md, step 6). Blocking.
+//! link of this computer is read from the kernel. A server's shares are asked for in `smb`. Blocking.
 
 use std::path::{Path, PathBuf};
 
@@ -24,9 +23,35 @@ pub struct Share {
     pub remark: String,
 }
 
-/// Not there yet: a server's shares are asked for over SMB, which needs gvfs or a library.
-pub fn shares(_server: &str) -> std::io::Result<Vec<Share>> {
-    Err(std::io::Error::new(std::io::ErrorKind::Unsupported, crate::tr::tr("Listing a server's shares is not supported on Linux yet")))
+/// (rf-app opens a server through `smb` itself, which also says whether it wants a password)
+pub fn shares(server: &str) -> std::io::Result<Vec<Share>> {
+    crate::smb::shares(server).map_err(|e| std::io::Error::other(format!("{e:?}")))
+}
+
+/// A folder gvfs shows a server's place at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// The folder itself, and what to call it: the share, else the server.
+    pub root: PathBuf,
+    pub name: String,
+    /// The place of a Windows server (`\\nas`), whose shares can be listed.
+    pub server: Option<PathBuf>,
+}
+
+/// The opened place `path` is in, by its name alone. Pure.
+pub fn opened(path: &Path) -> Option<Opened> {
+    let root = path.ancestors().find(|a| a.parent().and_then(Path::file_name).is_some_and(|n| n == "gvfs"))?;
+    let folder = root.file_name()?.to_str()?;
+    gvfs_name(folder)?;
+    let share = fact(folder, "share");
+    let server = fact(folder, "server").filter(|_| folder.starts_with("smb-share:")).and_then(|s| crate::smb::place(&format!(r"\\{s}")));
+    Some(Opened { root: root.to_path_buf(), name: share.or_else(|| gvfs_name(folder))?, server })
+}
+
+/// One fact of a gvfs folder's name (`smb-share:server=nas,share=media`). Pure.
+fn fact(folder: &str, key: &str) -> Option<String> {
+    let (_, facts) = folder.split_once(':')?;
+    facts.split(',').filter_map(|f| f.split_once('=')).find(|(k, v)| *k == key && !v.is_empty()).map(|(_, v)| unescape(v))
 }
 
 /// The servers the user opened in the desktop's Files: (display name, folder).
@@ -44,11 +69,11 @@ fn opened_in(gvfs: &Path) -> Vec<(String, PathBuf)> {
 /// `smb-share:server=nas,share=media` → `media (nas)`, `sftp:host=example.com,user=me` → `example.com`. `None` for what is not on the
 /// network (a phone, a camera). Pure.
 fn gvfs_name(folder: &str) -> Option<String> {
-    let (kind, facts) = folder.split_once(':')?;
+    let (kind, _) = folder.split_once(':')?;
     if !matches!(kind, "smb-share" | "sftp" | "ftp" | "ftps" | "dav" | "davs" | "nfs" | "afp-volume" | "google-drive" | "onedrive") {
         return None;
     }
-    let fact = |key: &str| facts.split(',').filter_map(|f| f.split_once('=')).find(|(k, v)| *k == key && !v.is_empty()).map(|(_, v)| unescape(v));
+    let fact = |key: &str| fact(folder, key);
     let host = fact("server").or_else(|| fact("host"))?;
     Some(match fact("share").or_else(|| fact("volume")) {
         Some(share) => format!("{share} ({host})"),
@@ -57,7 +82,7 @@ fn gvfs_name(folder: &str) -> Option<String> {
 }
 
 /// gvfs writes a character that would end a fact as `%2C`. Pure.
-fn unescape(s: &str) -> String {
+pub(crate) fn unescape(s: &str) -> String {
     let b = s.as_bytes();
     let (mut out, mut i) = (Vec::with_capacity(b.len()), 0);
     let hex = |at: usize| b.get(at).and_then(|c| (*c as char).to_digit(16));
@@ -163,6 +188,18 @@ mod tests {
         std::fs::remove_dir_all(&d).unwrap();
         assert_eq!(got, [("media (nas)".to_string(), d.join("smb-share:server=nas,share=media")), ("z".to_string(), d.join("sftp:host=z"))]);
         assert!(opened_in(&d).is_empty(), "no gvfs");
+    }
+
+    #[test]
+    fn the_opened_place_of_a_path() {
+        let at = "/run/user/1000/gvfs/smb-share:server=nas,share=my%20files,user=me";
+        let o = opened(Path::new(&format!("{at}/a/b"))).unwrap();
+        assert_eq!((o.root.as_path(), o.name.as_str(), o.server.as_deref()), (Path::new(at), "my files", Some(Path::new(r"\\nas"))));
+        let sftp = opened(Path::new("/run/user/1000/gvfs/sftp:host=pi")).unwrap();
+        assert_eq!((sftp.name.as_str(), sftp.server), ("pi", None));
+        for other in ["/run/user/1000/gvfs", "/run/user/1000/gvfs/mtp:host=Phone/a", "/home/me/smb-share:server=nas,share=x", "/", ""] {
+            assert_eq!(opened(Path::new(other)), None, "{other}");
+        }
     }
 
     #[test]

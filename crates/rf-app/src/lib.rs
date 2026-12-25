@@ -125,6 +125,8 @@ mod suggest;
 mod suggest;
 mod settings_view;
 mod share;
+#[cfg(not(windows))]
+mod share_sign_in;
 #[cfg(windows)]
 mod taskbar_preview;
 mod update_splash;
@@ -657,11 +659,16 @@ const AFTER_EXIT_ENV: &str = "RUSTY_EXPLORER_AFTER_EXIT";
 /// hand. Ctrl+Alt+Shift+R and the command palette.
 pub(crate) fn restart(cx: &mut App) {
     let Ok(me) = std::env::current_exe() else { return };
+    // (an AppImage's program is in a folder that goes with this process: the new one starts from the file)
+    #[cfg(not(windows))]
+    let me = rf_win::package::launch_path(&me);
     let pid = std::process::id().to_string();
     std::thread::spawn(move || {
         rf_win::single_instance::send_to(&look::ipc::app_name(), &look::ipc::Msg::Quit.encode());
         #[cfg(windows)]
         dock::control::stop_for_update();
+        #[cfg(not(windows))]
+        rf_win::package::keep_open_files_here();
         // (no folder: the new process opens the last session; its working directory is never the installation folder)
         let dir = std::env::temp_dir();
         if let Err(e) = std::process::Command::new(&me).env(AFTER_EXIT_ENV, &pid).current_dir(dir).spawn() {
@@ -1001,6 +1008,9 @@ pub fn main() {
     let win_e = arg.as_deref() == Some(workspace::WIN_E_ARG);
     // Keep the existing This PC target when Win+E starts a fresh process.
     let arg = if win_e { Some(workspace::WIN_E_PLACE.to_string()) } else { arg };
+    // (`smb://nas/share`, as other programs on Linux hand it over)
+    #[cfg(not(windows))]
+    let arg = arg.map(|a| rf_win::smb::place(&a).map_or(a, |p| p.to_string_lossy().into_owned()));
     // several folders on the command line (issue 125): a first one that is gone (moved, renamed) is passed over, not handed to Explorer
     // with its error, and the first one that is there opens instead; `first_taken` is how many arguments that used up
     let mut first_taken = 1;
@@ -1062,6 +1072,8 @@ pub fn main() {
             // a network server root (\\nas) isn't a "directory" to Rust, but we browse its shares
             // (an FTP address is browsed here too: it went to Explorer)
             let server = rf_win::network::server_root(std::path::Path::new(&arg)).is_some() || rf_win::ftp::is_ftp(std::path::Path::new(&arg));
+            #[cfg(not(windows))]
+            let server = server || rf_win::smb::is_share(std::path::Path::new(&arg));
             let is_dir = if shell_namespace {
                 Some(false)
             } else if server {

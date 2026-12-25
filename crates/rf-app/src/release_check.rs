@@ -21,6 +21,8 @@
 //! workflow itself built what it signed (the installers are not Authenticode-signed either). The workflow records that in a build
 //! provenance attestation of each installer, which a person checks with `gh attestation verify` (SECURITY.md); this does not check
 //! it. Nothing is installed without the user pressing the button.
+//!
+//! ON LINUX the file is the AppImage, verified the same way, and it takes the place of the AppImage this copy runs from.
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -114,6 +116,20 @@ fn on_github(url: &str) -> bool {
 /// name is in the signed `.sha256`, so an installer of another version under this tag is not taken). `None` when nothing is newer (or
 /// the answer is not a list of releases). Pure.
 pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Release> {
+    newest_with(json, current, betas, &|tag| if cfg!(windows) || cfg!(test) { setup_name(tag, arch) } else { appimage_name(tag) })
+}
+
+fn setup_name(tag: &str, arch: &str) -> String {
+    format!("rusty-explorer-{tag}-win-{arch}-Setup.exe")
+}
+
+/// What Linux has in the Setup.exe's place: the AppImage of this processor, as the release workflow names it.
+fn appimage_name(tag: &str) -> String {
+    format!("rusty-explorer-{tag}-linux-{}.AppImage", std::env::consts::ARCH)
+}
+
+/// [`newest`] with the name of the file to install by the release's tag.
+fn newest_with(json: &str, current: &str, betas: bool, file: &dyn Fn(&str) -> String) -> Option<Release> {
     let list: Vec<serde_json::Value> = serde_json::from_str(json).ok()?;
     let mut best: Option<Release> = None;
     for r in &list {
@@ -137,7 +153,7 @@ pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Rele
                 Some((name.to_string(), url.to_string()))
             })
         };
-        let setup_name = format!("rusty-explorer-{}-win-{arch}-Setup.exe", tag.trim());
+        let setup_name = file(tag.trim());
         let setup = asset(&|n: &str| n == setup_name);
         let beside = |ext: &str| {
             let want = format!("{setup_name}{ext}");
@@ -148,6 +164,24 @@ pub fn newest(json: &str, current: &str, betas: bool, arch: &str) -> Option<Rele
         best = Some(Release { version, page, setup, checksum, signature });
     }
     best
+}
+
+/// Whether this copy can put a newer one in its place: on Windows by the Setup.exe, on Linux when it runs from an AppImage in a folder
+/// the user can write in. Another copy on Linux (an unpacked archive, a build) is offered the release's page.
+pub fn installs() -> bool {
+    #[cfg(windows)]
+    return true;
+    #[cfg(not(windows))]
+    {
+        // (asked once: the card asks on every drawing)
+        static ANSWER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ANSWER.get_or_init(|| rf_win::package::replaceable_appimage().is_some())
+    }
+}
+
+/// The release as this system is told of it: without its Setup.exe where that is no use.
+fn offered(r: Release, installs: bool) -> Release {
+    if installs { r } else { Release { setup: None, checksum: None, signature: None, ..r } }
 }
 
 /// Asks GitHub and sets the state. Blocking: call it off the interface thread.
@@ -168,7 +202,7 @@ pub fn check(betas: bool) {
             Err(e) => State::Failed(e.to_string()),
             Ok(text) if serde_json::from_str::<Vec<serde_json::Value>>(&text).is_err() => State::Failed("GitHub".to_string()),
             Ok(text) => match newest(&text, &current, betas, arch()) {
-                Some(r) => State::Available(r),
+                Some(r) => State::Available(offered(r, installs())),
                 None => State::UpToDate,
             },
         },
@@ -391,8 +425,51 @@ pub fn download_now(cx: &mut gpui_kit::App) {
     cx.refresh_windows();
 }
 
+/// "Restart with the new version" on Linux: the verified AppImage takes the place of the one this copy runs from, which goes on
+/// running from the old file until it ends, and the new one is started.
+#[cfg(not(windows))]
+pub fn run_setup(cx: &mut gpui_kit::App) {
+    let State::Verified { path, sha256, version } = state() else { return };
+    cx.spawn(async move |cx| {
+        let done = cx
+            .background_executor()
+            .spawn(async move {
+                let image = rf_win::package::replaceable_appimage().ok_or_else(|| DownloadError::Other(crate::t!("The AppImage cannot be replaced where it is.").to_string()))?;
+                put_in_place(&path, &sha256, &image)?;
+                log::info!("release check: {} is {version} now", image.display());
+                if let Some(dir) = path.parent() {
+                    let _ = std::fs::remove_file(&path);
+                    let _ = std::fs::remove_dir(dir);
+                }
+                Ok(())
+            })
+            .await;
+        cx.update(|cx| match done {
+            Ok(()) => crate::restart(cx),
+            Err(e) => {
+                set(State::DownloadFailed(e));
+                cx.refresh_windows();
+            }
+        });
+    })
+    .detach();
+}
+
+/// Puts `from` in the place of `image`, hashing it again as it is copied: a file that changed since it was verified is not put there.
+#[cfg(not(windows))]
+fn put_in_place(from: &Path, sha256: &str, image: &Path) -> Result<(), DownloadError> {
+    let mut changed = false;
+    let done = rf_win::package::replace_program(image, |to| {
+        let (hash, _) = copy_hashing(std::fs::File::open(from)?, to, MAX_SETUP, |_| {})?;
+        changed = hash != sha256;
+        if changed { Err(std::io::Error::other("changed since it was verified")) } else { Ok(()) }
+    });
+    done.map_err(|e| if changed { DownloadError::ChangedSince } else { DownloadError::Other(format!("{}: {e}", image.display())) })
+}
+
 /// "Run the installer": held so that nothing can change it, hashed once more through that handle, and started while it is still
 /// held, only when it is still the file that was verified.
+#[cfg(windows)]
 pub fn run_setup(cx: &mut gpui_kit::App) {
     let State::Verified { path, sha256, .. } = state() else { return };
     let (tx, rx) = futures::channel::oneshot::channel::<bool>();
@@ -471,6 +548,27 @@ mod tests {
         assert_eq!(arm.setup.map(|s| s.1), Some(url("rusty-explorer-v1.1.7-win-arm64-Setup.exe")));
         assert_eq!(arm.checksum, None, "this release published no .sha256 for ARM64");
         assert!(!newest(&json, "1.1.6", false, "arm64").unwrap().verifiable(), "so it is not downloaded");
+    }
+
+    #[test]
+    fn an_appimage_is_found_by_its_name() {
+        let name = appimage_name("v1.1.7");
+        assert!(name.starts_with("rusty-explorer-v1.1.7-linux-") && name.ends_with(".AppImage"), "{name}");
+        let json = list(vec![release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Setup.exe", &name, &format!("{name}.sha256"), &format!("{name}.sha256.sig")])]);
+        let r = newest_with(&json, "1.1.6", false, &appimage_name).unwrap();
+        assert!(r.verifiable());
+        assert_eq!(r.setup.unwrap().0, name);
+    }
+
+    #[test]
+    fn the_setup_for_windows_is_offered_only_there() {
+        let name = "rusty-explorer-v1.1.7-win-x64-Setup.exe";
+        let json = list(vec![release("v1.1.7", false, false, &[name, &format!("{name}.sha256"), &format!("{name}.sha256.sig")])]);
+        let r = newest(&json, "1.1.6", false, "x64").unwrap();
+        assert!(offered(r.clone(), true).verifiable());
+        let linux = offered(r.clone(), false);
+        assert!(linux.setup.is_none() && !linux.verifiable());
+        assert_eq!((linux.version, linux.page), (r.version, r.page), "its page still is");
     }
 
     #[test]
