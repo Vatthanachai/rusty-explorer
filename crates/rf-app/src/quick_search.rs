@@ -1656,6 +1656,8 @@ impl Render for QuickSearch {
         v_flex()
             .size_full()
             .when_some(fill, |d, f| d.bg(f))
+            // (Windows draws an edge and a shadow; Linux nothing, and white on a white window had no end. Laid over, so no height is added)
+            .when(cfg!(target_os = "linux"), |d| d.relative().child(div().absolute().inset_0().border_1().border_color(p.border)))
             .text_color(p.text)
             .capture_key_down(cx.listener(move |this, ev: &KeyDownEvent, _, cx| {
                 if this.dragging {
