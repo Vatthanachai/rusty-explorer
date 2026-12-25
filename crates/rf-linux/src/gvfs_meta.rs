@@ -61,7 +61,9 @@ impl Meta {
         if !tree.starts_with(b"\xda\x1ameta\x01") || !holds(&tree) {
             tree.clear();
         }
-        Meta { file: PathBuf::new(), root, tree, changes: if holds(&journal) { changes(&journal) } else { Vec::new() } }
+        // (a folder that was only moved is in the journal by its two paths, without a word of the icon the database has for it)
+        let changes = if !tree.is_empty() || holds(&journal) { changes(&journal) } else { Vec::new() };
+        Meta { file: PathBuf::new(), root, tree, changes }
     }
 
     /// The icon the folder was given: an address (`file:///…`), a path from the folder, or a theme's icon by name.
@@ -346,6 +348,17 @@ mod tests {
             assert!(!m.any_in(p.as_bytes()), "{p}");
         }
         assert_eq!(byte_text("/ก a\"".as_bytes()), r#"b"/\340\270\201\040a\042""#);
+    }
+
+    #[test]
+    fn a_folder_that_was_only_moved_keeps_its_icon() {
+        let before = meta(&[]);
+        let icon = before.icon(Path::new("/home/me/pdft/t1"));
+        assert!(icon.is_some());
+        let m = meta(&[(3, &["/away/t1", "/pdft/t1"]), (4, &["/pdft/t1"])]);
+        assert_eq!(m.icon(Path::new("/home/me/away/t1")), icon);
+        assert_eq!(m.icon(Path::new("/home/me/pdft/t1")), None);
+        assert!(m.any_in(b"/away"));
     }
 
     #[test]
