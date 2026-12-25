@@ -4812,7 +4812,9 @@ fn ldropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, curre
 
 /// The settings of DirectLook (Quick Look, a separate program).
 fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
-    use crate::settings::{LookBackdrop, LookImageTheme};
+    #[cfg(windows)]
+    use crate::settings::LookBackdrop;
+    use crate::settings::LookImageTheme;
     // DirectLook may write it too: the page reads the file each time it opens
     let l = LookSettings::load();
     let enabled = s.directlook_enabled;
@@ -4831,7 +4833,10 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         }),
     )];
     // QuickLook instead (asked on Discord): shown with DirectLook off too, as that is how it is meant to be used
+    // (a Windows program, and the other rows with `cfg(windows)` below do nothing on Linux: they are left out there)
+    #[cfg(windows)]
     let ql = s.space_quicklook;
+    #[cfg(windows)]
     v.push(card(
         p,
         L::ScanEye,
@@ -4858,6 +4863,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         switch("dl-pictures-open", p, po, move |_, cx| settings::update(cx, |s| s.look_pictures_open = !po)),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Monitor,
@@ -4876,6 +4882,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             }
         }),
     ));
+    #[cfg(windows)]
     if l.look_system_wide && !l.look_ignore_quicklook && crate::look::system::quicklook_running() {
         v.push(card(
             p,
@@ -4891,6 +4898,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let _ = cx;
     v.extend([
         section(p, t!("Window")),
+        #[cfg(windows)]
         card(
             p,
             L::Layers,
@@ -4909,8 +4917,11 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 |s, v| s.look_backdrop = v,
             ),
         ),
+        #[cfg(windows)]
         card(p, L::PictureInPicture, t!("Always on top"), None, lsw("look-top", p, l.look_topmost, |s, v| s.look_topmost = v)),
+        #[cfg(windows)]
         card(p, L::PanelBottom, t!("Show in the taskbar"), None, lsw("look-taskbar", p, l.look_show_in_taskbar, |s, v| s.look_show_in_taskbar = v)),
+        #[cfg(windows)]
         card(
             p,
             L::AppWindow,

@@ -2542,7 +2542,8 @@ impl Workspace {
     fn toggle_quick_look(&mut self, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         // Settings › DirectLook › "Space opens QuickLook": the file goes to QuickLook (a file inside an archive has no path it can open)
-        if cx.global::<crate::settings::Settings>().space_quicklook {
+        // (a Windows program: settings brought from there must not leave Space with nothing to open)
+        if cfg!(windows) && cx.global::<crate::settings::Settings>().space_quicklook {
             match self.active_tab().read(cx).preview_target() {
                 Some((path, _)) if crate::archive_view::split_inside(&path).is_none() => crate::quicklook::space(path),
                 target => log::info!("quicklook: Space with nothing QuickLook can open ({:?})", target.map(|(p, _)| p)),
