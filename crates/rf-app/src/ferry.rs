@@ -201,7 +201,7 @@ fn start(w: Started, cx: &mut App) {
     let Some(dir) = settings::app_dir().map(|d| d.join("ferry")) else { return };
     let config = Config {
         name: w.name.clone(),
-        os: "windows".into(),
+        os: if cfg!(windows) { "windows" } else { "linux" }.into(),
         state_dir: dir.to_string_lossy().into_owned(),
         inbox: w.inbox.clone(),
         auto_accept_trusted: w.auto_accept_trusted,
