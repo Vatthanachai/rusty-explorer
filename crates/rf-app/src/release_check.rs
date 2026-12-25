@@ -81,14 +81,49 @@ pub enum DownloadError {
     Other(String),
 }
 
-static STATE: Mutex<State> = Mutex::new(State::Idle);
+/// The state, and how many times it was forgotten ([`Card::forget`]).
+struct Card {
+    round: u64,
+    state: State,
+}
+
+impl Card {
+    /// Work that began in `round` says how it stands. `false`: the state was forgotten since, and nothing is shown of that work.
+    fn set_in(&mut self, round: u64, s: State) -> bool {
+        if self.round == round {
+            self.state = s;
+        }
+        self.round == round
+    }
+
+    fn forget(&mut self) {
+        self.round += 1;
+        self.state = State::Idle;
+    }
+}
+
+static CARD: Mutex<Card> = Mutex::new(Card { round: 0, state: State::Idle });
+
+fn locked() -> std::sync::MutexGuard<'static, Card> {
+    CARD.lock().unwrap_or_else(|p| p.into_inner())
+}
 
 pub fn state() -> State {
-    STATE.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    locked().state.clone()
 }
 
 fn set(s: State) {
-    *STATE.lock().unwrap_or_else(|p| p.into_inner()) = s;
+    locked().state = s;
+}
+
+fn round_now() -> u64 {
+    locked().round
+}
+
+/// Forgets what the last check found, and what a check or download that still runs will find: the update channel changed, and those
+/// were for the other one.
+pub(crate) fn forget() {
+    locked().forget();
 }
 
 /// Whether this check is the one the About page shows: the builds without Velopack's updater, outside the Store (the Store updates its
@@ -184,11 +219,26 @@ fn offered(r: Release, installs: bool) -> Release {
     if installs { r } else { Release { setup: None, checksum: None, signature: None, ..r } }
 }
 
-/// Asks GitHub and sets the state. Blocking: call it off the interface thread.
-pub fn check(betas: bool) {
-    set(State::Checking);
+/// Where GitHub is asked. For releases only it is asked for the newest one: in the list of the last twenty a release has no place once
+/// twenty betas came after it.
+fn address(betas: bool) -> String {
+    let what = if betas { "/releases?per_page=20" } else { "/releases/latest" };
+    crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + what
+}
+
+/// GitHub's answer as the list [`newest`] reads: the newest release alone comes as one object. `None`: neither of the two. Pure.
+fn as_list(answer: &str) -> Option<String> {
+    match serde_json::from_str(answer).ok()? {
+        serde_json::Value::Array(_) => Some(answer.to_string()),
+        one @ serde_json::Value::Object(_) => Some(serde_json::Value::Array(vec![one]).to_string()),
+        _ => None,
+    }
+}
+
+/// Asks GitHub and sets the state, unless it was forgotten since `round`. Blocking: call it off the interface thread.
+fn check(betas: bool, round: u64) {
     let current = crate::installer::version();
-    let api = crate::installer::REPO.replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
+    let api = address(betas);
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(LIMIT)).http_status_as_error(false).build().into();
     let answer = agent
         .get(api)
@@ -200,17 +250,19 @@ pub fn check(betas: bool) {
         Ok(r) if r.status() != 200 => State::Failed(format!("GitHub {}", r.status())),
         Ok(mut r) => match r.body_mut().read_to_string() {
             Err(e) => State::Failed(e.to_string()),
-            Ok(text) if serde_json::from_str::<Vec<serde_json::Value>>(&text).is_err() => State::Failed("GitHub".to_string()),
-            Ok(text) => match newest(&text, &current, betas, arch()) {
-                Some(r) => State::Available(offered(r, installs())),
-                None => State::UpToDate,
+            Ok(text) => match as_list(&text) {
+                None => State::Failed("GitHub".to_string()),
+                Some(list) => match newest(&list, &current, betas, arch()) {
+                    Some(r) => State::Available(offered(r, installs())),
+                    None => State::UpToDate,
+                },
             },
         },
     };
     if let State::Available(r) = &state {
         log::info!("release check: {} is out", r.version);
     }
-    set(state);
+    locked().set_in(round, state);
 }
 
 /// Checks off the interface thread and redraws the windows while it runs and once it is done.
@@ -218,11 +270,12 @@ pub fn check_now(cx: &mut gpui_kit::App) {
     if matches!(state(), State::Checking | State::Downloading(..)) {
         return;
     }
-    let betas = crate::installer::takes_betas(cx.global::<crate::settings::Settings>().beta_updates, env!("CARGO_PKG_VERSION"));
+    let betas = cx.global::<crate::settings::Settings>().takes_betas();
+    let round = round_now();
     // (shown at once: the button is pressed and the card says so before the thread starts)
     set(State::Checking);
     cx.spawn(async move |cx| {
-        let run = cx.background_executor().spawn(async move { check(betas) });
+        let run = cx.background_executor().spawn(async move { check(betas, round) });
         run.await;
         cx.update(|cx| cx.refresh_windows());
     })
@@ -327,9 +380,24 @@ fn download_dir(base: &Path) -> std::io::Result<PathBuf> {
     Err(std::io::Error::other("no new folder for the installer could be made"))
 }
 
+/// A download that ends with an error once nobody waits for it (the state was forgotten since `round`).
+struct Wanted<R> {
+    from: R,
+    round: u64,
+}
+
+impl<R: Read> Read for Wanted<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if round_now() != self.round {
+            return Err(std::io::Error::other("the update channel changed"));
+        }
+        self.from.read(buf)
+    }
+}
+
 /// Downloads `r`'s installer into `dir` and keeps it only when its SHA-256 is the published one and that is signed with
-/// [`RELEASE_KEY`]. Blocking; sets `State::Downloading` as it goes.
-fn download_verified(r: &Release, dir: &Path) -> Result<(PathBuf, String), DownloadError> {
+/// [`RELEASE_KEY`]. Blocking; sets `State::Downloading` as it goes, and gives up when the state was forgotten since `round`.
+fn download_verified(r: &Release, dir: &Path, round: u64) -> Result<(PathBuf, String), DownloadError> {
     let (Some((name, url)), Some(sum_url), Some(sig_url)) = (&r.setup, &r.checksum, &r.signature) else { return Err(DownloadError::NoChecksum) };
     let ua = format!("rusty-explorer/{}", crate::installer::version());
     // (a download takes as long as it takes; only a connection that stops sending is given up on)
@@ -365,9 +433,10 @@ fn download_verified(r: &Release, dir: &Path) -> Result<(PathBuf, String), Downl
     let part = dir.join(format!("{name}.part"));
     let file = std::fs::File::create(&part).map_err(|e| other(&e))?;
     let version = r.version.clone();
-    let copied = copy_hashing(resp.body_mut().with_config().limit(MAX_SETUP).reader(), std::io::BufWriter::new(file), MAX_SETUP, |done| {
+    let body = Wanted { from: resp.body_mut().with_config().limit(MAX_SETUP).reader(), round };
+    let copied = copy_hashing(body, std::io::BufWriter::new(file), MAX_SETUP, |done| {
         if let Some(total) = total {
-            set(State::Downloading(version.clone(), (done.min(total) * 100 / total) as u8));
+            locked().set_in(round, State::Downloading(version.clone(), (done.min(total) * 100 / total) as u8));
         }
     });
     let got = match copied {
@@ -399,12 +468,22 @@ pub fn download_now(cx: &mut gpui_kit::App) {
     if !r.verifiable() {
         return;
     }
+    let round = round_now();
     set(State::Downloading(r.version.clone(), 0));
     cx.spawn(async move |cx| {
         let version = r.version.clone();
         let run = cx.background_executor().spawn(async move {
             let dir = download_dir(&std::env::temp_dir()).map_err(|e| DownloadError::Other(e.to_string()))?;
-            download_verified(&r, &dir)
+            let done = download_verified(&r, &dir, round);
+            if let Ok((path, _)) = &done
+                && round_now() != round
+            {
+                // (finished as the channel changed: it is never offered, so it is not left behind)
+                let _ = std::fs::remove_file(path);
+            }
+            // (only when it is empty: the folder was made for this one file)
+            let _ = std::fs::remove_dir(&dir);
+            done
         });
         // (the percent moves on the card while it downloads)
         let mut run = std::pin::pin!(run);
@@ -415,7 +494,7 @@ pub fn download_now(cx: &mut gpui_kit::App) {
                 futures::future::Either::Right(_) => cx.update(|cx| cx.refresh_windows()),
             }
         };
-        set(match result {
+        locked().set_in(round, match result {
             Ok((path, sha256)) => State::Verified { version, path, sha256 },
             Err(e) => State::DownloadFailed(e),
         });
@@ -599,6 +678,51 @@ mod tests {
     }
 
     #[test]
+    fn a_beta_on_the_release_channel_waits_for_a_newer_release() {
+        let betas_only = list(vec![release("v1.3.0-beta.2", true, false, &[]), release("v1.2.5", false, false, &[])]);
+        assert_eq!(newest(&betas_only, "1.3.0-beta.1", false, "x64"), None, "neither the next beta nor an older release");
+        assert_eq!(newest(&betas_only, "1.3.0-beta.1", true, "x64").unwrap().version, "1.3.0-beta.2");
+        let out = list(vec![release("v1.3.0", false, false, &[]), release("v1.3.0-beta.2", true, false, &[])]);
+        assert_eq!(newest(&out, "1.3.0-beta.1", false, "x64").unwrap().version, "1.3.0");
+    }
+
+    #[test]
+    fn the_release_channel_asks_for_the_newest_release_alone() {
+        assert!(address(false).ends_with("/repos/Vatthanachai/rusty-explorer/releases/latest"));
+        assert!(address(true).ends_with("/repos/Vatthanachai/rusty-explorer/releases?per_page=20"));
+        let one = release("v1.3.0", false, false, &[]).to_string();
+        assert_eq!(newest(&as_list(&one).unwrap(), "1.2.5", false, "x64").unwrap().version, "1.3.0");
+        let many = list(vec![release("v1.3.0", false, false, &[])]);
+        assert_eq!(as_list(&many).as_deref(), Some(many.as_str()));
+        // an answer that is no release: an error page, a cut one, another kind of value
+        for broken in ["", "<html>", "{\"tag_name\":", "null", "7", "\"v9.9.9\""] {
+            assert_eq!(as_list(broken), None, "{broken}");
+        }
+        assert_eq!(newest(&as_list("{\"message\":\"Not Found\"}").unwrap(), "1.2.5", false, "x64"), None);
+        assert_eq!(newest(&as_list("{\"tag_name\":7,\"assets\":\"x\"}").unwrap(), "1.2.5", false, "x64"), None);
+    }
+
+    #[test]
+    fn what_was_found_for_the_other_channel_is_not_shown() {
+        let mut card = Card { round: 0, state: State::Checking };
+        assert!(card.set_in(0, State::Failed("a".into())));
+        card.forget();
+        assert_eq!(card.state, State::Idle);
+        assert!(!card.set_in(0, State::UpToDate), "a check that began before");
+        assert_eq!(card.state, State::Idle);
+        assert!(card.set_in(1, State::UpToDate));
+        assert_eq!(card.state, State::UpToDate);
+    }
+
+    #[test]
+    fn a_download_nobody_waits_for_ends() {
+        let mut to = Vec::new();
+        let stale = Wanted { from: &b"installer"[..], round: round_now().wrapping_sub(1) };
+        assert!(copy_hashing(stale, &mut to, u64::MAX, |_| {}).is_err());
+        assert!(to.is_empty());
+    }
+
+    #[test]
     fn a_release_without_a_setup_still_offers_its_page() {
         let json = list(vec![release("v1.1.7", false, false, &["rusty-explorer-v1.1.7-win-x64-Portable.zip"])]);
         let r = newest(&json, "1.1.6", false, "x64").unwrap();
@@ -643,7 +767,7 @@ mod tests {
         assert_eq!(r.signature, None);
         assert!(!r.verifiable(), "a .sha256 alone proves nothing about who made the release");
         let dir = std::env::temp_dir().join(format!("rf-release-unsigned-{}", std::process::id()));
-        assert_eq!(download_verified(&r, &dir), Err(DownloadError::NoChecksum), "and nothing is fetched for it");
+        assert_eq!(download_verified(&r, &dir, round_now()), Err(DownloadError::NoChecksum), "and nothing is fetched for it");
         assert!(!dir.exists());
     }
 
@@ -711,7 +835,7 @@ mod tests {
         let r = newest(&resp.body_mut().read_to_string().unwrap(), "0.0.1", false, "x64").unwrap();
         assert!(r.verifiable(), "{r:?}");
         let dir = std::env::temp_dir().join(format!("rf-release-download-{}", std::process::id()));
-        let (path, sha) = download_verified(&r, &dir).unwrap();
+        let (path, sha) = download_verified(&r, &dir, round_now()).unwrap();
         assert_eq!(sha256_of(&path).unwrap(), sha);
         assert!(!dir.join(format!("{}.part", r.setup.as_ref().unwrap().0)).exists(), "no .part left behind");
         // one byte changed: no longer the verified file

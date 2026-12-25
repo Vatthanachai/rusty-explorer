@@ -58,6 +58,8 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัล Windows SmartScreen จึงอาจเตือนก่อนเปิด
 แอปไม่ติดตั้งอัปเดตเอง แต่ Settings › About › **Check for updates** จะดู Releases ของ repo นี้ ดาวน์โหลด `Setup.exe` รุ่นใหม่ และตรวจกับค่า SHA-256 ที่ release เผยแพร่ไว้ก่อนให้คุณเปิด
 
+**Update channel** ในหน้าเดียวกันใช้เลือกว่าจะรับรุ่นไหน: **Release** รับเฉพาะรุ่นจริง ส่วน **Beta** รับรุ่น beta ด้วย แล้วแต่ตัวไหนใหม่กว่า ถ้ายังไม่เลือก รุ่นจริงจะรับรุ่นจริง และรุ่น beta จะรับ beta การเลือก Release บนรุ่น beta ไม่ลดรุ่นให้ แต่จะรอจนมีรุ่นจริงที่ใหม่กว่า แอป Mac ยังไม่มีตัวเลือกนี้
+
 ### ย้ายมาจาก rustyfiles
 
 Rusty Explorer 1.2.0 เป็นรุ่นแรกที่ใช้ชื่อใหม่ และติดตั้งแยกจาก rustyfiles ไม่ได้ทับของเดิม
