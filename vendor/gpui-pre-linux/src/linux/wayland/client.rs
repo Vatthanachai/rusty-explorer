@@ -594,7 +594,12 @@ pub(crate) enum PendingActivation {
 
 impl WaylandClientState {
     fn consume_startup_activation_token(&mut self, surface: &wl_surface::WlSurface) {
-        let Some(startup_activation_token) = self.startup_activation_token.take() else {
+        // rf: or the one another program passed on, for a window opened for it
+        let Some(startup_activation_token) = self
+            .startup_activation_token
+            .take()
+            .or_else(crate::linux::activation::take)
+        else {
             return;
         };
         let Some(activation) = self.globals.activation.as_ref() else {

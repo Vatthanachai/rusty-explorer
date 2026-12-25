@@ -124,7 +124,7 @@ crate ใหม่ที่ใช้ API ชุดเดียวกับส่
 
 ### 6. ความสามารถที่เหลือ
 
-~~thumbnail cache ตามสเปก freedesktop~~ (ทำแล้ว 25 ธันวาคม 2026: ชนิดที่อ่านเองไม่ได้ให้โปรแกรมใน `/usr/share/thumbnailers` ทำภาพย่อ โดยจำกัดสิทธิ์ด้วย Landlock และ seccomp ใน `rf-linux/src/thumbnailers.rs` ต้องใช้ Linux 6.2 ขึ้นไป ไม่อย่างนั้นแสดงสัญลักษณ์เหมือนเดิม), เปิด terminal, X11 และ KDE ใช้ได้แล้ว ส่วน Ferry มีในแอปแต่ยังไม่ได้ลองส่งไฟล์กับเครื่องอื่นบน Linux ที่ทำเพิ่มวันที่ 25 ธันวาคม 2026 และลองใน VM ของ Ubuntu 24.04:
+~~thumbnail cache ตามสเปก freedesktop~~ (ทำแล้ว 25 ธันวาคม 2026: ชนิดที่อ่านเองไม่ได้ให้โปรแกรมใน `/usr/share/thumbnailers` ทำภาพย่อ โดยจำกัดสิทธิ์ด้วย Landlock และ seccomp ใน `rf-linux/src/thumbnailers.rs` ต้องใช้ Linux 6.2 ขึ้นไป ไม่อย่างนั้นแสดงสัญลักษณ์เหมือนเดิม), เปิด terminal, X11 และ KDE ใช้ได้แล้ว ส่วน Ferry ส่งไฟล์และจับคู่ด้วยรหัสได้ระหว่างแอป Linux สองตัวที่อยู่คนละ network namespace ใน VM เดียวกัน (ไฟล์ 60 MB, โฟลเดอร์ และชื่อไทย เนื้อหาตรงกัน) คำถามรับไฟล์และไฟล์ที่มาถึงใช้การแจ้งเตือนของ desktop (ลองบน GNOME) ถ้าไม่มีบริการนั้นจะถามในหน้าต่างของแอป ยังไม่ได้ลองกับเครื่อง Windows หรือ Mac จริง การเปิดโฟลเดอร์จากโปรแกรมอื่นและการคลิกการแจ้งเตือนดึงหน้าต่างขึ้นมาข้างหน้าบน Wayland ได้ (ไฟล์ `.desktop` ต้องมี `StartupNotify=true`) ที่ทำเพิ่มวันที่ 25 ธันวาคม 2026 และลองใน VM ของ Ubuntu 24.04:
 
 - **ไฟล์ล่าสุดในหน้า Home** อ่านจาก `recently-used.xbel` ที่โปรแกรมบน desktop ใช้ร่วมกัน (`rf-linux/src/recent_files.rs`)
 - **สีเน้น animation และ scrollbar ตาม desktop** ผ่าน desktop portal และเปลี่ยนตามทันที (`desktop_settings.rs` ใน `vendor/gpui-pre-linux`) GNOME ของ Ubuntu 24.04 ไม่บอกสีเน้น จึงดูจากชื่อธีม Yaru ส่วน portal ของ Plasma 5.27 บอกสีเน้นช้าไปหนึ่งครั้ง ยังไม่ได้ดูผลของการปิด animation ด้วยตา
