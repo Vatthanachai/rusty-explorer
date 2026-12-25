@@ -184,6 +184,8 @@ pub fn kind_labels() -> [String; 7] {
 /// The Windows folders and the app's own folders the organizer keeps away from.
 pub fn protected() -> ProtectedPaths {
     let mut p = ProtectedPaths::from_env();
+    #[cfg(target_os = "linux")]
+    linux_places(&mut p, dirs::home_dir());
     for d in [crate::settings::app_dir(), crate::settings::local_data_dir()].into_iter().flatten() {
         if !p.app_dirs.contains(&d) {
             p.app_dirs.push(d);
@@ -194,6 +196,21 @@ pub fn protected() -> ProtectedPaths {
         p.app_files.push(exe);
     }
     p
+}
+
+/// Linux has none of the variables `from_env` reads, so nothing but the app's own folders was kept away from: a rule could watch the
+/// home folder itself or `/etc`. The folders under /var and /run by name: a home can be in /var/home, and drives are in /run/media.
+#[cfg(target_os = "linux")]
+fn linux_places(p: &mut ProtectedPaths, home: Option<PathBuf>) {
+    const SYSTEM: [&str; 24] = [
+        "/bin", "/boot", "/dev", "/efi", "/etc", "/lib", "/lib32", "/lib64", "/nix", "/opt", "/proc", "/sbin", "/snap", "/sys", "/usr", "/run/lock", "/run/systemd",
+        "/run/user", "/var/cache", "/var/db", "/var/lib", "/var/log", "/var/opt", "/var/spool",
+    ];
+    p.program_files.extend(SYSTEM.map(PathBuf::from));
+    if let Some(h) = &home {
+        p.app_data.extend([".cache", ".config", ".gnupg", ".local", ".mozilla", ".ssh", ".thunderbird", ".var"].map(|n| h.join(n)));
+    }
+    p.user_profile = home;
 }
 
 /// Why this folder may not be organized: the text of the path is checked, and so is the folder
@@ -279,7 +296,7 @@ pub fn blank_rule(folder: PathBuf) -> Rule {
     Rule { folder, action: rf_core::organize::Action::MoveTo { folder: PathBuf::new() }, ..Rule::default() }
 }
 
-/// The example the empty page offers: images of Downloads go to Pictures\{year}\{month}. It is only
+/// The example the empty page offers: images of Downloads go to Pictures, then {year}, then {month}. It is only
 /// a starting point for the editor; nothing is created until the user saves it.
 pub fn starter_rule() -> Rule {
     use rf_core::organize::{Action, Condition};
@@ -288,7 +305,7 @@ pub fn starter_rule() -> Rule {
         name: t!("Downloads: images go to Pictures").to_string(),
         folder: dirs::download_dir().or_else(|| home().map(|h| h.join("Downloads"))).unwrap_or_default(),
         conditions: vec![Condition::Kind { kinds: vec![FileKind::Image] }],
-        action: Action::MoveToTemplate { template: pictures.join(r"{year}\{month}").to_string_lossy().into_owned() },
+        action: Action::MoveToTemplate { template: pictures.join("{year}").join("{month}").to_string_lossy().into_owned() },
         ..Rule::default()
     }
 }

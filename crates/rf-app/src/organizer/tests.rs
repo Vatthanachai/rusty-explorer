@@ -60,10 +60,32 @@ fn the_starter_is_the_downloads_to_pictures_example_and_is_not_saved() {
     assert!(!r.auto && !r.subfolders && r.enabled);
     assert!(matches!(&r.conditions[..], [Condition::Kind { kinds }] if kinds == &[FileKind::Image]));
     let Action::MoveToTemplate { template } = &r.action else { panic!("{:?}", r.action) };
-    assert!(template.ends_with(r"{year}\{month}"), "{template}");
+    assert!(template.ends_with(if cfg!(windows) { r"{year}\{month}" } else { "/{year}/{month}" }), "{template}");
+    assert_eq!(rf_core::organize::rule::check_template(template, true), Ok(()));
     let b = blank_rule(PathBuf::from(r"D:\x"));
     assert_eq!(b.folder, PathBuf::from(r"D:\x"));
     assert!(b.conditions.is_empty() && !b.auto);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_systems_places_and_the_home_folder_are_kept_away_from() {
+    use rf_core::organize::Refusal;
+    let mut p = ProtectedPaths::default();
+    super::linux_places(&mut p, Some(PathBuf::from("/var/home/me")));
+    let r = |dir: &str, sub: bool| p.refuse(Path::new(dir), sub);
+    for d in ["/etc", "/usr/share", "/var/lib/x", "/run/user/1000"] {
+        assert_eq!(r(d, false), Some(Refusal::ProgramFiles), "{d}");
+    }
+    assert_eq!(r("/", false), Some(Refusal::DriveRoot));
+    assert_eq!(r("/var/home/me", false), Some(Refusal::UserProfile));
+    assert!(r("/var/home", true).is_some(), "it holds the home folder");
+    assert_eq!(r("/var/home/me/.config/app", false), Some(Refusal::AppData));
+    // a folder of the user's, a drive, and names that only begin the same
+    for d in ["/var/home/me/Downloads", "/run/media/me/USB", "/mnt/data", "/etcetera", "/media/me/disk"] {
+        assert_eq!(r(d, true), None, "{d}");
+    }
+    assert!(p.refuse_dest(Path::new("/usr/local/x")).is_some() && p.refuse_dest(Path::new("/var/home/me")).is_none());
 }
 
 #[test]
