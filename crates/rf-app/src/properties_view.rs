@@ -1716,6 +1716,7 @@ impl PropsView {
         if s.protected {
             out.push(note(p, t!("This item does not inherit permissions from its parent folder.")));
         }
+        #[cfg(windows)]
         out.push(note(p, t!("To change permissions, use Windows' Security window (it may ask for administrator permission).")));
         out.push(self.win_props_link(p, cx));
         out

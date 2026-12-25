@@ -170,7 +170,7 @@ pub static SUBS: [SubInfo; 45] = [
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Sending files to devices nearby", true),
     s(Sub::Organizer, Cat::Addons, L::WandSparkles, "File organizer", "Tidying folders with rules", true),
     s(Sub::Performance, Cat::Advanced, L::Gauge, "Performance", "Rendering method, performance info", true),
-    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", true),
+    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", cfg!(windows)),
     s(Sub::Developer, Cat::Advanced, L::Code, "Developer", "Editor, Git status", true),
     s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Diagnostics", "Log file, cache, scripts", true),
     s(Sub::Speed, Cat::Advanced, L::Gauge, "Speed test", "Measuring rustyfiles' speed on this PC", cfg!(windows)),
