@@ -524,7 +524,12 @@ const APP_ID: &str = "rusty-explorer";
 /// What every ordinary window of the app starts from: the kit's title bar, and on Linux the app's name for the desktop. Without the
 /// name GNOME cannot tell which .desktop file a window belongs to and shows a gear for it in the Dock.
 pub(crate) fn window_options() -> WindowOptions {
-    WindowOptions { app_id: cfg!(target_os = "linux").then(|| APP_ID.to_string()), ..TitleBar::window_options() }
+    WindowOptions {
+        app_id: cfg!(target_os = "linux").then(|| APP_ID.to_string()),
+        // the app draws its own title bar; X11's window manager put a second one above it unless told so
+        window_decorations: cfg!(target_os = "linux").then_some(WindowDecorations::Client),
+        ..TitleBar::window_options()
+    }
 }
 
 #[cfg(test)]
