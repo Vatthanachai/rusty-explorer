@@ -1183,11 +1183,13 @@ impl X11Client {
                             }
                         })
                         .collect();
+                    let position = state.xdnd_state.position;
                     let input = PlatformInput::FileDrop(FileDropEvent::Entered {
-                        position: state.xdnd_state.position,
+                        position,
                         paths: gpui::ExternalPaths(paths),
                     });
                     drop(state);
+                    window.handle_input(dnd_hint::pointer_at(position));
                     window.handle_input(input);
                     self.0.borrow_mut().xdnd_state.retrieved = true;
                 }

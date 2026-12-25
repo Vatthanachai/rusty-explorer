@@ -17,6 +17,7 @@ and on Wayland no other connection of the program may reach the clipboard, so a 
 The second change: dragging files. `src/linux/dnd_hint.rs` (what a drop would do, what the source allows, which keys decided) and
 `src/linux/raw_drag.rs` (a drag begun at any moment of a press, its end told) are new and public; `src/linux/x11/drag.rs` is the source's
 side of XDND, which the crate did not have. A drop is finished after it was handled, and told as a copy where the source allows one.
+Files that come over a window last used with the keyboard are preceded by a move of the pointer, without which GPUI drops them nowhere.
 
 The third change: `src/linux/open_with.rs` is new and public, the desktop portal's chooser of a program for a file. It is here because
 the crate already talks to the portal (`ashpd`).

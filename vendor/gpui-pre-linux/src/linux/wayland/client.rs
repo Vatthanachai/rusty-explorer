@@ -3215,6 +3215,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
 
                             drop(state);
                             if let Some((drag_window, input)) = input {
+                                drag_window.handle_input(dnd_hint::pointer_at(position));
                                 drag_window.handle_input(input);
                                 this.tell_drag_effect();
                             }

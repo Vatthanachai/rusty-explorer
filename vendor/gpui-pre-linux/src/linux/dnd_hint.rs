@@ -6,6 +6,8 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
+use gpui::{Modifiers, MouseButton, MouseMoveEvent, Pixels, PlatformInput, Point};
+
 pub const NONE: u32 = 0;
 pub const COPY: u32 = 1;
 pub const MOVE: u32 = 2;
@@ -68,6 +70,17 @@ pub(crate) fn begin() {
     HINT.store(COPY, Relaxed);
     KEYS.store(0, Relaxed);
     CHOSEN.store(NONE, Relaxed);
+}
+
+/// Given to a window before the files that come over it. WHY: after a key press GPUI counts nothing as under the pointer until the
+/// pointer moves, and files dragged in are no such move to it. Dropped on a window last used with the keyboard, they went nowhere.
+#[cfg_attr(not(any(feature = "wayland", feature = "x11")), allow(dead_code))]
+pub(crate) fn pointer_at(position: Point<Pixels>) -> PlatformInput {
+    PlatformInput::MouseMove(MouseMoveEvent {
+        position,
+        pressed_button: Some(MouseButton::Left),
+        modifiers: Modifiers::default(),
+    })
 }
 
 /// The drag has left, or its drop has been handled.
