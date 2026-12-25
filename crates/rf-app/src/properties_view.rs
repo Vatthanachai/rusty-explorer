@@ -959,7 +959,12 @@ impl PropsView {
                 if to.exists() && !n.eq_ignore_ascii_case(&file_name(&from)) {
                     return Err(t!("An item with this name already exists").to_string());
                 }
-                std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+                // (never over another item: on Linux "a" and "A" are two, the look above lets both through, and a plain rename replaced
+                // the other one without a word)
+                rf_win::fileops::rename_no_replace(&from, &to).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => t!("An item with this name already exists").to_string(),
+                    _ => e.to_string(),
+                })?;
                 renamed = Some((from, to.clone()));
                 paths[0] = to;
             }
