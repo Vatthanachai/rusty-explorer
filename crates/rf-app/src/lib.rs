@@ -518,6 +518,24 @@ fn open_main_window_in_front_with_start(
     Some(outcome)
 }
 
+/// The name Linux desktops know the app's windows by (Wayland's app id, X11's WM_CLASS): that of `linux/rusty-explorer.desktop`.
+const APP_ID: &str = "rusty-explorer";
+
+/// What every ordinary window of the app starts from: the kit's title bar, and on Linux the app's name for the desktop. Without the
+/// name GNOME cannot tell which .desktop file a window belongs to and shows a gear for it in the Dock.
+pub(crate) fn window_options() -> WindowOptions {
+    WindowOptions { app_id: cfg!(target_os = "linux").then(|| APP_ID.to_string()), ..TitleBar::window_options() }
+}
+
+#[cfg(test)]
+mod app_id_tests {
+    #[test]
+    fn the_desktop_file_has_the_name_the_windows_give() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../linux/{}.desktop", super::APP_ID));
+        assert!(file.is_file(), "{} is not there", file.display());
+    }
+}
+
 fn open_main_window_handle(
     start: workspace::WindowStart,
     ipc: Option<futures::channel::mpsc::UnboundedReceiver<String>>,
@@ -536,7 +554,7 @@ fn open_main_window_handle(
         display_id,
         window_min_size: Some(size(px(720.), px(420.))),
         window_background: crate::theme::window_material(WindowBackgroundAppearance::MicaBackdrop),
-        ..TitleBar::window_options()
+        ..window_options()
     };
     match gpui_kit::open_window(options, cx, move |window, cx| cx.new(|cx| Workspace::new(start, ipc, window, cx))) {
         Ok((handle, ws)) => Some((handle, ws)),
