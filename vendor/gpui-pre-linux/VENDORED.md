@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with eight changes
+# gpui-pre-linux 0.3.11, vendored with nine changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -37,6 +37,10 @@ alone, so the keys of the window with the focus are handed to the topmost one, a
 
 The eighth change: `src/linux/shifted_keys.rs` is new and public: the sign each key of the number row gives with Shift on the layout in
 use, which is how GPUI reports such a press. The Wayland and X11 clients read it again whenever the layout may have changed.
+
+The ninth change: a window on Wayland opens no larger than the room the compositor says its screen has (`configure_bounds`, in
+`src/linux/wayland/window.rs`). A program there cannot ask for the size of the screen its window will be on. And a
+window no longer maximized takes the size the compositor gives it.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its

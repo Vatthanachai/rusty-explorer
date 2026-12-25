@@ -129,6 +129,8 @@ pub struct WaylandWindowState {
     visibility: WindowVisibility,
     tiling: Tiling,
     window_bounds: Bounds<Pixels>,
+    /// rf: the room the compositor says a window has on its screen, panels left out.
+    room: Option<Size<Pixels>>,
     client: WaylandClientStatePtr,
     handle: AnyWindowHandle,
     active: bool,
@@ -633,6 +635,7 @@ impl WaylandWindowState {
             visibility: WindowVisibility::Visible,
             tiling: Tiling::default(),
             window_bounds: options.bounds,
+            room: None,
             in_progress_configure: None,
             resize_throttle: false,
             client,
@@ -1135,12 +1138,22 @@ impl WaylandWindowStatePtr {
                         if configure.resizing {
                             state.resize_throttle = true;
                         }
+                        // rf: the size asked for was chosen without knowing the screen
+                        if self.frame_loop.get() == FrameLoop::Unconfigured
+                            && let Some(room) = state.room
+                        {
+                            let fits = state.window_bounds.size.min(&room);
+                            if fits != state.window_bounds.size {
+                                state.window_bounds.size = fits;
+                                configure.size = configure.size.or(Some(fits));
+                            }
+                        }
                         if !configure.fullscreen && !configure.maximized {
-                            configure.size = if got_unmaximized {
-                                Some(state.window_bounds.size)
-                            } else {
+                            // rf: a window no longer maximized takes the size the compositor gives, its own only without one:
+                            // GNOME maximizes a window that nearly fills the screen and then gives it a smaller size to go back to
+                            configure.size =
                                 compute_outer_size(state.inset(), configure.size, state.tiling)
-                            };
+                                    .or(got_unmaximized.then_some(state.window_bounds.size));
                             if let Some(size) = configure.size {
                                 state.window_bounds = Bounds {
                                     origin: Point::default(),
@@ -1308,6 +1321,12 @@ impl WaylandWindowStatePtr {
                     tiling,
                 });
 
+                false
+            }
+            xdg_toplevel::Event::ConfigureBounds { width, height } => {
+                // (0 is "not known")
+                self.state.borrow_mut().room = (width > 0 && height > 0)
+                    .then(|| size(px(width as f32), px(height as f32)));
                 false
             }
             xdg_toplevel::Event::Close => {
