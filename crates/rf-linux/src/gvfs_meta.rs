@@ -68,12 +68,17 @@ impl Meta {
 
     /// The icon the folder was given: an address (`file:///…`), a path from the folder, or a theme's icon by name.
     pub fn icon(&self, folder: &Path) -> Option<String> {
+        self.given(folder).map(|(_, icon)| icon)
+    }
+
+    /// [`Self::icon`], after the key it is under.
+    fn given(&self, folder: &Path) -> Option<(&'static str, String)> {
         if self.tree.is_empty() && self.changes.is_empty() {
             return None;
         }
         let path = self.path_of(folder)?;
         let get = |name: bool| self.at(&path, name, self.changes.len(), 0).filter(|v| !v.is_empty()).map(|v| String::from_utf8_lossy(&v).into_owned());
-        get(false).or_else(|| get(true))
+        get(false).map(|v| ("metadata::custom-icon", v)).or_else(|| get(true).map(|v| ("metadata::custom-icon-name", v)))
     }
 
     /// The folder as the files write it.
@@ -188,6 +193,32 @@ pub fn moved(from: &Path, to: &Path) -> bool {
     let what = [meta.file.as_os_str().as_bytes(), &old, &new].map(byte_text);
     let args: Vec<&std::ffi::OsStr> = call.into_iter().chain(what.iter().map(String::as_str)).map(std::ffi::OsStr::new).collect();
     crate::fileactions::run("gdbus", &args).inspect_err(|e| log::warn!("a moved folder's icon stays behind: {e:#}")).is_ok()
+}
+
+/// The folder `from` was copied to `to` on another disk and is about to go: GNOME remembers each disk's folders in a database of its own,
+/// so the icons are given again there, to `to` and the folders in it.
+pub fn moved_across(from: &Path, to: &Path) {
+    let Ok(from) = std::fs::canonicalize(from) else { return };
+    let meta = from.parent().map(Meta::of).unwrap_or_default();
+    if !meta.path_of(&from).is_some_and(|p| meta.any_in(&p)) {
+        return;
+    }
+    let mut open = vec![PathBuf::new()];
+    while let Some(inside) = open.pop() {
+        let folder = from.join(&inside);
+        if let Some((key, icon)) = meta.given(&folder) {
+            let there = to.join(&inside);
+            let args = ["set".as_ref(), "-t".as_ref(), "string".as_ref(), there.as_os_str(), key.as_ref(), icon.as_ref()];
+            if let Err(e) = crate::fileactions::run("gio", &args) {
+                // (a disk GNOME remembers nothing of: the next one would fail as well)
+                log::warn!("a moved folder's icon stays behind: {e:#}");
+                return;
+            }
+        }
+        // (a link to a folder is not a folder here)
+        let Ok(list) = std::fs::read_dir(&folder) else { continue };
+        open.extend(list.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| inside.join(e.file_name())));
+    }
 }
 
 /// Bytes as `gdbus` reads them: `b"/a\040b"`.
@@ -311,6 +342,7 @@ mod tests {
     fn an_icon_in_the_database_is_found() {
         let m = meta(&[]);
         assert_eq!(m.icon(Path::new("/home/me/pdft/t1")).as_deref(), Some("file:///usr/share/pixmaps/x.png"));
+        assert_eq!(m.given(Path::new("/home/me/pdft/t1")).unwrap().0, "metadata::custom-icon");
         for p in ["/home/me/pdft", "/home/me", "/home/me/pdft/t2", "/home/me/pdft/t1/in", "/etc"] {
             assert_eq!(m.icon(Path::new(p)), None, "{p}");
         }
