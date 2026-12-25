@@ -1074,6 +1074,9 @@ pub fn toggle(cx: &mut App) {
         is_minimizable: false,
         // (opaque with "ClearType text" while the material is Solid; Windows rounds its corners)
         window_background: if !glassy && crate::theme::cleartype_solid() { WindowBackgroundAppearance::Opaque } else { crate::theme::popup_material(glassy) },
+        // (Linux: the program's icon in the task bar, and no title bar put on by KDE)
+        app_id: cfg!(target_os = "linux").then(|| crate::APP_ID.to_string()),
+        window_decorations: cfg!(target_os = "linux").then_some(gpui::WindowDecorations::Client),
         ..Default::default()
     };
     match cx.open_window(opts, move |window, cx| {
