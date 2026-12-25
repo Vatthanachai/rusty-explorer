@@ -266,7 +266,7 @@ pub fn failure_lines(failures: &[(Part, Why)]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dock_page::while_turkish;
+    use crate::i18n::while_turkish;
 
     /// Issue 812: as the shell there is no Explorer desktop, so "use Windows' own desktop" left a black screen: the shell runs with
     /// its own desktop, and the Dock's switch on, whatever the file says. Outside the shell nothing changes.

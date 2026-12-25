@@ -1075,6 +1075,8 @@ mod tests {
 
     /// Native mode keeps per-folder keys for any READONLY/SYSTEM folder so `Music`, `Videos` and custom folders
     /// never share or poison the plain folder slot (`"dir"` / `"dirL"`).
+    // (desktop.ini is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn a_customised_folder_and_a_program_have_pictures_of_their_own() {
         use rf_core::{Entry, EntryKind};
@@ -1134,6 +1136,8 @@ mod tests {
     }
 
     /// READONLY alone means "localized name" on `C:\Users`; only a user-chosen icon must keep the shell picture.
+    // (desktop.ini is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn only_a_real_desktop_ini_icon_beats_the_pack() {
         use rf_core::{Entry, EntryKind};
@@ -1154,6 +1158,8 @@ mod tests {
 
     /// Built-in Windows folder type icons and OneDrive sync markers yield to the pack, while a user-chosen
     /// `shell32.dll` icon (Properties → Customize → Change Icon) or `.ico` file beats the pack.
+    // (desktop.ini is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn windows_type_and_onedrive_icons_yield_to_pack_while_user_shell32_icons_win() {
         use rf_core::{Entry, EntryKind};
@@ -1189,6 +1195,8 @@ mod tests {
     }
 
     /// `IconResource=my.ico` is relative to the folder, not to the process; the pack must not replace it.
+    // (desktop.ini is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn a_relative_desktop_ini_icon_is_real() {
         use rf_core::{Entry, EntryKind};
@@ -1237,6 +1245,8 @@ mod tests {
     }
 
     /// F5/Properties must reread the ini: removing an icon frees the folder for the pack.
+    // (desktop.ini is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn refreshing_rereads_a_removed_icon() {
         use rf_core::{Entry, EntryKind};

@@ -6463,6 +6463,8 @@ mod search_tests {
         crate::i18n::set(crate::i18n::Lang::Tr);
     }
 
+    // (the Dock and its page are Windows' own)
+    #[cfg(windows)]
     /// Builds the Dock page the way the search does (the builders note their texts) and returns what was noted.
     fn noted_on_the_dock_page(s: &Settings, p: &Palette) -> Vec<Found> {
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
@@ -6471,6 +6473,7 @@ mod search_tests {
         COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_weather_from_position_card_stands_directly_after_the_weather_city_row() {
         crate::dock_page::while_turkish(|| {
@@ -6485,6 +6488,7 @@ mod search_tests {
         });
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_dock_page_follows_the_look_page_and_the_search_finds_every_dock_setting_on_it() {
         crate::dock_page::while_turkish(|| {
@@ -6525,6 +6529,8 @@ mod desktop_page_tests {
     use crate::settings::Settings;
     use crate::theme::Palette;
 
+    // (the desktop and its page are Windows' own)
+    #[cfg(windows)]
     fn noted_on_the_desktop_page(s: &Settings, p: &Palette) -> Vec<Found> {
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
         COLLECT_AT.with(|a| a.set((Sub::Desktop, None)));
@@ -6532,6 +6538,7 @@ mod desktop_page_tests {
         COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_desktop_page_follows_the_dock_page_and_the_search_finds_every_desktop_setting_on_it() {
         crate::dock_page::while_turkish(|| {
@@ -6553,7 +6560,7 @@ mod desktop_page_tests {
 
     #[test]
     fn the_experimental_pages_are_marked_and_the_mark_is_not_part_of_their_names() {
-        crate::dock_page::while_turkish(|| {
+        crate::i18n::while_turkish(|| {
             let exp: Vec<Page> = PAGES.iter().map(|x| x.0).filter(|p| experimental(*p)).collect();
             assert_eq!(exp, [Page::Ferry], "exactly these (the Dock and the desktop are no longer experimental)");
             for (page, _, name) in PAGES {
@@ -6917,6 +6924,7 @@ mod placement_tests {
                 assert!(fed.contains(&sub), "fn {func} marks rows for {sub}, which {page:?} does not give rows to: they would never show");
             }
         }
+        #[cfg(windows)]
         for sec in crate::dock_page::Section::ALL {
             assert!(sources_of(Page::Dock).contains(&sec.sub()), "{sec:?}");
         }

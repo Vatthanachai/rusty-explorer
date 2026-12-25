@@ -538,7 +538,7 @@ mod tests {
     use std::path::Path;
 
     fn dup(path: &str, modified: u64) -> Dup {
-        Dup { path: path.into(), modified, links: Vec::new() }
+        Dup { path: crate::test_path::here(path), modified, links: Vec::new() }
     }
 
     #[test]
@@ -563,10 +563,10 @@ mod tests {
     #[test]
     fn the_copies_in_a_folder_stay() {
         let g = [dup(r"C:\keep\x", 1), dup(r"C:\other\x", 2), dup(r"C:\keep\y", 3)];
-        assert_eq!(keep_in(&g, Path::new(r"C:\keep")), Some(vec![false, true, false]));
+        assert_eq!(keep_in(&g, &crate::test_path::here(r"C:\keep")), Some(vec![false, true, false]));
         // a folder with no copy changes nothing; one only below it is not in it
-        assert_eq!(keep_in(&g, Path::new(r"C:\none")), None);
-        assert_eq!(keep_in(&g, Path::new(r"C:\")), None);
+        assert_eq!(keep_in(&g, &crate::test_path::here(r"C:\none")), None);
+        assert_eq!(keep_in(&g, &crate::test_path::here(r"C:\")), None);
     }
 
     #[test]

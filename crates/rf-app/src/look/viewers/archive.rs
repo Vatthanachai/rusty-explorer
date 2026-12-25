@@ -389,12 +389,12 @@ mod tests {
 
     #[test]
     fn archives_open_in_rustyfiles_as_folder_or_selected() {
-        let zip = std::path::Path::new(r"C:\a b\x.zip");
-        assert_eq!(rustyfiles_launch(zip), (r"C:\a b\x.zip".to_string(), r"C:\a b\x.zip".to_string()));
-        let gz = std::path::Path::new(r"C:\a\log.gz");
+        let zip = &crate::test_path::here(r"C:\a b\x.zip");
+        assert_eq!(rustyfiles_launch(zip), (zip.display().to_string(), zip.display().to_string()));
+        let gz = &crate::test_path::here(r"C:\a\log.gz");
         let (msg, arg) = rustyfiles_launch(gz);
-        assert_eq!(msg, format!("{}C:\\a\\log.gz", crate::workspace::SELECT_PREFIX));
-        assert_eq!(arg, r"/select,C:\a\log.gz");
+        assert_eq!(msg, format!("{}{}", crate::workspace::SELECT_PREFIX, gz.display()));
+        assert_eq!(arg, format!("/select,{}", gz.display()));
         // the message is parsed correctly on rustyfiles' side
         assert_eq!(crate::workspace::parse_launch(&msg).1.as_deref(), Some("log.gz"));
     }

@@ -2792,6 +2792,8 @@ mod tests {
 
     /// The FTP password of a pin is not in the file a save writes, and a load puts it back from Credential Manager (the real one of
     /// whoever runs the test: an entry of its own, removed at the end).
+    // (it needs a password store: a Linux test machine has none, and there a password stays in the file)
+    #[cfg(windows)]
     #[test]
     fn an_ftp_pin_keeps_its_password_out_of_the_file() {
         let user = format!("rf-test-{}", std::process::id());
@@ -3184,6 +3186,8 @@ yeni_alan = 3").unwrap();
         assert_eq!(Settings::default().backdrop, BackdropPref::Mica);
     }
 
+    // (the engine is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn hyperglass_defaults_match_the_engine_and_the_shipped_look() {
         let d = Settings::default();
@@ -3584,7 +3588,11 @@ dock_own_notifications = 3
         assert!(!Settings::parse_lenient("dock_scroll_volume = false\n").unwrap().dock_scroll_volume);
         assert_eq!(Settings::parse_lenient("theme = \"dark\"\n").unwrap().dock_magnify, DockMagnify::Full, "a file from before has none: the default");
         for (m, s, name) in [(DockMagnify::Off, Strength::Off, "off"), (DockMagnify::Subtle, Strength::Subtle, "subtle"), (DockMagnify::Full, Strength::Full, "full")] {
+            // (the dock itself is Windows' own; its setting is kept in the file on both systems)
+            #[cfg(windows)]
             assert_eq!(m.strength(), s);
+            #[cfg(not(windows))]
+            let _ = s;
             let text = toml::to_string_pretty(&Settings { dock_magnify: m, ..Default::default() }).unwrap();
             assert!(text.contains(&format!("dock_magnify = \"{name}\"")), "{text}");
             assert_eq!(Settings::parse_lenient(&text).unwrap().dock_magnify, m);

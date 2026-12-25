@@ -7608,6 +7608,9 @@ mod archiver_drop_tests {
         std::fs::create_dir_all(&new).unwrap();
         std::fs::write(old.join("big.bin"), b"x").unwrap();
         let two_days = std::time::SystemTime::now() - std::time::Duration::from_secs(48 * 3600);
+        #[cfg(not(windows))]
+        std::fs::File::open(&old).unwrap().set_modified(two_days).unwrap();
+        #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
             // (a folder opens only with FILE_FLAG_BACKUP_SEMANTICS; FILE_WRITE_ATTRIBUTES is what setting its time needs)
@@ -8951,6 +8954,8 @@ mod tests {
         assert_eq!(look_pair(&[(a.clone(), false), (b.clone(), false)], |p: &Path| p == b.as_path()), None);
     }
 
+    // (drives, shares and the names Explorer gives folders)
+    #[cfg(windows)]
     #[test]
     fn crumbs() {
         // the names are read on a worker in the app (FolderView::warm_labels); here the same call, first
@@ -8977,7 +8982,7 @@ mod tests {
     fn the_terminal_button_is_only_for_real_folders() {
         assert!(tab_terminal_dir(&Location::Home).is_none());
         assert!(tab_terminal_dir(&Location::Settings).is_none());
-        let p = |s: &str| Some(PathBuf::from(s));
+        let p = |s: &str| Some(crate::test_path::here(s));
         let hints = tab_hints(&[
             p(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs"),
             p(r"C:\Users\u\AppData\Roaming\Microsoft\Windows\Start Menu\Programs"),
@@ -8994,7 +8999,7 @@ mod tests {
         assert_eq!((hints[4].as_deref(), hints[5].as_deref()), (Some("a"), Some("b")));
         let dir = std::env::temp_dir();
         assert_eq!(tab_terminal_dir(&Location::Path(dir.clone())), Some(dir));
-        assert!(tab_terminal_dir(&Location::Path(PathBuf::from(r"C:\Downloads\photos.zip\2024"))).is_none());
+        assert!(tab_terminal_dir(&Location::Path(crate::test_path::here(r"C:\Downloads\photos.zip\2024"))).is_none());
         assert!(tab_terminal_dir(&Location::Path(PathBuf::from("ftp://example.com/pub"))).is_none());
     }
 
@@ -9105,10 +9110,10 @@ mod launch_tests {
 
     #[test]
     fn select_messages() {
-        let (loc, sel) = parse_launch(&format!(r"{SELECT_PREFIX}C:\Klasör\rapor ü.txt"));
-        assert_eq!(loc, Location::Path(PathBuf::from(r"C:\Klasör")));
+        let (loc, sel) = parse_launch(&format!("{SELECT_PREFIX}{}", crate::test_path::here(r"C:\Klasör\rapor ü.txt").display()));
+        assert_eq!(loc, Location::Path(crate::test_path::here(r"C:\Klasör")));
         assert_eq!(sel.as_deref(), Some("rapor ü.txt"));
-        assert_eq!(parse_launch(r"C:\Windows"), (Location::Path(PathBuf::from(r"C:\Windows")), None));
+        assert_eq!(parse_launch(&crate::test_path::here(r"C:\Windows").display().to_string()), (Location::Path(crate::test_path::here(r"C:\Windows")), None));
         assert_eq!(parse_launch("  "), (Location::Home, None));
     }
 
@@ -9121,6 +9126,8 @@ mod launch_tests {
         assert_eq!(launch_window_start("", true, Location::Home, &prefs), WindowStart::At(Location::Home));
     }
 
+    // (Win+E and This PC)
+    #[cfg(windows)]
     #[test]
     fn win_e_reopening_from_background_keeps_the_saved_session_and_opens_this_pc() {
         use super::{WIN_E_ARG, WIN_E_PLACE, WindowStart, launch_window_start};

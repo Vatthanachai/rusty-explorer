@@ -220,6 +220,8 @@ pub fn placeholder_fill(dark: bool) -> Tint {
 mod tests {
     use super::*;
 
+    // (without Windows' glass the fill is opaque)
+    #[cfg(windows)]
     #[test]
     fn the_fallback_fill_is_the_one_the_design_names() {
         assert_eq!(fallback_fill(true), Tint::new(0x1C1C1E, 0.72));

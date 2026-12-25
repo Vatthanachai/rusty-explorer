@@ -33,9 +33,11 @@ mod tests {
     /// The sub-page a setting is drawn on, read from the sources (the same way the placement tests read them): the Dock's and the
     /// desktop's entry tables, else the page functions of `settings_view` with their marks.
     fn sub_of_title(title: &'static str) -> Option<Sub> {
+        #[cfg(windows)]
         if let Some(e) = crate::dock_page::entries().into_iter().find(|e| e.title == crate::i18n::t(title)) {
             return Some(e.section.sub());
         }
+        #[cfg(windows)]
         if crate::desktop_page::entries().iter().any(|e| e.title == crate::i18n::t(title)) {
             return Some(Sub::Desktop);
         }
@@ -73,6 +75,10 @@ mod tests {
         for info in &SUBS {
             for &(to, title) in related(info.sub) {
                 assert_ne!(to, info.sub, "{:?} links to itself", info.sub);
+                // (the Dock's and the desktop's pages are Windows' own)
+                if cfg!(not(windows)) && matches!(to, Sub::DockGeneral | Sub::Desktop) {
+                    continue;
+                }
                 assert_eq!(sub_of_title(title), Some(to), "{title} (linked from {:?}) is not on {to:?}", info.sub);
                 // (and its English is there: the link is drawn with the setting's own title)
                 assert!(crate::i18n::knows(title), "{title} has no English");

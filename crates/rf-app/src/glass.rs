@@ -659,6 +659,8 @@ mod tests {
         assert_eq!((plan(true, only_plus).clear_tab, plan(true, only_plus).clear_new_tab), (Some(true), None));
     }
 
+    // (the engine is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn the_slots_are_all_different_and_inside_the_engine() {
         let slots = [super::SLOT_SIDEBAR, super::SLOT_SETTINGS, super::SLOT_TAB, super::SLOT_NEW_TAB];

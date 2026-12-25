@@ -74,6 +74,8 @@ mod hover_tip;
 mod prop_chooser;
 mod hash_panel;
 mod i18n;
+#[cfg(test)]
+mod test_path;
 mod i18n_en;
 mod folder_history;
 mod folder_view;
