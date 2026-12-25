@@ -84,9 +84,22 @@ Windows เก็บไอคอนที่เคยแสดงไว้ใน
 
 ตั้งแต่ 1.2.5 ทุก release มีแอป Mac สำหรับ macOS 26 ขึ้นไป ไฟล์เดียวใช้ได้ทั้ง Apple silicon และ Intel ดาวน์โหลด `rusty-explorer-vX.Y.Z-mac-universal.dmg` แล้วลากแอปไปไว้ใน Applications หรือใช้ไฟล์ `.zip` ที่เป็นแอปตัวเดียวกัน แอปเซ็นแบบ ad-hoc และไม่ได้ notarize ครั้งแรก macOS จะไม่ยอมเปิด ให้คลิกขวาที่แอปแล้วเลือก **Open** หรืออนุญาตที่ System Settings › Privacy & Security › **Open Anyway** แอปไม่อัปเดตตัวเอง รุ่นใหม่ให้ดาวน์โหลดแบบเดียวกัน
 
-## รองรับ Linux
+## ติดตั้งบน Linux
 
-กำลังทำอยู่ แอป build และเปิดบน Linux ได้แล้ว (x86_64 และ aarch64 ใน CI เปิดแอปบนจอเสมือนแล้วเก็บภาพหน้าจอไว้) รุ่นถัดไปจะมีไฟล์ AppImage และ `.tar.gz` แต่ยังไม่เคยลองบน desktop Linux จริง แผนและสถานะอยู่ใน [docs/linux-plan.th.md](docs/linux-plan.th.md)
+ตั้งแต่ 1.3.0-beta.1 ทุก release มีแอป Linux สำหรับ x86_64 และ aarch64 สองแบบ ต้องใช้ glibc 2.39 ขึ้นไป (เท่ากับ Ubuntu 24.04) เป็นรุ่นแรก ๆ ที่ลองแล้วบน Ubuntu 24.04 กับ GNOME และ KDE Plasma
+
+- **AppImage** `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: ทำให้รันได้ด้วย `chmod +x` แล้วเปิด ปุ่ม **Check for updates** ใน Settings › About ดาวน์โหลดรุ่นใหม่ ตรวจลายเซ็น แล้วแทนที่ไฟล์เดิมให้
+- **`.tar.gz`**: แตกไฟล์แล้วรัน `rusty-explorer` แบบนี้บอกเมื่อมีรุ่นใหม่แต่ไม่อัปเดตตัวเอง ถ้าต้องการให้อยู่ในเมนูแอป ให้รันคำสั่งนี้ในโฟลเดอร์ที่แตกออกมา (และรันอีกครั้งถ้าย้ายโฟลเดอร์)
+
+```sh
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp rusty-explorer.png ~/.local/share/icons/hicolor/256x256/apps/
+sed "s|^Exec=rusty-explorer|Exec=\"$PWD/rusty-explorer\"|" rusty-explorer.desktop > ~/.local/share/applications/rusty-explorer.desktop
+```
+
+บางความสามารถใช้โปรแกรมที่ติดตั้งในเครื่อง: PDF ใช้ `poppler-utils` แปลงวิดีโอใช้ `ffmpeg` ภาพย่อของวิดีโอใช้ `ffmpegthumbnailer` และโฟลเดอร์แชร์ของ Windows ใช้ gvfs (`gio`) นอก KDE โปรแกรมตั้งปุ่มลัดทั้งเครื่องเองไม่ได้ ถ้าต้องการเปิด HyperSearch ด้วยปุ่มลัด ให้เพิ่มในหน้าตั้งค่าแป้นพิมพ์ของ desktop ให้รัน `rusty-explorer --quick-search`
+
+แผนและสถานะอยู่ใน [docs/linux-plan.th.md](docs/linux-plan.th.md)
 
 ## Build จากซอร์สบน Windows
 
