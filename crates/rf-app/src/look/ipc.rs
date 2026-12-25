@@ -131,6 +131,24 @@ pub fn exe() -> Option<PathBuf> {
     p.exists().then_some(p)
 }
 
+/// The first argument that makes `rusty-explorer` DirectLook, where it is no program of its own.
+#[cfg(not(windows))]
+pub const ARG: &str = "--directlook";
+
+#[cfg(windows)]
+fn command() -> Option<std::process::Command> {
+    exe().map(std::process::Command::new)
+}
+
+/// WHY one program on Linux: an AppImage starts one program, and a second one with the same code would double every download. It is a
+/// process of its own all the same.
+#[cfg(not(windows))]
+fn command() -> Option<std::process::Command> {
+    let mut cmd = std::process::Command::new(std::env::current_exe().ok()?);
+    cmd.arg(ARG);
+    Some(cmd)
+}
+
 /// Sends the message to DirectLook; if it is not running (and `start` is set), starts it with this message.
 /// Never waits: it is done in the background.
 pub fn send(msg: Msg, start: bool) {
@@ -142,18 +160,22 @@ pub fn send(msg: Msg, start: bool) {
         if !start {
             return;
         }
-        let Some(exe) = exe() else {
+        let Some(mut cmd) = command() else {
             log::warn!("directlook.exe not found");
             return;
         };
-        let mut cmd = std::process::Command::new(exe);
         if text.is_empty() {
             cmd.arg("--background");
         } else {
             cmd.args(["--msg", &text]);
         }
-        if let Err(e) = cmd.spawn() {
-            log::warn!("directlook could not be started: {e}");
+        match cmd.spawn() {
+            // (an ended process stays in Linux's list until its parent has asked for its end: this thread waits for it)
+            #[cfg(not(windows))]
+            Ok(mut child) => drop(child.wait()),
+            #[cfg(windows)]
+            Ok(_) => {}
+            Err(e) => log::warn!("directlook could not be started: {e}"),
         }
     });
 }

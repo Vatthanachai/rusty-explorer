@@ -1,4 +1,4 @@
-# gpui-pre-linux 0.3.11, vendored with seven changes
+# gpui-pre-linux 0.3.11, vendored with nine changes
 
 This is the `gpui-pre-linux` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui_linux`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its
@@ -17,6 +17,7 @@ and on Wayland no other connection of the program may reach the clipboard, so a 
 The second change: dragging files. `src/linux/dnd_hint.rs` (what a drop would do, what the source allows, which keys decided) and
 `src/linux/raw_drag.rs` (a drag begun at any moment of a press, its end told) are new and public; `src/linux/x11/drag.rs` is the source's
 side of XDND, which the crate did not have. A drop is finished after it was handled, and told as a copy where the source allows one.
+Files that come over a window last used with the keyboard are preceded by a move of the pointer, without which GPUI drops them nowhere.
 
 The third change: `src/linux/open_with.rs` is new and public, the desktop portal's chooser of a program for a file. It is here because
 the crate already talks to the portal (`ashpd`).
@@ -34,6 +35,13 @@ frame; it is asked for the place on the screen, which the program's menus are pl
 
 The seventh change: a popup opened with `focus` gets the keyboard on X11 (`src/linux/x11/client.rs`). Window managers leave popups
 alone, so the keys of the window with the focus are handed to the topmost one, and it is left on a press in an ordinary window.
+
+The eighth change: `src/linux/shifted_keys.rs` is new and public: the sign each key of the number row gives with Shift on the layout in
+use, which is how GPUI reports such a press. The Wayland and X11 clients read it again whenever the layout may have changed.
+
+The ninth change: a window on Wayland opens no larger than the room the compositor says its screen has (`configure_bounds`, in
+`src/linux/wayland/window.rs`). A program there cannot ask for the size of the screen its window will be on. And a
+window no longer maximized takes the size the compositor gives it.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests: to run them, copy the folder elsewhere and give its

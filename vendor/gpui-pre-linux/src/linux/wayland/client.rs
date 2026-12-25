@@ -818,6 +818,8 @@ impl WaylandClientStatePtr {
         let client = self.get_client();
         let mut state = client.borrow_mut();
         let changed = if let Some(keymap_state) = &state.keymap_state {
+            // rf: (two layouts may share a name)
+            crate::linux::shifted_keys::update(keymap_state);
             let layout_idx = keymap_state.serialize_layout(xkbcommon::xkb::STATE_LAYOUT_EFFECTIVE);
             let keymap = keymap_state.get_keymap();
             let layout_name = keymap.layout_get_name(layout_idx);
@@ -3213,6 +3215,7 @@ impl Dispatch<wl_data_device::WlDataDevice, ()> for WaylandClientStatePtr {
 
                             drop(state);
                             if let Some((drag_window, input)) = input {
+                                drag_window.handle_input(dnd_hint::pointer_at(position));
                                 drag_window.handle_input(input);
                                 this.tell_drag_effect();
                             }

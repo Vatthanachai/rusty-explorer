@@ -53,6 +53,12 @@ fn backdrop(s: &LookSettings) -> WindowBackgroundAppearance {
     })
 }
 
+/// The shell APIs cannot parse the `C:/a/b` form (properties and thumbnails come back empty). Elsewhere `/` is the separator, and a
+/// path is left as it is.
+fn shell_form(path: PathBuf) -> PathBuf {
+    if cfg!(windows) { PathBuf::from(path.to_string_lossy().replace('/', "\\")) } else { path }
+}
+
 impl LookManager {
     fn global(cx: &mut App) -> &mut LookManager {
         cx.default_global::<LookManager>()
@@ -102,8 +108,7 @@ impl LookManager {
 
     pub fn show(path: PathBuf, opts: ShowOpts, cx: &mut App) {
         trace::start();
-        // the shell APIs cannot parse the `C:/a/b` form (properties and thumbnails come back empty)
-        let path = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
+        let path = shell_form(path);
         if opts.pin {
             Self::pin_current(cx);
         } else if Self::with_active(cx, |v, w, cx| v.set_path(path.clone(), w, cx)).is_some() {
@@ -185,8 +190,7 @@ impl LookManager {
     /// else in a new one.
     pub fn compare(left: PathBuf, right: PathBuf, cx: &mut App) {
         trace::start();
-        let fix = |p: PathBuf| PathBuf::from(p.to_string_lossy().replace('/', "\\"));
-        let (left, right) = (fix(left), fix(right));
+        let (left, right) = (shell_form(left), shell_form(right));
         if Self::with_active(cx, |v, w, cx| v.set_pair(left.clone(), right.clone(), w, cx)).is_some() {
             return;
         }
@@ -209,7 +213,7 @@ impl LookManager {
 
     /// The selection changed: the open window shows the new file.
     pub fn switch(path: PathBuf, cx: &mut App) {
-        let path = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
+        let path = shell_form(path);
         if Self::current_path(cx).as_ref() == Some(&path) {
             return;
         }
@@ -249,5 +253,16 @@ impl LookManager {
 
     pub fn current_path(cx: &mut App) -> Option<PathBuf> {
         Self::with_active(cx, |v, _, _| v.path.clone())
+    }
+}
+
+#[cfg(test)]
+mod path_tests {
+    use std::path::PathBuf;
+
+    #[test]
+    fn a_path_has_the_separators_of_its_system() {
+        let want = if cfg!(windows) { r"\home\a\b.txt" } else { "/home/a/b.txt" };
+        assert_eq!(super::shell_form(PathBuf::from("/home/a/b.txt")), PathBuf::from(want));
     }
 }
