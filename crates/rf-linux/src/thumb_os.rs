@@ -44,8 +44,11 @@ pub fn image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     // (a common picture our decoder refused is broken or too big: no program is asked for it)
     if !crate::pane_picture::handles(path)
         && !other_picture(path)
-        && let Some(img) = crate::thumbnailers::make(path, size).and_then(|png| decode_png(&png))
+        && let Some(mut img) = crate::thumbnailers::make(path, size).and_then(|png| decode_png(&png))
     {
+        if crate::fileactions::is_font(path) {
+            on_white(&mut img);
+        }
         return Ok(crate::look::decode::bgra_within(img, size.max(1)));
     }
     anyhow::ensure!(other_picture(path) && std::fs::metadata(path)?.len() <= MAX_BYTES, "no picture of its own");
@@ -53,6 +56,17 @@ pub fn image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
         .ok()
         .flatten()
         .ok_or_else(|| anyhow::anyhow!("no picture of its own"))
+}
+
+/// White paper under a picture. A font's sample is black letters on nothing: on a dark theme they could not be seen.
+fn on_white(img: &mut image::RgbaImage) {
+    for p in img.pixels_mut() {
+        let a = u32::from(p[3]);
+        for c in &mut p.0[..3] {
+            *c = ((u32::from(*c) * a + 255 * (255 - a) + 127) / 255) as u8;
+        }
+        p[3] = 255;
+    }
 }
 
 /// Picture types beside the common ones (`pane_picture::handles`) that our decoders read. By name: the decoder reads the whole file,
@@ -267,6 +281,13 @@ mod tests {
         put("large", &cached_png(MAX_CACHED_SIDE + 1, red, &[("Thumb::MTime", "1700000000")]));
         assert!(desktop_thumbnail_in(&cache, &film, 96).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_fonts_sample_lies_on_white_paper() {
+        let mut img = image::RgbaImage::from_raw(4, 1, vec![0, 0, 0, 0, 0, 0, 0, 255, 0, 0, 0, 128, 9, 8, 7, 255]).unwrap();
+        on_white(&mut img);
+        assert_eq!(img.into_raw(), [255, 255, 255, 255, 0, 0, 0, 255, 127, 127, 127, 255, 9, 8, 7, 255]);
     }
 
     #[test]
