@@ -169,10 +169,6 @@ pub fn convert_all(
 
 /// The targets of the "Dönüştür" menu for a selection; empty unless every item is a video (told by the names alone).
 pub fn targets(items: &[PathBuf]) -> Vec<VideoTarget> {
-    // (Linux has no video engine here yet: rf_win::convert_video refuses every job, so none is offered)
-    if cfg!(not(windows)) {
-        return Vec::new();
-    }
     let exts: Vec<String> = items.iter().map(|p| rf_convert::ext_of(p)).collect();
     // (asked only when a video is there: the question starts a thread the first time)
     if !exts.is_empty() && exts.iter().all(|e| rf_convert::is_video(e)) {
@@ -180,6 +176,13 @@ pub fn targets(items: &[PathBuf]) -> Vec<VideoTarget> {
     } else {
         Vec::new()
     }
+}
+
+/// The "Convert" submenu of videos on a Linux without ffmpeg, which does the work there: what is missing.
+#[cfg(not(windows))]
+pub fn missing(items: &[PathBuf]) -> Option<Vec<Item>> {
+    let videos = !items.is_empty() && items.iter().all(|p| rf_convert::is_video(&rf_convert::ext_of(p)));
+    (videos && !rf_win::convert_video::available()).then(|| vec![Item::action(t!("Converting videos needs the ffmpeg program"), MenuIcon::None, |_, _| {}).enabled(false)])
 }
 
 /// The name of a target in the menu: the formats' own names, and the pictures and the sound said in the interface's language.
