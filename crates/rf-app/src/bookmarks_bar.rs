@@ -632,8 +632,9 @@ impl Workspace {
         let name = bookmarks::items(cx).get(i).map(|b| b.name().to_string()).unwrap_or_default();
         let input = cx.new(|cx| InputState::new(window, cx));
         input.update(cx, |st, cx| st.set_value(name, window, cx));
-        let sub = cx.subscribe_in(&input, window, |_, input, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+        let sub = cx.subscribe_in(&input, window, |_, input, ev: &InputEvent, window, cx| {
+            let left = matches!(ev, InputEvent::Blur) && !crate::text_menu::window_left(window);
+            if left || matches!(ev, InputEvent::PressEnter { .. }) {
                 let typed = input.read(cx).value().to_string();
                 // (after this event: the field and its subscription go away with the edit)
                 cx.spawn(async move |this, cx| {
@@ -647,7 +648,7 @@ impl Workspace {
         cx.notify();
     }
 
-    fn finish_bookmark_rename(&mut self, typed: String, cx: &mut Context<Self>) {
+    pub(crate) fn finish_bookmark_rename(&mut self, typed: String, cx: &mut Context<Self>) {
         let Some((i, _, _)) = self.bookmark_rename.take() else { return };
         let name = typed.trim().to_string();
         if !name.is_empty() {

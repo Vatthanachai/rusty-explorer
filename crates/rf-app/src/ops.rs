@@ -999,7 +999,7 @@ impl FolderView {
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::PressEnter { .. } => this.commit_rename(window, cx),
             // (not while the box's own right-click menu has the keyboard: text_menu.rs, as in multi_rename.rs)
-            InputEvent::Blur if !crate::fluent_menu::is_open(cx) => this.commit_rename(window, cx),
+            InputEvent::Blur if !crate::text_menu::keeps_box(window, cx) => this.commit_rename(window, cx),
             _ => {}
         });
         input.update(cx, |s, cx| {

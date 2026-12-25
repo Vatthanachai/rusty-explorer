@@ -106,7 +106,7 @@ impl FolderView {
             InputEvent::Change => this.multi_sync(cx),
             InputEvent::PressEnter { .. } => this.commit_multi_rename(window, cx),
             // (the box's own menu takes the focus while it is open: that is no leaving)
-            InputEvent::Blur if !crate::fluent_menu::is_open(cx) => this.commit_multi_rename(window, cx),
+            InputEvent::Blur if !crate::text_menu::keeps_box(window, cx) => this.commit_multi_rename(window, cx),
             _ => {}
         });
         input.update(cx, |s, cx| {
