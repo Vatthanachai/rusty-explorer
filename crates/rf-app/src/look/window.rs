@@ -678,7 +678,7 @@ impl Render for LookWindow {
         } else {
             content
         };
-        let width = f32::from(window.viewport_size().width);
+        let width = theme::frame_width(window);
         let bar = show_bar.then(|| self.render_bar(&p, width, cx).into_any_element());
         let more = self.more_open.then(|| self.render_more(&p, cx).into_any_element());
         div()
