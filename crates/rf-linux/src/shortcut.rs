@@ -192,8 +192,10 @@ mod lnk {
     }
 
     pub fn read(path: &Path) -> anyhow::Result<Lnk> {
-        let len = std::fs::metadata(path)?.len();
-        anyhow::ensure!(len <= MAX, "not a shortcut: too big");
+        let m = std::fs::metadata(path)?;
+        // (a named pipe would never answer)
+        anyhow::ensure!(m.is_file(), "not a shortcut: no file");
+        anyhow::ensure!(m.len() <= MAX, "not a shortcut: too big");
         parse(&std::fs::read(path)?).ok_or_else(|| anyhow::anyhow!("not a Windows shortcut, or a broken one"))
     }
 
@@ -346,6 +348,17 @@ mod tests {
         det.target = d.join("a.txt").to_string_lossy().into_owned();
         save(&link, &det).unwrap();
         assert_eq!(resolve(&link).unwrap().target, d.join("a.txt"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_named_pipe_called_lnk_is_not_waited_for() {
+        let d = temp("pipe");
+        let pipe = d.join("a.lnk");
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || tx.send(resolve(&pipe).is_err()));
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(5)), Ok(true));
         let _ = std::fs::remove_dir_all(&d);
     }
 
