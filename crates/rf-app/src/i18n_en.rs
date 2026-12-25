@@ -2681,6 +2681,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Ferry ayarları…", "Ferry settings…"),
     ("Ferry'yi kullan", "Use Ferry"),
     ("Aynı ağdaki rustyfiles'lar birbirini bulur; dosyalar şifreli olarak doğrudan cihazdan cihaza gider, sunucu ya da hesap yok. Açınca Windows Güvenlik Duvarı rustyfiles'ın ağı kullanmasına izin vermenizi isteyebilir: özel ağlar için izin verin.", "rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. When you turn it on, Windows Firewall may ask you to let rustyfiles use the network: allow it for private networks."),
+    ("Aynı ağdaki rustyfiles'lar birbirini bulur; dosyalar şifreli olarak doğrudan cihazdan cihaza gider, sunucu ya da hesap yok. Bu bilgisayarda güvenlik duvarı varsa rustyfiles'ın ağı kullanmasına izin vermelidir.", "rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. If this computer has a firewall, it has to let rustyfiles use the network."),
     ("Yakındaki cihazlar aranamıyor", "Can't look for nearby devices"),
     ("Bu bilgisayarı kimler görebilir", "Who can see this PC"),
     ("Herkes seçeneği 10 dakika sürer, sonra yalnız güvenilir cihazlara döner. Eşleşmemiş bir cihazdan dosya almak ya da onunla eşleşmek için Herkes seçili olmalı.", "Everyone lasts 10 minutes, then it goes back to trusted devices only. To take files from a device you haven't paired with, or to pair with one, choose Everyone."),

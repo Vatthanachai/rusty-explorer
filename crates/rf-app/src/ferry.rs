@@ -248,12 +248,22 @@ fn stop(cx: &mut App) {
     }
 }
 
+/// The computer's own name.
+fn computer_name() -> Option<String> {
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok()?;
+    // (not HOSTNAME: that one is the shell's, a program started from the desktop does not have it)
+    #[cfg(not(windows))]
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok()?.trim().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
 fn name_of(s: &Settings) -> String {
     let name = s.ferry_name.trim();
     if !name.is_empty() {
         return name.to_string();
     }
-    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into())
+    computer_name().unwrap_or_else(|| if cfg!(windows) { "Windows PC" } else { "Linux PC" }.into())
 }
 
 fn inbox_of(s: &Settings) -> PathBuf {
@@ -852,7 +862,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::Send,
         t!("Use Ferry"),
-        Some(t!("rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. When you turn it on, Windows Firewall may ask you to let rustyfiles use the network: allow it for private networks.")),
+        Some(if cfg!(windows) { t!("rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. When you turn it on, Windows Firewall may ask you to let rustyfiles use the network: allow it for private networks.") } else { t!("rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. If this computer has a firewall, it has to let rustyfiles use the network.") }),
         switch("ferry-on", p, on, move |_, cx| settings::update(cx, |s| s.ferry_enabled = !on)),
     )];
     if !on {
@@ -898,7 +908,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             crate::prompt::show(
                 t!("Device name"),
                 Some(t!("Other devices see this PC by this name. Leave it empty to use the computer's name.").to_string()),
-                Some((current, std::env::var("COMPUTERNAME").unwrap_or_default())),
+                Some((current, computer_name().unwrap_or_default())),
                 vec![ok, crate::prompt::Button::cancel()],
                 window,
                 cx,
