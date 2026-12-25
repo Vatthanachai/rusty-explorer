@@ -127,7 +127,7 @@ impl Wake for Unpark {
 }
 
 /// Runs `f` on this thread. (The bus connection has threads of its own that wake it.)
-fn block_on<T>(f: impl Future<Output = T>) -> T {
+pub(crate) fn block_on<T>(f: impl Future<Output = T>) -> T {
     let waker = Arc::new(Unpark(std::thread::current())).into();
     let mut f = pin!(f);
     loop {
