@@ -164,7 +164,6 @@ fn design_thumbnail(path: &Path, size: u32) -> Option<Bgra> {
 
 /// Draws the first page of the PDF at `path`, its long side `size`, in this process: what the helper process runs (rf-app
 /// `look_proc_helper`), and what a tool or test that registered no helper gets.
-#[cfg(windows)]
 pub fn pdf_first_page(path: &Path, size: u32) -> Option<Bgra> {
     // Windows' PDF engine on a thread of its own (it wants a multithreaded apartment)
     let p = path.to_path_buf();
@@ -177,12 +176,6 @@ pub fn pdf_first_page(path: &Path, size: u32) -> Option<Bgra> {
     .join()
     .ok()
     .flatten()
-}
-
-/// (Linux has no PDF engine of the system's)
-#[cfg(not(windows))]
-pub fn pdf_first_page(_path: &Path, _size: u32) -> Option<Bgra> {
-    None
 }
 
 /// A maker of video thumbnails that the program registers (`set_video_thumbnail`): this crate does not depend on the video engine
