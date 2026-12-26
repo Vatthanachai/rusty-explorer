@@ -122,6 +122,8 @@ pub mod fileinfo;
 pub mod fileops;
 #[cfg(target_os = "linux")]
 pub mod folder_custom;
+#[cfg(test)]
+mod fuzz;
 #[cfg(target_os = "linux")]
 mod gvfs_meta;
 #[cfg(target_os = "linux")]

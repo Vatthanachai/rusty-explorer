@@ -332,4 +332,13 @@ mod tests {
         assert_eq!(std::fs::read_dir(&sub).unwrap().count(), 1, "no passing file is left");
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    #[test]
+    fn fuzz_a_changed_directory_file() {
+        let text = "[Desktop Entry]\nIcon=folder-red\nName=a\n\n[Dolphin]\nIcon=x\nViewMode=1\n";
+        crate::fuzz::changed_text(&[text, "\u{feff}[Desktop Entry]\r\nIcon = /a b.png\r\n"], 5000, |t| {
+            assert_eq!(directory_icon(&with_icon(t, Some("new"))).as_deref(), Some("new"), "the icon given is the icon read");
+            assert_eq!(directory_icon(&with_icon(t, None)), None);
+        });
+    }
 }

@@ -918,4 +918,18 @@ mod tests {
         assert!(!in_bin(Path::new("/home/me/.Trash-notes/a")));
         assert!(!in_bin(Path::new("/home/me/Trash/a")));
     }
+
+    /// The trash of a USB stick is written by whoever had it.
+    #[test]
+    fn fuzz_a_changed_record() {
+        crate::fuzz::changed_text(&["[Trash Info]\nPath=/home/a/%E0%B8%81%20b.txt\nDeletionDate=2026-12-25T08:30:00\n", "[Trash Info]\nPath=a/b\nDeletionDate=2024-02-29T23:59:60\n"], 10_000, |t| {
+            let (Some(p), at) = parse(t) else { return };
+            assert!((0..=253_402_400_000_000).contains(&at) || at > -90_000_000, "{at}");
+            for (top, inside) in [(None, "/"), (Some(Path::new("/media/usb")), "/media/usb")] {
+                if let Ok(p) = allowed(&p, top) {
+                    assert!(p.starts_with(inside) && p.components().all(|c| c != Component::ParentDir), "{p:?}");
+                }
+            }
+        });
+    }
 }

@@ -83,6 +83,11 @@ fn replace(path: &Path, old: &File, new: &[u8]) -> anyhow::Result<()> {
 
 /// The file `old` with its picture turned. By what it is, not by its name.
 fn turned(old: &[u8], clockwise: bool) -> anyhow::Result<Vec<u8>> {
+    turned_within(old, clockwise, MAX_BYTES)
+}
+
+/// [`turned`], refusing a picture that would take more than `most` bytes in memory.
+fn turned_within(old: &[u8], clockwise: bool, most: u64) -> anyhow::Result<Vec<u8>> {
     match image::guess_format(old)? {
         ImageFormat::Jpeg => jpeg(old, clockwise),
         ImageFormat::Tiff => {
@@ -90,9 +95,14 @@ fn turned(old: &[u8], clockwise: bool) -> anyhow::Result<Vec<u8>> {
             ensure!(set_orientation(&mut new, |o| next_orientation(o, clockwise))? == 0, tr("Multi-frame (animated) pictures can't be rotated"));
             Ok(new)
         }
-        ImageFormat::Png => png(old, clockwise),
+        ImageFormat::Png => png(old, clockwise, most),
         ImageFormat::Gif => {
-            let mut frames = image::codecs::gif::GifDecoder::new(Cursor::new(old))?.into_frames();
+            let mut dec = fits(image::codecs::gif::GifDecoder::new(Cursor::new(old))?, most)?;
+            // (a frame has a size of its own, which may be far more than the picture's)
+            let mut limits = image::Limits::default();
+            limits.max_alloc = Some(most);
+            dec.set_limits(limits)?;
+            let mut frames = dec.into_frames();
             let first = frames.next().context("no picture")??;
             ensure!(frames.next().is_none(), tr("Multi-frame (animated) pictures can't be rotated"));
             let mut out = Vec::new();
@@ -101,7 +111,7 @@ fn turned(old: &[u8], clockwise: bool) -> anyhow::Result<Vec<u8>> {
             Ok(out)
         }
         ImageFormat::Bmp => {
-            let img = DynamicImage::from_decoder(fits(image::codecs::bmp::BmpDecoder::new(Cursor::new(old))?)?)?;
+            let img = DynamicImage::from_decoder(fits(image::codecs::bmp::BmpDecoder::new(Cursor::new(old))?, most)?)?;
             let mut out = Cursor::new(Vec::new());
             turn(img, clockwise).write_to(&mut out, ImageFormat::Bmp)?;
             Ok(out.into_inner())
@@ -114,8 +124,8 @@ fn turn(img: DynamicImage, clockwise: bool) -> DynamicImage {
     if clockwise { img.rotate90() } else { img.rotate270() }
 }
 
-fn fits<D: ImageDecoder>(d: D) -> anyhow::Result<D> {
-    ensure!(d.total_bytes() <= MAX_BYTES, "too big to hold in memory");
+fn fits<D: ImageDecoder>(d: D, most: u64) -> anyhow::Result<D> {
+    ensure!(d.total_bytes() <= most, "too big to hold in memory");
     Ok(d)
 }
 
@@ -200,10 +210,10 @@ fn set_orientation(tiff: &mut Vec<u8>, to: impl FnOnce(u16) -> u16) -> anyhow::R
     Ok(next)
 }
 
-fn png(old: &[u8], clockwise: bool) -> anyhow::Result<Vec<u8>> {
+fn png(old: &[u8], clockwise: bool, most: u64) -> anyhow::Result<Vec<u8>> {
     // after IHDR (8 bytes of signature, 25 of its own), where everything that may be kept may stand
     const HEAD: usize = 8 + 25;
-    let mut dec = fits(image::codecs::png::PngDecoder::new(Cursor::new(old))?)?;
+    let mut dec = fits(image::codecs::png::PngDecoder::new(Cursor::new(old))?, most)?;
     ensure!(!dec.is_apng()?, tr("Multi-frame (animated) pictures can't be rotated"));
     // (an orientation in its EXIF is worked into the pixels, and the EXIF says upright below)
     let was = dec.orientation().unwrap_or(Orientation::NoTransforms);
@@ -330,7 +340,7 @@ mod tests {
         let mut turned_exif = b"II*\0\x08\0\0\0\0\0\0\0\0\0".to_vec();
         set_orientation(&mut turned_exif, |_| 3).unwrap();
         let old = [&plain[..33], &chunk(b"gAMA", &[0, 0, 177, 143]), &chunk(b"pHYs", &[0, 0, 0, 1, 0, 0, 0, 2, 1]), &chunk(b"tEXt", b"Title\0x"), &chunk(b"eXIf", &turned_exif), &plain[33..]].concat();
-        let new = png(&old, true).unwrap();
+        let new = png(&old, true, MAX_BYTES).unwrap();
         let has = |part: &[u8]| new.windows(part.len()).any(|w| w == part);
         assert!(has(&chunk(b"gAMA", &[0, 0, 177, 143])) && has(&chunk(b"tEXt", b"Title\0x")));
         assert!(has(&chunk(b"pHYs", &[0, 0, 0, 2, 0, 0, 0, 1, 1])), "the dots of the two sides changed places");
@@ -383,5 +393,33 @@ mod tests {
         assert!(std::fs::symlink_metadata(dir.join("l.bmp")).unwrap().is_symlink());
         assert_eq!(shown(&dir.join("a.bmp")).dimensions(), (16, 24));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_small_gif_that_says_it_is_huge_is_refused() {
+        let mut gif = file(ImageFormat::Gif);
+        let frame = gif.iter().position(|&b| b == b',').unwrap();
+        let mut whole = gif.clone();
+        whole[6..10].fill(0xFF);
+        assert!(turned(&whole, true).unwrap_err().to_string().contains("too big"));
+        // the picture small, its frame huge
+        gif[frame + 5..frame + 9].fill(0xFF);
+        assert!(turned(&gif, true).is_err());
+    }
+
+    /// Turning a picture happens in the app itself, where a panic would end it.
+    #[test]
+    fn fuzz_a_changed_picture_is_turned_or_refused() {
+        for format in [ImageFormat::Jpeg, ImageFormat::Tiff, ImageFormat::Png, ImageFormat::Gif, ImageFormat::Bmp] {
+            let plain = file(format);
+            // (with an orientation: turned once)
+            let once = turned(&plain, true).unwrap();
+            crate::fuzz::changed(&[&plain, &once], 600, |b| {
+                // (a big one would only be slow)
+                if let Ok(new) = turned_within(b, true, 4 << 20) {
+                    assert!(image::guess_format(&new).is_ok(), "no picture any more");
+                }
+            });
+        }
     }
 }

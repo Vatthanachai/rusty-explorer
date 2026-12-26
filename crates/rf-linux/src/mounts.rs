@@ -127,4 +127,12 @@ mod tests {
     fn this_pc_has_a_root() {
         assert!(holding(&mounts(), Path::new("/")).is_some_and(|m| m.dir == Path::new("/")));
     }
+
+    #[test]
+    fn fuzz_a_changed_list_of_mounts() {
+        crate::fuzz::changed(&[b"36 35 98:0 /root /a\\040b rw,noatime shared:1 - ext4 /dev/root rw\n37 35 0:5 / / rw - cifs //nas/a\\134 rw\n"], 5000, |b| {
+            let all = parse(b);
+            holding(&all, Path::new("/a b/c"));
+        });
+    }
 }

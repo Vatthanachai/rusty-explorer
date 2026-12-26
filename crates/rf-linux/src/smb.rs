@@ -424,4 +424,26 @@ mod tests {
         forget_sign_in("TEST-NAS");
         assert_eq!(sign_in("test-nas"), None);
     }
+
+    #[test]
+    fn fuzz_changed_addresses_and_answers() {
+        crate::fuzz::changed_text(&["smb://me:secret@nas/a%20b/c", r"\\nas\share\a b", r"\\me@nas:4450/share/x"], 10_000, |t| {
+            let Some(p) = place(t) else { return };
+            let s = p.to_str().unwrap();
+            let mut names = s.strip_prefix(r"\\").unwrap().split('/');
+            assert!(!names.next().unwrap().contains(['\\', '%', ' ', '\n']), "{s:?}");
+            assert!(names.all(|n| !n.is_empty() && n != "." && n != ".." && !n.contains(['\\', '\n', '\0'])), "{s:?}");
+            assert_eq!(place(s), Some(p.clone()), "a place is its own address");
+            if let Some((server, share, _)) = parts(&p) {
+                assert!(uri(server, share).is_ascii() || !server.is_ascii());
+            }
+        });
+        let list = "smb://nas/a%20b/\t0\t(shortcut)\tstandard::display-name=a b standard::target-uri=smb://nas/a%20b/\nsmb://x/\t0\t(x)\tstandard::target-uri=smb://NAS:445/ standard::display-name=The NAS\n";
+        crate::fuzz::changed_text(&[list], 5000, |t| {
+            assert!(shares_in(t).iter().all(|s| !s.name.is_empty() && s.name != ".." && !s.name.contains(['/', '\\', '\0'])));
+            computers_in(t);
+            asks(t);
+        });
+        crate::fuzz::changed_text(&["Authentication Required\nUser [me]: ", "User [me]: Domain [WORKGROUP]: Password: "], 3000, |t| drop(asks(t)));
+    }
 }

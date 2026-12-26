@@ -276,4 +276,20 @@ mod tests {
         assert!(content(&clip(&[("image/bmp", &bmp[..20])])).is_none());
         assert!(content(&clip(&[("text/html", b"<b>")])).is_none());
     }
+
+    /// Any program may own the clipboard.
+    #[test]
+    fn fuzz_what_another_program_copied() {
+        let is = |formats: &[&str]| formats.iter().map(|f| f.to_string()).collect::<Vec<_>>();
+        crate::fuzz::changed(&[&b"copy\nfile:///a%20b\nfile://localhost/%E0%B8%81"[..], b"cut\r\nFILE:///x\r\n# no\r\n"], 5000, |b| {
+            for format in [GNOME_FILES, URI_LIST] {
+                if let Some((files, _)) = files_of(&is(&[format]), &|_| Some(b.to_vec())) {
+                    assert!(!files.is_empty() && files.iter().all(|p| p.is_absolute() && !p.as_os_str().as_encoded_bytes().contains(&0)));
+                }
+            }
+            for text in TEXTS {
+                content_of(&is(&[text]), &|_| Some(b.to_vec()));
+            }
+        });
+    }
 }
