@@ -344,3 +344,22 @@ fn live_round_trip() {
     crate::ftp::delete(&format!("{base}/linked"), true).unwrap();
     assert_eq!(list(&format!("{base}/precious")).len(), 1, "what a link led to is still there");
 }
+
+/// The server says what it likes.
+#[test]
+fn fuzz_a_changed_answer_or_listing() {
+    crate::fuzz::changed(&[&b"250-Hello\r\n more\r\n250 done\r\n"[..], b"227 Entering Passive Mode (192,168,1,2,25,46)\r\n", b"229 Extended (|||6446|)\r\n"], 10_000, |b| {
+        if let Ok(a) = read_answer(&mut std::io::Cursor::new(b)) {
+            assert!(a.text.chars().count() <= 200 && !a.text.contains(char::is_control));
+            assert!(epsv_port(&a.text) != Some(0) && pasv_port(&a.text) != Some(0));
+        }
+    });
+    let now = 1_798_000_000_000;
+    let lines = ["type=file;size=12;modify=20260131120000.5; a name", "drwxr-xr-x   1 me us  1234 Feb 29 12:00 a -> b", "lrwxrwxrwx 1 me 12 Jan 31 2025 ก -> b", "01-31-26  12:00PM       <DIR>          a name", "01-31-1999  01:00 123 x"];
+    crate::fuzz::changed_text(&lines, 30_000, |t| {
+        for e in [mlsd_entry(t), list_entry(t, now)].into_iter().flatten() {
+            assert!(!e.name.is_empty() && !matches!(&*e.name, "." | "..") && !e.name.contains(['/', '\0']), "{:?}", e.name);
+            assert!(e.modified_ms.unsigned_abs() < 300_000_000_000_000, "{}", e.modified_ms);
+        }
+    });
+}

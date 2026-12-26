@@ -271,4 +271,16 @@ mod tests {
     fn an_app_that_is_not_installed_is_not_started() {
         assert!(launch(&App { name: "x".into(), id: "rf-no-such-app-here.desktop".into() }).is_err());
     }
+
+    #[test]
+    fn fuzz_a_changed_desktop_file() {
+        let text = "[Desktop Entry]\nType=Application\nName=Files\nName[th]=ไฟล์\nExec=nautilus --new-window %U\nTryExec=sh\nOnlyShowIn=GNOME;Unity;\n[Desktop Action a]\nName=x\n";
+        let (locales, desktops) = (["th_TH".to_string(), "th".to_string()], ["GNOME".to_string()]);
+        crate::fuzz::changed_text(&[text], 2000, |t| {
+            let mut e = parse(t, &locales);
+            // (which would be looked for in every folder of PATH)
+            e.try_exec.clear();
+            e.shown(&desktops);
+        });
+    }
 }

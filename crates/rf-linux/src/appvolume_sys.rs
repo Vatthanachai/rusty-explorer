@@ -121,4 +121,10 @@ mod tests {
         assert_eq!(nudge(&[1], &[1], 3), None);
         assert_eq!(wheel_lines(), 3);
     }
+
+    #[test]
+    fn fuzz_what_pactl_says() {
+        let said = r#"[{"index":7,"mute":false,"volume":{"front-left":{"value":32768},"front-right":{"value":65536}},"properties":{"application.process.binary":"/usr/bin/firefox","application.process.id":"42","application.name":"Firefox"}}]"#;
+        crate::fuzz::changed_text(&[said], 5000, |t| assert!(parse_streams(t).iter().all(|s| (0. ..=1.).contains(&s.level.volume))));
+    }
 }

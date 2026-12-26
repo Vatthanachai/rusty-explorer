@@ -364,4 +364,13 @@ mod tests {
         assert!(get_image(&half, 32, Kind::Icon).is_err(), "icons are the app's own");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn fuzz_a_changed_thumbnail_of_the_desktop() {
+        let png = cached_png(64, [1, 2, 3, 255], &[("Thumb::URI", "file:///a"), ("Thumb::MTime", "1700000000")]);
+        crate::fuzz::changed(&[&png], 3000, |b| {
+            png_text(b, "Thumb::MTime");
+            assert!(decode_png(b).is_none_or(|i| i.width() <= MAX_CACHED_SIDE && i.height() <= MAX_CACHED_SIDE));
+        });
+    }
 }
