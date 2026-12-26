@@ -182,11 +182,22 @@ pub fn set_folder_icon(dir: &Path, icon: Option<(&str, i32)>) -> anyhow::Result<
             }
         }
     }
-    // The folder itself was not touched, so the lists that show it heard nothing: given the time it already has, it tells them.
+    tell(dir);
+    Ok(())
+}
+
+/// The folder itself was not touched, so the lists that show it heard nothing: given the time it already has, it tells them.
+fn tell(dir: &Path) {
     if let Ok(t) = std::fs::metadata(dir).and_then(|m| m.modified()) {
         let _ = std::fs::File::open(dir).and_then(|f| f.set_modified(t));
     }
-    Ok(())
+}
+
+/// `from` was renamed to `to`: a folder's icon goes along where GNOME remembers it by its path (KDE's is inside the folder).
+pub(crate) fn moved(from: &Path, to: &Path) {
+    if std::fs::symlink_metadata(to).is_ok_and(|m| m.is_dir()) && crate::gvfs_meta::moved(from, to) {
+        tell(to);
+    }
 }
 
 /// Expands `$NAME` and `${NAME}` from the process environment (unknown names stay as written), Linux's way of writing a variable.

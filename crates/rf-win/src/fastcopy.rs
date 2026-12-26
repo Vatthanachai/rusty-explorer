@@ -1039,8 +1039,10 @@ fn finish(kind: Transfer, sources: &[PathBuf], dest_dir: &Path, tracker: &Arc<Tr
         let files: Vec<PathBuf> = out.copied.iter().filter(|(s, _)| !bad_set.contains(s)).map(|(s, _)| s.clone()).collect();
         // folders emptied by the move: merged ones, and whole ones copied across volumes
         let mut dirs: Vec<PathBuf> = out.src_dirs.clone();
-        for (s, _) in &out.undo {
+        for (s, _d) in &out.undo {
             if s.is_dir() && !s.is_symlink() && sources.iter().any(|t| s.starts_with(t)) {
+                #[cfg(not(windows))]
+                crate::gvfs_meta::moved_across(s, _d);
                 walk_dirs(s, &mut dirs);
             }
         }
