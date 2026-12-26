@@ -279,10 +279,13 @@ enum Kind {
     Failed(String),
 }
 
-/// rf-player has no sound output on Linux yet (docs/linux-plan.th.md): the video plays silent, timed by the null sink's clock.
+/// Through the desktop's sound server; without one the video plays silent.
 #[cfg(not(windows))]
 fn sink() -> Box<dyn AudioSink> {
-    Box::new(rf_player::NullSink::new(48000, 2))
+    if std::env::var_os("RUSTY_EXPLORER_MUTE").is_some() {
+        return Box::new(rf_player::NullSink::new(48000, 2));
+    }
+    rf_player::pulse_sink(|e| log::warn!("look audio: {e}"))
 }
 
 #[cfg(windows)]

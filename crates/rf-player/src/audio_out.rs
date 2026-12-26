@@ -1,4 +1,4 @@
-//! Audio output: WASAPI (shared mode), and for tests a silent `NullSink` that advances in real time.
+//! Audio output: WASAPI (shared mode; Linux's is in `audio_pulse`), and for tests a silent `NullSink` that advances in real time.
 
 use std::time::Instant;
 
