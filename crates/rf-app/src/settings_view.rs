@@ -1326,12 +1326,14 @@ fn mark_found(title: String, window: &mut Window, cx: &mut App) {
 /// "İlgili ayarlar" at the end of a sub-page (`settings_related`): each a row with the setting's title and where it is; a click
 /// opens that sub-page with the row marked.
 fn related_rows(p: &Palette, sub: Sub) -> Vec<AnyElement> {
-    let links = crate::settings_related::related(sub);
+    // (not to a page this system does not have: on Linux the Dock's, which Appearance links to)
+    let ready = |to: Sub| crate::settings_nav::SUBS.iter().any(|i| i.sub == to && i.ready);
+    let links: Vec<_> = crate::settings_related::related(sub).iter().filter(|(to, _)| ready(*to)).collect();
     if links.is_empty() {
         return Vec::new();
     }
     let mut out = vec![section(p, t!("Related settings"))];
-    for (i, &(to, title)) in links.iter().enumerate() {
+    for (i, &&(to, title)) in links.iter().enumerate() {
         let shown = crate::i18n::t(title);
         out.push(
             shell(p)
