@@ -15,7 +15,7 @@ kamadak-exif = "0.6"
 psd = "0.3"
 # design files' own pictures are ZIP entries (CorelDRAW, Krita, Sketch…): see design.rs
 zip.workspace = true
-roxmltree = "0.20"
+roxmltree = "0.21"
 encoding_rs = "0.8"
 rf-core.workspace = true
 rf-convert.workspace = true

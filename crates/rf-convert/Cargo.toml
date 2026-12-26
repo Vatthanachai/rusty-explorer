@@ -32,7 +32,7 @@ lofty = "0.26"
 gif = "0.14"
 # (the document family: DOCX, EPUB and ODT are ZIP files of XML, the PDF writer cuts fonts down and deflates streams; all four are
 # already in the tree through other crates)
-roxmltree = "0.20"
+roxmltree = "0.21"
 flate2.workspace = true
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
 
