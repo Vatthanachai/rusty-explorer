@@ -50,8 +50,11 @@ pub fn is_inside(child: &str, parent: &str) -> bool {
     child.len() > parent.len() && child.starts_with(parent) && child.as_bytes()[parent.len()] == b'\\'
 }
 
-/// "C:\", "C:" or the root of a share (`\\server\share`).
+/// "C:\", "C:", the root of a share (`\\server\share`) or "/" (as [`norm`] writes it).
 fn is_root(n: &str) -> bool {
+    if n == r"\" {
+        return true;
+    }
     let b = n.as_bytes();
     if (b.len() == 2 || (b.len() == 3 && b[2] == b'\\')) && b[1] == b':' && b[0].is_ascii_alphabetic() {
         return true;
@@ -79,6 +82,9 @@ impl Refusal {
     /// The reason, in a Turkish text the app translates.
     pub fn text(self) -> &'static str {
         match self {
+            // (Linux: the caller fills the same places with that system's folders)
+            Refusal::WindowsFolder | Refusal::ProgramFiles if cfg!(target_os = "linux") => T!("The system's folders cannot be organized"),
+            Refusal::AppData if cfg!(target_os = "linux") => T!("The folders where apps keep their settings and data cannot be organized"),
             Refusal::NotAbsolute => T!("Choose the folder to watch"),
             Refusal::DriveRoot => T!("The root of a drive cannot be organized: choose a more specific folder"),
             Refusal::WindowsFolder => T!("The Windows folder cannot be organized"),
@@ -198,6 +204,13 @@ mod tests {
             app_dirs: vec![PathBuf::from(r"C:\Users\Özge\AppData\Roaming\rusty-explorer"), PathBuf::from(r"D:\portable\rusty-explorer")],
             app_files: vec![PathBuf::from(r"E:\Indirilenler\rusty-explorer.exe")],
         }
+    }
+
+    #[test]
+    fn the_root_of_a_system_with_slashes_is_refused() {
+        // (on Windows "/" is no absolute path, which is a refusal too)
+        let want = if cfg!(windows) { Refusal::NotAbsolute } else { Refusal::DriveRoot };
+        assert_eq!(ProtectedPaths::default().refuse(Path::new("/"), false), Some(want));
     }
 
     #[test]

@@ -105,6 +105,8 @@ impl ActKind {
 
     fn placeholder(self) -> &'static str {
         match self {
+            ActKind::MoveTo if cfg!(not(windows)) => t!("Destination folder, e.g. /home/me/Pictures"),
+            ActKind::MoveToTemplate if cfg!(not(windows)) => t!("Folder template, e.g. /home/me/Pictures/{year}/{month}"),
             ActKind::MoveTo => t!("Destination folder, e.g. D:\\Pictures"),
             ActKind::MoveToTemplate => t!("Folder template, e.g. D:\\Pictures\\{year}\\{month}"),
             ActKind::Rename => t!("New name template, e.g. {year}-{month}-{day} {name}.{ext}"),
