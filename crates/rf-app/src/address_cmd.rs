@@ -338,6 +338,8 @@ mod tests {
         assert!(ok(true, false, false, true, r"cmd /k cd C:\", false));
     }
 
+    // (drives and backslashes)
+    #[cfg(windows)]
     #[test]
     fn a_relative_name_is_read_against_the_open_folder_only_and_dots_are_folded() {
         use super::place_readings;
@@ -384,6 +386,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    // (the dialog is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn picker_address_only_checks_disk_for_plausible_file_paths() {
         use super::{picker_file_check_possible, resolve_typed_path};

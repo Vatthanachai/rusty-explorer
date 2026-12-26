@@ -1481,6 +1481,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    // (names in other letter case, and characters a name cannot have)
+    #[cfg(windows)]
     #[test]
     fn the_watcher_names_become_folders_or_nothing() {
         let d = scratch("changes");

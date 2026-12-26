@@ -1164,6 +1164,8 @@ mod tests {
 
     /// A name typed into the file name box may be a shortcut's (a folder of shortcuts to get around with, as in Windows' own
     /// dialog): "Projects" names "Projects.lnk" when there is one, and "Projects.lnk" itself; a path too.
+    // (the dialog stands in for Windows' own: its paths are Windows')
+    #[cfg(windows)]
     #[test]
     fn a_typed_name_can_name_a_shortcut() {
         use std::path::PathBuf;
@@ -1179,6 +1181,8 @@ mod tests {
 
     /// Issue 1315: a name Windows does not allow ("Paper title: subtitle.pdf") is refused with a word in the dialog, as Windows' own
     /// dialog does, instead of being handed to the app; the drive's colon of a full path is fine.
+    // (the dialog stands in for Windows' own: its paths are Windows')
+    #[cfg(windows)]
     #[test]
     fn a_save_name_with_a_character_windows_refuses_is_not_taken() {
         use std::path::Path;
@@ -1224,6 +1228,8 @@ mod tests {
         assert_eq!(folder_choice(false, &[], "", Some(dir)), None);
     }
 
+    // (the dialog stands in for Windows' own: its paths are Windows')
+    #[cfg(windows)]
     #[test]
     fn names_round_trip() {
         let ps = vec![PathBuf::from(r"C:\a\bir.txt"), PathBuf::from(r"C:\a\iki dosya.txt")];
@@ -1236,6 +1242,8 @@ mod tests {
         assert_eq!(resolve(None, "x.txt"), None);
     }
 
+    // (the dialog stands in for Windows' own: its paths are Windows')
+    #[cfg(windows)]
     #[test]
     fn address_file_action_handles_open_save_and_folder_modes() {
         use super::{AddressFileAction, address_file_action};

@@ -230,6 +230,8 @@ mod tests {
 
     /// Items inside a `.zip` have no file-system path, like a phone's: `copy_to_temp` pulls them
     /// out into a temp folder and returns real files; items with a path pass through.
+    // (the places of Windows' shell)
+    #[cfg(windows)]
     #[test]
     fn items_without_a_path_become_real_files() {
         if rf_win::engine_guard::not_run_without_shell("items_without_a_path_become_real_files") {

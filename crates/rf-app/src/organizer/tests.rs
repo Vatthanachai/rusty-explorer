@@ -106,7 +106,7 @@ fn the_plan_of_a_real_folder_uses_the_apps_kinds_and_labels() {
     let mut r = blank_rule(dir.clone());
     r.name = "tür".into();
     r.conditions = vec![Condition::Kind { kinds: vec![FileKind::Image, FileKind::Document] }];
-    r.action = Action::MoveToTemplate { template: format!(r"{}\{{kind}}", dir.display()) };
+    r.action = Action::MoveToTemplate { template: dir.join("{kind}").display().to_string() };
     let plan = make_plan(&[r], &Source::Scan { root: dir.clone(), subfolders: false }, &Default::default(), &ProtectedPaths::default(), &|| false);
     let mut dests: Vec<String> = plan
         .steps
@@ -120,7 +120,7 @@ fn the_plan_of_a_real_folder_uses_the_apps_kinds_and_labels() {
     // (the folder names are in whatever language another test has switched to; what matters is
     // that the two kinds go to two different folders and keep their names)
     assert_eq!(dests.len(), 2, "{dests:?}");
-    let split: Vec<(&str, &str)> = dests.iter().filter_map(|d| d.split_once('\\')).collect();
+    let split: Vec<(&str, &str)> = dests.iter().filter_map(|d| d.split_once(std::path::MAIN_SEPARATOR)).collect();
     assert_eq!(split.len(), 2, "{dests:?}");
     assert_ne!(split[0].0, split[1].0, "{dests:?}");
     let mut files: Vec<&str> = split.iter().map(|s| s.1).collect();
@@ -208,6 +208,8 @@ fn a_run_comes_off_the_ctrl_z_stack_by_its_token_only_once() {
     assert!(forget_organized(0xfeed_0003));
 }
 
+// (mklink)
+#[cfg(windows)]
 #[test]
 fn a_junction_to_a_protected_place_is_refused_like_the_place_itself() {
     struct Cleanup(PathBuf, PathBuf);
@@ -244,7 +246,7 @@ fn a_junction_to_a_protected_place_is_refused_like_the_place_itself() {
 #[test]
 fn skipped_files_are_named_by_reason() {
     use rf_win::organize::{Skip, Why};
-    let skip = |n: &str, why| Skip { path: PathBuf::from(format!(r"C:\x\{n}")), why };
+    let skip = |n: &str, why| Skip { path: crate::test_path::here(&format!(r"C:\x\{n}")), why };
     let lines = super::skipped_lines(&[skip("a.zip", Why::InUse), skip("b.zip", Why::InUse), skip("c.txt", Why::Hidden), skip("d.zip", Why::InUse), skip("e.zip", Why::InUse), skip("f.zip", Why::InUse)]);
     assert_eq!(lines.len(), 2, "one line per reason: {lines:?}");
     assert!(lines[0].contains("a.zip, b.zip, d.zip +2"), "{lines:?}");

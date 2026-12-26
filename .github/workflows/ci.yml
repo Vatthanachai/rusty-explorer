@@ -158,6 +158,10 @@ jobs:
             libasound2-dev libzstd-dev xvfb mesa-vulkan-drivers xdotool x11-apps imagemagick
       - name: Build the app
         run: cargo build --locked -p rf-app --bin rusty-explorer
+      - name: Test the app
+        # (its tests of what is Windows' own are left out by `cfg`; once is enough, the code is the same on both processors)
+        if: matrix.arch == 'x86_64'
+        run: RUSTY_EXPLORER_CONFIG_DIR="$RUNNER_TEMP/test-cfg" cargo test --locked -p rf-app --lib
       - name: Start the app
         # with settings of its own in an empty folder, on a folder of the checkout; 60 seconds for the window to show (a debug build
         # drawing in software is slow to start), then a few more for it to draw before the picture

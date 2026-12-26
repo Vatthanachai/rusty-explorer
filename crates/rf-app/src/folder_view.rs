@@ -9433,6 +9433,8 @@ mod tile_tests {
         assert_eq!(names, ["IMG_0001.jpg", "IMG_0002.jpg"]);
     }
 
+    // (the places of Windows' shell)
+    #[cfg(windows)]
     #[test]
     fn shell_layout_keys_and_item_paths() {
         use super::{Location, columns_walk_continues, own_layout_key, shell_items_have_paths, tags_col_shown, typing_starts_search, up_reselect_name};
@@ -10912,6 +10914,8 @@ mod tagged_hit_tests {
     use super::{Path, tagged_hit};
     use rf_core::EntryKind;
 
+    // (a share's `\\server\share` is Windows' own form)
+    #[cfg(windows)]
     #[test]
     fn unc_share_roots_show_the_share_without_adding_a_path_component() {
         for path in [
@@ -10931,8 +10935,8 @@ mod tagged_hit_tests {
     #[test]
     fn tagged_items_with_a_filename_keep_it() {
         for (path, name) in [(r"\\server\share\reports", "reports"), (r"D:\reports", "reports")] {
-            let path = Path::new(path);
-            let (entry, parent) = tagged_hit(path, EntryKind::Dir, 0, 0, 0, 0);
+            let path = crate::test_path::here(path);
+            let (entry, parent) = tagged_hit(&path, EntryKind::Dir, 0, 0, 0, 0);
             assert_eq!(entry.shown(), name);
             assert!(entry.label.is_none());
             assert_eq!(parent.join(&*entry.name), path);

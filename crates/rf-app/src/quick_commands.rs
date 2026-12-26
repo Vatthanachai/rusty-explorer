@@ -251,6 +251,8 @@ mod tests {
 
     use super::{Arg, QuickCommand, valid_program};
 
+    // (Windows' programs)
+    #[cfg(windows)]
     #[test]
     fn an_icon_only_command_does_not_require_a_button_label() {
         let mut command: QuickCommand = serde_json::from_str(r#"{"program":"C:\\Tools\\update_all.bat","tooltip":"Update tools"}"#).unwrap();
@@ -262,6 +264,8 @@ mod tests {
         assert_eq!(command.tooltip_text(), "update_all");
     }
 
+    // (Windows' programs and `%SystemRoot%`)
+    #[cfg(windows)]
     #[test]
     fn toolbar_accepts_environment_paths_and_commands_saved_before_icons() {
         let command: QuickCommand = serde_json::from_str(r#"{"label":"Editor","program":"%SystemRoot%\\notepad.exe","arguments":"\"%sel%\""}"#).unwrap();

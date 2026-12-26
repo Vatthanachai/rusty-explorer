@@ -61,10 +61,13 @@ mod pin_label_tests {
 
     #[test]
     fn only_names_shared_by_two_pins_get_their_parent() {
-        let pins = [("work".to_string(), Path::new(r"C:\Clients\work")), ("work".to_string(), Path::new(r"D:\Projects\work")), ("Music".to_string(), Path::new(r"C:\Users\a\Music"))];
+        let at = crate::test_path::here;
+        let (a, b, c) = (at(r"C:\Clients\work"), at(r"D:\Projects\work"), at(r"C:\Users\a\Music"));
+        let pins = [("work".to_string(), a.as_path()), ("work".to_string(), b.as_path()), ("Music".to_string(), c.as_path())];
         assert_eq!(super::pin_labels(&pins), ["work (Clients)", "work (Projects)", "Music"]);
         // a drive's root has no parent to name
-        let roots = [("D:".to_string(), Path::new(r"D:\")), ("D:".to_string(), Path::new(r"D:\"))];
+        let root = Path::new(if cfg!(windows) { r"D:\" } else { "/" });
+        let roots = [("D:".to_string(), root), ("D:".to_string(), root)];
         assert_eq!(super::pin_labels(&roots), ["D:", "D:"]);
     }
 
@@ -836,14 +839,14 @@ mod pins_follow_tests {
 
     #[test]
     fn a_pin_goes_with_its_folder_or_follows_it() {
-        let pins = vec![PathBuf::from(r"C:\a\Work"), PathBuf::from(r"C:\a\Work\inner"), PathBuf::from(r"D:\Photos")];
-        assert_eq!(pins_after(&pins, Path::new(r"C:\a\Work"), None), Some(vec![PathBuf::from(r"D:\Photos")]), "deleted: it and what was inside go");
+        let pins = vec![crate::test_path::here(r"C:\a\Work"), crate::test_path::here(r"C:\a\Work\inner"), crate::test_path::here(r"D:\Photos")];
+        assert_eq!(pins_after(&pins, &crate::test_path::here(r"C:\a\Work"), None), Some(vec![crate::test_path::here(r"D:\Photos")]), "deleted: it and what was inside go");
         assert_eq!(
-            pins_after(&pins, Path::new(r"C:\a\Work"), Some(Path::new(r"C:\a\Job"))),
-            Some(vec![PathBuf::from(r"C:\a\Job"), PathBuf::from(r"C:\a\Job\inner"), PathBuf::from(r"D:\Photos")])
+            pins_after(&pins, &crate::test_path::here(r"C:\a\Work"), Some(&crate::test_path::here(r"C:\a\Job"))),
+            Some(vec![crate::test_path::here(r"C:\a\Job"), crate::test_path::here(r"C:\a\Job\inner"), crate::test_path::here(r"D:\Photos")])
         );
-        assert_eq!(pins_after(&pins, Path::new(r"C:\a\Wor"), None), None, "a name that only starts the same is another folder");
-        assert_eq!(pins_after(&pins, Path::new(r"E:\x"), None), None);
+        assert_eq!(pins_after(&pins, &crate::test_path::here(r"C:\a\Wor"), None), None, "a name that only starts the same is another folder");
+        assert_eq!(pins_after(&pins, &crate::test_path::here(r"E:\x"), None), None);
     }
 }
 

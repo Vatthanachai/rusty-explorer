@@ -766,6 +766,8 @@ mod tests {
         assert_eq!(base64(&[0xff, 0xfe, 0xfd]), "//79");
     }
 
+    // (Windows' programs and folders)
+    #[cfg(windows)]
     #[test]
     fn a_plain_browser_exe_counts_only_from_yandex_s_folder() {
         use std::path::Path;
@@ -775,6 +777,8 @@ mod tests {
         assert!(super::in_folder(Path::new(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), None));
     }
 
+    // (Windows' programs and folders)
+    #[cfg(windows)]
     #[test]
     fn opera_gx_is_told_from_opera_by_its_folder() {
         use std::path::Path;

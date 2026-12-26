@@ -662,10 +662,10 @@ mod tests {
     /// A change of the archive file, or of any volume of a split set, is a change of its contents; a lookalike name is not.
     #[test]
     fn a_change_of_the_archive_or_any_volume_of_its_split_set_is_told() {
-        let zip = Path::new(r"C:\data\p.zip");
+        let zip = &crate::test_path::here(r"C:\data\p.zip");
         assert!(is_change_of(zip, "P.ZIP"));
         assert!(!is_change_of(zip, "p.zip.part"));
-        let set = Path::new(r"C:\data\p.7z.001");
+        let set = &crate::test_path::here(r"C:\data\p.7z.001");
         assert!(is_change_of(set, "p.7z.001"));
         assert!(is_change_of(set, "p.7z.002"));
         assert!(!is_change_of(set, "p.7z.01"));

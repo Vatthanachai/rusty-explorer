@@ -1346,6 +1346,8 @@ mod tests {
         assert!(!follows_property_sort(SortSpec { key: SortKey::Size, ..in_force }, in_force));
     }
 
+    // (a share's `\\server\share` is Windows' own form)
+    #[cfg(windows)]
     #[test]
     fn only_plain_local_folders_get_property_columns() {
         assert!(!plain_local_path(Path::new(r"\\server\share\music")));

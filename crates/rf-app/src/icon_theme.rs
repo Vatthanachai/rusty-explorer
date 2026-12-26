@@ -859,6 +859,8 @@ mod tests {
         assert_eq!(single.len(), 1);
     }
 
+    // (the profile and OneDrive roots are told by Windows' paths; the known folders are the next test)
+    #[cfg(windows)]
     #[test]
     fn special_folders_get_their_own_icon_names_without_leaking_to_subfolders() {
         assert_eq!(special_folder_names(Path::new(r"C:\Users\x\Downloads"))[0], "folder-downloads");
@@ -928,7 +930,8 @@ mod tests {
         std::fs::write(root.join("index.theme"), "; comment\n[ICON THEME]\n# another\nNAME=Bad\nINHERITS=hicolor\nDIRECTORIES=good,../escape,/abs,C:\\outside\n\n[GOOD]\nSIZE=24\n").unwrap();
         let t = parse_index(&root).unwrap();
         assert_eq!(t.inherits, ["hicolor"]);
-        assert_eq!(t.dirs.len(), 1, "only the in-pack directory survives");
+        // (elsewhere "C:\outside" is a plain name in the pack)
+        assert_eq!(t.dirs.len(), if cfg!(windows) { 1 } else { 2 }, "only the in-pack directory survives");
         assert_eq!(t.dirs[0].rel, "good");
         assert_eq!(t.dirs[0].size, 24);
         std::fs::remove_dir_all(root).ok();

@@ -468,6 +468,25 @@ pub fn english(key: &str) -> Option<&'static str> {
     source(key).and_then(|tr| EN.get(tr).copied())
 }
 
+/// For tests that compare texts: the interface language is one process-wide value and one test here switches it for a few
+/// milliseconds, so a test that reads the Turkish keys runs its body again when the language was not Turkish all the way through.
+#[cfg(test)]
+pub(crate) fn while_turkish(body: impl Fn()) {
+    for _ in 0..400 {
+        if is_tr() {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&body));
+            if is_tr() {
+                if let Err(e) = result {
+                    std::panic::resume_unwind(e);
+                }
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the interface language did not settle on Turkish");
+}
+
 /// Looks `key` up in the active language (None when missing). In Turkish it is None for a key that is the Turkish text itself.
 fn lookup(key: &str) -> Option<&'static str> {
     let tr = source(key)?;
