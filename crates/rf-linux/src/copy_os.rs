@@ -251,7 +251,7 @@ fn copy_content(from: &mut File, to: &mut File, go_on: &mut dyn FnMut(u64) -> bo
 
 /// The attributes programs and people put on a file (`user.…`: where it was downloaded from, its tags). One that can't be kept is
 /// left out.
-fn copy_attributes(from: &File, to: &File) {
+pub(crate) fn copy_attributes(from: &File, to: &File) {
     // (the kernel's own limits for all names and for one value)
     let mut names = vec![0u8; 64 << 10];
     let Ok(len) = rustix::fs::flistxattr(from, &mut names[..]) else { return };
