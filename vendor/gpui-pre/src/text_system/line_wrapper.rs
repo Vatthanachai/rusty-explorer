@@ -542,8 +542,11 @@ impl LineWrapper {
     }
 
     /// The byte offsets in `text` at which a line break is allowed.
+    ///
+    /// With the dictionaries of Thai, Lao, Khmer and Burmese, which put no spaces between words: without them a whole phrase was one
+    /// word, moved to the next line in one piece or cut anywhere. (The dictionary and not the LSTM model: that takes 100 times as long.)
     pub(crate) fn break_indices(text: &str) -> impl Iterator<Item = usize> {
-        icu_segmenter::LineSegmenter::new_for_non_complex_scripts(Default::default())
+        icu_segmenter::LineSegmenter::new_dictionary(Default::default())
             .segment_str(text)
     }
 
