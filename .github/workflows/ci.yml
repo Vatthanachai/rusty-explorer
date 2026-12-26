@@ -34,6 +34,9 @@ jobs:
           echo "$RUNNER_TEMP/$name" >> "$GITHUB_PATH"
       - name: Check
         run: cargo deny --locked check advisories sources
+      # the macOS app is outside the workspace and has a Cargo.lock of its own
+      - name: Check the macOS app
+        run: cargo deny --locked --manifest-path crates/rf-mac/Cargo.toml --config deny.toml check advisories sources
 
   test:
     runs-on: windows-latest
