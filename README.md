@@ -395,6 +395,26 @@ From 1.2.5 each release has a Mac app for macOS 26 or later, one build for Apple
 signed and not notarized, so macOS refuses it the first time: right-click it and choose **Open**, or allow it in System Settings ›
 Privacy & Security › **Open Anyway**. It does not update itself; download the next release the same way.
 
+### Install on Linux
+
+From 1.3.0-beta.1 each release has a Linux app for x86_64 and aarch64, in two forms. It needs glibc 2.39 or later, as on Ubuntu 24.04. It is an
+early version, tried on Ubuntu 24.04 with GNOME and KDE Plasma.
+
+- **AppImage**, `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: make it executable (`chmod +x`) and run it. Settings › About › **Check for
+  updates** downloads the next version, checks its signature and puts it in the old file's place.
+- **`.tar.gz`**: unpack it and run `rusty-explorer`. It tells you of a new version but does not update itself. To have it in the
+  applications menu, run this in the unpacked folder (and again if you move the folder):
+
+```sh
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp rusty-explorer.png ~/.local/share/icons/hicolor/256x256/apps/
+sed "s|^Exec=rusty-explorer|Exec=\"$PWD/rusty-explorer\"|" rusty-explorer.desktop > ~/.local/share/applications/rusty-explorer.desktop
+```
+
+Some things use programs of the system when they are there: PDFs need `poppler-utils`, converting videos `ffmpeg`, thumbnails of videos
+`ffmpegthumbnailer`, and Windows shares gvfs (`gio`). Outside KDE a program cannot have a shortcut for the whole desktop: for HyperSearch,
+add one in the desktop's keyboard settings that runs `rusty-explorer --quick-search`.
+
 #### Moving from rustyfiles
 
 Rusty Explorer 1.2.0 is the first version under the new name, and it installs beside rustyfiles instead of over it.
@@ -557,9 +577,8 @@ Explorer and changes nothing of Windows on disk.
 
 ## Status
 
-This fork builds Windows x64 and ARM64 installers and, from 1.2.5, the Mac app (Apple silicon and Intel). Linux support is in
-progress: the app is an early version (x86_64 and aarch64), tried on Ubuntu 24.04 with GNOME (Wayland and X11) and
-KDE Plasma (Wayland), and the next release is set to carry it as an AppImage and a .tar.gz. The plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
+This fork builds Windows x64 and ARM64 installers and, from 1.2.5, the Mac app (Apple silicon and Intel). From 1.3.0-beta.1 it
+also builds the Linux app (x86_64 and aarch64), an early version tried on Ubuntu 24.04 with GNOME and KDE Plasma (Wayland and X11). The plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
 
 ## Where the upstream project is listed
 
