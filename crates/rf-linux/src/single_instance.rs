@@ -129,11 +129,28 @@ pub enum Role {
 }
 
 /// The lock of a first instance; none for a process that runs beside one that does not answer.
-pub struct InstanceGuard(#[allow(dead_code)] pub(crate) Option<File>);
+pub struct InstanceGuard(pub(crate) Option<File>);
+
+/// Let go in so many words: a program that is being started has a copy of the open file until it runs, and closing ours alone would leave
+/// the lock with that copy.
+impl Drop for InstanceGuard {
+    fn drop(&mut self) {
+        if let Some(f) = &self.0 {
+            let _ = f.unlock();
+        }
+    }
+}
 
 /// A sign that another program of the bundle can see and wait on: "`what` is there now". A lock of its own, so the other side learns
 /// that it is gone on a release and on the owner's death alike.
-pub struct Presence(#[allow(dead_code)] File);
+pub struct Presence(File);
+
+/// As for [`InstanceGuard`].
+impl Drop for Presence {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 fn presence_name(what: &str) -> String {
     names_for(&format!("{what}-here")).0
@@ -346,13 +363,20 @@ mod tests {
         let Role::Primary(guard) = acquire_app(&app, "x") else { panic!("nobody ran") };
         // a crashed copy's socket: the file is there and nobody listens
         drop(UnixListener::bind(names_for(&app).1).unwrap());
-        assert!(!send_to(&app, "dead"));
+        // (a program another test is starting has the socket too until it runs, for a moment)
+        let t = Instant::now();
+        while send_to(&app, "dead") {
+            assert!(t.elapsed().as_secs() < 5, "nobody listens");
+        }
         let rx = served(&app);
         assert!(matches!(acquire_app(&app, "/a b/ไทย"), Role::Forwarded));
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), "/a b/ไทย");
         // the next first one gets what is sent, though the last one's thread still listens
+        // (a program that is being started just then has the file as well)
+        let _copy = guard.0.as_ref().unwrap().try_clone().unwrap();
         drop(guard);
-        let Role::Primary(InstanceGuard(Some(_next))) = acquire_app(&app, "x") else { panic!("the lock was free") };
+        let Role::Primary(next_guard) = acquire_app(&app, "x") else { panic!("the lock was free") };
+        assert!(next_guard.0.is_some(), "the lock was free");
         let (tx, next) = channel();
         serve_app(&app, move |m| {
             let _ = tx.send(m);
@@ -393,10 +417,16 @@ mod tests {
         assert!(!wait_until_gone(&what), "nothing announced: no wait");
         let here = announce(&what).expect("announced");
         assert!(is_announced(&what));
+        let (tx, started) = channel();
         let waiter = {
             let what = what.clone();
-            std::thread::spawn(move || wait_until_gone(&what))
+            std::thread::spawn(move || {
+                let _ = tx.send(());
+                wait_until_gone(&what)
+            })
         };
+        // (on a busy machine the thread may take long to begin, and would find nothing to wait for)
+        started.recv().unwrap();
         std::thread::sleep(Duration::from_millis(100));
         assert!(!waiter.is_finished(), "it waits while the owner keeps the sign");
         drop(here);

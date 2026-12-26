@@ -110,18 +110,22 @@ mod tests {
         let f = d.join("held.txt");
         std::fs::write(&f, b"x").unwrap();
         let _mine = std::fs::File::open(&f).unwrap();
-        assert!(who_holds(&[f.clone()]).unwrap().is_empty(), "this process does not count");
+        // (a program another test is starting is a copy of this process until it runs, for a moment)
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !who_holds(&[f.clone()]).unwrap().is_empty() {
+            assert!(std::time::Instant::now() < until, "this process does not count");
+        }
         let Some(sh) = crate::shell::find_program(std::ffi::OsStr::new("sh")) else { return };
         // (holds the file open on its standard input, and works in the folder)
         let mut child = std::process::Command::new(sh).args(["-c", "sleep 30"]).current_dir(&d).stdin(std::fs::File::open(&f).unwrap()).spawn().unwrap();
         let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut found = Vec::new();
-        while found.is_empty() && std::time::Instant::now() < until {
+        while !found.iter().any(|l: &Locker| l.pid == child.id()) && std::time::Instant::now() < until {
             found = who_holds(&[f.clone()]).unwrap();
         }
         assert!(found.iter().any(|l| l.pid == child.id()), "{found:?}");
         assert!(working_in(&[d.clone()]).iter().any(|l| l.pid == child.id()));
-        assert!(can_close(&found[0]));
+        assert!(found.iter().any(|l| l.pid == child.id() && can_close(l)));
         assert_eq!(ask_to_close(child.id()), 1);
         let _ = child.wait();
         let _ = std::fs::remove_dir_all(&d);
