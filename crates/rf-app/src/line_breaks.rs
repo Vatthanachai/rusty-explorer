@@ -25,6 +25,18 @@ fn thai_breaks_between_words() {
     assert_eq!(lines("แอป เปิดโฟลเดอร์", 10), ["แอป เปิด", "โฟลเดอร์"]);
 }
 
+/// Lao, Khmer and Burmese are written without spaces between words as well, and have dictionaries of their own.
+#[test]
+fn lao_khmer_and_burmese_break_between_words() {
+    // open | file | new
+    assert_eq!(lines("ເປີດເອກະສານໃໝ່", 11), ["ເປີດເອກະສານ", "ໃໝ່"]);
+    assert_eq!(lines("ເປີດເອກະສານໃໝ່", 9), ["ເປີດ", "ເອກະສານ", "ໃໝ່"]);
+    assert_eq!(lines("បើកឯកសារថ្មី", 8), ["បើកឯកសារ", "ថ្មី"]);
+    assert_eq!(lines("បើកឯកសារថ្មី", 7), ["បើក", "ឯកសារ", "ថ្មី"]);
+    // computer | (object) | open
+    assert_eq!(lines("ကွန်ပျူတာကိုဖွင့်", 12), ["ကွန်ပျူတာကို", "ဖွင့်"]);
+}
+
 #[test]
 fn a_word_longer_than_the_line_is_still_cut() {
     assert!(lines("โฟลเดอร์", 4).len() > 1);
