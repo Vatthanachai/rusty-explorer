@@ -1076,12 +1076,20 @@ impl PropsView {
     /// Windows' "Change Icon" dialog; `apply` takes the choice to the shortcut or the folder.
     fn pick_icon(&mut self, start: (String, i32), for_link: bool, window: &mut Window, cx: &mut Context<Self>) {
         let owner = Self::hwnd(window);
+        #[cfg(not(windows))]
+        let (title, files) = (t!("Choose an icon"), t!("Icon files"));
         let (tx, rx) = futures::channel::oneshot::channel();
         rf_win::sta::run(move |_| {
             #[cfg(windows)]
             let _ = tx.send(rf_win::folder_custom::pick_icon(windows::Win32::Foundation::HWND(owner as *mut _), &start.0, start.1));
             #[cfg(not(windows))]
-            let _ = tx.send(rf_win::folder_custom::pick_icon(rf_win::sta::HWND(owner), &start.0, start.1));
+            {
+                // (a picture's file: there are no programs with icons inside them)
+                let _ = start;
+                let filters = [(files, "*.png;*.svg;*.ico;*.jpg;*.jpeg;*.webp;*.gif;*.bmp")];
+                let picked = rf_win::dialogs::pick(rf_win::sta::HWND(owner), title, rf_win::dialogs::Pick::File { filters: &filters });
+                let _ = tx.send(picked.map(|p| (p.to_string_lossy().into_owned(), 0)));
+            }
         });
         cx.spawn(async move |this, cx| {
             if let Ok(Some((file, index))) = rx.await {
@@ -1105,7 +1113,11 @@ impl PropsView {
         let p = self.single()?;
         let Some(Ok(i)) = &self.info else { return None };
         let kind = if i.is_dir { EntryKind::Dir } else { EntryKind::File };
-        Some(Entry::new(&file_name(p), kind, i.size, i.modified_ms, i.created_ms, i.attrs))
+        let attrs = i.attrs;
+        // (the mark the lists put on a folder with an icon of its own)
+        #[cfg(not(windows))]
+        let attrs = if self.folder_icon_loaded.is_some() { attrs | rf_win::thumbs::OWN_ICON } else { attrs };
+        Some(Entry::new(&file_name(p), kind, i.size, i.modified_ms, i.created_ms, attrs))
     }
 
     fn is_dir(&self) -> bool {
@@ -1913,6 +1925,7 @@ impl PropsView {
 
     fn render_customize(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let current = match &self.folder_icon {
+            Some((f, _)) if cfg!(not(windows)) => file_name(Path::new(f)),
             Some((f, i)) => format!("{}, {i}", file_name(Path::new(f))),
             None => t!("Default").to_string(),
         };
@@ -1937,7 +1950,7 @@ impl PropsView {
                         .into_any_element(),
                 ],
             ),
-            note(p, t!("The icon is set by writing a desktop.ini file into the folder; File Explorer shows the same icon.")),
+            note(p, if cfg!(windows) { t!("The icon is set by writing a desktop.ini file into the folder; File Explorer shows the same icon.") } else { t!("Your desktop's own file manager shows the same icon.") }),
         ]
     }
 }

@@ -6,7 +6,8 @@
 //! the MD5 of the file's address in `~/.cache/thumbnails`, with the file's time written inside. They are only read here: ours are kept
 //! in our own cache (`thumb_disk`).
 //!
-//! There are no icons here: a request for one is an error, and the app draws its own symbol for the type.
+//! There are no icons of types here: a request for one is an error, and the app draws its own symbol. Only a folder can have a picture
+//! for its icon (`folder_custom`).
 
 use std::io::{BufReader, Read};
 use std::os::unix::ffi::OsStrExt;
@@ -32,7 +33,9 @@ pub fn be_background() {
 
 /// The picture of a file that gave `thumbs::get_image` none so far.
 pub fn image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
-    anyhow::ensure!(!matches!(kind, Kind::Icon), "the app draws the icons itself");
+    if matches!(kind, Kind::Icon) {
+        return folder_icon(path, size);
+    }
     if crate::pane_picture::handles(path)
         && let Ok(b) = crate::pane_picture::decode(path, size)
     {
@@ -56,6 +59,20 @@ pub fn image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
         .ok()
         .flatten()
         .ok_or_else(|| anyhow::anyhow!("no picture of its own"))
+}
+
+/// The picture a folder was given for its icon.
+fn folder_icon(dir: &Path, size: u32) -> anyhow::Result<Bgra> {
+    let info = crate::folder_custom::folder_icon_info(dir).ok_or_else(|| anyhow::anyhow!("the app draws the icons itself"))?;
+    let file = Path::new(&info.file);
+    anyhow::ensure!(std::fs::metadata(file)?.len() <= MAX_BYTES, "too big for an icon");
+    if crate::pane_picture::handles(file) {
+        return picture(file, size);
+    }
+    crate::panic_net::catch_unwind(std::panic::AssertUnwindSafe(|| crate::look::decode::svg_thumbnail(file, size).or_else(|| crate::look::decode::own_picture_thumbnail(file, size))))
+        .ok()
+        .flatten()
+        .ok_or_else(|| anyhow::anyhow!("no picture"))
 }
 
 /// White paper under a picture. A font's sample is black letters on nothing: on a dark theme they could not be seen.

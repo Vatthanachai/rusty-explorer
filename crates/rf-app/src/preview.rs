@@ -1253,7 +1253,9 @@ impl Render for Preview {
             // Settings › "Windows' icons while pictures load" › "Preview pane": what has no picture shows Windows' own big icon for its
             // type (a folder's, a program's own), as Explorer's preview pane does, instead of ours
             let preview_win_icons = cx.global::<crate::settings::Settings>().effective_windows_preview_icons().applies(e.is_dir());
-            let windows_icon = if thumb.is_none() && preview_win_icons {
+            // (Linux: there are no icons of types to choose, but a folder can have been given a picture)
+            let given = cfg!(not(windows)) && e.is_dir() && rf_win::thumbs::folder_has_own_icon(e.attrs);
+            let windows_icon = if thumb.is_none() && (preview_win_icons || given) {
                 self.images.update(cx, |c, cx| c.windows_icon(&dir, &e, 256, cx))
             } else {
                 None
