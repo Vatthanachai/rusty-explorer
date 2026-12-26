@@ -12,6 +12,7 @@ use std::time::Duration;
 #[path = "installer/velopack_off.rs"]
 mod velopack;
 
+use crate::settings::UpdateChannel;
 use velopack::sources::GithubSource;
 use velopack::{UpdateCheck, UpdateInfo, UpdateManager};
 #[cfg(windows)]
@@ -252,8 +253,8 @@ fn fake_download() {
     set(State::Ready("9.9.9".into()));
 }
 
-/// The beta switch of the settings (About page), as the update checks read it: they run off the UI thread and cannot ask the
-/// settings themselves. Set at start and before every check.
+/// Whether the update checks look at betas (`Settings::takes_betas`): they run off the UI thread and cannot ask the settings
+/// themselves. Set at start, when the channel changes and before every check.
 static BETAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_beta_updates(on: bool) {
@@ -266,18 +267,22 @@ pub fn is_beta(version: &str) -> bool {
 }
 
 /// Whether a copy looks at GitHub's PRE-RELEASES too. A beta is published as a pre-release, which the update source leaves out
-/// unless it is asked for them, so a copy on an ordinary version with the switch off never sees one and never downloads one. The
-/// switch asks for them; so does a copy that is a beta itself, or whoever installed a beta by hand would stay on it with no way on
-/// until the release. Pure.
-pub fn takes_betas(switch_on: bool, this_version: &str) -> bool {
-    switch_on || is_beta(this_version)
+/// unless it is asked for them, so a copy on an ordinary version never sees one and never downloads one by itself. The channel the
+/// user chose decides, also on a copy that is a beta: on Release it waits for a newer release. With none chosen, `old_switch` (the
+/// setting from before the channels) asks for them, and so does a copy that is a beta itself, or whoever installed a beta by hand
+/// would stay on it with no way on until the release. Pure.
+pub fn takes_betas(channel: Option<UpdateChannel>, old_switch: bool, this_version: &str) -> bool {
+    match channel {
+        Some(channel) => channel == UpdateChannel::Beta,
+        None => old_switch || is_beta(this_version),
+    }
 }
 
 fn manager() -> Option<UpdateManager> {
     if !APP_UPDATES_ENABLED {
         return None;
     }
-    let betas = takes_betas(BETAS.load(std::sync::atomic::Ordering::Relaxed), env!("CARGO_PKG_VERSION"));
+    let betas = BETAS.load(std::sync::atomic::Ordering::Relaxed);
     UpdateManager::new(GithubSource::new(REPO, None, betas), None, None).ok()
 }
 
@@ -518,7 +523,7 @@ pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App)
             wait = Duration::from_secs(2 * 3600);
             let (auto, betas) = cx.update(|cx| {
                 let s = cx.global::<crate::settings::Settings>();
-                (s.auto_update, s.beta_updates)
+                (s.auto_update, s.takes_betas())
             });
             set_beta_updates(betas);
             if !auto {
@@ -673,7 +678,7 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY_MS, donate_answered, donate_due, is_beta, star_due, takes_betas, takes_over_at_first_start, within};
+    use super::{DAY_MS, UpdateChannel, donate_answered, donate_due, is_beta, star_due, takes_betas, takes_over_at_first_start, within};
 
     /// A new install takes over folders, unless it is a portable copy or another file manager opens them already.
     #[test]
@@ -733,14 +738,25 @@ mod tests {
     }
 
     #[test]
-    fn an_ordinary_copy_takes_betas_only_when_its_switch_is_on_and_a_beta_always_does() {
-        assert!(!takes_betas(false, "0.6.5"), "the installed copies of today: a beta is never downloaded by itself");
-        assert!(!takes_betas(false, "0.7.0"));
-        assert!(takes_betas(true, "0.7.0"));
-        assert!(takes_betas(false, "0.7.0-beta.1"), "installed by hand: the next betas and then the release");
-        assert!(takes_betas(true, "0.7.0-beta.1"));
-        // the default of the setting is off
-        assert!(!crate::settings::Settings::default().beta_updates);
+    fn with_no_channel_chosen_a_release_stays_on_releases_and_a_beta_on_betas() {
+        assert!(!takes_betas(None, false, "0.6.5"), "the installed copies of today: a beta is never downloaded by itself");
+        assert!(!takes_betas(None, false, "0.7.0"));
+        assert!(takes_betas(None, true, "0.7.0"), "the switch from before the channels");
+        assert!(takes_betas(None, false, "0.7.0-beta.1"), "installed by hand: the next betas and then the release");
+        assert!(takes_betas(None, true, "0.7.0-beta.1"));
+        // no channel is chosen by default, and the old switch is off
+        let s = crate::settings::Settings::default();
+        assert_eq!((s.update_channel, s.beta_updates), (None, false));
+    }
+
+    #[test]
+    fn the_chosen_channel_decides_whatever_this_copy_is() {
+        for old_switch in [false, true] {
+            for version in ["0.7.0", "0.7.0-beta.1"] {
+                assert!(!takes_betas(Some(UpdateChannel::Release), old_switch, version), "{version}");
+                assert!(takes_betas(Some(UpdateChannel::Beta), old_switch, version), "{version}");
+            }
+        }
     }
 
     #[test]

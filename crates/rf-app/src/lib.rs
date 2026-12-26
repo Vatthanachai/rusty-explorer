@@ -1443,7 +1443,7 @@ pub fn main() {
             shell::keylayer::watch_main(cx);
         }
         // updates from GitHub Releases (installed copies only)
-        installer::set_beta_updates(cx.global::<settings::Settings>().beta_updates);
+        installer::set_beta_updates(cx.global::<settings::Settings>().takes_betas());
         installer::spawn_checks(cx, |cx| cx.refresh_windows());
         // the builds without Velopack's updater: a new release is looked for on GitHub, at start only when the user asks for it
         release_check::check_at_start(cx);

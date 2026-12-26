@@ -17,7 +17,7 @@ use crate::select_box::{Choice, select_box};
 use crate::i18n::Lang;
 use crate::settings::{
     self, AnimPref, BackdropPref, ClickPref, DatePref, DefaultView, DeletePref, IconThemePref, IdePref, PlaceholderIconsPref, ProgramCommands, RendererPref,
-    Settings, StartupPref, ThemePref,
+    Settings, StartupPref, ThemePref, UpdateChannel,
 };
 use crate::settings_nav::{self as nav, Cat, Place, Sub};
 use crate::t;
@@ -5769,8 +5769,8 @@ fn glow(c: Hsla, alpha: f32) -> Div {
 pub(crate) const STORE_PAGE: &str = "ms-windows-store://pdp/?ProductId=9N240DPGLG00";
 
 pub(crate) fn check_updates_now(cx: &mut App) {
-    // (the beta switch as it is now: the check itself runs off this thread)
-    crate::installer::set_beta_updates(cx.global::<Settings>().beta_updates);
+    // (the channel as it is now: the check itself runs off this thread)
+    crate::installer::set_beta_updates(cx.global::<Settings>().takes_betas());
     let download = cx.global::<Settings>().auto_update;
     cx.spawn(async move |cx| {
         let run = cx.background_executor().spawn(async move { crate::installer::check(download) });
@@ -5840,17 +5840,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Checked and downloaded in the background; applied at the next start.")),
             sw("auto-upd", p, s.auto_update, |s, v| s.auto_update = v),
         ),
-        card(
-            p,
-            L::Sparkles,
-            t!("Take beta versions too"),
-            Some(if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) && !s.beta_updates {
-                t!("This copy is a beta version: it takes the next betas with the switch off too, and moves to the release when it is out.")
-            } else {
-                t!("Versions that are tried before a release: new things arrive early, and so may bugs. With this off, only releases are downloaded.")
-            }),
-            sw("beta-upd", p, s.beta_updates, |s, v| s.beta_updates = v),
-        ),
+        channel_card(p, &s),
         ]
     };
     let mut v = vec![
@@ -5943,8 +5933,24 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                 sw("release-at-start", p, s.release_check_at_start, |s, v| s.release_check_at_start = v),
             ),
         );
+        v.insert(3, channel_card(p, &s));
     }
     v
+}
+
+/// The About page's choice between releases and betas. It shows what this copy does now, also before the user chose.
+fn channel_card(p: &Palette, s: &Settings) -> AnyElement {
+    let betas = s.takes_betas();
+    let text = if betas {
+        t!("Beta versions are offered too, before the release: new things arrive early, and so may bugs.")
+    } else if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) {
+        t!("This copy is a beta version: it stays as it is until a newer release is out. An older release can be installed by hand.")
+    } else {
+        t!("Only releases are offered, no beta versions.")
+    };
+    let options = vec![(UpdateChannel::Release, t!("Release").to_string()), (UpdateChannel::Beta, t!("Beta").to_string())];
+    let now = if betas { UpdateChannel::Beta } else { UpdateChannel::Release };
+    card(p, L::Sparkles, t!("Update channel"), Some(text), dropdown("update-channel", p, now, options, |s, v| s.set_update_channel(v)))
 }
 
 /// The About page's update card in the builds without Velopack's updater: what the last look at the releases found, the installer of

@@ -384,6 +384,10 @@ On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from t
 Windows SmartScreen may warn before it starts. Updates are not installed by themselves: Settings › About › **Check for updates** looks at
 this repository's releases, downloads the new `Setup.exe` and checks it against the SHA-256 the release publishes before you run it.
 
+**Update channel** on the same page chooses what it looks for: **Release** (releases only) or **Beta** (beta versions too, whichever is
+newer). Until you choose, a release looks for releases and a beta for betas. Choosing Release on a beta does not go back to an older
+version: the beta stays until a newer release is out. The Mac app has no such choice yet.
+
 ### Install on macOS
 
 From 1.2.5 each release has a Mac app for macOS 26 or later, one build for Apple silicon and Intel:
