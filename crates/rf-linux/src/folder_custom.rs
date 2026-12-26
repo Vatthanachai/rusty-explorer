@@ -48,7 +48,7 @@ impl Icons {
     }
 }
 
-fn is_kde() -> bool {
+pub(crate) fn is_kde() -> bool {
     std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|d| d.split(':').any(|d| d.eq_ignore_ascii_case("KDE")))
 }
 

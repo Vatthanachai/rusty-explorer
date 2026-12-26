@@ -141,6 +141,12 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
+    // KDE holds the keys itself, and would keep them from every program after this one has ended
+    #[cfg(target_os = "linux")]
+    cx.on_app_quit(|_| async {
+        let _ = rf_win::hotkey::set(None);
+    })
+    .detach();
     // the first press should not wait for "All apps" (about a second cold)
     if cx.global::<Settings>().quick_search {
         std::thread::Builder::new()
@@ -1040,6 +1046,13 @@ pub fn toggle(cx: &mut App) {
         }
     };
     // centered on the screen under the pointer, in its upper part (where the eyes are)
+    // (Linux does not say where the pointer is: the first screen. Wayland places the window itself)
+    #[cfg(target_os = "linux")]
+    let work = cx.primary_display().or_else(|| cx.displays().into_iter().next()).map_or_else(rf_win::look::win::work_area_at_cursor, |d| {
+        let b = d.visible_bounds();
+        [b.origin.x, b.origin.y, b.size.width, b.size.height].map(f32::from)
+    });
+    #[cfg(not(target_os = "linux"))]
     let work = rf_win::look::win::work_area_at_cursor();
     let origin = point(px(work[0] + (work[2] - WIDTH) / 2.), px(work[1] + work[3] * 0.22));
     let max_h = (work[3] * 0.78 - 24.).max(200.);
@@ -1062,12 +1075,16 @@ pub fn toggle(cx: &mut App) {
         titlebar: None,
         focus: !test,
         show: true,
-        kind: WindowKind::PopUp,
+        // (X11 never gives the keyboard to a popup: what was typed went to the program in front)
+        kind: if cfg!(target_os = "linux") { WindowKind::Normal } else { WindowKind::PopUp },
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
         // (opaque with "ClearType text" while the material is Solid; Windows rounds its corners)
         window_background: if !glassy && crate::theme::cleartype_solid() { WindowBackgroundAppearance::Opaque } else { crate::theme::popup_material(glassy) },
+        // (Linux: the program's icon in the task bar, and no title bar put on by KDE)
+        app_id: cfg!(target_os = "linux").then(|| crate::APP_ID.to_string()),
+        window_decorations: cfg!(target_os = "linux").then_some(gpui::WindowDecorations::Client),
         ..Default::default()
     };
     match cx.open_window(opts, move |window, cx| {
@@ -1084,6 +1101,8 @@ pub fn toggle(cx: &mut App) {
         // summoned from another app: take the keyboard (the hotkey press allows it)
         if !test {
             rf_win::window::bring_to_front(hwnd);
+            #[cfg(target_os = "linux")]
+            window.activate_window();
         }
         cx.new(|cx| QuickSearch::new(images, max_h, glassy, window, cx))
     }) {
@@ -1647,6 +1666,8 @@ impl Render for QuickSearch {
         v_flex()
             .size_full()
             .when_some(fill, |d, f| d.bg(f))
+            // (Windows draws an edge and a shadow; Linux nothing, and white on a white window had no end. Laid over, so no height is added)
+            .when(cfg!(target_os = "linux"), |d| d.relative().child(div().absolute().inset_0().border_1().border_color(p.border)))
             .text_color(p.text)
             .capture_key_down(cx.listener(move |this, ev: &KeyDownEvent, _, cx| {
                 if this.dragging {

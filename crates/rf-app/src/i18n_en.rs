@@ -941,6 +941,7 @@ pub const EN: &[(&str, &str)] = &[
     ("Esc: kapat", "Esc: close"),
     ("Bu kısayolu başka bir uygulama kullanıyor (ChatGPT, Gemini, PowerToys…): başka bir kısayol seçin", "Another app uses this shortcut (ChatGPT, Gemini, PowerToys…): choose another one"),
     ("Bu kısayol kullanılamıyor: Ctrl, Alt, Shift ya da Win ile bir tuş seçin", "This shortcut can't be used: choose a key with Ctrl, Alt, Shift or Win"),
+    ("Only KDE lets a program have such a shortcut. On another desktop, add one in its keyboard settings that runs this program with --quick-search", "Only KDE lets a program have such a shortcut. On another desktop, add one in its keyboard settings that runs this program with --quick-search"),
     ("Değiştirmek için tıklayıp yeni tuşlara basın", "Click and press the new keys to change it"),
     ("Hızlı arama", "Quick search"),
     ("Her yerden kısayolla: uygulamalar, dosyalar, klasörler, yer imleri ve web", "A shortcut from anywhere: apps, files, folders, bookmarks and the web"),
