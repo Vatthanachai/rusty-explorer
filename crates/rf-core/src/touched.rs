@@ -49,6 +49,9 @@ pub struct Touched {
     /// Folders everything in and under which may have changed: the items moved away or deleted, and what moved ones became in the destination (a
     /// folder of that name there may have been merged into).
     trees: HashMap<String, bool>,
+    /// The paths behind the keys where a key is not a path itself: with "/" as the separator and letter case that counts (Linux, the
+    /// Mac), `\home\me\data` leads nowhere, and a size remembered for `/home/me/Data` was never forgotten.
+    paths: HashMap<String, PathBuf>,
     /// The letters as they were connected when the operation began.
     mapped: Mapped,
 }
@@ -76,6 +79,16 @@ fn split(key: &str) -> Option<(String, &str)> {
 }
 
 impl Touched {
+    fn note(&mut self, key: &str, path: &Path) {
+        if path.to_string_lossy().starts_with('/') {
+            self.paths.entry(key.to_string()).or_insert_with(|| path.to_path_buf());
+        }
+    }
+
+    fn path_of(&self, key: &str) -> PathBuf {
+        self.paths.get(key).cloned().unwrap_or_else(|| PathBuf::from(key))
+    }
+
     /// What a transfer of `sources` into `dest` may change. `remote` says whether a path is on a drive whose change notices can't be
     /// relied on; it is asked once for each folder the items come from, and once for `dest`.
     pub fn by_transfer(moved: bool, sources: &[PathBuf], dest: &Path, mapped: Mapped, mut remote: impl FnMut(&Path) -> bool) -> Self {
@@ -84,12 +97,21 @@ impl Touched {
         for s in sources {
             let from = t.mapped.key(s);
             let Some((dir, name)) = split(&from) else { continue };
-            t.trees.insert(format!("{}\\{name}", to.trim_end_matches('\\')), to_remote);
+            let landed = format!("{}\\{name}", to.trim_end_matches('\\'));
+            if let Some(n) = s.file_name() {
+                t.note(&landed, &dest.join(n));
+            }
+            t.trees.insert(landed, to_remote);
             if moved {
+                t.note(&from, s);
+                if let Some(d) = s.parent() {
+                    t.note(&dir, d);
+                }
                 let remote = *t.dirs.entry(dir).or_insert_with(|| remote(s));
                 t.trees.insert(from, remote);
             }
         }
+        t.note(&to, dest);
         t.dirs.insert(to, to_remote);
         t
     }
@@ -100,6 +122,10 @@ impl Touched {
         for p in paths {
             let item = t.mapped.key(p);
             let Some((dir, _)) = split(&item) else { continue };
+            t.note(&item, p);
+            if let Some(d) = p.parent() {
+                t.note(&dir, d);
+            }
             let remote = *t.dirs.entry(dir).or_insert_with(|| remote(p));
             t.trees.insert(item, remote);
         }
@@ -118,6 +144,7 @@ impl Touched {
                 continue;
             }
             let remote = remote(d);
+            t.note(&key, d);
             t.dirs.insert(key.clone(), remote);
             t.trees.insert(key, remote);
         }
@@ -156,7 +183,7 @@ impl Touched {
     pub fn all_dirs(&self) -> Vec<PathBuf> {
         let mut out = Vec::new();
         for key in self.dirs.keys().chain(self.trees.keys()) {
-            out.push(PathBuf::from(key));
+            out.push(self.path_of(key));
             out.extend(self.mapped.on_letters(key).map(PathBuf::from));
         }
         out
@@ -165,7 +192,7 @@ impl Touched {
     pub fn remote_dirs(&self) -> Vec<PathBuf> {
         let mut out = Vec::new();
         for (key, _) in self.dirs.iter().filter(|&(_, &remote)| remote) {
-            out.push(PathBuf::from(key));
+            out.push(self.path_of(key));
             out.extend(self.mapped.on_letters(key).map(PathBuf::from));
             if let Some(rest) = key.strip_prefix(r"\\wsl.localhost\") {
                 out.push(PathBuf::from(format!(r"\\wsl$\{rest}")));
@@ -196,6 +223,24 @@ mod tests {
         assert_eq!(t.changed(Path::new(r"\\wsl.localhost\Ubuntu\home")), None);
         assert_eq!(t.changed(Path::new(r"\\wsl.localhost\Ubuntu\home\me\other")), None);
         assert_eq!(t.remote_dirs(), paths(&[r"\\wsl.localhost\ubuntu\home\me", r"\\wsl$\ubuntu\home\me"]));
+    }
+
+    /// Linux and the Mac: the folders come back as they are spelled on the disk.
+    #[test]
+    fn folders_of_a_path_with_slashes_come_back_as_they_are() {
+        let sorted = |mut v: Vec<PathBuf>| {
+            v.sort();
+            v
+        };
+        let t = Touched::by_delete(&paths(&["/home/Me/Data/a.txt"]), Mapped::default(), |_| true);
+        assert_eq!(sorted(t.all_dirs()), paths(&["/home/Me/Data", "/home/Me/Data/a.txt"]));
+        assert_eq!(t.remote_dirs(), paths(&["/home/Me/Data"]));
+        assert_eq!(t.changed(Path::new("/home/Me/Data")), Some(true));
+        assert!(t.inside(Path::new("/home/Me")) && !t.inside(Path::new("/home/Me/Dat")));
+        let t = Touched::by_transfer(true, &paths(&["/home/Me/Data/a.txt"]), Path::new("/mnt/NAS"), Mapped::default(), |_| false);
+        assert_eq!(sorted(t.all_dirs()), paths(&["/home/Me/Data", "/home/Me/Data/a.txt", "/mnt/NAS", "/mnt/NAS/a.txt"]));
+        let t = Touched::within(&paths(&["/home/Me/Data"]), Mapped::default(), |_| false);
+        assert_eq!(sorted(t.all_dirs()), paths(&["/home/Me/Data", "/home/Me/Data"]));
     }
 
     #[test]

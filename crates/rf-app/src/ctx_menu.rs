@@ -11,8 +11,6 @@ use gpui_kit::*;
 use rf_core::{Location, SortDir, SortKey};
 use rf_win::ctxmenu::{MenuOutcome, ShellItem, ShellTarget};
 use rf_win::fileops::Transfer;
-use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use crate::fluent_menu::{self, Item, Menu, MenuIcon, Pending, Quick, Sub};
 use crate::folder_view::{FolderEvent, FolderView, GroupBy, ViewMode};
@@ -183,11 +181,7 @@ fn start_menu_job(target: ShellTarget, own: Vec<String>, send_to: bool, pkg_item
 }
 
 fn cursor() -> (i32, i32) {
-    let mut pt = POINT::default();
-    unsafe {
-        let _ = GetCursorPos(&mut pt);
-    }
-    (pt.x, pt.y)
+    rf_win::keys::cursor_pos()
 }
 
 impl FolderView {
@@ -201,10 +195,7 @@ impl FolderView {
             }
             return;
         }
-        let shift = unsafe {
-            use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
-            GetKeyState(VK_SHIFT.0 as i32) < 0
-        };
+        let shift = rf_win::keys::shift_down();
         // Shift held: our menu with every command (issue 833: the settings promised that, and Shift opened Windows' classic menu
         // instead), or the classic menu by Settings › Menu › "Shift+right-click opens Windows' classic menu"; always, by the other setting
         let menu_set = &cx.global::<crate::settings::Settings>().menu;
@@ -1449,6 +1440,10 @@ pub(crate) fn convert_rows(items: &[PathBuf]) -> Option<Vec<Item>> {
         return Some(audio_convert_menu(items, &audio_targets));
     }
     // videos: into MP4, the sound alone, a GIF or a picture of one frame (Windows' Media Foundation, in a helper process)
+    #[cfg(not(windows))]
+    if let Some(rows) = crate::convert_video::missing(items) {
+        return Some(rows);
+    }
     let video_targets = crate::convert_video::targets(items);
     (!video_targets.is_empty()).then(|| crate::convert_video::menu(items, &video_targets))
 }
@@ -2154,10 +2149,10 @@ fn create_shortcuts(items: Vec<PathBuf>) {
         for target in items {
             let (Some(parent), Some(name)) = (target.parent(), target.file_name()) else { continue };
             let base = format!("{} - {}", name.to_string_lossy(), t!("Shortcut"));
-            let mut link = parent.join(format!("{base}.lnk"));
+            let mut link = parent.join(rf_win::shortcut::file_name(&base));
             let mut n = 2;
             while link.exists() {
-                link = parent.join(format!("{base} ({n}).lnk"));
+                link = parent.join(rf_win::shortcut::file_name(&format!("{base} ({n})")));
                 n += 1;
             }
             match rf_win::shortcut::create(&link, &target) {
@@ -2555,14 +2550,14 @@ mod program_commands_tests {
     fn a_command_is_the_same_whatever_file_it_names() {
         use super::{command_key, variable_names};
         use std::path::{Path, PathBuf};
-        let song = variable_names(&[PathBuf::from(r"E:\Music\03. Dragon Valley.flac")], Path::new(r"E:\Music"));
-        let other = variable_names(&[PathBuf::from(r"C:\x\notes.txt")], Path::new(r"C:\x"));
+        let song = variable_names(&[crate::test_path::here(r"E:\Music\03. Dragon Valley.flac")], &crate::test_path::here(r"E:\Music"));
+        let other = variable_names(&[crate::test_path::here(r"C:\x\notes.txt")], &crate::test_path::here(r"C:\x"));
         assert_eq!(command_key("Comprimir a \"03. Dragon Valley.zip\"", &song), command_key("Comprimir a \"notes.zip\"", &other));
         assert_eq!(command_key("Comprimir a \"03. Dragon Valley.zip\"", &song).1, "Comprimir a \"….zip\"");
         // .zip and .7z stay two commands
         assert_ne!(command_key("Comprimir a \"notes.zip\"", &other).0, command_key("Comprimir a \"notes.7z\"", &other).0);
         // a name the program cut short
-        let long = variable_names(&[PathBuf::from(r"E:\strata-engine-0.1.58-windows-x86_64.tar.gz")], Path::new(r"E:\"));
+        let long = variable_names(&[crate::test_path::here(r"E:\strata-engine-0.1.58-windows-x86_64.tar.gz")], &crate::test_path::here(r"E:\"));
         assert_eq!(command_key("Extraer en strata-engine-0.1.58-win...\\", &long).1, "Extraer en …\\");
         // a command without the item's name is left as it is
         assert_eq!(command_key("&Hashes", &song), ("hashes".to_string(), "Hashes".to_string()));
@@ -2929,8 +2924,7 @@ fn invoke_shell(me: &Me, session: u64, id: u32, cx: &mut App) {
 }
 
 pub(crate) fn shift_down() -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
-    WITH_OPTIONS.with(|w| w.get()) || unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 }
+    WITH_OPTIONS.with(|w| w.get()) || rf_win::keys::shift_down()
 }
 
 thread_local! {
@@ -3227,7 +3221,7 @@ mod move_to_tests {
     #[test]
     fn folders_in_name_order_without_the_selected_ones() {
         let shown = ["photos 10", "Archive", "photos 2", "Work", "beta"];
-        let selected = [PathBuf::from(r"C:\x\work"), PathBuf::from(r"C:\x\notes.txt")];
+        let selected = [crate::test_path::here(r"C:\x\work"), crate::test_path::here(r"C:\x\notes.txt")];
         // "work" is selected (in other letter case: Windows' names ignore it), and numbers sort by their value
         assert_eq!(move_targets(shown.into_iter(), &selected), ["Archive", "beta", "photos 2", "photos 10"]);
     }

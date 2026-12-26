@@ -76,6 +76,7 @@ pub fn side_permille(same: bool, side_size: u8, dock_size: DockSizePref) -> u16 
 /// Reserved screen band thickness (device px): at least tall enough for the middle island's band, and also tall enough for
 /// independently enlarged side islands so maximized windows never overlap them. On a vertical right-edge dock at rest, side islands
 /// span `MIDDLE_HEIGHT` across so the band accounts for their full scaled column width.
+#[cfg(windows)]
 pub fn band_thickness_for(unit: f32, side_unit: f32, vertical: bool, thin: bool) -> i32 {
     let middle = rf_win::dock::thin::reserved_thickness(unit, thin);
     let side_h = if vertical && !thin { rf_win::dock::layout::MIDDLE_HEIGHT } else { rf_win::dock::layout::SIDE_HEIGHT };

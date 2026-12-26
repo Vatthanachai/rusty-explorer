@@ -9,6 +9,9 @@
 //! queueing behind it. Reparse points (junctions, symlinks, OneDrive placeholders) are neither
 //! counted nor followed. Unreadable sub-folders are skipped silently.
 //!
+//! Linux (rf-linux compiles this file too): symbolic links are the reparse points, a folder another file system is mounted on is
+//! not entered, and a file says itself what it takes on the disk.
+//!
 //! Hard links are counted once per link; compressed / sparse files are measured by logical size.
 //!
 //! The shared cache can be kept in a file between runs ([`FolderSizeCache::persist`]). A stored
@@ -18,19 +21,25 @@
 //! for; the fresh result replaces the guess.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 
 use parking_lot::{Condvar, Mutex};
+#[cfg(windows)]
 use rf_core::attrs;
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{GetDiskFreeSpaceW, GetVolumePathNameW};
+#[cfg(windows)]
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
 pub use crate::hash::Cancelled;
+#[cfg(windows)]
 use crate::search::for_each_raw;
+#[cfg(windows)]
 use crate::wide::{from_wide, wide};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -64,7 +73,34 @@ impl Counters {
     }
 }
 
+/// Something a folder holds, as [`list`] reports it.
+enum Found {
+    Folder(PathBuf),
+    /// `on_disk` is 0 when the volume's cluster size is not known.
+    File { size: u64, on_disk: u64 },
+}
+
+/// Gives the calling thread a lower CPU priority.
+#[cfg(windows)]
+fn below_normal() {
+    unsafe {
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+/// (Linux: the workers run as every other thread; a thread's own niceness needs a system call nothing here makes yet.)
+#[cfg(not(windows))]
+fn below_normal() {}
+
+/// Linux: the file system's block, what a file's size on the disk is rounded up to. The folder sizes do not need it (files give
+/// their own size on the disk, [`list`]); the disk usage view does. `Some(1)` (the size as it is) when the system does not say.
+#[cfg(not(windows))]
+pub(crate) fn cluster_size(dir: &Path) -> Option<u64> {
+    Some(rustix::fs::statvfs(dir).ok().map(|s| s.f_bsize).filter(|&b| b > 0 && b <= 1 << 20).unwrap_or(1))
+}
+
 /// Bytes per cluster of the volume holding `dir`.
+#[cfg(windows)]
 pub(crate) fn cluster_size(dir: &Path) -> Option<u64> {
     let src = wide(dir);
     let mut root = [0u16; 261];
@@ -100,6 +136,7 @@ struct Job {
 
 /// Spinning disks get this many directories listed at once: with eight readers the head spends
 /// its time seeking between them and the whole walk gets slower, not faster.
+#[cfg(windows)]
 const HDD_LANES: usize = 2;
 
 /// One disk's count of directories being listed, and its limit.
@@ -111,6 +148,7 @@ struct Lane {
 /// The lane for the disk holding `root`: spinning disks (seek penalty) are limited, SSDs,
 /// network paths and disks that don't say are not. Asked once per drive letter; the answers
 /// are forgotten when a drive comes or goes (a USB disk may take a letter an SSD had).
+#[cfg(windows)]
 fn lane_for(root: &Path) -> Option<Arc<Lane>> {
     static LANES: OnceLock<Mutex<(u32, HashMap<u8, Option<Arc<Lane>>>)>> = OnceLock::new();
     let b = root.to_str()?.as_bytes();
@@ -134,6 +172,12 @@ fn lane_for(root: &Path) -> Option<Arc<Lane>> {
         .clone()
 }
 
+/// (Linux: which disk holds the folder is not looked up yet, so no disk is limited.)
+#[cfg(not(windows))]
+fn lane_for(_root: &Path) -> Option<Arc<Lane>> {
+    None
+}
+
 struct Sched {
     jobs: Mutex<Vec<Arc<Job>>>,
     cv: Condvar,
@@ -148,9 +192,7 @@ fn sched() -> &'static Sched {
         let n = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(4, 8);
         for k in 0..n {
             let _ = std::thread::Builder::new().name(format!("rf-dirsize-{k}")).spawn(move || {
-                unsafe {
-                    let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-                }
+                below_normal();
                 worker(s)
             });
         }
@@ -231,6 +273,7 @@ fn finish(s: &Sched, job: &Job) {
 /// A folder of a WSL distribution that holds no files of its own disk: the kernel's views (`/proc`, `/sys`, `/dev`) and the
 /// Windows drives mounted under `/mnt`. `/proc/kcore` alone says it is 128 TB, so a distribution's root measured as 128 TB
 /// (issue 899), and `/mnt/c` would count all of C: a second time. Not followed, as `du -x` does not leave the distribution's disk.
+#[cfg(windows)]
 fn wsl_not_on_disk(dir: &Path) -> bool {
     let s = dir.to_string_lossy();
     // (the host's name in either case; the folders inside are Linux's, where case counts)
@@ -242,6 +285,62 @@ fn wsl_not_on_disk(dir: &Path) -> bool {
         [_, "mnt", drive] => drive.len() == 1 && drive.as_bytes()[0].is_ascii_alphabetic(),
         _ => false,
     }
+}
+
+/// Tells `each` what `dir` holds, links left out; the error is the system's code.
+#[cfg(windows)]
+fn list(dir: &Path, cluster: Option<u64>, each: &mut dyn FnMut(Found)) -> Result<(), u32> {
+    for_each_raw(dir, |d| {
+        let n = &d.cFileName;
+        if n[0] == b'.' as u16 && (n[1] == 0 || (n[1] == b'.' as u16 && n[2] == 0)) {
+            return;
+        }
+        let a = d.dwFileAttributes;
+        if a & attrs::REPARSE_POINT != 0 {
+            return;
+        }
+        if a & attrs::DIRECTORY != 0 {
+            let sub = dir.join(from_wide(n));
+            if !wsl_not_on_disk(&sub) {
+                each(Found::Folder(sub));
+            }
+        } else {
+            let size = ((d.nFileSizeHigh as u64) << 32) | d.nFileSizeLow as u64;
+            each(Found::File { size, on_disk: cluster.map_or(0, |cl| size.div_ceil(cl) * cl) });
+        }
+    })
+}
+
+#[cfg(not(windows))]
+fn list(dir: &Path, _cluster: Option<u64>, each: &mut dyn FnMut(Found)) -> std::io::Result<()> {
+    use std::os::unix::fs::MetadataExt;
+    let here = std::fs::metadata(dir)?.dev();
+    for e in std::fs::read_dir(dir)? {
+        // (one entry that cannot be read does not hide the others)
+        let Ok(e) = e else { continue };
+        // the link's own, not what it points at
+        let Ok(m) = e.metadata() else { continue };
+        if m.is_dir() {
+            let sub = e.path();
+            if m.dev() == here || !is_mount(&sub) {
+                each(Found::Folder(sub));
+            }
+        } else if m.is_file() {
+            // (`blocks` counts 512 bytes whatever the file system's own blocks are)
+            each(Found::File { size: m.len(), on_disk: m.blocks() * 512 });
+        }
+    }
+    Ok(())
+}
+
+/// Whether another file system is mounted on `dir`: the kernel's views (`/proc/kcore` alone says it is 128 TB), another disk, a
+/// share. Asked only for a folder whose device number is not its parent's; that alone does not tell, as a btrfs subvolume has a
+/// number of its own and is on the same disk.
+#[cfg(not(windows))]
+fn is_mount(dir: &Path) -> bool {
+    // (the kernel names the folder itself, not the links that lead to it)
+    let real = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    crate::mounts::mounts().iter().any(|m| m.dir == real)
 }
 
 fn process(s: &Sched, job: &Job, dir: PathBuf) {
@@ -275,27 +374,12 @@ fn process(s: &Sched, job: &Job, dir: PathBuf) {
     let cluster = slot.cluster.get().copied().flatten();
     let (mut bytes, mut files, mut alloc) = (0u64, 0u64, 0u64);
     let mut subdirs = Vec::new();
-    let r = for_each_raw(&dir, |d| {
-        let n = &d.cFileName;
-        if n[0] == b'.' as u16 && (n[1] == 0 || (n[1] == b'.' as u16 && n[2] == 0)) {
-            return;
-        }
-        let a = d.dwFileAttributes;
-        if a & attrs::REPARSE_POINT != 0 {
-            return;
-        }
-        if a & attrs::DIRECTORY != 0 {
-            let sub = dir.join(from_wide(n));
-            if !wsl_not_on_disk(&sub) {
-                subdirs.push(sub);
-            }
-        } else {
-            let size = ((d.nFileSizeHigh as u64) << 32) | d.nFileSizeLow as u64;
+    let r = list(&dir, cluster, &mut |found| match found {
+        Found::Folder(sub) => subdirs.push(sub),
+        Found::File { size, on_disk } => {
             bytes += size;
             files += 1;
-            if let Some(cl) = cluster {
-                alloc += size.div_ceil(cl) * cl;
-            }
+            alloc += on_disk;
         }
     });
     if let Err(code) = r {
@@ -413,6 +497,11 @@ pub fn folder_size(
     progress: &mut dyn FnMut(&FolderSize),
 ) -> anyhow::Result<FolderSize> {
     anyhow::ensure!(dir.is_dir(), crate::tr::tr("Folder not found: {path}").replace("{path}", &dir.display().to_string()));
+    // (a walk asked to stop before it starts is not started: a small folder was otherwise measured whole before the loop below
+    // looked, and the stop was lost)
+    if cancelled() {
+        return Err(Cancelled.into());
+    }
     // measure afresh (Properties / preview ask for the truth, the cache may be stale)
     shared_cache().invalidate(dir);
     let b = SizeBatch::start(vec![dir.to_path_buf()]);
@@ -451,7 +540,7 @@ pub const PERSIST_LIMIT: usize = 20_000;
 /// covers many of them.
 const SAVE_DELAY: Duration = Duration::from_secs(3);
 
-/// Concurrent cache of computed folder sizes, keyed by path (case-insensitive) and validated
+/// Concurrent cache of computed folder sizes, keyed by path (case-insensitive on Windows) and validated
 /// against the root folder's last-write time. The root's mtime changes when entries are added,
 /// removed or renamed directly inside it, **not** when something deeper changes, so deep edits
 /// show up after [`invalidate`](Self::invalidate) (e.g. from the file watcher) or a refresh.
@@ -471,7 +560,10 @@ impl Default for FolderSizeCache {
 }
 
 fn key(dir: &Path) -> String {
-    dir.to_string_lossy().trim_end_matches('\\').to_lowercase()
+    let path = dir.to_string_lossy();
+    let path = path.trim_end_matches(MAIN_SEPARATOR);
+    // ("Data" and "data" are two folders on Linux)
+    if cfg!(windows) { path.to_lowercase() } else { path.to_string() }
 }
 
 fn dir_mtime(dir: &Path) -> Option<SystemTime> {
@@ -526,7 +618,7 @@ impl FolderSizeCache {
     /// Forgets `dir` and every cached folder below it.
     pub fn invalidate(&self, dir: &Path) {
         let k = key(dir);
-        let prefix = format!("{k}\\");
+        let prefix = format!("{k}{MAIN_SEPARATOR}");
         self.map.lock().retain(|p, _| *p != k && !p.starts_with(&prefix));
         self.mark_dirty();
     }
@@ -535,7 +627,7 @@ impl FolderSizeCache {
     /// size). A change deep inside a folder does not move its last-write time, so its size would still answer from the cache.
     pub fn invalidate_up(&self, dir: &Path) {
         let k = key(dir);
-        let prefix = format!("{k}\\");
+        let prefix = format!("{k}{MAIN_SEPARATOR}");
         let above: Vec<String> = dir.ancestors().skip(1).map(key).collect();
         self.map.lock().retain(|p, _| *p != k && !p.starts_with(&prefix) && !above.contains(p));
         self.mark_dirty();
@@ -634,9 +726,7 @@ impl FolderSizeCache {
 
     fn persist_with(&'static self, path: PathBuf, delay: Duration, limit: usize) {
         let _ = std::thread::Builder::new().name("rf-dirsize-save".into()).spawn(move || {
-            unsafe {
-                let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-            }
+            below_normal();
             let n = self.load_from(&path);
             log::debug!("foldersize: {n} remembered sizes from {}", path.display());
             loop {
@@ -716,17 +806,17 @@ mod tests {
             Arc::new(j)
         };
         let hdd = Arc::new(Lane { busy: AtomicUsize::new(0), cap: 2 });
-        let jobs = vec![job(0, &["D:\\a", "D:\\a\\1", "D:\\a\\2"], Some(hdd.clone())), job(1, &["C:\\b", "C:\\b\\1"], None)];
+        let jobs = vec![job(0, &["D:/a", "D:/a/1", "D:/a/2"], Some(hdd.clone())), job(1, &["C:/b", "C:/b/1"], None)];
         // two places on the spinning disk
         let (_, d1, l1) = pick(&jobs, 0).unwrap();
         let (_, d2, l2) = pick(&jobs, 0).unwrap();
-        assert!(d1.starts_with("D:\\a") && d2.starts_with("D:\\a"));
+        assert!(d1.starts_with("D:/a") && d2.starts_with("D:/a"));
         assert!(l1.is_some() && l2.is_some());
         assert_eq!(hdd.busy.load(Ordering::Relaxed), 2);
         // full: the next pick goes to the other disk even though the round starts at the HDD job
         let (j, d3, l3) = pick(&jobs, 0).unwrap();
         assert_eq!(j.i, 1);
-        assert!(d3.starts_with("C:\\b") && l3.is_none());
+        assert!(d3.starts_with("C:/b") && l3.is_none());
         // one place handed back: the HDD's last directory can go
         hdd.busy.fetch_sub(1, Ordering::AcqRel);
         let (j, _, _) = pick(&jobs, 0).unwrap();
@@ -754,6 +844,7 @@ mod tests {
         std::fs::remove_dir_all(&root).unwrap();
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_wsl_distributions_kernel_views_and_windows_drives_are_not_measured() {
         let no = |p: &str| super::wsl_not_on_disk(Path::new(p));
@@ -773,12 +864,42 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn another_file_system_is_not_entered() {
+        assert!(is_mount(Path::new("/proc")));
+        assert!(!is_mount(Path::new("/usr/bin")));
+        let mut found = Vec::new();
+        let mut each = |f| {
+            if let Found::Folder(d) = f {
+                found.push(d);
+            }
+        };
+        list(Path::new("/"), None, &mut each).unwrap();
+        assert!(found.contains(&"/usr".into()) && !found.contains(&"/proc".into()), "{found:?}");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn folders_whose_names_differ_in_case_have_sizes_of_their_own() {
+        let cache = FolderSizeCache::default();
+        cache.insert_at(Path::new("/data/One"), fs(1), None);
+        cache.insert_at(Path::new("/data/one/"), fs(2), None);
+        cache.invalidate(Path::new("/data/One"));
+        assert_eq!(cache.map.lock().keys().collect::<Vec<_>>(), ["/data/one"]);
+        cache.invalidate(Path::new("/"));
+        assert!(cache.map.lock().is_empty(), "everything is below the root");
+    }
+
     #[test]
     fn skips_reparse_points() {
         let root = tree("junc");
         let target = tree("junc-target");
         // Directory junction (no admin needed) via mklink /J.
         let link = root.join("link");
+        #[cfg(unix)]
+        let ok = std::os::unix::fs::symlink(&target, &link).is_ok();
+        #[cfg(windows)]
         let ok = std::process::Command::new("cmd")
             .args(["/C", "mklink", "/J"])
             .arg(&link)
@@ -789,7 +910,7 @@ mod tests {
         let s = folder_size(&root, &|| false, &mut |_| {}).unwrap();
         assert_eq!((s.bytes, s.files, s.dirs), (76_000, 3, 3), "junction was followed (created: {ok})");
         if ok {
-            let _ = std::fs::remove_dir(&link);
+            let _ = if cfg!(windows) { std::fs::remove_dir(&link) } else { std::fs::remove_file(&link) };
         }
         std::fs::remove_dir_all(&root).unwrap();
         std::fs::remove_dir_all(&target).unwrap();
@@ -940,9 +1061,9 @@ mod tests {
         assert!(!path.with_extension("tmp").exists(), "temporary file left behind");
         let b = FolderSizeCache::default();
         assert_eq!(b.load_from(&path), 2);
-        // case-insensitive key, trailing slash ignored, "unknown on disk" stays unknown
-        assert_eq!(b.provisional(Path::new(r"c:\data\one")), Some(fs(10)));
-        assert_eq!(b.provisional(Path::new(r"C:\Data\Two")).map(|s| s.allocated), Some(None));
+        // case-insensitive key, trailing slash ignored (Windows), "unknown on disk" stays unknown
+        assert_eq!(b.provisional(Path::new(if cfg!(windows) { r"c:\data\one" } else { r"C:\Data\One" })), Some(fs(10)));
+        assert_eq!(b.provisional(Path::new(if cfg!(windows) { r"C:\Data\Two" } else { r"C:\Data\Two\" })).map(|s| s.allocated), Some(None));
         // remembered values never count as measured
         assert!(b.get(Path::new(r"C:\Data\One")).is_none());
         let _ = std::fs::remove_dir_all(path.parent().unwrap());

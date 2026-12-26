@@ -269,6 +269,11 @@ pub async fn incoming(inner: Arc<Inner>, incoming: quinn::Incoming, before_hello
             let declined = matches!(&r, Err(e) if e.downcast_ref::<Declined>().is_some());
             if !declined {
                 inner.listener.finished(tid, result_of(&inner, tid, r));
+            } else {
+                // (the answer must arrive before the connection goes, or the other side only sees a lost connection: it closes it
+                // once it has read it)
+                let _ = ctl_send.finish();
+                let _ = tokio::time::timeout(Duration::from_secs(2), conn.closed()).await;
             }
             Ok(())
         }

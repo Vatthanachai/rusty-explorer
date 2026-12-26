@@ -14,7 +14,9 @@
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::Read;
+#[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -206,6 +208,7 @@ fn order(groups: &mut [Group]) {
 const SKIP_ATTRS: u32 = attrs::OFFLINE | attrs::RECALL_ON_OPEN | attrs::RECALL_ON_DATA_ACCESS | attrs::REPARSE_POINT | attrs::DIRECTORY;
 
 /// Size, last write time and attributes, without opening the file (no recall of a placeholder).
+#[cfg(windows)]
 fn look(path: &Path) -> Option<(u64, u64, u32)> {
     use windows::Win32::Storage::FileSystem::{GetFileAttributesExW, GetFileExInfoStandard, WIN32_FILE_ATTRIBUTE_DATA};
     let w = crate::wide::wide(path.as_os_str());
@@ -217,6 +220,15 @@ fn look(path: &Path) -> Option<(u64, u64, u32)> {
     Some((size, modified, d.dwFileAttributes))
 }
 
+/// Linux: the link itself is looked at (a symbolic link reads as a reparse point, and is skipped); the time is in Windows' ticks, as
+/// the tree and the Recycle Bin's check pass it.
+#[cfg(not(windows))]
+fn look(path: &Path) -> Option<(u64, u64, u32)> {
+    use crate::os_ext::MetadataExt;
+    let m = std::fs::symlink_metadata(path).ok()?;
+    Some((m.len(), m.last_write_time(), m.file_attributes()))
+}
+
 /// Whether `path` is still the file a search read: the same size and last write time, and nothing that rules it out. Asked
 /// right before the copies are put in the Recycle Bin.
 pub fn unchanged(path: &Path, size: u64, modified: u64) -> bool {
@@ -224,6 +236,7 @@ pub fn unchanged(path: &Path, size: u64, modified: u64) -> bool {
 }
 
 /// Opens a file for reading, letting others read, write and delete it meanwhile (a search must not lock anyone out).
+#[cfg(windows)]
 fn open(path: &Path) -> Option<File> {
     use windows::Win32::Storage::FileSystem::{FILE_FLAG_SEQUENTIAL_SCAN, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE};
     std::fs::OpenOptions::new()
@@ -234,6 +247,13 @@ fn open(path: &Path) -> Option<File> {
         .ok()
 }
 
+/// (Linux never locks a file for others: a plain open.)
+#[cfg(not(windows))]
+fn open(path: &Path) -> Option<File> {
+    File::open(path).ok()
+}
+
+#[cfg(windows)]
 fn file_id(f: &File) -> Option<(u32, u64)> {
     use windows::Win32::Foundation::HANDLE;
     use windows::Win32::Storage::FileSystem::{BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle};
@@ -241,6 +261,15 @@ fn file_id(f: &File) -> Option<(u32, u64)> {
     // SAFETY: the handle is the open file's own and stays open for the call.
     unsafe { GetFileInformationByHandle(HANDLE(f.as_raw_handle()), &mut info) }.ok()?;
     Some((info.dwVolumeSerialNumber, ((info.nFileIndexHigh as u64) << 32) | info.nFileIndexLow as u64))
+}
+
+/// Linux: the device and the inode, which two hard links of one file share (the device folded to the width Windows' volume serial
+/// has).
+#[cfg(not(windows))]
+fn file_id(f: &File) -> Option<(u32, u64)> {
+    use std::os::unix::fs::MetadataExt;
+    let m = f.metadata().ok()?;
+    Some(((m.dev() ^ (m.dev() >> 32)) as u32, m.ino()))
 }
 
 /// Hashes up to `limit` bytes of `f` from where it stands. `None`: cancelled, a read failed, or the file ended early (it changed).
@@ -285,15 +314,24 @@ fn read_whole(r: &Read1, cancel: &AtomicBool, progress: &Progress) -> Option<[u8
     hash(&mut f, r.size, cancel, progress)
 }
 
+#[cfg(windows)]
+fn lower_priority() {
+    unsafe {
+        use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
+/// (Linux's scheduler shares the cores fairly; the threads keep their priority.)
+#[cfg(not(windows))]
+fn lower_priority() {}
+
 /// Steps 2 and 3 over the size groups (see the module's comment). Blocking; `threads` readers.
 pub fn find(groups: Vec<Vec<Candidate>>, threads: usize, cancel: &AtomicBool, progress: &Progress) -> Outcome {
     let pool = match rayon::ThreadPoolBuilder::new()
         .num_threads(threads.max(1))
         .thread_name(|i| format!("rf-duplicates-{i}"))
-        .start_handler(|_| unsafe {
-            use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-            let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        })
+        .start_handler(|_| lower_priority())
         .build()
     {
         Ok(p) => p,

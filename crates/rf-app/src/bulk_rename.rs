@@ -624,13 +624,15 @@ mod tests {
     #[test]
     fn can_bulk_rename_requires_at_least_two_same_plain_parent_items() {
         assert!(!can_bulk_rename(&[]));
-        assert!(!can_bulk_rename(&[PathBuf::from(r"C:\a\one.txt")]));
-        assert!(can_bulk_rename(&[PathBuf::from(r"C:\a\one.txt"), PathBuf::from(r"C:\a\two.txt")]));
-        assert!(!can_bulk_rename(&[PathBuf::from(r"C:\a\one.txt"), PathBuf::from(r"C:\b\two.txt")]));
+        assert!(!can_bulk_rename(&[crate::test_path::here(r"C:\a\one.txt")]));
+        assert!(can_bulk_rename(&[crate::test_path::here(r"C:\a\one.txt"), crate::test_path::here(r"C:\a\two.txt")]));
+        assert!(!can_bulk_rename(&[crate::test_path::here(r"C:\a\one.txt"), crate::test_path::here(r"C:\b\two.txt")]));
         assert!(!can_bulk_rename(&[PathBuf::from("ftp://host/a/one.txt"), PathBuf::from("ftp://host/a/two.txt")]));
-        assert!(!can_bulk_rename(&[PathBuf::from(r"C:\a\pack.zip\one.txt"), PathBuf::from(r"C:\a\pack.zip\two.txt")]));
+        assert!(!can_bulk_rename(&[crate::test_path::here(r"C:\a\pack.zip\one.txt"), crate::test_path::here(r"C:\a\pack.zip\two.txt")]));
     }
 
+    // (the lock is Windows' own: elsewhere an open file can be renamed)
+    #[cfg(windows)]
     #[test]
     fn run_plan_rollback_preserves_files_when_swap_step_fails() {
         use std::os::windows::fs::OpenOptionsExt;

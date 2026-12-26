@@ -175,8 +175,115 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
+  linux:
+    # Step 5 of docs/linux-plan.th.md: the Linux app for x86_64 and aarch64 as an AppImage (one file that runs as it is) and a
+    # .tar.gz (the program, its .desktop entry, its icon and LICENSE). Built on Ubuntu 24.04, so it needs a glibc as new as that
+    # one's. It never updates itself (no-app-updates; on Linux there is no Velopack either). The tests ran in CI on the same commit
+    # (ci.yml's linux and linux-app jobs).
+    name: Build Linux ${{ matrix.arch }}
+    if: github.repository == 'Vatthanachai/rusty-explorer' && !github.event.deleted
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+            appimagetool: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+            runtime: 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            appimagetool: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
+            runtime: 00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
+    outputs:
+      commit: ${{ steps.version.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
+        with:
+          toolchain: stable
+      - name: Validate release tag
+        id: version
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match the workspace version $version" >&2
+            exit 1
+          fi
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install the libraries
+        # the same as ci.yml's linux-app job needs to build the app
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends clang cmake nasm pkg-config libxkbcommon-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-dev libx11-xcb-dev libxcb1-dev libvulkan-dev libfontconfig-dev libfreetype-dev libssl-dev \
+            libasound2-dev libzstd-dev
+      - name: Build the app
+        run: cargo build --release --locked -p rf-app --bin rusty-explorer --features rf-app/no-app-updates
+      - name: Package
+        run: |
+          base="rusty-explorer-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}"
+          mkdir -p "$base" release-assets
+          install -m 755 target/release/rusty-explorer "$base/rusty-explorer"
+          install -m 644 linux/rusty-explorer.desktop crates/rf-app/assets/rusty-explorer.png LICENSE "$base/"
+          # one owner and one time for every file, so the archive says nothing of the runner it was made on
+          # (the time of the tagged commit; an assignment, so a git that fails stops the step instead of leaving tar a bad time)
+          stamp=$(git log -1 --format=%ct)
+          tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -czf "release-assets/$base.tar.gz" "$base"
+      - name: Make the AppImage
+        # appimagetool 1.9.1 and the AppImage runtime of 20251108, pinned by their SHA-256 (the digests GitHub shows for those release
+        # files): left to itself appimagetool downloads the newest runtime while it packs. It runs unpacked (APPIMAGE_EXTRACT_AND_RUN),
+        # as the runner has no FUSE.
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          ARCH: ${{ matrix.arch }}
+        run: |
+          base="rusty-explorer-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}"
+          tools="$RUNNER_TEMP/appimage"
+          mkdir -p "$tools"
+          curl -sSfLo "$tools/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-${{ matrix.arch }}.AppImage"
+          curl -sSfLo "$tools/runtime" "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${{ matrix.arch }}"
+          printf '%s  %s\n' "${{ matrix.appimagetool }}" "$tools/appimagetool" "${{ matrix.runtime }}" "$tools/runtime" | sha256sum --check --strict
+          chmod +x "$tools/appimagetool"
+          app="$RUNNER_TEMP/RustyExplorer.AppDir"
+          install -D -m 755 target/release/rusty-explorer "$app/usr/bin/rusty-explorer"
+          install -D -m 644 linux/rusty-explorer.desktop "$app/usr/share/applications/rusty-explorer.desktop"
+          install -D -m 644 crates/rf-app/assets/rusty-explorer.png "$app/usr/share/icons/hicolor/256x256/apps/rusty-explorer.png"
+          install -m 644 LICENSE "$app/LICENSE"
+          ln -s usr/share/applications/rusty-explorer.desktop "$app/rusty-explorer.desktop"
+          ln -s usr/share/icons/hicolor/256x256/apps/rusty-explorer.png "$app/rusty-explorer.png"
+          ln -s rusty-explorer.png "$app/.DirIcon"
+          ln -s usr/bin/rusty-explorer "$app/AppRun"
+          "$tools/appimagetool" --no-appstream --runtime-file "$tools/runtime" "$app" "release-assets/$base.AppImage"
+      - name: Checksums
+        working-directory: release-assets
+        run: |
+          for asset in *.AppImage *.tar.gz; do
+            sha256sum "$asset" > "$asset.sha256"
+          done
+      - name: Attest the AppImage and the archive
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release-assets/*.AppImage
+            release-assets/*.tar.gz
+      - name: Upload release assets
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linux-${{ matrix.arch }}-release
+          path: release-assets/
+          if-no-files-found: error
+          compression-level: 0
+
   publish:
-    needs: [build, mac]
+    needs: [build, mac, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -221,6 +328,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           BUILT_COMMIT: ${{ needs.build.outputs.commit }}
           MAC_BUILT_COMMIT: ${{ needs.mac.outputs.commit }}
+          LINUX_BUILT_COMMIT: ${{ needs.linux.outputs.commit }}
         run: |
           assets=()
           for arch in x64 arm64; do
@@ -235,6 +343,17 @@ jobs:
             sha256sum --check --strict "$asset.sha256"
             assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
           done
+          for arch in x86_64 aarch64; do
+            for kind in AppImage tar.gz; do
+              asset="rusty-explorer-${GITHUB_REF_NAME}-linux-$arch.$kind"
+              sha256sum --check --strict "$asset.sha256"
+              assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
+            done
+          done
+          if [[ "$LINUX_BUILT_COMMIT" != "$BUILT_COMMIT" ]]; then
+            echo "The Linux app and the Windows installers were built from different commits." >&2
+            exit 1
+          fi
           if [[ "$MAC_BUILT_COMMIT" != "$BUILT_COMMIT" ]]; then
             echo "The Mac app and the Windows installers were built from different commits." >&2
             exit 1
@@ -250,5 +369,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
-            --notes 'Windows: run the Setup.exe for your architecture (x64 or ARM64), or unzip the Portable.zip anywhere. Mac (macOS 26 or later, Apple silicon and Intel): open the .dmg and drag the app to Applications, or unzip the .zip. The installers are unsigned (the Mac app is ad-hoc signed and not notarized: the first time, right-click it and choose Open, or allow it in System Settings > Privacy & Security) and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer, disk image and zip has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
+            --notes 'Windows: run the Setup.exe for your architecture (x64 or ARM64), or unzip the Portable.zip anywhere. Mac (macOS 26 or later, Apple silicon and Intel): open the .dmg and drag the app to Applications, or unzip the .zip. Linux (x86_64 or aarch64, glibc 2.39 or later, as on Ubuntu 24.04): make the .AppImage executable (chmod +x) and run it, or unpack the .tar.gz and run rusty-explorer; it is an early version (docs/linux-plan.th.md). The installers are unsigned (the Mac app is ad-hoc signed and not notarized: the first time, right-click it and choose Open, or allow it in System Settings > Privacy & Security) and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer, disk image, zip, AppImage and tar.gz has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
             --generate-notes "${release_options[@]}"

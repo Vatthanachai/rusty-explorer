@@ -75,7 +75,10 @@ pub fn convert_one(source: &Path, target: VideoTarget, options: &VideoOptions, c
 }
 
 fn run_helper(job: &VideoJob, cancel: &AtomicBool, progress: &dyn Fn(u32)) -> anyhow::Result<()> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let exe = std::env::current_exe()?;
     let mut child = Command::new(exe)
@@ -173,6 +176,13 @@ pub fn targets(items: &[PathBuf]) -> Vec<VideoTarget> {
     } else {
         Vec::new()
     }
+}
+
+/// The "Convert" submenu of videos on a Linux without ffmpeg, which does the work there: what is missing.
+#[cfg(not(windows))]
+pub fn missing(items: &[PathBuf]) -> Option<Vec<Item>> {
+    let videos = !items.is_empty() && items.iter().all(|p| rf_convert::is_video(&rf_convert::ext_of(p)));
+    (videos && !rf_win::convert_video::available()).then(|| vec![Item::action(t!("Converting videos needs the ffmpeg program"), MenuIcon::None, |_, _| {}).enabled(false)])
 }
 
 /// The name of a target in the menu: the formats' own names, and the pictures and the sound said in the interface's language.

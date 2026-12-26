@@ -159,8 +159,14 @@ pub fn shell_present() -> bool {
     if let Some(v) = FORCED.with(|f| f.get()) {
         return v;
     }
-    use windows::Win32::UI::WindowsAndMessaging::GetShellWindow;
-    !unsafe { GetShellWindow() }.0.is_null()
+    // (Linux: nothing here needs a shell, so nothing is refused for the want of one)
+    #[cfg(not(windows))]
+    return true;
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::GetShellWindow;
+        !unsafe { GetShellWindow() }.0.is_null()
+    }
 }
 
 /// Runs `f` with this thread believing there is no shell window (or that there is). For tests of the no-shell paths.

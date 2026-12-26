@@ -188,7 +188,10 @@ fn read_u32(r: &mut impl Read) -> io::Result<u32> {
 }
 
 pub fn write_request(w: &mut impl Write, req: &Request) -> io::Result<()> {
+    #[cfg(windows)]
     use std::os::windows::ffi::OsStrExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::ffi::OsStrExt;
     let wide: Vec<u16> = req.path.as_os_str().encode_wide().collect();
     if wide.is_empty() == req.op.names_a_file() || wide.len() > MAX_PATH_UNITS {
         return Err(bad("path length"));
@@ -209,7 +212,10 @@ pub fn write_request(w: &mut impl Write, req: &Request) -> io::Result<()> {
 
 /// Reads one request; `Ok(None)` when the input ended cleanly before a request began.
 pub fn read_request(r: &mut impl Read) -> io::Result<Option<Request>> {
+    #[cfg(windows)]
     use std::os::windows::ffi::OsStringExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::ffi::OsStringExt;
     let mut magic = [0u8; 4];
     // (a clean end is no byte at all; a cut inside the magic is an error)
     let mut got = 0;
@@ -505,7 +511,10 @@ impl Drop for Pool {
 
 /// Starts `rusty-explorer.exe --look-helper` with its input and output piped to us.
 fn spawn_helper() -> io::Result<Conn> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut child = Command::new(std::env::current_exe()?)

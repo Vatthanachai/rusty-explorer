@@ -294,6 +294,7 @@ impl MainPlacement {
         // placement cannot be read then (every closed window logged "failed to get window placement: Invalid window handle"),
         // and the one kept while the window was alive is the one to save (issue 1380).
         // SAFETY: IsWindow only asks whether the handle still names a window.
+        #[cfg(windows)]
         if Workspace::hwnd(window).is_some_and(|h| !unsafe { windows::Win32::UI::WindowsAndMessaging::IsWindow(Some(windows::Win32::Foundation::HWND(h as _))) }.as_bool()) {
             return None;
         }
@@ -463,6 +464,24 @@ pub fn release_paths(paths: &[PathBuf], cx: &mut App) {
         let Some(ws) = ws.upgrade() else { continue };
         let _ = handle.update(cx, |_, _, cx| ws.update(cx, |w, cx| w.release_paths(paths, cx)));
     }
+}
+
+/// Empties the Recycle Bin off the interface thread; `confirm`: the system asks the user first.
+fn empty_the_bin(cx: &mut App, confirm: bool) {
+    cx.spawn(async move |cx| {
+        cx.background_spawn(async move {
+            #[cfg(windows)]
+            rf_win::shell::ensure_com();
+            if let Err(e) = rf_win::recycle::empty(confirm) {
+                log::warn!("recycle bin: empty: {e:#}");
+            }
+        })
+        .await;
+        // an open Recycle Bin shows it empty (discussion 1257; also when the question was answered no: a reload costs
+        // little and shows what is there)
+        let _ = cx.update(|cx| reload_bins(cx));
+    })
+    .detach();
 }
 
 /// Something was recycled: every pane showing the Recycle Bin (any tab, any window) reads it again (issue 609).
@@ -871,7 +890,7 @@ impl From<Option<Location>> for WindowStart {
 }
 
 pub(crate) fn can_restore_win_e_session(prefs: &crate::settings::Settings) -> bool {
-    prefs.run_in_background && prefs.startup == crate::settings::StartupPref::Continue && !prefs.session_tabs.is_empty()
+    crate::background::stays(prefs) && prefs.startup == crate::settings::StartupPref::Continue && !prefs.session_tabs.is_empty()
 }
 
 fn launch_window_start(msg: &str, has_browser_window: bool, loc: Location, prefs: &crate::settings::Settings) -> WindowStart {
@@ -950,6 +969,7 @@ pub fn route_ipc_shown(msg: String, cx: &mut App) -> bool {
         crate::hyperdownload::follow(gid.to_string(), cx);
         return true;
     }
+    #[cfg(windows)]
     crate::shell::desktop::open::mark("main: the line to open a place arrived");
     let (msg, ours) = match msg.strip_prefix(SELECT_TAB_PREFIX) {
         Some(file) => (format!("{SELECT_PREFIX}{file}"), true),
@@ -983,6 +1003,7 @@ pub fn route_ipc_shown(msg: String, cx: &mut App) -> bool {
             })
             .is_ok();
         if ok {
+            #[cfg(windows)]
             crate::shell::desktop::open::mark("main: the place is open in a new tab and the window asked to come forward");
             return true;
         }
@@ -991,6 +1012,7 @@ pub fn route_ipc_shown(msg: String, cx: &mut App) -> bool {
     let start = launch_window_start(&msg, has_browser_window(cx), loc, cx.global::<crate::settings::Settings>());
     // (a new window comes to the front the same way: issue 379)
     let made = crate::open_main_window_in_front_with_start(start, None, cx).is_some();
+    #[cfg(windows)]
     crate::shell::desktop::open::mark("main: a new window was made for the place");
     made
 }
@@ -1186,7 +1208,7 @@ impl Workspace {
                 this.enter_address_text(text, from_completion, window, cx);
             }
             // (not while the box's own right-click menu has the keyboard: text_menu.rs)
-            InputEvent::Blur if !crate::fluent_menu::is_open(cx) => {
+            InputEvent::Blur if !crate::text_menu::keeps_box(window, cx) => {
                 this.finish_address_edit();
                 cx.notify();
             }
@@ -1240,7 +1262,7 @@ impl Workspace {
             }
             // clicking elsewhere: the Omnibar shows the path again (the query stays as a chip)
             if let InputEvent::Blur = ev {
-                if this.search_mode && !crate::fluent_menu::is_open(cx) {
+                if this.search_mode && !crate::text_menu::keeps_box(window, cx) {
                     this.search_mode = false;
                     cx.notify();
                 }
@@ -1248,6 +1270,7 @@ impl Workspace {
         }));
 
         // Repaint the status-bar renderer badge when the hybrid renderer switches devices.
+        #[cfg(windows)]
         cx.spawn(async move |this, cx| {
             let mut last = (gpui_windows::hybrid::switch_count(), gpui_windows::hybrid::mode());
             loop {
@@ -1310,6 +1333,8 @@ impl Workspace {
             if !window.is_window_active() {
                 // Key-up may be delivered to a different application after switching away.
                 this.parent_backspace.reset();
+            } else if cfg!(target_os = "linux") {
+                cx.on_next_frame(window, |this, window, cx| this.end_left_boxes(window, cx));
             }
             // (a drag picture left on the screen after a drag goes when rustyfiles comes to the front: issue 80)
             if window.is_window_active() {
@@ -1819,6 +1844,13 @@ impl Workspace {
             FolderEvent::NeedPassword(archive, wrong) => {
                 let view = emitter.downgrade();
                 crate::archive_view::ask_password(archive.clone(), *wrong, window, cx, move |cx| {
+                    let _ = view.update(cx, |v, cx| v.refresh(cx));
+                });
+            }
+            #[cfg(not(windows))]
+            FolderEvent::NeedSignIn(place, wrong) => {
+                let view = emitter.downgrade();
+                crate::share_sign_in::ask(place, *wrong, window, cx, move |cx| {
                     let _ = view.update(cx, |v, cx| v.refresh(cx));
                 });
             }
@@ -2517,7 +2549,8 @@ impl Workspace {
     fn toggle_quick_look(&mut self, cx: &mut Context<Self>) {
         use std::sync::atomic::Ordering;
         // Settings › DirectLook › "Space opens QuickLook": the file goes to QuickLook (a file inside an archive has no path it can open)
-        if cx.global::<crate::settings::Settings>().space_quicklook {
+        // (a Windows program: settings brought from there must not leave Space with nothing to open)
+        if cfg!(windows) && cx.global::<crate::settings::Settings>().space_quicklook {
             match self.active_tab().read(cx).preview_target() {
                 Some((path, _)) if crate::archive_view::split_inside(&path).is_none() => crate::quicklook::space(path),
                 target => log::info!("quicklook: Space with nothing QuickLook can open ({:?})", target.map(|(p, _)| p)),
@@ -3069,6 +3102,27 @@ impl Workspace {
         self.editing_address = false;
         self.address_edit_loc = None;
         self.clear_suggestions();
+    }
+
+    /// Linux keeps a text box open while another window has the keyboard (text_menu.rs `window_left`). Coming back with a click
+    /// somewhere else moves the focus before the box is seen with the keyboard again, and then it gets no `Blur`: it ends here.
+    fn end_left_boxes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if crate::fluent_menu::is_open(cx) || !window.is_window_active() {
+            return;
+        }
+        let away = |input: &Entity<InputState>, cx: &App| !input.read(cx).focus_handle(cx).is_focused(window);
+        if self.editing_address && away(&self.address, cx) {
+            self.finish_address_edit();
+            cx.notify();
+        }
+        if self.search_mode && away(&self.search, cx) {
+            self.search_mode = false;
+            cx.notify();
+        }
+        let typed = self.bookmark_rename.as_ref().filter(|(_, input, _)| away(input, cx)).map(|(_, input, _)| input.read(cx).value().to_string());
+        if let Some(typed) = typed {
+            self.finish_bookmark_rename(typed, cx);
+        }
     }
 
     fn nav_history(&mut self, window: &mut Window, cx: &mut Context<Self>, f: impl FnOnce(&mut FolderView, &mut Context<FolderView>)) {
@@ -4002,20 +4056,12 @@ impl Workspace {
                 .detach();
             }),
             Item::action(t!("Empty the Recycle Bin"), MenuIcon::Lucide(L::Trash), |_, cx: &mut App| {
-                cx.spawn(async move |cx| {
-                    cx.background_spawn(async {
-                        rf_win::shell::ensure_com();
-                        // (Windows asks first, as the bin's own button does)
-                        if let Err(e) = rf_win::recycle::empty(true) {
-                            log::warn!("recycle bin: empty: {e:#}");
-                        }
-                    })
-                    .await;
-                    // an open Recycle Bin shows it empty (discussion 1257; also when the question was answered no: a reload costs
-                    // little and shows what is there)
-                    let _ = cx.update(|cx| reload_bins(cx));
-                })
-                .detach();
+                // (Linux: our question, as nothing else asks there)
+                #[cfg(not(windows))]
+                crate::recycle_view::ask_then_empty(cx, |cx| empty_the_bin(cx, false));
+                // (Windows asks first, as the bin's own button does)
+                #[cfg(windows)]
+                empty_the_bin(cx, true);
             }),
         ];
         crate::fluent_menu::show_context(Menu { quick: Vec::new(), items }, window.mouse_position(), window, cx);
@@ -4024,15 +4070,22 @@ impl Workspace {
     /// Right-click on a sidebar folder/drive: the Explorer menu (eject, properties, format…)
     /// plus open in new tab/window and pin/unpin.
     fn sidebar_menu(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(windows)]
         let shift = unsafe {
             windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT.0 as i32) < 0
         };
+        // (Linux has no menu of Windows' own to give with Shift: always ours)
+        #[cfg(not(windows))]
+        let shift = false;
         self.sidebar_menu_at(path, shift, window.mouse_position(), window, cx);
     }
 
     /// The sidebar's folder menu at `at`; `classic`: Windows' own menu (extended verbs) instead of ours.
     fn sidebar_menu_at(&mut self, path: PathBuf, classic: bool, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         use crate::fluent_menu::{Item, Menu, MenuIcon, Sub};
+        #[cfg(not(windows))]
+        let _ = classic;
+        #[cfg(windows)]
         if classic {
             // the classic Explorer menu, extended verbs included, with our terminal rows as in the file list's Shift menu; none
             // where no terminal can start. (Made here, on the interface's thread, as `show_native_menu` makes its rows.)
@@ -4133,7 +4186,11 @@ impl Workspace {
         }
         // Windows' own Map / Disconnect network drive, on a drive's row (discussion 1063: they were in the command palette only, and
         // were looked for here, as in File Explorer's This PC)
-        if path.parent().is_none() {
+        #[cfg(not(windows))]
+        if rf_win::network::opened(&path).is_some_and(|o| o.root == path) {
+            items.push(Item::action(t!("Disconnect"), MenuIcon::Lucide(L::Network), with(|ws, p, w, cx| ws.close_share(p, w, cx))));
+        }
+        if cfg!(windows) && path.parent().is_none() {
             items.push(Item::action(t!("Map network drive…"), MenuIcon::Lucide(L::Network), with(|_, _, w, _| {
                 let owner = Self::hwnd(w).unwrap_or(0);
                 std::thread::spawn(move || rf_win::network::map_drive_dialog(owner));
@@ -4360,7 +4417,7 @@ impl Workspace {
         if ev.bounds.contains(&at) && self.drag_has_dir(ev.drag(cx).paths()) {
             want = pin_insert_zone(f32::from(ev.bounds.top()), f32::from(ev.bounds.bottom()), f32::from(at.y)).map(|after| (row.to_path_buf(), after));
             if want.is_some() {
-                gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::LINK);
+                crate::dnd_hint::set(crate::dnd_hint::LINK);
             }
         }
         // (each row changes only its own place: the row the pointer is over sets it, the one it left clears it)
@@ -5517,6 +5574,23 @@ impl Workspace {
 
     /// The eject button of a drive's row: removed the way Explorer removes it (the shell's verb, on the shell thread); a drive that
     /// is still there afterwards has files open on it, and is told so. The sidebar reads the drives again either way.
+    /// Signs out of a server's folder on Linux (gvfs).
+    #[cfg(not(windows))]
+    fn close_share(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let places = self.places.clone();
+        cx.spawn_in(window, async move |_, cx| {
+            let done = cx.background_executor().spawn(async move { rf_win::smb::close(&root) }).await;
+            let _ = cx.update(|window, cx| {
+                places.update(cx, |p, cx| p.refresh(cx));
+                if let Err(e) = done {
+                    log::warn!("sidebar: a server was not left: {e:#}");
+                    crate::prompt::notice(t!("Disconnect"), format!("{e:#}"), window, cx);
+                }
+            });
+        })
+        .detach();
+    }
+
     pub(crate) fn eject_drive(&mut self, letter: char, window: &mut Window, cx: &mut Context<Self>) {
         let places = self.places.clone();
         cx.spawn_in(window, async move |_, cx| {
@@ -5680,7 +5754,8 @@ impl Workspace {
         let pin_label = label.clone();
         let pin_id = id.clone();
         // a USB stick's or a disc's row: "Güvenle çıkar" at its end, as in Explorer's navigation pane
-        let eject_letter = if rail {
+        // (it goes by letter, which a drive of Linux has not)
+        let eject_letter = if rail || cfg!(not(windows)) {
             None
         } else {
             target.path().and_then(|path| {
@@ -5942,7 +6017,7 @@ impl Workspace {
                 d.drag_over::<ExternalPaths>(move |s, _, _, _| s.bg(drop_bg).border_1().border_color(drop_border))
                     .on_drag_move::<ExternalPaths>(|ev, _, _| {
                         if ev.bounds.contains(&ev.event.position) {
-                            gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::MOVE);
+                            crate::dnd_hint::set(crate::dnd_hint::MOVE);
                         }
                     })
                     .on_drop(|paths: &ExternalPaths, _, cx| {
@@ -6110,7 +6185,7 @@ impl Workspace {
                 .on_drag_move::<ExternalPaths>(cx.listener(move |this, ev: &DragMoveEvent<ExternalPaths>, _, cx| {
                     let over = ev.bounds.contains(&ev.event.position) && this.drag_has_dir(ev.drag(cx).paths());
                     if over {
-                        gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::LINK);
+                        crate::dnd_hint::set(crate::dnd_hint::LINK);
                     }
                     let want = if over { first_pin.clone() } else { None };
                     if this.pin_header_drop != want {
@@ -7184,7 +7259,9 @@ pub fn edit_in_text_editor(paths: Vec<PathBuf>, editor: String) {
 /// Opens `dir` in the user's editor (`ide` path, else VS Code's `code` launcher).
 pub fn open_in_ide(dir: PathBuf, ide: String) {
     std::thread::spawn(move || {
+        #[cfg(windows)]
         use std::os::windows::process::CommandExt;
+        #[cfg(windows)]
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
         let r = if ide.is_empty() {
             // "automatic": the first of the editors we know that is installed (`rf_win::editors`; looked for here, on this thread)
@@ -7194,12 +7271,16 @@ pub fn open_in_ide(dir: PathBuf, ide: String) {
                 // cmd looks for a program in its working folder before the PATH, so a `code.bat` inside the folder being
                 // opened (a downloaded or extracted one) would run instead of the editor; this variable makes cmd skip that
                 // folder, the same rule `rf_win::runcmd` keeps for the address bar
+                #[cfg(windows)]
                 None => std::process::Command::new("cmd")
                     .args(["/c", "code", "."])
                     .current_dir(&dir)
                     .env("NoDefaultCurrentDirectoryInExePath", "1")
                     .creation_flags(CREATE_NO_WINDOW)
                     .spawn(),
+                // (on Linux `code` is a program of its own, found on the PATH)
+                #[cfg(not(windows))]
+                None => std::process::Command::new("code").arg(&dir).spawn(),
             }
         } else {
             std::process::Command::new(&ide).arg(&dir).spawn()
@@ -7236,22 +7317,21 @@ pub(crate) fn drop_files_then(paths: &ExternalPaths, dest: PathBuf, cx: &mut App
         return;
     }
     // dragged with the right button: asked first, as File Explorer asks (discussion 528)
-    if gpui_windows::dnd_hint::right_button() {
+    #[cfg(windows)]
+    if crate::dnd_hint::right_button() {
         ask_drop(sources, dest, Box::new(after), cx);
         return;
     }
-    let (ctrl, shift, alt) = unsafe {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
-        (GetAsyncKeyState(VK_CONTROL.0 as i32) < 0, GetAsyncKeyState(VK_SHIFT.0 as i32) < 0, GetAsyncKeyState(VK_MENU.0 as i32) < 0)
-    };
+    let (ctrl, shift, alt) = crate::dnd_hint::keys();
     drop_with_keys(sources, dest, ctrl, shift, alt, after, cx);
 }
 
 /// What a right-button drop asks for, File Explorer's choices: Copy here, Move here, Create shortcuts here, Cancel. The menu opens
 /// where the items were let go; the source's allowed effects are kept for the choice (a copy-only source cannot be moved).
+#[cfg(windows)]
 fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App)>, cx: &mut App) {
     use crate::fluent_menu::{self, MenuIcon};
-    let allowed = gpui_windows::dnd_hint::allowed();
+    let allowed = crate::dnd_hint::allowed();
     let Some((handle, at)) = window_under_cursor(cx) else { return };
     let after = std::rc::Rc::new(std::cell::RefCell::new(Some(after)));
     let item = |label: &'static str, icon: L, keys: (bool, bool, bool)| {
@@ -7263,10 +7343,10 @@ fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App
         })
     };
     let mut items = vec![item(t!("Copy here"), L::Copy, (true, false, false))];
-    if allowed & gpui_windows::dnd_hint::MOVE != 0 {
+    if allowed & crate::dnd_hint::MOVE != 0 {
         items.push(item(t!("Move here"), L::Scissors, (false, true, false)));
     }
-    if allowed & gpui_windows::dnd_hint::LINK != 0 && !rf_win::ftp::is_ftp(&dest) {
+    if allowed & crate::dnd_hint::LINK != 0 && !rf_win::ftp::is_ftp(&dest) {
         items.push(item(t!("Create shortcuts here"), L::Link, (false, false, true)));
     }
     items.push(fluent_menu::Item::Separator);
@@ -7280,6 +7360,7 @@ fn ask_drop(sources: Vec<PathBuf>, dest: PathBuf, after: Box<dyn FnOnce(&mut App
 }
 
 /// The window under the pointer and the pointer's place in it (window coordinates).
+#[cfg(windows)]
 fn window_under_cursor(cx: &mut App) -> Option<(AnyWindowHandle, Point<Pixels>)> {
     let mut p = windows::Win32::Foundation::POINT::default();
     unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut p) }.ok()?;
@@ -7300,7 +7381,7 @@ fn window_under_cursor(cx: &mut App) -> Option<(AnyWindowHandle, Point<Pixels>)>
 /// [`drop_files_then`] with the keys decided: Ctrl copies, Shift moves, Alt (or Ctrl+Shift) makes shortcuts, none: the usual rule.
 fn drop_with_keys(sources: Vec<PathBuf>, dest: PathBuf, ctrl: bool, shift: bool, alt: bool, after: impl FnOnce(&mut App) + 'static, cx: &mut App) {
     // Alt or Ctrl+Shift: shortcuts to the items, made in the folder (a phone's or an FTP folder takes no shortcut: the items go as usual)
-    if crate::ops::drop_makes_links(ctrl, shift, alt, gpui_windows::dnd_hint::allowed()) && !rf_win::ftp::is_ftp(&dest) && dest.is_dir() {
+    if crate::ops::drop_makes_links(ctrl, shift, alt, crate::dnd_hint::allowed()) && !rf_win::ftp::is_ftp(&dest) && dest.is_dir() {
         cx.spawn(async move |cx| {
             cx.background_spawn(async move { crate::ops::make_shortcuts(&sources, &dest) }).await;
             cx.update(after);
@@ -7527,6 +7608,9 @@ mod archiver_drop_tests {
         std::fs::create_dir_all(&new).unwrap();
         std::fs::write(old.join("big.bin"), b"x").unwrap();
         let two_days = std::time::SystemTime::now() - std::time::Duration::from_secs(48 * 3600);
+        #[cfg(not(windows))]
+        std::fs::File::open(&old).unwrap().set_modified(two_days).unwrap();
+        #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
             // (a folder opens only with FILE_FLAG_BACKUP_SEMANTICS; FILE_WRITE_ATTRIBUTES is what setting its time needs)
@@ -7539,7 +7623,14 @@ mod archiver_drop_tests {
     }
 }
 
+/// Linux has one renderer (Vulkan, through GPUI's Linux platform), which is not switched: no badge.
+#[cfg(not(windows))]
+fn render_backend_badge(_p: &Palette) -> impl IntoElement + use<> {
+    div()
+}
+
 /// Shows which device draws the window (hybrid renderer) and cycles Auto → GPU → CPU on click.
+#[cfg(windows)]
 fn render_backend_badge(p: &Palette) -> impl IntoElement + use<> {
     use gpui_windows::hybrid::{self, RendererMode};
     let mode = hybrid::mode();
@@ -7583,6 +7674,19 @@ fn breadcrumbs(path: &Path, real: bool) -> Vec<(String, Location)> {
     }
     let mut out = Vec::new();
     let mut acc = PathBuf::new();
+    // (a server's folder on Linux: the server and the share, not the folders gvfs keeps them in)
+    #[cfg(not(windows))]
+    let path = match rf_win::network::opened(path).filter(|_| !real) {
+        Some(o) => {
+            if let Some(server) = o.server {
+                out.extend(breadcrumbs(&server, real));
+            }
+            out.push((o.name, Location::Path(o.root.clone())));
+            acc = o.root;
+            path.strip_prefix(&acc).unwrap_or(path)
+        }
+        None => path,
+    };
     for comp in path.components() {
         acc.push(comp.as_os_str());
         if matches!(comp, std::path::Component::RootDir) {
@@ -7607,6 +7711,10 @@ fn parse_location(text: &str) -> Option<Location> {
     let t = text.trim().trim_matches('"');
     if t.is_empty() {
         return None;
+    }
+    #[cfg(not(windows))]
+    if let Some(p) = rf_win::smb::place(t) {
+        return Some(Location::Path(p));
     }
     let lower = t.to_lowercase();
     if lower == "home" || lower == "ana sayfa" {
@@ -8321,6 +8429,7 @@ impl Render for Workspace {
         self.preview.update(cx, |pv, _| pv.set_occluded(covered));
         // the window the shell engine's questions belong to (issue 187: they opened behind it)
         if window.is_window_active() {
+            #[cfg(windows)]
             rf_win::fileops::set_dialog_owner(crate::look::window::hwnd_of(window));
         }
         // an open QuickLook preview follows the focused item too (`quicklook::selection_is` sends only what changed)
@@ -8845,6 +8954,8 @@ mod tests {
         assert_eq!(look_pair(&[(a.clone(), false), (b.clone(), false)], |p: &Path| p == b.as_path()), None);
     }
 
+    // (drives, shares and the names Explorer gives folders)
+    #[cfg(windows)]
     #[test]
     fn crumbs() {
         // the names are read on a worker in the app (FolderView::warm_labels); here the same call, first
@@ -8871,7 +8982,7 @@ mod tests {
     fn the_terminal_button_is_only_for_real_folders() {
         assert!(tab_terminal_dir(&Location::Home).is_none());
         assert!(tab_terminal_dir(&Location::Settings).is_none());
-        let p = |s: &str| Some(PathBuf::from(s));
+        let p = |s: &str| Some(crate::test_path::here(s));
         let hints = tab_hints(&[
             p(r"C:\ProgramData\Microsoft\Windows\Start Menu\Programs"),
             p(r"C:\Users\u\AppData\Roaming\Microsoft\Windows\Start Menu\Programs"),
@@ -8888,7 +8999,7 @@ mod tests {
         assert_eq!((hints[4].as_deref(), hints[5].as_deref()), (Some("a"), Some("b")));
         let dir = std::env::temp_dir();
         assert_eq!(tab_terminal_dir(&Location::Path(dir.clone())), Some(dir));
-        assert!(tab_terminal_dir(&Location::Path(PathBuf::from(r"C:\Downloads\photos.zip\2024"))).is_none());
+        assert!(tab_terminal_dir(&Location::Path(crate::test_path::here(r"C:\Downloads\photos.zip\2024"))).is_none());
         assert!(tab_terminal_dir(&Location::Path(PathBuf::from("ftp://example.com/pub"))).is_none());
     }
 
@@ -8999,10 +9110,10 @@ mod launch_tests {
 
     #[test]
     fn select_messages() {
-        let (loc, sel) = parse_launch(&format!(r"{SELECT_PREFIX}C:\Klasör\rapor ü.txt"));
-        assert_eq!(loc, Location::Path(PathBuf::from(r"C:\Klasör")));
+        let (loc, sel) = parse_launch(&format!("{SELECT_PREFIX}{}", crate::test_path::here(r"C:\Klasör\rapor ü.txt").display()));
+        assert_eq!(loc, Location::Path(crate::test_path::here(r"C:\Klasör")));
         assert_eq!(sel.as_deref(), Some("rapor ü.txt"));
-        assert_eq!(parse_launch(r"C:\Windows"), (Location::Path(PathBuf::from(r"C:\Windows")), None));
+        assert_eq!(parse_launch(&crate::test_path::here(r"C:\Windows").display().to_string()), (Location::Path(crate::test_path::here(r"C:\Windows")), None));
         assert_eq!(parse_launch("  "), (Location::Home, None));
     }
 
@@ -9015,6 +9126,8 @@ mod launch_tests {
         assert_eq!(launch_window_start("", true, Location::Home, &prefs), WindowStart::At(Location::Home));
     }
 
+    // (Win+E and This PC)
+    #[cfg(windows)]
     #[test]
     fn win_e_reopening_from_background_keeps_the_saved_session_and_opens_this_pc() {
         use super::{WIN_E_ARG, WIN_E_PLACE, WindowStart, launch_window_start};

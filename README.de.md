@@ -34,7 +34,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Neueste Version" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 und ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Jede Version wird auf VirusTotal geprüft: Die Berichte sind am Ende ihrer Versionshinweise verlinkt" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT-Lizenz" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -282,7 +281,7 @@ Standardmäßig aus und noch früh: gebaut und auf einem PC mit zwei Monitoren g
 
 ## macOS (Beta)
 
-Derselbe Dateimanager, nativ mit AppKit und Liquid Glass gezeichnet, über demselben Rust-Kern: Tabs, zwei Fensterbereiche, jede Ansicht, Quick Look mit <kbd>Space</kbd>, Archive als Ordner, Massenumbenennung, Speicherbelegung, die Shelf, Farbmarkierungen, Git-Status, Mit Server verbinden, Ferry und dieselben 49 Sprachen. Das Dock, der Desktop, HyperSearch und DirectLook bleiben vorerst unter Windows, und die Mac-Version von HyperDownload folgt in einer eigenen Version. Apple Silicon und Intel, mit macOS 26 (Tahoe). Sie aktualisiert sich selbst wie die Windows-App.
+Derselbe Dateimanager, nativ mit AppKit und Liquid Glass gezeichnet, über demselben Rust-Kern: Tabs, zwei Fensterbereiche, jede Ansicht, Quick Look mit <kbd>Space</kbd>, Archive als Ordner, Massenumbenennung, Speicherbelegung, die Shelf, Farbmarkierungen, Git-Status, Mit Server verbinden, Ferry und dieselben 49 Sprachen. Das Dock, der Desktop, HyperSearch und DirectLook bleiben vorerst unter Windows, und die Mac-Version von HyperDownload folgt in einer eigenen Version. Apple Silicon und Intel, mit macOS 26 (Tahoe). Sie aktualisiert sich nicht selbst; laden Sie die nächste Version auf dieselbe Weise.
 
 ## Installation
 
@@ -290,17 +289,16 @@ Derselbe Dateimanager, nativ mit AppKit und Liquid Glass gezeichnet, über demse
 
 **Windows.** [rusty-explorer-win-Setup.exe herunterladen](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (etwa 50 MB) und öffnen. Wenn Windows meldet „Windows hat Ihren PC geschützt“, klicken Sie auf **Weitere Informationen** und dann auf
-**Trotzdem ausführen**: Das Installationsprogramm ist noch nicht code-signiert, und jede Version wird auf
-[VirusTotal](https://www.virustotal.com) geprüft (die Berichte sind am Ende ihrer Versionshinweise verlinkt).
-Rusty Explorer öffnet sich von selbst und steht in Ihrem Startmenü. Kein Administratorkennwort; Updates werden im Hintergrund still installiert.
+**Trotzdem ausführen**: Das Installationsprogramm ist noch nicht code-signiert.
+Rusty Explorer öffnet sich von selbst und steht in Ihrem Startmenü. Kein Administratorkennwort. Updates installieren sich nicht von selbst: Einstellungen › Info › **Nach Updates suchen** lädt die neue Version.
 
-**macOS (Beta).** [rusty-explorer-mac.dmg herunterladen](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
-öffnen und Rusty Explorer in Programme ziehen. Es ist von Apple signiert und notariell beglaubigt, daher öffnet es sich wie jede andere Mac-App.
+**macOS (Beta).** [rusty-explorer-vX.Y.Z-mac-universal.dmg herunterladen](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
+öffnen und Rusty Explorer in Programme ziehen. Die App ist nur ad hoc signiert und nicht von Apple notariell beglaubigt, daher verweigert macOS den ersten Start: Rechtsklick auf die App und **Öffnen** wählen oder sie unter Systemeinstellungen › Datenschutz & Sicherheit › **Dennoch öffnen** erlauben.
 
 <details>
 <summary><b>Portabel, ARM64, Standard-Dateimanager, Deinstallation</b></summary>
 
-**Portabel oder ARM64:** Ein portables ZIP und ein ARM64-Installationsprogramm (`rusty-explorer-win-arm64-Setup.exe`) liegen auf der Seite [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). Windows 11 ist erforderlich (Windows 10 ist nicht getestet). Linux ist geplant.
+**Portabel oder ARM64:** Ein portables ZIP und ein ARM64-Installationsprogramm (`rusty-explorer-win-arm64-Setup.exe`) liegen auf der Seite [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). Windows 11 ist erforderlich (Windows 10 ist nicht getestet). Linux ist in Arbeit: [docs/linux-plan.th.md](docs/linux-plan.th.md) (Thai).
 
 **Ordner und <kbd>Win</kbd>+<kbd>E</kbd> in Rusty Explorer:** Schalten Sie unter Einstellungen › Erweitert › Als Standard-Dateimanager festlegen ein. Sie können es jederzeit wieder ausschalten.
 
@@ -376,7 +374,7 @@ Jede Tastenkombination lässt sich unter Einstellungen › Aktionen ändern: Kli
 | `macos/`, `crates/rf-mac` | Die macOS-App (AppKit) und ihre Brücke zum Rust-Kern |
 
 Die Windows-Oberfläche wird mit [GPUI](https://gpui.rs) gebaut, dem Framework hinter dem Editor Zed. Ihre Windows-Schicht ist ein Fork, der den Wechsel zwischen GPU und CPU ergänzt:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

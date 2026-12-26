@@ -121,10 +121,17 @@ const fn s(sub: Sub, cat: Cat, icon: L, name: &'static str, blurb: &'static str,
     SubInfo { sub, cat, icon, name, blurb, ready }
 }
 
+/// The Start page's line under its name (on Linux it is the sign-in that starts the app).
+const START_BLURB: &str = if cfg!(windows) {
+    "What opens at start, starting with Windows, running in the background"
+} else {
+    "What opens at start, starting when you sign in, running in the background"
+};
+
 /// Every sub-page, in the order of its category's cards.
 pub static SUBS: [SubInfo; 45] = [
     s(Sub::GeneralLanguage, Cat::General, L::Languages, "Language and region", "The interface's language, date and size format", true),
-    s(Sub::GeneralStartup, Cat::General, L::Power, "Start", "What opens at start, starting with Windows, running in the background", true),
+    s(Sub::GeneralStartup, Cat::General, L::Power, "Start", START_BLURB, true),
     s(Sub::GeneralOps, Cat::General, L::ListChecks, "Operations and notifications", "Copy progress, a notification and a sound when done", true),
     s(Sub::GeneralBackup, Cat::General, L::Archive, "Back up settings", "Exporting and importing settings, the settings file", true),
     s(Sub::AppearanceTheme, Cat::Appearance, L::Palette, "Theme and colours", "Light and dark theme, background, icon theme, font", true),
@@ -150,12 +157,12 @@ pub static SUBS: [SubInfo; 45] = [
     s(Sub::Scrolling, Cat::Input, L::Mouse, "Scrolling and mouse", "Smooth scrolling", true),
     s(Sub::HyperSearch, Cat::Search, L::Search, "HyperSearch", "Search from anywhere: its shortcut, web search, bookmarks", true),
     s(Sub::FileSearch, Cat::Search, L::FileSearch, "File search and index", "Searching in folders, the fast search index", true),
-    s(Sub::DockGeneral, Cat::Shell, L::PanelBottom, "Dock", "Turning the Dock on, its size, position, hiding, look", true),
-    s(Sub::DockLeft, Cat::Shell, L::PanelLeft, "Dock: left island", "Start, search, weather", true),
-    s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Dock: middle island", "Apps, previews, icons", true),
-    s(Sub::DockRight, Cat::Shell, L::PanelRight, "Dock: right island", "Tray, clock, calendar, notifications", true),
-    s(Sub::Desktop, Cat::Shell, L::Monitor, "Desktop", "The rustyfiles desktop and its icons", true),
-    s(Sub::Integration, Cat::Shell, L::AppWindow, "Windows integration #2", "Default file manager, Windows shell, Open / Save", true),
+    s(Sub::DockGeneral, Cat::Shell, L::PanelBottom, "Dock", "Turning the Dock on, its size, position, hiding, look", cfg!(windows)),
+    s(Sub::DockLeft, Cat::Shell, L::PanelLeft, "Dock: left island", "Start, search, weather", cfg!(windows)),
+    s(Sub::DockMiddle, Cat::Shell, L::LayoutGrid, "Dock: middle island", "Apps, previews, icons", cfg!(windows)),
+    s(Sub::DockRight, Cat::Shell, L::PanelRight, "Dock: right island", "Tray, clock, calendar, notifications", cfg!(windows)),
+    s(Sub::Desktop, Cat::Shell, L::Monitor, "Desktop", "The rustyfiles desktop and its icons", cfg!(windows)),
+    s(Sub::Integration, Cat::Shell, L::AppWindow, "Windows integration #2", "Default file manager, Windows shell, Open / Save", cfg!(windows)),
     s(Sub::LookWindow, Cat::Look, L::Eye, "Window", "Turning DirectLook on, its window and behaviour", true),
     s(Sub::LookContent, Cat::Look, L::FileText, "Contains", "Picture background, videos, text", true),
     s(Sub::LookTypes, Cat::Look, L::FileType, "Files to preview", "Which files are previewed", true),
@@ -163,10 +170,10 @@ pub static SUBS: [SubInfo; 45] = [
     s(Sub::Ferry, Cat::Addons, L::Send, "Ferry", "Sending files to devices nearby", true),
     s(Sub::Organizer, Cat::Addons, L::WandSparkles, "File organizer", "Tidying folders with rules", true),
     s(Sub::Performance, Cat::Advanced, L::Gauge, "Performance", "Rendering method, performance info", true),
-    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", true),
+    s(Sub::Admin, Cat::Advanced, L::ShieldCheck, "Administrator rights", "Features that need administrator rights", cfg!(windows)),
     s(Sub::Developer, Cat::Advanced, L::Code, "Developer", "Editor, Git status", true),
     s(Sub::Diagnostics, Cat::Advanced, L::FileText, "Diagnostics", "Log file, cache, scripts", true),
-    s(Sub::Speed, Cat::Advanced, L::Gauge, "Speed test", "Measuring rustyfiles' speed on this PC", true),
+    s(Sub::Speed, Cat::Advanced, L::Gauge, "Speed test", "Measuring rustyfiles' speed on this PC", cfg!(windows)),
     s(Sub::About, Cat::About, L::Info, "About", "Version, updates, licences", true),
 ];
 
@@ -337,9 +344,10 @@ mod tests {
             assert_eq!(cat_of(i.sub), i.cat);
             assert_eq!(place_from_arg(&format!("{}/{}", arg_of_cat(i.cat), arg_of(i.sub))), Place::sub(i.sub), "{:?}", i.sub);
         }
-        // every category has at least one sub-page that is ready (else it would be an empty entry in the list)
+        // every category has at least one sub-page that is ready (else it would be an empty entry in the list; the Dock and the
+        // shell are Windows' own, and the list leaves an empty category out)
         for (cat, _, _) in CATS {
-            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu), "{cat:?} has nothing ready");
+            assert!(!subs(cat).is_empty() || matches!(cat, Cat::Tabs | Cat::ContextMenu) || (cfg!(not(windows)) && cat == Cat::Shell), "{cat:?} has nothing ready");
         }
     }
 

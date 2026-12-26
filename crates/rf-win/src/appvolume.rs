@@ -17,19 +17,33 @@
 //! once would each read the old level and write the same new one; a lock makes each notch count.
 
 use std::collections::HashMap;
+#[cfg(windows)]
 use std::sync::Mutex;
 
+#[cfg(windows)]
 use windows::Win32::Foundation::{CloseHandle, FILETIME, S_OK};
+#[cfg(windows)]
 use windows::Win32::Media::Audio::{
     AudioSessionStateExpired, DEVICE_STATE_ACTIVE, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume, MMDeviceEnumerator, eRender,
 };
+#[cfg(windows)]
 use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
+#[cfg(windows)]
 use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
+#[cfg(windows)]
 use windows::Win32::System::Threading::{GetCurrentProcessId, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+#[cfg(windows)]
 use windows::Win32::UI::WindowsAndMessaging::{SPI_GETWHEELSCROLLLINES, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
+#[cfg(windows)]
 use windows::core::Interface;
 
+#[cfg(windows)]
 use crate::dock::winops;
+// (Linux's system half: the sound server's streams; the dock's per-app level is Windows' only)
+#[cfg(not(windows))]
+pub use crate::appvolume_sys::{mixer, nudge, probe, read, wheel_lines};
+#[cfg(not(windows))]
+use crate::appvolume_sys::apply_mixer_level;
 
 /// One notch of the wheel, in hundredths of the full level.
 pub const STEP: i32 = 5;
@@ -116,6 +130,7 @@ pub fn owner_of(pid: u32, parent_of: &dyn Fn(u32) -> Option<u32>, created: &dyn 
 // ---------------------------------------------------------------- the system
 
 /// Every process and its parent, as the system lists them now.
+#[cfg(windows)]
 fn parents() -> HashMap<u32, u32> {
     let mut out = HashMap::new();
     // SAFETY: the snapshot handle is used and closed here; `dwSize` is set as the API asks.
@@ -133,6 +148,7 @@ fn parents() -> HashMap<u32, u32> {
 }
 
 /// When a process was created (the system's 100 ns count); 0 when it cannot be asked (a program with more rights, or gone).
+#[cfg(windows)]
 fn created_at(pid: u32) -> u64 {
     // SAFETY: the handle is closed here; the four times are plain out values.
     unsafe {
@@ -145,6 +161,7 @@ fn created_at(pid: u32) -> u64 {
 }
 
 /// The system's "lines per notch" of the wheel (what the toolkit multiplies a notch by).
+#[cfg(windows)]
 pub fn wheel_lines() -> u32 {
     let mut lines = 3u32;
     // SAFETY: the out value is a u32, as this parameter asks.
@@ -153,6 +170,7 @@ pub fn wheel_lines() -> u32 {
 }
 
 /// The processes behind windows (a Store app's frame counts as the app inside it), each once.
+#[cfg(windows)]
 fn pids_of(windows: &[isize]) -> Vec<u32> {
     let mut out: Vec<u32> = Vec::new();
     for w in winops::refs(windows) {
@@ -166,6 +184,7 @@ fn pids_of(windows: &[isize]) -> Vec<u32> {
 }
 
 /// A sound session that is in use: the process that plays it and the handle on its level.
+#[cfg(windows)]
 struct Session {
     pid: u32,
     volume: ISimpleAudioVolume,
@@ -173,6 +192,7 @@ struct Session {
 
 /// Every program's session on every output device that is in use (an app can be sent to a device that is not the default one). The
 /// system's own sounds are not a program's.
+#[cfg(windows)]
 fn sessions() -> Vec<Session> {
     let mut out = Vec::new();
     // SAFETY: COM calls on interfaces this function owns; each result is checked.
@@ -203,6 +223,7 @@ fn sessions() -> Vec<Session> {
 }
 
 /// The sessions that are the app's, when its windows are `app_windows` and the windows of everything on the dock are `all_windows`.
+#[cfg(windows)]
 fn sessions_of(app_windows: &[isize], all_windows: &[isize]) -> Vec<Session> {
     let app = pids_of(app_windows);
     if app.is_empty() {
@@ -228,6 +249,7 @@ fn sessions_of(app_windows: &[isize], all_windows: &[isize]) -> Vec<Session> {
 
 /// Every program's sound session as the system lists it now, for a probe: the process that plays, the process the dock would give
 /// the sound to (when the windows of everything on the dock are `all_windows`), and its level. Reads only.
+#[cfg(windows)]
 pub fn probe(all_windows: &[isize]) -> Vec<(u32, Option<u32>, Option<Level>)> {
     let windowed = pids_of(all_windows);
     let tree = parents();
@@ -236,15 +258,18 @@ pub fn probe(all_windows: &[isize]) -> Vec<(u32, Option<u32>, Option<Level>)> {
     sessions().iter().map(|s| (s.pid, owner_of(s.pid, &|p| tree.get(&p).copied(), &created_at, &|p| windowed.contains(&p), &stop), level_of(s))).collect()
 }
 
+#[cfg(windows)]
 fn level_of(s: &Session) -> Option<Level> {
     // SAFETY: plain getters of an interface this module holds.
     unsafe { Some(Level { volume: s.volume.GetMasterVolume().ok()?, muted: s.volume.GetMute().map(|b| b.as_bool()).unwrap_or(false) }) }
 }
 
 /// One change at a time (see the module's note).
+#[cfg(windows)]
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 /// How many sessions the app has now and their level; `(0, None)` when it plays through none. Reads only.
+#[cfg(windows)]
 pub fn read(app_windows: &[isize], all_windows: &[isize]) -> (usize, Option<Level>) {
     let mine = sessions_of(app_windows, all_windows);
     let levels: Vec<Level> = mine.iter().filter_map(level_of).collect();
@@ -253,6 +278,7 @@ pub fn read(app_windows: &[isize], all_windows: &[isize]) -> (usize, Option<Leve
 
 /// Turns the app's level by `notches` of the wheel and returns the level it has now; `None` when the app has no sound session (it
 /// has played nothing yet): then nothing is changed.
+#[cfg(windows)]
 pub fn nudge(app_windows: &[isize], all_windows: &[isize], notches: i32) -> Option<Level> {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let mine = sessions_of(app_windows, all_windows);
@@ -303,15 +329,18 @@ pub fn mixer_rows(sessions: Vec<(String, Level)>) -> Vec<MixerApp> {
     out
 }
 
+#[cfg(windows)]
 fn named_sessions() -> Vec<(String, Session)> {
     sessions().into_iter().map(|s| (mixer_name(crate::tasklist::process_exe_path(s.pid).as_deref(), s.pid), s)).collect()
 }
 
 /// The programs that have a sound session now (the system's own sounds are not a program's). Reads only; blocks a few ms.
+#[cfg(windows)]
 pub fn mixer() -> Vec<MixerApp> {
     mixer_rows(named_sessions().iter().filter_map(|(name, s)| level_of(s).map(|l| (name.clone(), l))).collect())
 }
 
+#[cfg(windows)]
 fn apply_mixer_level(name: &str, volume: f32) {
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let volume = volume.clamp(0.0, 1.0);
@@ -359,8 +388,13 @@ mod tests {
     #[test]
     fn the_mixer_names_a_program_by_its_file_and_lists_it_once() {
         use std::path::Path;
+        // (Windows' paths are read as paths on Windows only; Linux's program names have no extension)
+        #[cfg(windows)]
         assert_eq!(mixer_name(Some(Path::new(r"C:\Program Files\Google\Chrome\Application\chrome.exe")), 7), "chrome");
+        #[cfg(windows)]
         assert_eq!(mixer_name(Some(Path::new(r"D:\Oyun\Forza Horizon.exe")), 7), "Forza Horizon");
+        #[cfg(not(windows))]
+        assert_eq!(mixer_name(Some(Path::new("/usr/lib/firefox/firefox")), 7), "firefox");
         assert_eq!(mixer_name(None, 4812), "#4812");
         let l = |percent: i32, muted: bool| Level { volume: percent as f32 / 100.0, muted };
         let rows = mixer_rows(vec![("Spotify".into(), l(80, false)), ("chrome".into(), l(40, false)), ("chrome".into(), l(40, false)), ("discord".into(), l(100, true))]);
@@ -486,6 +520,7 @@ mod tests {
     }
 
     /// On the PC the tests run on: reading never fails, an app without windows has no sound, and nothing is changed for it.
+    #[cfg(windows)]
     #[test]
     fn an_app_without_windows_has_no_sound_and_nothing_is_changed() {
         assert_eq!(read(&[], &[]), (0, None));

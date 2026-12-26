@@ -13,6 +13,11 @@ pub mod image;
 pub mod info;
 pub mod markdown;
 pub mod pdf;
+#[cfg(windows)]
+pub mod rd_video;
+// (rustdecoder plays through D3D11 and a Win32 popup: not on Linux)
+#[cfg(not(windows))]
+#[path = "rd_video/off.rs"]
 pub mod rd_video;
 pub(crate) mod rtl_markdown;
 pub mod text;

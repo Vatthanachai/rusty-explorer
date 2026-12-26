@@ -473,10 +473,7 @@ impl LookWindow {
 
     fn drag_out(&self) {
         let items = vec![self.path.clone()];
-        let ui_thread = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
-        unsafe {
-            let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
-        }
+        let ui_thread = rf_win::dnd::hand_over_mouse();
         rf_win::sta::run_drag(move |owner| {
             if let Err(e) = rf_win::dnd::drag_out(owner, ui_thread, &items) {
                 log::warn!("look drag: {e:#}");
@@ -681,7 +678,7 @@ impl Render for LookWindow {
         } else {
             content
         };
-        let width = f32::from(window.viewport_size().width);
+        let width = theme::frame_width(window);
         let bar = show_bar.then(|| self.render_bar(&p, width, cx).into_any_element());
         let more = self.more_open.then(|| self.render_more(&p, cx).into_any_element());
         div()

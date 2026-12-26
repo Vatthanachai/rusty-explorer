@@ -163,7 +163,10 @@ fn read_fast_local_100ns(path: &Path) -> Option<u64> {
     if !has_fast_header_ext(path) {
         return None;
     }
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::MetadataExt;
     let md = std::fs::symlink_metadata(path).ok()?;
     wp::precheck(md.file_attributes()).ok()?;
     rf_core::media_duration::duration_100ns(path)
@@ -739,7 +742,10 @@ mod tests {
         assert_eq!(total2, 10_000_000 + 4 * 20_000_000);
         assert_eq!(counted2, 5);
 
-        // Part 3: check_network skips UNC paths without invoking PropSource.
+        // Part 3: check_network skips UNC paths without invoking PropSource. (They are Windows' own.)
+        if cfg!(not(windows)) {
+            return;
+        }
         let net_todo = vec![MediaCandidate { path: PathBuf::from(r"\\server\share\clip0.mp4"), size: 100, modified_ms: 1 }];
         let net_src = FakeSource::new(|_, _| Ok(vec![PropCell::new("00:00:01", PropValue::Int(10_000_000))]));
         let (net_total, net_counted, net_end) =

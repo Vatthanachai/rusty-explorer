@@ -9,6 +9,7 @@ use gpui_kit::assets::IconName as L;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
+#[cfg(windows)]
 use gpui_windows::hybrid;
 
 use crate::fluent_menu::{self, Item, Menu, MenuIcon};
@@ -16,7 +17,7 @@ use crate::select_box::{Choice, select_box};
 use crate::i18n::Lang;
 use crate::settings::{
     self, AnimPref, BackdropPref, ClickPref, DatePref, DefaultView, DeletePref, IconThemePref, IdePref, PlaceholderIconsPref, ProgramCommands, RendererPref,
-    Settings, StartupPref, ThemePref,
+    Settings, StartupPref, ThemePref, UpdateChannel,
 };
 use crate::settings_nav::{self as nav, Cat, Place, Sub};
 use crate::t;
@@ -422,6 +423,7 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
     match page {
         Page::General => general(p, s, cx),
         Page::Appearance => appearance(p, s, cx),
+        #[cfg(windows)]
         Page::Dock => {
             let size = crate::dock::size_slider::control(p, s, cx);
             let side = crate::dock::side_card::card(p, s, cx);
@@ -432,7 +434,11 @@ fn build_page(page: Page, p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyEle
             // (the weather-from-position card is part of the page, directly under the weather city's row: `dock_page::page`)
             crate::dock_page::page(p, s, Some(size), Some(side))
         }
+        #[cfg(windows)]
         Page::Desktop => crate::desktop_page::page(p, s),
+        // (Windows' alone: not listed on Linux either, see settings_nav::SUBS)
+        #[cfg(not(windows))]
+        Page::Dock | Page::Desktop => Vec::new(),
         Page::Layout => layout(p, s, cx),
         Page::Files => files(p, s, cx),
         Page::FileTypes => crate::open_rules_page::page(p, s),
@@ -1320,12 +1326,14 @@ fn mark_found(title: String, window: &mut Window, cx: &mut App) {
 /// "İlgili ayarlar" at the end of a sub-page (`settings_related`): each a row with the setting's title and where it is; a click
 /// opens that sub-page with the row marked.
 fn related_rows(p: &Palette, sub: Sub) -> Vec<AnyElement> {
-    let links = crate::settings_related::related(sub);
+    // (not to a page this system does not have: on Linux the Dock's, which Appearance links to)
+    let ready = |to: Sub| crate::settings_nav::SUBS.iter().any(|i| i.sub == to && i.ready);
+    let links: Vec<_> = crate::settings_related::related(sub).iter().filter(|(to, _)| ready(*to)).collect();
     if links.is_empty() {
         return Vec::new();
     }
     let mut out = vec![section(p, t!("Related settings"))];
-    for (i, &(to, title)) in links.iter().enumerate() {
+    for (i, &&(to, title)) in links.iter().enumerate() {
         let shown = crate::i18n::t(title);
         out.push(
             shell(p)
@@ -1413,6 +1421,10 @@ fn quick_search_cards(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement
     let keys_desc = match crate::quick_search::problem() {
         Some(rf_win::hotkey::HotkeyError::Taken) if s.quick_search => t!("Another app uses this shortcut (ChatGPT, Gemini, PowerToys…): choose another one"),
         Some(rf_win::hotkey::HotkeyError::Invalid) if s.quick_search => t!("This shortcut can't be used: choose a key with Ctrl, Alt, Shift or Win"),
+        #[cfg(target_os = "linux")]
+        Some(rf_win::hotkey::HotkeyError::Unsupported) if s.quick_search => {
+            t!("Only KDE lets a program have such a shortcut. On another desktop, add one in its keyboard settings that runs this program with --quick-search")
+        }
         _ => t!("Click and press the new keys to change it"),
     };
     let warn = s.quick_search && crate::quick_search::problem().is_some();
@@ -1503,7 +1515,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             p,
             L::CalendarClock,
             t!("Date format"),
-            Some(t!("Application: recent times as \"5 min ago\", older ones in Windows' format; System: always Windows' date and time format; Universal: 2026-11-05 13:45")),
+            Some(if cfg!(windows) { t!("Application: recent times as \"5 min ago\", older ones in Windows' format; System: always Windows' date and time format; Universal: 2026-11-05 13:45") } else { t!("Application: recent times as \"5 min ago\", older ones in the system's format; System: always the system's date and time format; Universal: 2026-11-05 13:45") }),
             dropdown(
                 "datefmt",
                 p,
@@ -1572,6 +1584,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         cx,
     ));
     // the suggestions (suggest.rs): Quick setup on Home, the tips' strip
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Wand,
@@ -1579,6 +1592,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("At the top of Home, what we suggest to get the most out of rustyfiles")),
         button("quick-setup", p, t!("Show on Home"), |_, cx| settings::update(cx, |s| s.quick_setup_closed = false)),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Sparkles,
@@ -1826,6 +1840,8 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Middle-click a file, or pause for a moment while dragging files over the folder they came from, and their formats open around the pointer. Stay on a format to open its conversion settings.")),
         sw("convert-ring", p, s.menu.convert_ring, |s, v| s.menu.convert_ring = v),
     ));
+    // (what follows is about the commands and pictures of Windows' own menus: a menu on Linux has only ours)
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Ellipsis,
@@ -1834,6 +1850,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("shell-sub", p, s.menu.shell_submenu, |s, v| s.menu.shell_submenu = v),
     ));
     // Windows' pictures in the menus without the rest of the Explorer look (issue 407); in that look they are there already
+    #[cfg(windows)]
     if !s.windows_file_explorer_theme {
         v.push(card(
             p,
@@ -1843,6 +1860,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             sw("menu-win-icons", p, s.menu_windows_icons, |s, v| s.menu_windows_icons = v),
         ));
     }
+    #[cfg(windows)]
     v.push(card(
         p,
         L::ListFilter,
@@ -1850,6 +1868,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Some programs (NanaZip, for one) add their commands to Windows 11's new menu and to the classic one; the menu lists only one of them. Off keeps the new menu's, on keeps the classic one.")),
         sw("classic-cmds", p, s.menu.prefer_classic_commands, |s, v| s.menu.prefer_classic_commands = v),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Layers,
@@ -1867,7 +1886,9 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             |s, v| s.menu.program_commands = v,
         ),
     ));
+    #[cfg(windows)]
     v.push(hidden_commands_card(p, s));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Menu,
@@ -1876,6 +1897,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("always-classic", p, s.menu.always_classic, |s, v| s.menu.always_classic = v),
     ));
     // (Shift+right-click opened the classic menu until issue 833; kept as a choice, off)
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Menu,
@@ -1883,6 +1905,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Off, Shift+right-click opens rustyfiles' menu with every command.")),
         sw("shift-classic", p, s.menu.shift_classic, |s, v| s.menu.shift_classic = v),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Clock,
@@ -1890,6 +1913,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("A right click on Home's recent items opens rustyfiles' menu instead of Windows' own")),
         sw("home-recent-menu", p, s.menu.home_recent_own_menu, |s, v| s.menu.home_recent_own_menu = v),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Zap,
@@ -1897,6 +1921,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("When the pointer rests on an item, its menu is built in the background, so that a right click opens it at once. Windows' shell extensions then run for items never right-clicked too.")),
         sw("prepare-menu", p, s.menu.prepare_on_hover, |s, v| s.menu.prepare_on_hover = v),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Gauge,
@@ -1909,6 +1934,7 @@ fn general(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push(section(p, t!("Scrolling")));
     v.push(card(p, L::ChevronsUpDown, t!("Smooth scrolling"), None, sw("smooth", p, s.smooth_scroll, |s, v| s.smooth_scroll = v)));
     part_at(v.len(), Sub::Shortcuts);
+    #[cfg(windows)]
     v.extend(crate::snip::settings_cards(p, s));
     v
 }
@@ -2044,6 +2070,7 @@ fn more_hidden_row(p: &Palette, bar_hidden: &[String]) -> AnyElement {
     sub(p, t!("Hidden from the More menu"), Some(t!("Click a command to leave it out of the More menu; click it again to bring it back. Commands taken off the bar go into More.")), row.into_any_element())
 }
 
+#[cfg(windows)]
 fn hidden_commands_card(p: &Palette, s: &Settings) -> AnyElement {
     use crate::ctx_menu::CommandOrigin;
     let mut all: Vec<(String, String, Option<CommandOrigin>)> = crate::ctx_menu::seen_commands().into_iter().map(|(k, shown, o)| (k, shown, Some(o))).collect();
@@ -2168,7 +2195,7 @@ fn accent_card(p: &Palette, s: &Settings) -> AnyElement {
             .hover(|d| d.bg(p.pressed))
             .child(label)
     };
-    let mut row = h_flex().flex_wrap().gap_2().items_center().justify_end().child(chip("accent-windows", t!("Windows' color"), current.is_none(), p).on_click(|_, _, cx| settings::update(cx, |s| s.accent_color.clear())));
+    let mut row = h_flex().flex_wrap().gap_2().items_center().justify_end().child(chip("accent-windows", if cfg!(windows) { t!("Windows' color") } else { t!("The desktop's color") }, current.is_none(), p).on_click(|_, _, cx| settings::update(cx, |s| s.accent_color.clear())));
     // the swatches as one block: on a narrow window they go down a line together, not one by one (Discord, 2026-12-01: "the accent
     // colour row wraps too much")
     let mut swatches = h_flex().flex_shrink_0().gap_2().items_center();
@@ -2210,7 +2237,7 @@ fn accent_card(p: &Palette, s: &Settings) -> AnyElement {
         p,
         L::Palette,
         t!("Accent color"),
-        Some(t!("The color of buttons, the selection and highlights: Windows' own, one of these, or a color you write yourself.")),
+        Some(if cfg!(windows) { t!("The color of buttons, the selection and highlights: Windows' own, one of these, or a color you write yourself.") } else { t!("The color of buttons, the selection and highlights: the desktop's own, one of these, or a color you write yourself.") }),
         row.into_any_element(),
     )
 }
@@ -2227,6 +2254,8 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
             // a product name: only the "(experimental)" is translated
             (BackdropPref::Glass, "HyperGlass".into()),
         ]
+    } else if !cfg!(windows) {
+        vec![(BackdropPref::Solid, t!("Solid").into())]
     } else {
         // Windows 10: Acrylic and HyperGlass for the main window only (issue 78); Mica left the window see-through there
         vec![
@@ -2263,7 +2292,7 @@ fn backdrop_card(p: &Palette, s: &Settings) -> AnyElement {
         ))
         .children(notes.into_iter().map(|n| div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_secondary).child(n)))
         // with Solid: ClearType text (opaque windows; Mica under it otherwise, so that a switch back is instant)
-        .when(s.backdrop_in_use() == BackdropPref::Solid, |d| {
+        .when(cfg!(windows) && s.backdrop_in_use() == BackdropPref::Solid, |d| {
             d.child(sub(
                 p,
                 t!("ClearType text"),
@@ -2749,7 +2778,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 p,
                 s.animations,
                 vec![
-                    (AnimPref::System, t!("Follow Windows").into()),
+                    (AnimPref::System, if cfg!(windows) { t!("Follow Windows") } else { t!("Follow the desktop") }.into()),
                     (AnimPref::On, t!("On").into()),
                     (AnimPref::Off, t!("Off").into()),
                 ],
@@ -2918,6 +2947,9 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("In the grid, the small icon of the app that opens the file, in the corner of its thumbnail")),
             sw("thumb-app-badge", p, s.thumb_app_badge, |s, v| s.thumb_app_badge = v),
         )),
+    ];
+    #[cfg(windows)]
+    v.push(
         (ag(AppearanceGroup::Window), card(
             p,
             L::Image,
@@ -2929,6 +2961,8 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 .when(s.app_icon.is_some(), |d| d.child(button("app-icon-default", p, t!("Default"), |_, cx| crate::app_icon::set(None, cx))))
                 .into_any_element(),
         )),
+    );
+    v.extend([
         (ag(AppearanceGroup::Window), card(
             p,
             L::PanelRight,
@@ -2936,14 +2970,14 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("On the right of the Details and Grid lists. Drag it, or click a spot to jump there.")),
             sw("scrollbar", p, s.show_scrollbar, |s, v| s.show_scrollbar = v),
         )),
-    ];
+    ]);
     if s.show_scrollbar {
         // (right under the scrollbar's own card)
         v.push((ag(AppearanceGroup::Window), card(
             p,
             L::PanelRight,
             t!("Always show the scrollbar"),
-            Some(t!("When off, it shows only while scrolling (or always, when Windows is set to always show scrollbars).")),
+            Some(if cfg!(windows) { t!("When off, it shows only while scrolling (or always, when Windows is set to always show scrollbars).") } else { t!("When off, it shows only while scrolling (or always, when the desktop is set to always show scrollbars).") }),
             sw("scrollbar-always", p, s.scrollbar_always, |s, v| s.scrollbar_always = v),
         )));
     }
@@ -3129,6 +3163,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Shows the type, size, dates and location under the preview")),
         sw("preview-details", p, s.preview_details, |s, v| s.preview_details = v),
     )));
+    #[cfg(windows)]
     v.push((ag(AppearanceGroup::Preview), card(
         p,
         L::File,
@@ -3144,6 +3179,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("preview-folder-size", p, s.preview_folder_size_on_request, |s, v| s.preview_folder_size_on_request = v),
     )));
     // the sidebar's rows with Windows' own pictures, as the Explorer look has them (issue 1211); that look has them anyway
+    #[cfg(windows)]
     if !s.windows_file_explorer_theme {
         v.push((ag(AppearanceGroup::Sidebar), card(
             p,
@@ -3232,6 +3268,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let bar_order = crate::toolbar_layout::order(&s.toolbar_order, explorer);
     let bar_looks = s.toolbar_look.clone();
     let icon_size = s.toolbar_icon_size;
+    #[cfg(windows)]
     let windows_icons = s.toolbar_windows_icons;
     // the switch and the buttons it shows stand together (issue 111)
     v.push((ag(AppearanceGroup::Toolbar), card(p, L::PanelTop, t!("Show toolbar"), Some("Ctrl+Shift+B"), sw("toolbar", p, s.show_toolbar, |s, v| s.show_toolbar = v))));
@@ -3347,6 +3384,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 ),
             ));
             // Windows' own pictures, as in the Explorer look (issue 382)
+            #[cfg(windows)]
             if !explorer {
                 rows.push(sub(
                     &pp,
@@ -3360,7 +3398,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             rows.push(sub(
                 &pp,
                 t!("Icons in the accent colour"),
-                Some(t!("The toolbar's icons in Windows' accent colour, as in Files")),
+                Some(if cfg!(windows) { t!("The toolbar's icons in Windows' accent colour, as in Files") } else { t!("The toolbar's icons in the accent color") }),
                 switch("tb-accent-icons", &pp, accent_icons, move |_, cx| settings::update(cx, |s| s.toolbar_accent_icons = !accent_icons)),
             ));
             // the left group in its order, lines included
@@ -3790,6 +3828,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     if s.show_thumbnails {
         v.push(card(p, L::List, t!("Show thumbnails in the List layout too"), None, sw("thumbs-list", p, s.list_thumbnails, |s, v| s.list_thumbnails = v)));
     }
+    #[cfg(windows)]
     let placeholder_choices = || {
         vec![
             (PlaceholderIconsPref::Off, t!("Off").into()),
@@ -3798,7 +3837,9 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             (PlaceholderIconsPref::All, t!("Files and folders").into()),
         ]
     };
+    #[cfg(windows)]
     let preview_placeholder = s.windows_preview_icons;
+    #[cfg(windows)]
     v.push(expander(
         "win-icons",
         p,
@@ -3828,6 +3869,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         },
         cx,
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::BadgeCheck,
@@ -3955,6 +3997,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Text typed into the address bar that is not an existing place is looked up as a program (cmd, powershell, wt…) and started in the open folder; confirmed with Enter")),
         sw("addr-cmd", p, s.address_commands, |s, v| s.address_commands = v),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::FolderTree,
@@ -4009,7 +4052,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 p,
                 s.plain_drag,
                 vec![
-                    (D::Auto, t!("As Windows does: move on the same drive, copy to another").to_string()),
+                    (D::Auto, if cfg!(windows) { t!("As Windows does: move on the same drive, copy to another") } else { t!("Move on the same drive, copy to another") }.to_string()),
                     (D::Move, t!("Always move").to_string()),
                     (D::Copy, t!("Always copy").to_string()),
                 ],
@@ -4047,6 +4090,7 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("open-extracted", p, s.open_after_extract, |s, v| s.open_after_extract = v),
     ));
     part_at(v.len(), Sub::FileSearch);
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Search,
@@ -4069,7 +4113,10 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Spinning hard drives (HDD) are left out by default: reading one takes minutes and can be heard. When on, the drive is read while the PC is idle.")),
             sw("index-hard-drives", p, s.index_hard_drives, |s, v| s.index_hard_drives = v),
         ));
-        v.push(index_drives_card(p, s, cx));
+        // (this card and the two others of drives go by letter, which a drive of Linux has not)
+        if cfg!(windows) {
+            v.push(index_drives_card(p, s, cx));
+        }
         v.push(index_exclusions(p, s));
     }
     part_at(v.len(), Sub::GeneralLanguage);
@@ -4161,7 +4208,9 @@ fn files(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // Files' folder aliases: "@name" in the address box
     part_at(v.len(), Sub::AppearanceSidebar);
     v.push(section(p, t!("Drives")));
-    v.push(hidden_drives_card(p, s));
+    if cfg!(windows) {
+        v.push(hidden_drives_card(p, s));
+    }
     if !s.hidden_places.is_empty() {
         v.push(hidden_places_card(p, s));
     }
@@ -4590,8 +4639,33 @@ fn text_editor_card(p: &Palette, s: &Settings, code_editors: &[rf_win::editors::
     )
 }
 
+/// "Open in Terminal" starts this program: the terminals installed here as buttons, any other one through "Browse".
+#[cfg(target_os = "linux")]
+fn terminal_card(p: &Palette, s: &Settings, _cx: &mut App) -> AnyElement {
+    static INSTALLED: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(rf_win::shell::terminals);
+    let label = if s.terminal_path.is_empty() { t!("Automatic").to_string() } else { s.terminal_path.clone() };
+    let choices = INSTALLED.iter().enumerate().map(|(i, name)| {
+        button(("terminal-pick", i), p, *name, move |_, cx| settings::update(cx, move |s| s.terminal_path = name.to_string()))
+    });
+    card(
+        p,
+        L::SquareTerminal,
+        t!("Terminal"),
+        Some(&label),
+        h_flex()
+            .gap_2()
+            .flex_wrap()
+            .justify_end()
+            .children(choices)
+            .child(button("terminal-browse", p, t!("Browse"), |window, cx| pick_into(window, cx, t!("Choose terminal"), PickTarget::Terminal)))
+            .child(button("terminal-reset", p, t!("Automatic"), |_, cx| settings::update(cx, |s| s.terminal_path.clear())))
+            .into_any_element(),
+    )
+}
+
 /// "Open in Terminal" starts this program (issue 224): the usual ones as buttons, any other one through "Browse". Windows Terminal's
 /// button opens a menu of its profiles, each with its own picture as Windows Terminal's new-tab menu shows it, and "Default profile".
+#[cfg(windows)]
 fn terminal_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
     const KNOWN: &[(&str, &str)] = &[("pwsh.exe", "PowerShell 7"), ("powershell.exe", "Windows PowerShell"), ("cmd.exe", "cmd")];
     let wt = rf_win::shell::is_windows_terminal(&s.terminal_path);
@@ -4644,17 +4718,21 @@ fn terminal_card(p: &Palette, s: &Settings, cx: &mut App) -> AnyElement {
 
 /// Windows Terminal's profiles as last read ([`rf_win::wt_profiles`]), and when. They are read on another thread when the page is
 /// drawn, and again when it is drawn a minute later (a profile added in Windows Terminal meanwhile).
+#[cfg(windows)]
 #[derive(Default)]
 struct WtProfiles {
     list: std::rc::Rc<Vec<rf_win::wt_profiles::Profile>>,
     read: Option<std::time::Instant>,
     reading: bool,
 }
+#[cfg(windows)]
 impl Global for WtProfiles {}
 
 /// The side of a profile's picture: the menu draws it at 16 px, so 32 is sharp up to 200 % scaling.
+#[cfg(windows)]
 const WT_ICON_PX: u32 = 32;
 
+#[cfg(windows)]
 fn wt_profiles(cx: &mut App) -> std::rc::Rc<Vec<rf_win::wt_profiles::Profile>> {
     let state = cx.default_global::<WtProfiles>();
     let stale = state.read.is_none_or(|t| t.elapsed() > std::time::Duration::from_secs(60));
@@ -4679,6 +4757,7 @@ fn wt_profiles(cx: &mut App) -> std::rc::Rc<Vec<rf_win::wt_profiles::Profile>> {
 /// The menu of Windows Terminal's button: its default profile, then every profile with its picture. `chosen`: the profile chosen
 /// now (`Some("")` for the default one), when Windows Terminal is the terminal; it is checked as menus check their chosen row (the
 /// tick in the picture's place, or before it in the liquid look).
+#[cfg(windows)]
 fn wt_profile_menu(chosen: Option<&str>, cx: &mut App) -> Vec<Item> {
     let pick = |id: String| {
         move |_: &mut Window, cx: &mut App| {
@@ -4768,7 +4847,9 @@ fn ldropdown<T: Copy + PartialEq + 'static>(id: &'static str, p: &Palette, curre
 
 /// The settings of DirectLook (Quick Look, a separate program).
 fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
-    use crate::settings::{LookBackdrop, LookImageTheme};
+    #[cfg(windows)]
+    use crate::settings::LookBackdrop;
+    use crate::settings::LookImageTheme;
     // DirectLook may write it too: the page reads the file each time it opens
     let l = LookSettings::load();
     let enabled = s.directlook_enabled;
@@ -4787,7 +4868,10 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         }),
     )];
     // QuickLook instead (asked on Discord): shown with DirectLook off too, as that is how it is meant to be used
+    // (a Windows program, and the other rows with `cfg(windows)` below do nothing on Linux: they are left out there)
+    #[cfg(windows)]
     let ql = s.space_quicklook;
+    #[cfg(windows)]
     v.push(card(
         p,
         L::ScanEye,
@@ -4814,6 +4898,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         switch("dl-pictures-open", p, po, move |_, cx| settings::update(cx, |s| s.look_pictures_open = !po)),
     ));
+    #[cfg(windows)]
     v.push(card(
         p,
         L::Monitor,
@@ -4832,6 +4917,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             }
         }),
     ));
+    #[cfg(windows)]
     if l.look_system_wide && !l.look_ignore_quicklook && crate::look::system::quicklook_running() {
         v.push(card(
             p,
@@ -4847,6 +4933,7 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let _ = cx;
     v.extend([
         section(p, t!("Window")),
+        #[cfg(windows)]
         card(
             p,
             L::Layers,
@@ -4865,8 +4952,11 @@ fn look(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 |s, v| s.look_backdrop = v,
             ),
         ),
+        #[cfg(windows)]
         card(p, L::PictureInPicture, t!("Always on top"), None, lsw("look-top", p, l.look_topmost, |s, v| s.look_topmost = v)),
+        #[cfg(windows)]
         card(p, L::PanelBottom, t!("Show in the taskbar"), None, lsw("look-taskbar", p, l.look_show_in_taskbar, |s, v| s.look_show_in_taskbar = v)),
+        #[cfg(windows)]
         card(
             p,
             L::AppWindow,
@@ -5020,8 +5110,11 @@ mod ext_tests {
 
 fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     let start_on = rf_win::dialogs::starts_with_windows();
+    #[cfg(windows)]
     let load = hybrid::load_snapshot();
+    #[cfg(windows)]
     let pct = |v: Option<f32>| v.map(crate::i18n::pct).unwrap_or_else(|| "—".into());
+    #[cfg(windows)]
     let live = format!(
         "{} {} · {} {} · {} {} · {} {:.1} ms · {} {}",
         t!("Now:"),
@@ -5035,13 +5128,18 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         hybrid::switch_count(),
         t!("switches")
     );
+    // (what these say is registered with Windows: their rows are left out on Linux)
+    #[cfg(windows)]
     let dfm_on = crate::DEFAULT_FM.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(windows)]
     let dialogs_on = crate::FILE_DIALOGS.load(std::sync::atomic::Ordering::Relaxed);
     // (only looks: the copy is made when the switch is turned on)
+    #[cfg(windows)]
     let has_dll = std::env::current_exe().is_ok_and(|e| e.with_file_name(rf_win::dialog_reg::DLL_NAME).exists());
     // while rustyfiles is the default file manager: archives can be given to it too (only the
     // user can pick the default app, in Windows' own page)
     note_as(Sub::FilesArchives);
+    #[cfg(windows)]
     let archives = dfm_on.then(|| {
         card(
             p,
@@ -5073,7 +5171,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         card(
             p,
             L::Power,
-            t!("Open rustyfiles when Windows starts"),
+            // (what starts it on Linux is the user's sign-in to the desktop)
+            if cfg!(windows) { t!("Open rustyfiles when Windows starts") } else { t!("Open rustyfiles when you sign in") },
             None,
             switch("start-win", p, start_on, move |window, _| {
                 if let Ok(exe) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) {
@@ -5084,28 +5183,33 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
                 window.refresh();
             }),
         ),
-        card(
+    ]);
+    // (both need the notification area's icon, which Linux does not have yet: rf-linux's `tray`)
+    if cfg!(windows) {
+        out.push(card(
             p,
             L::PanelBottom,
             t!("Keep running in the background when the window is closed"),
             Some(t!("An icon stays in the notification area; new windows open instantly")),
             sw("background", p, s.run_in_background, |s, v| s.run_in_background = v),
-        ),
-    ]);
+        ));
+    }
     part_at(out.len(), Sub::GeneralOps);
-    out.extend(vec![
-        card(
+    if cfg!(windows) {
+        out.push(card(
             p,
             L::Bell,
             t!("Notify when long operations finish"),
             Some(t!("When copying, moving or compressing took over 10 seconds and rustyfiles isn't in front")),
             sw("notify-ops", p, s.notify_long_ops, |s, v| s.notify_long_ops = v),
-        ),
+        ));
+    }
+    out.extend(vec![
         card(
             p,
             L::Volume2,
             t!("Play a sound when long operations finish"),
-            Some(t!("When a copy, move or compression that took longer than 10 seconds finishes, Windows' sound plays; the error sound if it failed")),
+            Some(if cfg!(windows) { t!("When a copy, move or compression that took longer than 10 seconds finishes, Windows' sound plays; the error sound if it failed") } else { t!("When a copy, move or compression that took longer than 10 seconds finishes, the desktop's notification sound plays; the error sound if it failed") }),
             sw("sound-ops", p, s.sound_long_ops, |s, v| s.sound_long_ops = v),
         ),
         card(
@@ -5141,6 +5245,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         ),
     ]);
     part_at(out.len(), Sub::FilesCopy);
+    #[cfg(windows)]
     out.extend(vec![
         card(
             p,
@@ -5149,9 +5254,12 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Copying, moving to another drive and permanent deletion use our own parallel engine. When off, Windows' engine does everything.")),
             sw("fast-ops", p, s.fast_file_ops, |s, v| s.fast_file_ops = v),
         ),
-        disk_kinds(p, s, cx),
     ]);
+    if cfg!(windows) {
+        out.push(disk_kinds(p, s, cx));
+    }
     part_at(out.len(), Sub::FilesDelete);
+    #[cfg(windows)]
     out.extend(vec![
         card(
             p,
@@ -5162,6 +5270,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         ),
     ]);
     part_at(out.len(), Sub::FilesCopy);
+    #[cfg(windows)]
     out.extend(vec![
         card(
             p,
@@ -5170,6 +5279,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("In WSL, Windows writes a separate \"Zone.Identifier\" file beside a file downloaded from the internet. When on, copying deletes it.")),
             sw("wsl-zone", p, s.wsl_drop_zone, |s, v| s.wsl_drop_zone = v),
         ),
+    ]);
+    out.extend(vec![
         card(
             p,
             L::ShieldCheck,
@@ -5210,6 +5321,10 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Folder listing time and renderer (GPU / CPU)")),
             sw("perf-info", p, s.show_perf_info, |s, v| s.show_perf_info = v),
         ),
+    ]);
+    // (Linux has one renderer, which is not switched: no row)
+    #[cfg(windows)]
+    out.push(
         shell(p)
             .child(card_body(
                 p,
@@ -5226,8 +5341,9 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             ))
             .child(div().pl(px(56.)).pr_4().pb_3().text_xs().text_color(p.text_tertiary).child(live))
             .into_any_element(),
-    ]);
+    );
     part_at(out.len(), Sub::Integration);
+    #[cfg(windows)]
     out.extend(vec![
         card(
             p,
@@ -5259,7 +5375,8 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // turned on, and again when it is turned off (the helper and its task are removed then). Shown once a feature uses it
     // (`admin_helper::OFFERED`), or in a debug build, or when it is on already.
     part_at(out.len(), Sub::Admin);
-    if crate::admin_helper::OFFERED || cfg!(debug_assertions) || crate::admin_helper::ON.load(std::sync::atomic::Ordering::Relaxed) {
+    // (none on Linux, debug build or not: there is no helper there)
+    if cfg!(windows) && (crate::admin_helper::OFFERED || cfg!(debug_assertions) || crate::admin_helper::ON.load(std::sync::atomic::Ordering::Relaxed)) {
         let on = crate::admin_helper::ON.load(std::sync::atomic::Ordering::Relaxed);
         let busy = crate::admin_helper::busy();
         let mut row = div().child(card(
@@ -5289,6 +5406,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     part_at(out.len(), Sub::Integration);
     // (not in the Store edition: Winlogon would have to start the guard from the package's folder, which changes with every Store
     // update, and a sign-in whose shell is gone falls back to Explorer only through that same guard)
+    #[cfg(windows)]
     if let Some(guard) = std::env::current_exe().ok().and_then(|e| rf_win::shell_switch::guard_next_to(&e)).filter(|_| !rf_win::package::is_packaged()) {
         let on = rf_win::shell_switch::is_on(&guard);
         out.push(card(
@@ -5332,6 +5450,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     }
     // another program is the folder handler for this user (Discord, 2026-11-29: File Pilot's leftover entry, its program gone, made
     // every folder answer "Application not found", and it also wins over the switch above): said, with a way to take its place
+    #[cfg(windows)]
     if let Some(other) = rf_win::default_fm::other_folder_handler(rf_win::default_fm::CLASSES) {
         let who = other.program.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| other.command.clone());
         let mut text = t!("{program} is registered as the program that opens folders: Windows opens them with it, and rustyfiles' default file manager setting has no effect.").replace("{program}", &who);
@@ -5355,9 +5474,11 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         out.push(card(p, L::TriangleAlert, t!("Another program opens folders"), Some(&text), take));
     }
     part_at(out.len(), Sub::FilesArchives);
+    #[cfg(windows)]
     out.extend(archives);
     part_at(out.len(), Sub::Integration);
     // other apps' Open / Save / folder dialogs show rustyfiles (needs rusty_explorer_dialog.dll)
+    #[cfg(windows)]
     out.push(card(
         p,
         L::FolderOpen,
@@ -5382,6 +5503,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             window.refresh();
         }),
     ));
+    #[cfg(windows)]
     out.push(card(
         p,
         L::Sparkles,
@@ -5390,6 +5512,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         sw("picker-glass", p, s.picker_see_through, |s, v| s.picker_see_through = v),
     ));
     // (issue 473: a dialog kept its sidebar open only after its edge had been dragged wide, which nobody would guess)
+    #[cfg(windows)]
     out.push(card(
         p,
         L::PanelLeft,
@@ -5416,6 +5539,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     // the apps whose Open / Save windows stay Windows' own (added with the dialog's own button, issue 371), in a card of their own
     // that opens: one card per program made the page long (the reporter: "a sub-section ... to keep the menu clean"). A program can
     // be added here too: one whose dialog fails to come up can't be added from the dialog (issue 371: FreeCAD).
+    #[cfg(windows)]
     {
         let apps = s.dialog_windows_apps.clone();
         let pp = *p;
@@ -5480,6 +5604,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         // issue 690: for the user's own scripts and launchers, read-only, off by default
     ]);
     part_at(out.len(), Sub::Developer);
+    #[cfg(windows)]
     out.extend([
         card(
             p,
@@ -5644,8 +5769,8 @@ fn glow(c: Hsla, alpha: f32) -> Div {
 pub(crate) const STORE_PAGE: &str = "ms-windows-store://pdp/?ProductId=9N240DPGLG00";
 
 pub(crate) fn check_updates_now(cx: &mut App) {
-    // (the beta switch as it is now: the check itself runs off this thread)
-    crate::installer::set_beta_updates(cx.global::<Settings>().beta_updates);
+    // (the channel as it is now: the check itself runs off this thread)
+    crate::installer::set_beta_updates(cx.global::<Settings>().takes_betas());
     let download = cx.global::<Settings>().auto_update;
     cx.spawn(async move |cx| {
         let run = cx.background_executor().spawn(async move { crate::installer::check(download) });
@@ -5715,17 +5840,7 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
             Some(t!("Checked and downloaded in the background; applied at the next start.")),
             sw("auto-upd", p, s.auto_update, |s, v| s.auto_update = v),
         ),
-        card(
-            p,
-            L::Sparkles,
-            t!("Take beta versions too"),
-            Some(if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) && !s.beta_updates {
-                t!("This copy is a beta version: it takes the next betas with the switch off too, and moves to the release when it is out.")
-            } else {
-                t!("Versions that are tried before a release: new things arrive early, and so may bugs. With this off, only releases are downloaded.")
-            }),
-            sw("beta-upd", p, s.beta_updates, |s, v| s.beta_updates = v),
-        ),
+        channel_card(p, &s),
         ]
     };
     let mut v = vec![
@@ -5818,8 +5933,24 @@ fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                 sw("release-at-start", p, s.release_check_at_start, |s, v| s.release_check_at_start = v),
             ),
         );
+        v.insert(3, channel_card(p, &s));
     }
     v
+}
+
+/// The About page's choice between releases and betas. It shows what this copy does now, also before the user chose.
+fn channel_card(p: &Palette, s: &Settings) -> AnyElement {
+    let betas = s.takes_betas();
+    let text = if betas {
+        t!("Beta versions are offered too, before the release: new things arrive early, and so may bugs.")
+    } else if crate::installer::is_beta(env!("CARGO_PKG_VERSION")) {
+        t!("This copy is a beta version: it stays as it is until a newer release is out. An older release can be installed by hand.")
+    } else {
+        t!("Only releases are offered, no beta versions.")
+    };
+    let options = vec![(UpdateChannel::Release, t!("Release").to_string()), (UpdateChannel::Beta, t!("Beta").to_string())];
+    let now = if betas { UpdateChannel::Beta } else { UpdateChannel::Release };
+    card(p, L::Sparkles, t!("Update channel"), Some(text), dropdown("update-channel", p, now, options, |s, v| s.set_update_channel(v)))
 }
 
 /// The About page's update card in the builds without Velopack's updater: what the last look at the releases found, the installer of
@@ -5831,7 +5962,7 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Idle => t!("New versions are looked for in this repository's GitHub releases.").to_string(),
         State::Checking => t!("Checking…").to_string(),
         State::UpToDate => t!("rustyfiles is up to date.").to_string(),
-        State::Available(r) if r.verifiable() => format!("{} {}", t!("New version available:"), r.version),
+        State::Available(r) if r.verifiable() || !crate::release_check::installs() => format!("{} {}", t!("New version available:"), r.version),
         // (nothing to check it against: not downloaded, the page is offered)
         State::Available(r) => format!("{} {}. {}", t!("New version available:"), r.version, t!("This release publishes no signed SHA-256; the installer is not downloaded.")),
         State::Failed(e) => format!("{} {e}", t!("Could not check:")),
@@ -5876,7 +6007,7 @@ fn release_card(p: &Palette) -> AnyElement {
         State::Verified { .. } => h_flex()
             .gap_2()
             .child(button("rel-show", p, t!("Show in folder"), |_, cx| crate::release_check::show_setup(cx)))
-            .child(button("rel-run", p, t!("Run the installer"), |_, cx| crate::release_check::run_setup(cx)))
+            .child(button("rel-run", p, if cfg!(windows) { t!("Run the installer") } else { t!("Restart with the new version") }, |_, cx| crate::release_check::run_setup(cx)))
             .into_any_element(),
         State::UpToDate | State::Failed(_) | State::DownloadFailed(_) => check(t!("Check again")),
         State::Idle => check(t!("Check for updates")),
@@ -5968,7 +6099,10 @@ fn pick_into(_window: &mut Window, cx: &mut App, title: &str, target: PickTarget
             2 => {
                 let s = cx.global::<Settings>().clone();
                 // (the Open / Save dialog choice is in the registry, and profile paths name this PC's folders: issue 432)
-                let dialogs = rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES);
+                #[cfg(windows)]
+                let dialogs = Some(rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES));
+                #[cfg(not(windows))]
+                let dialogs = None;
                 std::thread::spawn(move || {
                     let table = toml::Table::try_from(&s).unwrap_or_default();
                     if let Ok(text) = crate::settings_transfer::export_text(&table, dialogs, &crate::settings_transfer::profile()) {
@@ -5983,11 +6117,13 @@ fn pick_into(_window: &mut Window, cx: &mut App, title: &str, target: PickTarget
                 if let Some((text, dialogs)) = read {
                     // Programs the file would have rustyfiles start, and the Open / Save dialog registration, are asked about first:
                     // a settings file may come from someone else (a private security report).
-                    let classes = rf_win::dialog_reg::CLASSES;
                     let current = toml::Table::try_from(cx.global::<Settings>()).unwrap_or_default();
                     let imported: toml::Table = toml::from_str(&text).unwrap_or_default();
                     let programs = crate::settings_transfer::changed_programs(&imported, &current);
-                    let dialogs_on = dialogs == Some(true) && !rf_win::dialog_reg::is_enabled(classes);
+                    #[cfg(windows)]
+                    let dialogs_on = dialogs == Some(true) && !rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES);
+                    #[cfg(not(windows))]
+                    let dialogs_on = false;
                     if programs.is_empty() && !dialogs_on {
                         crate::settings_transfer::apply_import(text, dialogs, true, cx);
                         return;
@@ -6229,7 +6365,7 @@ fn index_exclusions(p: &Palette, s: &Settings) -> AnyElement {
                 ),
         );
     }
-    let defaults = rf_win::nameindex::default_excluded_names().join(", ");
+    let defaults = rf_win::nameindex::default_excluded_names().join(", ") + if cfg!(windows) { ", Windows" } else { "" };
     shell(p)
         .child(
             h_flex()
@@ -6245,7 +6381,7 @@ fn index_exclusions(p: &Palette, s: &Settings) -> AnyElement {
                         .min_w_0()
                         .child(div().text_sm().child(t!("Folders left out of the index")))
                         .child(div().text_xs().text_color(p.text_secondary).child(format!(
-                            "{} {defaults}, Windows. {}",
+                            "{} {defaults}. {}",
                             t!("Always:"),
                             t!("Searching inside these folders walks the disk. You can also right-click a folder and choose \"Leave out of the search index\".")
                         ))),
@@ -6339,6 +6475,8 @@ mod search_tests {
         crate::i18n::set(crate::i18n::Lang::Tr);
     }
 
+    // (the Dock and its page are Windows' own)
+    #[cfg(windows)]
     /// Builds the Dock page the way the search does (the builders note their texts) and returns what was noted.
     fn noted_on_the_dock_page(s: &Settings, p: &Palette) -> Vec<Found> {
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
@@ -6347,6 +6485,7 @@ mod search_tests {
         COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_weather_from_position_card_stands_directly_after_the_weather_city_row() {
         crate::dock_page::while_turkish(|| {
@@ -6361,6 +6500,7 @@ mod search_tests {
         });
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_dock_page_follows_the_look_page_and_the_search_finds_every_dock_setting_on_it() {
         crate::dock_page::while_turkish(|| {
@@ -6401,6 +6541,8 @@ mod desktop_page_tests {
     use crate::settings::Settings;
     use crate::theme::Palette;
 
+    // (the desktop and its page are Windows' own)
+    #[cfg(windows)]
     fn noted_on_the_desktop_page(s: &Settings, p: &Palette) -> Vec<Found> {
         COLLECT.with(|c| *c.borrow_mut() = Some(Vec::new()));
         COLLECT_AT.with(|a| a.set((Sub::Desktop, None)));
@@ -6408,6 +6550,7 @@ mod desktop_page_tests {
         COLLECT.with(|c| c.borrow_mut().take()).unwrap_or_default()
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_desktop_page_follows_the_dock_page_and_the_search_finds_every_desktop_setting_on_it() {
         crate::dock_page::while_turkish(|| {
@@ -6429,7 +6572,7 @@ mod desktop_page_tests {
 
     #[test]
     fn the_experimental_pages_are_marked_and_the_mark_is_not_part_of_their_names() {
-        crate::dock_page::while_turkish(|| {
+        crate::i18n::while_turkish(|| {
             let exp: Vec<Page> = PAGES.iter().map(|x| x.0).filter(|p| experimental(*p)).collect();
             assert_eq!(exp, [Page::Ferry], "exactly these (the Dock and the desktop are no longer experimental)");
             for (page, _, name) in PAGES {
@@ -6793,6 +6936,7 @@ mod placement_tests {
                 assert!(fed.contains(&sub), "fn {func} marks rows for {sub}, which {page:?} does not give rows to: they would never show");
             }
         }
+        #[cfg(windows)]
         for sec in crate::dock_page::Section::ALL {
             assert!(sources_of(Page::Dock).contains(&sec.sub()), "{sec:?}");
         }

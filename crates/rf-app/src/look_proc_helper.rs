@@ -200,6 +200,12 @@ fn test_failure() {
 
 /// This process's CPU priority below normal: the helper's work gives way to the file manager's window and to other programs, as the
 /// video thumbnail helper's does (`video_thumb_helper`). Nothing happens when Windows refuses.
+#[cfg(not(windows))]
+fn lower_priority() {
+    rf_win::os_ext::lower_priority();
+}
+
+#[cfg(windows)]
 fn lower_priority() {
     use windows::Win32::System::Threading::{BELOW_NORMAL_PRIORITY_CLASS, GetCurrentProcess, SetPriorityClass};
     unsafe {
@@ -261,6 +267,8 @@ mod tests {
     }
 
     /// The viewer's ops: open, the pages' sizes, a page drawn; and what is asked out of range or before a document is open.
+    // (the helper runs Windows' engines)
+    #[cfg(windows)]
     #[test]
     fn a_pdf_is_opened_measured_and_drawn() {
         let dir = std::env::temp_dir().join(format!("rf-look-helper-pdf-{}", std::process::id()));
@@ -366,6 +374,8 @@ mod tests {
 
     /// A file read with WIC for viewing: its first frame at the size asked, with the file's own size; a file WIC cannot read, of any
     /// name, gives nothing.
+    // (the helper runs Windows' engines)
+    #[cfg(windows)]
     #[test]
     fn a_wic_frame_comes_with_the_pictures_own_size() {
         let dir = std::env::temp_dir().join(format!("rf-look-helper-wic-{}", std::process::id()));
@@ -396,6 +406,8 @@ mod tests {
 
     /// A font is loaded and drawn and answered with its hash (the viewer's check that it loads the same bytes); a file that is no
     /// font gives nothing; only the font viewer's kinds are taken.
+    // (the helper runs Windows' engines)
+    #[cfg(windows)]
     #[test]
     fn a_font_is_checked_and_answered_with_its_hash() {
         let dir = std::env::temp_dir().join(format!("rf-look-helper-font-{}", std::process::id()));

@@ -155,6 +155,7 @@ fn a_declined_offer_sends_nothing() {
     b.nearby.reject(offer.id);
     let Ev::Finished(_, r) = next(&a.events) else { panic!() };
     assert!(!r.ok && !r.cancelled, "{r:?}");
+    assert_eq!(r.error.as_deref(), Some("declined"), "A was not told");
     assert!(std::fs::read_dir(b.inbox.path()).unwrap().next().is_none());
 }
 
@@ -201,6 +202,7 @@ fn trusted_only_turns_strangers_away_and_a_refused_pairing_trusts_nobody() {
     a.nearby.send_to_address(addr(&b), vec![file.to_string_lossy().into()]).unwrap();
     let Ev::Finished(_, r) = next(&a.events) else { panic!() };
     assert!(!r.ok, "{r:?}");
+    assert_eq!(r.error.as_deref(), Some("the device only takes files from its trusted devices"), "A was not told why");
     assert!(b.events.recv_timeout(Duration::from_millis(500)).is_err(), "B was bothered");
 
     b.nearby.set_visibility(Visibility::Everyone);

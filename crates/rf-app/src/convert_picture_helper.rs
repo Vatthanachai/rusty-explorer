@@ -207,7 +207,10 @@ fn ask_with(
     cancel: &AtomicBool,
     progress: &dyn Fn(u32, u32, &str),
 ) -> anyhow::Result<Option<Reply>> {
+    #[cfg(windows)]
     use std::os::windows::process::CommandExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::CommandExt;
     use std::process::{Command, Stdio};
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let mut command = Command::new(exe);

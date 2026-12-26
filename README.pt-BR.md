@@ -34,7 +34,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Última versão" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="Downloads" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 e ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Cada versão é verificada no VirusTotal: os relatórios estão linkados no fim das notas dela" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="Licença MIT" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -350,7 +349,7 @@ O mesmo gerenciador de arquivos, desenhado nativamente com AppKit e Liquid Glass
 painel duplo, todas as visualizações, Quick Look com <kbd>Space</kbd>, arquivos compactados como pastas, renomeação em lote, uso do disco,
 a Shelf, marcadores de cor, status do Git, Conectar ao Servidor, Ferry e os mesmos 49 idiomas. O Dock, a
 área de trabalho, o HyperSearch e o DirectLook continuam no Windows por enquanto, e a versão do HyperDownload para Mac vem
-na sua própria versão. Apple silicon e Intel, com macOS 26 (Tahoe). Ele se atualiza sozinho como o app do Windows.
+na sua própria versão. Apple silicon e Intel, com macOS 26 (Tahoe). Ele não se atualiza sozinho; baixe a próxima versão da mesma forma.
 
 ## Instalação
 
@@ -358,21 +357,21 @@ na sua própria versão. Apple silicon e Intel, com macOS 26 (Tahoe). Ele se atu
 
 **Windows.** [Baixe rusty-explorer-win-Setup.exe](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (cerca de 50 MB) e abra-o. Se o Windows disser "O Windows protegeu o seu PC", clique em **Mais informações**, depois
-em **Executar assim mesmo**: o instalador ainda não tem assinatura de código, e cada versão é verificada no
-[VirusTotal](https://www.virustotal.com) (os relatórios estão linkados no fim das notas da versão).
-O Rusty Explorer abre sozinho e fica no seu menu Iniciar. Sem senha de administrador; as atualizações são instaladas
-silenciosamente em segundo plano.
+em **Executar assim mesmo**: o instalador ainda não tem assinatura de código.
+O Rusty Explorer abre sozinho e fica no seu menu Iniciar. Sem senha de administrador. As atualizações não se
+instalam sozinhas: Configurações › Sobre › **Verificar atualizações** baixa a nova versão.
 
-**macOS (beta).** [Baixe rusty-explorer-mac.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
-abra-o e arraste o Rusty Explorer para Aplicativos. Ele é assinado e notarizado pela Apple, então abre como qualquer outro
-app do Mac.
+**macOS (beta).** [Baixe rusty-explorer-vX.Y.Z-mac-universal.dmg](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
+abra-o e arraste o Rusty Explorer para Aplicativos. O app tem apenas assinatura ad hoc e não é notarizado pela
+Apple, então o macOS o recusa na primeira vez: clique nele com o botão direito e escolha **Abrir**, ou permita-o em Ajustes do
+Sistema › Privacidade e Segurança › **Abrir Mesmo Assim**.
 
 <details>
 <summary><b>Portátil, ARM64, gerenciador de arquivos padrão, desinstalação</b></summary>
 
 **Portátil ou ARM64:** um zip portátil e um instalador ARM64 (`rusty-explorer-win-arm64-Setup.exe`) estão na
 página de [Releases](https://github.com/Vatthanachai/rusty-explorer/releases). É necessário o Windows 11
-(o Windows 10 não foi testado). Linux está planejado.
+(o Windows 10 não foi testado). Linux está em andamento: [docs/linux-plan.th.md](docs/linux-plan.th.md) (em tailandês).
 
 **Pastas e <kbd>Win</kbd>+<kbd>E</kbd> no Rusty Explorer:** ligue em Configurações › Avançado › Definir como
 gerenciador de arquivos padrão. Você pode desligar a qualquer momento.
@@ -454,7 +453,7 @@ Todo atalho pode ser alterado em Configurações › Ações: clique em um coman
 
 A interface do Windows é construída com [GPUI](https://gpui.rs), o framework por trás do editor Zed. A sua
 camada do Windows é um fork que adiciona a troca GPU/CPU:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

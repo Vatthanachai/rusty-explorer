@@ -508,7 +508,10 @@ fn copy_picture(window: &Window, cx: &mut App) {
                 // also kept as a file next to the results, for attaching
                 let path = crate::bench::bench_dir().join("rusty-explorer-speed-test.png");
                 let _ = std::fs::write(&path, &pic.png);
+                #[cfg(windows)]
                 let ok = owner.is_some_and(|h| rf_win::clipboard::set_image(windows::Win32::Foundation::HWND(h as *mut _), pic.width, pic.height, &pic.rgba, &pic.png).is_ok());
+                #[cfg(not(windows))]
+                let ok = owner.is_some_and(|h| rf_win::clipboard::set_image(rf_win::sta::HWND(h), pic.width, pic.height, &pic.rgba, &pic.png).is_ok());
                 note(if ok { t!("Result card copied") } else { t!("Couldn't copy to the clipboard") }, cx);
             }
             Err(e) => {
@@ -977,6 +980,8 @@ fn share_card(p: &Palette, note_text: Option<String>) -> AnyElement {
 #[cfg(test)]
 mod tests {
     /// Draws the card from the last results on this machine (when there are any) to %TEMP%.
+    // (the speed test is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn card_renders() {
         for (name, r) in [("rf-bench-card.png", crate::bench::last_results().filter(|r| !r.open.is_empty())), ("rf-bench-card-sample.png", Some(sample()))] {

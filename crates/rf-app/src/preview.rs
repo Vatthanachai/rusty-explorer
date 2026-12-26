@@ -13,6 +13,10 @@ use rf_core::{Entry, format};
 use crate::icons::{self, Category};
 use crate::image_cache::ImageCache;
 use crate::theme::{self, Palette};
+#[cfg(not(windows))]
+use rf_win::preview_host::RECT;
+#[cfg(windows)]
+use windows::Win32::Foundation::RECT;
 
 // the same pane laid out for a wide and low box (setting preview_position = bottom)
 #[path = "preview_wide.rs"]
@@ -568,7 +572,7 @@ impl Preview {
             rf_win::preview_host::begin_show(owner);
             rf_win::sta::run_preview(move |_| rf_win::preview_host::media_play_from(owner, &media, None, from));
         } else if pl.started {
-            let rect = pl.rect.map(|r| windows::Win32::Foundation::RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] });
+            let rect = pl.rect.map(|r| RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] });
             rf_win::preview_host::begin_show(owner);
             rf_win::sta::run_preview(move |_| rf_win::preview_host::media_play(owner, &media, rect));
         } else {
@@ -623,7 +627,7 @@ impl Preview {
         let first = pl.rect.is_none();
         pl.rect = Some(r);
         let from = pl.resume_at.take().filter(|_| first);
-        let rect = windows::Win32::Foundation::RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] };
+        let rect = RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] };
         if first {
             rf_win::preview_host::begin_show(owner);
         }
@@ -821,7 +825,7 @@ impl Preview {
             }
         };
         let dark = Palette::for_window(window).dark;
-        let rect = windows::Win32::Foundation::RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] };
+        let rect = RECT { left: r[0], top: r[1], right: r[2], bottom: r[3] };
         if same_file {
             rf_win::sta::run_preview(move |_| rf_win::preview_host::reposition(rect));
         } else {
@@ -1249,7 +1253,9 @@ impl Render for Preview {
             // Settings › "Windows' icons while pictures load" › "Preview pane": what has no picture shows Windows' own big icon for its
             // type (a folder's, a program's own), as Explorer's preview pane does, instead of ours
             let preview_win_icons = cx.global::<crate::settings::Settings>().effective_windows_preview_icons().applies(e.is_dir());
-            let windows_icon = if thumb.is_none() && preview_win_icons {
+            // (Linux: there are no icons of types to choose, but a folder can have been given a picture)
+            let given = cfg!(not(windows)) && e.is_dir() && rf_win::thumbs::folder_has_own_icon(e.attrs);
+            let windows_icon = if thumb.is_none() && (preview_win_icons || given) {
                 self.images.update(cx, |c, cx| c.windows_icon(&dir, &e, 256, cx))
             } else {
                 None
@@ -1454,12 +1460,12 @@ fn tips_frame(window: &Window, cx: &mut App) {
 }
 
 /// `bounds` (window coordinates) in screen pixels, the way [`Preview::place_host`] places the host.
-fn screen_rect(bounds: Bounds<Pixels>, window: &Window) -> windows::Win32::Foundation::RECT {
+fn screen_rect(bounds: Bounds<Pixels>, window: &Window) -> RECT {
     let scale = window.scale_factor();
     let origin = window.bounds().origin;
     let x = |v: Pixels| ((f32::from(origin.x) + f32::from(v)) * scale).round() as i32;
     let y = |v: Pixels| ((f32::from(origin.y) + f32::from(v)) * scale).round() as i32;
-    windows::Win32::Foundation::RECT { left: x(bounds.origin.x), top: y(bounds.origin.y), right: x(bounds.right()), bottom: y(bounds.bottom()) }
+    RECT { left: x(bounds.origin.x), top: y(bounds.origin.y), right: x(bounds.right()), bottom: y(bounds.bottom()) }
 }
 
 /// Changes the tooltips with `f`; the preview thread gets the holes when they changed.
@@ -1481,15 +1487,15 @@ fn with_tips(f: impl FnOnce(&mut ClearTips)) {
 #[derive(Default)]
 struct ClearTips {
     /// (tooltip, window, the window's frame it was last drawn in, its box in screen pixels)
-    tips: Vec<(u64, u64, u64, windows::Win32::Foundation::RECT)>,
+    tips: Vec<(u64, u64, u64, RECT)>,
     /// The frame each window with a preview pane is drawing.
     frames: Vec<(u64, u64)>,
     /// The holes the preview thread was given last.
-    sent: Vec<windows::Win32::Foundation::RECT>,
+    sent: Vec<RECT>,
 }
 
 impl ClearTips {
-    fn painted(&mut self, id: u64, win: u64, at: windows::Win32::Foundation::RECT) {
+    fn painted(&mut self, id: u64, win: u64, at: RECT) {
         let frame = self.frames.iter().find(|(w, _)| *w == win).map_or(0, |(_, f)| *f);
         self.tips.retain(|t| t.0 != id);
         self.tips.push((id, win, frame, at));
@@ -1518,7 +1524,7 @@ impl ClearTips {
     }
 
     /// The holes, when they are not the ones last given to the preview thread.
-    fn changed(&mut self) -> Option<Vec<windows::Win32::Foundation::RECT>> {
+    fn changed(&mut self) -> Option<Vec<RECT>> {
         let holes: Vec<_> = self.tips.iter().map(|t| t.3).collect();
         (holes != self.sent).then(|| {
             self.sent = holes.clone();
@@ -1530,7 +1536,7 @@ impl ClearTips {
 #[cfg(test)]
 mod clear_tip_tests {
     use super::ClearTips;
-    use windows::Win32::Foundation::RECT;
+    use super::RECT;
 
     /// A tooltip's hole lasts while the tooltip is drawn in its window's frames, and closes after the first frame without it; a
     /// frame of another window leaves it alone.

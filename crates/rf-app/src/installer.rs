@@ -7,8 +7,16 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::Duration;
 
+// (Velopack installs on Windows only so far: on Linux its names come from a stand-in that finds no install, docs/linux-plan.th.md)
+#[cfg(not(windows))]
+#[path = "installer/velopack_off.rs"]
+mod velopack;
+
+use crate::settings::UpdateChannel;
 use velopack::sources::GithubSource;
-use velopack::{UpdateCheck, UpdateInfo, UpdateManager, VelopackApp};
+use velopack::{UpdateCheck, UpdateInfo, UpdateManager};
+#[cfg(windows)]
+use velopack::VelopackApp;
 
 pub const REPO: &str = "https://github.com/Vatthanachai/rusty-explorer";
 /// AppUserModelID of the installed app (Velopack names shortcuts "velopack.<pack id>").
@@ -41,7 +49,10 @@ pub fn applies_update_at_start(first_arg: Option<&str>) -> bool {
 
 /// First thing in `main`: Velopack's install / update / uninstall hooks run here and exit.
 pub fn startup() {
+    // (Velopack installs on Windows only so far: docs/linux-plan.th.md, steps 5 and 6)
+    #[cfg(windows)]
     let first = std::env::args().nth(1);
+    #[cfg(windows)]
     VelopackApp::build()
         .set_auto_apply_on_startup(APP_UPDATES_ENABLED && applies_update_at_start(first.as_deref()))
         .on_after_install_fast_callback(|_| {
@@ -55,6 +66,7 @@ pub fn startup() {
 
 /// Registrations that are on follow this install: the default file manager, DirectLook's start
 /// with Windows, and the Open/Save dialog DLL (a per-build copy).
+#[cfg(windows)]
 fn after_install_or_update() {
     let Ok(me) = std::env::current_exe().map(|e| rf_win::package::launch_path(&e)) else { return };
     if rf_win::default_fm::is_enabled(rf_win::default_fm::CLASSES) {
@@ -77,6 +89,7 @@ fn after_install_or_update() {
 
 /// A fresh install turns on rustyfiles' Open/Save dialogs (per user, no admin rights; Settings →
 /// Advanced turns them off). Updates don't, so someone who turned them off keeps them off.
+#[cfg(windows)]
 fn dialogs_on_by_default() {
     if !rf_win::dialog_reg::is_enabled(rf_win::dialog_reg::CLASSES) {
         let _ = crate::dialog_registration(crate::DialogReg::Enable);
@@ -84,6 +97,7 @@ fn dialogs_on_by_default() {
 }
 
 /// Everything rustyfiles changed in Windows goes back (settings in %APPDATA% stay).
+#[cfg(windows)]
 fn before_uninstall() {
     let classes = rf_win::default_fm::CLASSES;
     if rf_win::default_fm::is_enabled(classes) {
@@ -106,6 +120,7 @@ fn before_uninstall() {
     rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
     std::thread::sleep(Duration::from_millis(500));
     // and so does a running dock (a process of its own that outlives rustyfiles' window)
+    #[cfg(windows)]
     crate::dock::control::stop_for_update();
 }
 
@@ -238,8 +253,8 @@ fn fake_download() {
     set(State::Ready("9.9.9".into()));
 }
 
-/// The beta switch of the settings (About page), as the update checks read it: they run off the UI thread and cannot ask the
-/// settings themselves. Set at start and before every check.
+/// Whether the update checks look at betas (`Settings::takes_betas`): they run off the UI thread and cannot ask the settings
+/// themselves. Set at start, when the channel changes and before every check.
 static BETAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub fn set_beta_updates(on: bool) {
@@ -252,18 +267,22 @@ pub fn is_beta(version: &str) -> bool {
 }
 
 /// Whether a copy looks at GitHub's PRE-RELEASES too. A beta is published as a pre-release, which the update source leaves out
-/// unless it is asked for them, so a copy on an ordinary version with the switch off never sees one and never downloads one. The
-/// switch asks for them; so does a copy that is a beta itself, or whoever installed a beta by hand would stay on it with no way on
-/// until the release. Pure.
-pub fn takes_betas(switch_on: bool, this_version: &str) -> bool {
-    switch_on || is_beta(this_version)
+/// unless it is asked for them, so a copy on an ordinary version never sees one and never downloads one by itself. The channel the
+/// user chose decides, also on a copy that is a beta: on Release it waits for a newer release. With none chosen, `old_switch` (the
+/// setting from before the channels) asks for them, and so does a copy that is a beta itself, or whoever installed a beta by hand
+/// would stay on it with no way on until the release. Pure.
+pub fn takes_betas(channel: Option<UpdateChannel>, old_switch: bool, this_version: &str) -> bool {
+    match channel {
+        Some(channel) => channel == UpdateChannel::Beta,
+        None => old_switch || is_beta(this_version),
+    }
 }
 
 fn manager() -> Option<UpdateManager> {
     if !APP_UPDATES_ENABLED {
         return None;
     }
-    let betas = takes_betas(BETAS.load(std::sync::atomic::Ordering::Relaxed), env!("CARGO_PKG_VERSION"));
+    let betas = BETAS.load(std::sync::atomic::Ordering::Relaxed);
     UpdateManager::new(GithubSource::new(REPO, None, betas), None, None).ok()
 }
 
@@ -504,7 +523,7 @@ pub fn spawn_checks(cx: &mut gpui_kit::App, changed: impl Fn(&mut gpui_kit::App)
             wait = Duration::from_secs(2 * 3600);
             let (auto, betas) = cx.update(|cx| {
                 let s = cx.global::<crate::settings::Settings>();
-                (s.auto_update, s.beta_updates)
+                (s.auto_update, s.takes_betas())
             });
             set_beta_updates(betas);
             if !auto {
@@ -536,6 +555,7 @@ pub fn restart_to_update() {
     rf_win::single_instance::send_to(&crate::look::ipc::app_name(), &crate::look::ipc::Msg::Quit.encode());
     std::thread::sleep(Duration::from_millis(300));
     // the dock is its own process and holds the exe open too; the new version's start brings it back
+    #[cfg(windows)]
     crate::dock::control::stop_for_update();
     let asset = match pending {
         Some(info) => info.TargetFullRelease.clone(),
@@ -610,6 +630,7 @@ pub fn count_start(cx: &mut gpui_kit::App) {
         }
         s.starts = s.starts.saturating_add(1);
     });
+    #[cfg(windows)]
     if first {
         first_start_defaults(cx);
     }
@@ -625,6 +646,7 @@ fn takes_over_at_first_start(portable: bool, other_handler: bool) -> bool {
 /// the default file manager (Win+E, folders on the desktop, other programs' "Show in folder") and the catch of the Explorer windows
 /// other programs open, which closes the gap the registration leaves. Existing installs keep what they chose; Quick setup on Home
 /// offers it. Both are undone by their switches in Settings and by uninstalling.
+#[cfg(windows)]
 fn first_start_defaults(cx: &mut gpui_kit::App) {
     let portable = rf_win::portable::data_dir().is_some();
     cx.spawn(async move |cx| {
@@ -656,7 +678,7 @@ fn first_start_defaults(cx: &mut gpui_kit::App) {
 
 #[cfg(test)]
 mod tests {
-    use super::{DAY_MS, donate_answered, donate_due, is_beta, star_due, takes_betas, takes_over_at_first_start, within};
+    use super::{DAY_MS, UpdateChannel, donate_answered, donate_due, is_beta, star_due, takes_betas, takes_over_at_first_start, within};
 
     /// A new install takes over folders, unless it is a portable copy or another file manager opens them already.
     #[test]
@@ -716,14 +738,25 @@ mod tests {
     }
 
     #[test]
-    fn an_ordinary_copy_takes_betas_only_when_its_switch_is_on_and_a_beta_always_does() {
-        assert!(!takes_betas(false, "0.6.5"), "the installed copies of today: a beta is never downloaded by itself");
-        assert!(!takes_betas(false, "0.7.0"));
-        assert!(takes_betas(true, "0.7.0"));
-        assert!(takes_betas(false, "0.7.0-beta.1"), "installed by hand: the next betas and then the release");
-        assert!(takes_betas(true, "0.7.0-beta.1"));
-        // the default of the setting is off
-        assert!(!crate::settings::Settings::default().beta_updates);
+    fn with_no_channel_chosen_a_release_stays_on_releases_and_a_beta_on_betas() {
+        assert!(!takes_betas(None, false, "0.6.5"), "the installed copies of today: a beta is never downloaded by itself");
+        assert!(!takes_betas(None, false, "0.7.0"));
+        assert!(takes_betas(None, true, "0.7.0"), "the switch from before the channels");
+        assert!(takes_betas(None, false, "0.7.0-beta.1"), "installed by hand: the next betas and then the release");
+        assert!(takes_betas(None, true, "0.7.0-beta.1"));
+        // no channel is chosen by default, and the old switch is off
+        let s = crate::settings::Settings::default();
+        assert_eq!((s.update_channel, s.beta_updates), (None, false));
+    }
+
+    #[test]
+    fn the_chosen_channel_decides_whatever_this_copy_is() {
+        for old_switch in [false, true] {
+            for version in ["0.7.0", "0.7.0-beta.1"] {
+                assert!(!takes_betas(Some(UpdateChannel::Release), old_switch, version), "{version}");
+                assert!(takes_betas(Some(UpdateChannel::Beta), old_switch, version), "{version}");
+            }
+        }
     }
 
     #[test]

@@ -42,6 +42,7 @@ pub fn is_open(cx: &App) -> bool {
 /// Closes the open flyout, if any.
 pub fn close(cx: &mut App) {
     if let Some(w) = host(cx).window.take() {
+        #[cfg(windows)]
         gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
         let _ = w.update(cx, |_, window, _| window.remove_window());
     }
@@ -62,6 +63,7 @@ pub fn toggle(key: &'static str, pos: Point<Pixels>, width: f32, body: Body, exp
     close(cx);
     let vw = f32::from(owner.viewport_size().width);
     let x = f32::from(pos.x).min(vw - width - 8.).max(8.);
+    let kind = crate::anchored::at(owner.window_handle(), point(px(x), pos.y), owner.viewport_size(), false, cx);
     let mut origin = owner.bounds().origin + point(px(x), pos.y);
     // and inside the owner's display: a window that reaches over onto the next monitor must not take its flyout there (issue 47)
     if let Some(area) = owner.display(cx).map(|d| d.bounds()) {
@@ -85,7 +87,7 @@ pub fn toggle(key: &'static str, pos: Point<Pixels>, width: f32, body: Body, exp
         titlebar: None,
         focus: true,
         show: true,
-        kind: WindowKind::PopUp,
+        kind,
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -93,6 +95,7 @@ pub fn toggle(key: &'static str, pos: Point<Pixels>, width: f32, body: Body, exp
         ..Default::default()
     };
     // the app window keeps its active look (Mica, caption) while the flyout has focus
+    #[cfg(windows)]
     gpui_windows::KEEP_ACTIVE_LOOK.store(true, std::sync::atomic::Ordering::Relaxed);
     let r = cx.open_window(opts, move |w, cx| {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -111,6 +114,7 @@ pub fn toggle(key: &'static str, pos: Point<Pixels>, width: f32, body: Body, exp
             h.key = key;
         }
         Err(e) => {
+            #[cfg(windows)]
             gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
             log::warn!("flyout: {e:#}")
         }
@@ -152,6 +156,14 @@ impl FlyoutView {
                     close(cx);
                 }
             });
+        }),
+        // Wayland's desktop closes the window itself (a press elsewhere, a refused grab)
+        cx.on_release(|this: &mut Self, cx| {
+            let h = host(cx);
+            if cfg!(target_os = "linux") && h.key == this.key && h.window.is_some() {
+                h.closed = Some((this.key, Instant::now()));
+                h.window = None;
+            }
         })];
         let focus = cx.focus_handle();
         window.focus(&focus, cx);

@@ -59,6 +59,7 @@ pub fn watch_dir_changes(dir: &Path, debounce: Duration, on_change: impl Fn(Chan
     };
     // notify opens the directory without the `\\?\` prefix: past MAX_PATH that fails and the
     // view would silently stop updating. Give it the long form there.
+    #[cfg(windows)]
     let target = if dir.as_os_str().len() >= 240 {
         use std::os::windows::ffi::OsStringExt;
         let mut long = crate::wide::long_path(dir);
@@ -67,7 +68,9 @@ pub fn watch_dir_changes(dir: &Path, debounce: Duration, on_change: impl Fn(Chan
     } else {
         dir.to_path_buf()
     };
-    w.watch(&target, RecursiveMode::NonRecursive)?;
+    #[cfg(not(windows))]
+    let target = dir;
+    w.watch(target.as_ref(), RecursiveMode::NonRecursive)?;
     let on_change = Arc::new(on_change);
     let max_wait = debounce * 5;
     std::thread::Builder::new().name("rf-watch".into()).spawn(move || {
@@ -154,6 +157,7 @@ mod tests {
         // and each reads back as listed: present or gone
         assert!(crate::stat_entry(&dir, "Yeni Ad.txt").unwrap().is_some());
         assert!(crate::stat_entry(&dir, "silinecek.txt").unwrap().is_none());
+        #[cfg(windows)]
         assert_eq!(&*crate::stat_entry(&dir, "yeni ad.txt").unwrap().unwrap().name, "Yeni Ad.txt");
         drop(_w);
         let _ = std::fs::remove_dir_all(&dir);

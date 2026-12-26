@@ -22,6 +22,10 @@ use super::rd_video;
 use crate::look::viewer::{Prepared, Probe, Viewer};
 use crate::look::config::LookSettings;
 use crate::t;
+#[cfg(not(windows))]
+use rf_win::preview_host::RECT;
+#[cfg(windows)]
+use windows::Win32::Foundation::RECT;
 
 /// Kontroller fare durunca bu kadar sonra gizlenir.
 const HIDE_AFTER: Duration = Duration::from_millis(1500);
@@ -275,6 +279,16 @@ enum Kind {
     Failed(String),
 }
 
+/// Through the desktop's sound server; without one the video plays silent.
+#[cfg(not(windows))]
+fn sink() -> Box<dyn AudioSink> {
+    if std::env::var_os("RUSTY_EXPLORER_MUTE").is_some() {
+        return Box::new(rf_player::NullSink::new(48000, 2));
+    }
+    rf_player::pulse_sink(|e| log::warn!("look audio: {e}"))
+}
+
+#[cfg(windows)]
 fn sink() -> Box<dyn AudioSink> {
     if std::env::var_os("RUSTY_EXPLORER_MUTE").is_some() {
         return Box::new(rf_player::NullSink::new(48000, 2));
@@ -338,7 +352,7 @@ pub struct MediaView {
     rd_fallback: Option<Kind>,
     rd_opening: bool,
     rd_rect: Option<[i32; 4]>,
-    rd_state: Option<rustdecoder::window::WindowState>,
+    rd_state: Option<rd_video::State>,
     /// The video's own window reported a double click: the next render toggles fullscreen (it
     /// has the window).
     want_fullscreen: bool,
@@ -511,7 +525,7 @@ impl MediaView {
                 let Some(rd) = v.rd.as_ref() else { return false };
                 let st = rd.state();
                 let events = rd.take_events();
-                let coarse = |s: &rustdecoder::window::WindowState| ((s.position * 10.0) as i64, s.playing, s.ended, (s.duration * 10.0) as i64);
+                let coarse = |s: &rd_video::State| ((s.position * 10.0) as i64, s.playing, s.ended, (s.duration * 10.0) as i64);
                 if v.rd_state.as_ref().is_none_or(|o| coarse(o) != coarse(&st)) {
                     cx.notify();
                 }
@@ -530,20 +544,20 @@ impl MediaView {
                         // the popup swallows the pointer, so what the viewer's own root does for the
                         // other routes (click plays, double click is fullscreen, the wheel is the
                         // volume, moving shows the controls) is done here from the popup's events
-                        rustdecoder::window::WindowEvent::Click => v.toggle_play(cx),
+                        rd_video::WindowEvent::Click => v.toggle_play(cx),
                         // the second half of a double click: its first click's toggle is taken back
-                        rustdecoder::window::WindowEvent::DoubleClick => {
+                        rd_video::WindowEvent::DoubleClick => {
                             v.toggle_play(cx);
                             v.want_fullscreen = true;
                             cx.notify();
                         }
-                        rustdecoder::window::WindowEvent::Wheel(d) => {
+                        rd_video::WindowEvent::Wheel(d) => {
                             v.set_volume(v.volume + 0.04 * d as f32 / 120.0, cx);
                             v.show_controls(cx);
                         }
-                        rustdecoder::window::WindowEvent::MouseMove => v.show_controls(cx),
-                        rustdecoder::window::WindowEvent::Leave => v.arm_hide(cx),
-                        rustdecoder::window::WindowEvent::Closed => {}
+                        rd_video::WindowEvent::MouseMove => v.show_controls(cx),
+                        rd_video::WindowEvent::Leave => v.arm_hide(cx),
+                        rd_video::WindowEvent::Closed => {}
                     }
                 }
                 true
@@ -565,7 +579,7 @@ impl MediaView {
                 v.player = None;
                 if !windows_may {
                     log::info!("look: neither FilmCraft nor Windows decodes {}: {err}", v.path.display());
-                    v.failed = Some(t!("This format is not supported (neither FilmCraft nor Windows could decode it)").to_string());
+                    v.failed = Some((if cfg!(windows) { t!("This format is not supported (neither FilmCraft nor Windows could decode it)") } else { t!("This format is not supported (FilmCraft could not decode it)") }).to_string());
                 } else if rf_win::preview_host::is_playable(&v.path) {
                     log::info!("look: rf-player cannot decode {}, Media Foundation: {err}", v.path.display());
                     v.opened_at = Instant::now();
@@ -716,7 +730,7 @@ impl MediaView {
                 v.mf_state = st;
                 // if Media Foundation could not open it either (no duration came): the player closes and an explanation is shown
                 if v.failed.is_none() && v.opened_at.elapsed() > v.mf_wait && st.is_none_or(|s| s.duration <= 0.0) {
-                    v.failed = Some(t!("This format is not supported (neither FilmCraft nor Windows could decode it)").to_string());
+                    v.failed = Some((if cfg!(windows) { t!("This format is not supported (neither FilmCraft nor Windows could decode it)") } else { t!("This format is not supported (FilmCraft could not decode it)") }).to_string());
                     v.mf = false;
                     v.video = false;
                     rf_win::preview_host::detach_for_hide();
@@ -1088,7 +1102,7 @@ impl Render for MediaView {
                 let owner = crate::look::window::hwnd_of(window);
                 self.mf_owner = owner;
                 let path = self.path.clone();
-                let r = windows::Win32::Foundation::RECT { left: rect[0], top: rect[1], right: rect[2], bottom: rect[3] };
+                let r = RECT { left: rect[0], top: rect[1], right: rect[2], bottom: rect[3] };
                 if first {
                     rf_win::preview_host::begin_show(owner);
                 }

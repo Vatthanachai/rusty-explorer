@@ -1,11 +1,11 @@
 [workspace]
 resolver = "3"
-members = ["crates/rf-core", "crates/rf-win", "crates/rf-app", "crates/rf-nearby", "crates/rf-archive", "crates/rf-dialog", "crates/rf-shellguard", "crates/rf-elevate", "crates/rf-launcher", "crates/rf-player", "crates/rustdecoder", "crates/rf-jxl", "crates/rf-convert", "tools/gpustress"]
+members = ["crates/rf-core", "crates/rf-win", "crates/rf-linux", "crates/rf-app", "crates/rf-nearby", "crates/rf-archive", "crates/rf-dialog", "crates/rf-shellguard", "crates/rf-elevate", "crates/rf-launcher", "crates/rf-player", "crates/rustdecoder", "crates/rf-jxl", "crates/rf-convert", "tools/gpustress"]
 # The macOS app (Swift in macos/, its Rust bridge in crates/rf-mac) is built on the Mac only, as a workspace of its own.
-exclude = ["crates/rf-mac", "macos", "vendor/velopack"]
+exclude = ["crates/rf-mac", "macos", "vendor/velopack", "vendor/gpui-pre-linux"]
 
 [workspace.package]
-version = "1.2.5"
+version = "1.3.0-beta.1"
 edition = "2024"
 license = "MIT"
 publish = false
@@ -224,5 +224,7 @@ incremental = true
 [patch.crates-io]
 # Velopack with one change: its downloads trust the Windows certificate store (issue 121), see vendor/velopack/VENDORED.md
 velopack = { path = "vendor/velopack" }
+# GPUI's Linux layer with file lists on the clipboard, see vendor/gpui-pre-linux/VENDORED.md
+gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
 # our fork of GPUI's Windows layer (GPU/CPU hot-swap renderer), see its FORK.md
-gpui-pre-windows = { git = "https://github.com/Vatthanachai/gpui-pre-windows", rev = "2db16dabfd5cba5b61da3ee512605d5e7150f6c8" }
+gpui-pre-windows = { git = "https://github.com/Vatthanachai/rust-gpui-pre-windows", rev = "ebfdfb8301ba00dca0f0e01bc04046bf5f9cf108" }

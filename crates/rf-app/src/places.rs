@@ -61,10 +61,13 @@ mod pin_label_tests {
 
     #[test]
     fn only_names_shared_by_two_pins_get_their_parent() {
-        let pins = [("work".to_string(), Path::new(r"C:\Clients\work")), ("work".to_string(), Path::new(r"D:\Projects\work")), ("Music".to_string(), Path::new(r"C:\Users\a\Music"))];
+        let at = crate::test_path::here;
+        let (a, b, c) = (at(r"C:\Clients\work"), at(r"D:\Projects\work"), at(r"C:\Users\a\Music"));
+        let pins = [("work".to_string(), a.as_path()), ("work".to_string(), b.as_path()), ("Music".to_string(), c.as_path())];
         assert_eq!(super::pin_labels(&pins), ["work (Clients)", "work (Projects)", "Music"]);
         // a drive's root has no parent to name
-        let roots = [("D:".to_string(), Path::new(r"D:\")), ("D:".to_string(), Path::new(r"D:\"))];
+        let root = Path::new(if cfg!(windows) { r"D:\" } else { "/" });
+        let roots = [("D:".to_string(), root), ("D:".to_string(), root)];
         assert_eq!(super::pin_labels(&roots), ["D:", "D:"]);
     }
 
@@ -88,7 +91,8 @@ pub fn drive_name(d: &Drive) -> String {
             DriveKind::Optical => crate::t!("DVD Drive"),
             _ => crate::t!("Local Disk"),
         };
-        format!("{kind} ({}:)", d.letter)
+        // (a drive of Linux has no letter)
+        if d.letter == '\0' { kind.to_string() } else { format!("{kind} ({}:)", d.letter) }
     } else {
         d.display_name()
     }
@@ -300,7 +304,21 @@ fn arrivals() -> Vec<Recent> {
         .collect()
 }
 
+/// The desktop's recent files on Linux (`rf_linux::recent_files`), those still there, newest first.
+#[cfg(not(windows))]
+fn windows_recent(limit: usize) -> Vec<Recent> {
+    rf_win::recent_files::list(limit * 3)
+        .into_iter()
+        .filter_map(|(used_ms, target)| {
+            let meta = std::fs::metadata(&target).ok()?;
+            Some(Recent { name: target.file_name()?.to_string_lossy().into_owned(), target, used_ms, is_dir: meta.is_dir() })
+        })
+        .take(limit)
+        .collect()
+}
+
 /// Windows' own "recent items" (%APPDATA%\Microsoft\Windows\Recent\*.lnk), newest first.
+#[cfg(windows)]
 fn windows_recent(limit: usize) -> Vec<Recent> {
     let Some(dir) = dirs::data_dir().map(|d| d.join("Microsoft").join("Windows").join("Recent")) else {
         return Vec::new();
@@ -394,6 +412,7 @@ fn load_cloud_and_wsl() -> Vec<Pinned> {
         add(r.name, r.path, L::Cloud);
     }
     // WSL distributions registered for this user
+    #[cfg(windows)]
     if let Ok(lxss) = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Lxss") {
         if let Ok(keys) = lxss.keys() {
             for k in keys {
@@ -820,14 +839,14 @@ mod pins_follow_tests {
 
     #[test]
     fn a_pin_goes_with_its_folder_or_follows_it() {
-        let pins = vec![PathBuf::from(r"C:\a\Work"), PathBuf::from(r"C:\a\Work\inner"), PathBuf::from(r"D:\Photos")];
-        assert_eq!(pins_after(&pins, Path::new(r"C:\a\Work"), None), Some(vec![PathBuf::from(r"D:\Photos")]), "deleted: it and what was inside go");
+        let pins = vec![crate::test_path::here(r"C:\a\Work"), crate::test_path::here(r"C:\a\Work\inner"), crate::test_path::here(r"D:\Photos")];
+        assert_eq!(pins_after(&pins, &crate::test_path::here(r"C:\a\Work"), None), Some(vec![crate::test_path::here(r"D:\Photos")]), "deleted: it and what was inside go");
         assert_eq!(
-            pins_after(&pins, Path::new(r"C:\a\Work"), Some(Path::new(r"C:\a\Job"))),
-            Some(vec![PathBuf::from(r"C:\a\Job"), PathBuf::from(r"C:\a\Job\inner"), PathBuf::from(r"D:\Photos")])
+            pins_after(&pins, &crate::test_path::here(r"C:\a\Work"), Some(&crate::test_path::here(r"C:\a\Job"))),
+            Some(vec![crate::test_path::here(r"C:\a\Job"), crate::test_path::here(r"C:\a\Job\inner"), crate::test_path::here(r"D:\Photos")])
         );
-        assert_eq!(pins_after(&pins, Path::new(r"C:\a\Wor"), None), None, "a name that only starts the same is another folder");
-        assert_eq!(pins_after(&pins, Path::new(r"E:\x"), None), None);
+        assert_eq!(pins_after(&pins, &crate::test_path::here(r"C:\a\Wor"), None), None, "a name that only starts the same is another folder");
+        assert_eq!(pins_after(&pins, &crate::test_path::here(r"E:\x"), None), None);
     }
 }
 

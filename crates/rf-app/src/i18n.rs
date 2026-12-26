@@ -194,7 +194,26 @@ fn match_tag(tag: &str) -> Lang {
         .map_or(Lang::En, |i| Lang::Other(i as u16))
 }
 
+/// The desktop's language on Linux: the first of `LANGUAGE`, `LC_ALL`, `LC_MESSAGES` and `LANG` that names one, as gettext reads them.
+#[cfg(not(windows))]
+fn system_lang() -> Lang {
+    let var = |n: &str| std::env::var(n).ok();
+    let first = |v: Option<String>| v.and_then(|v| v.split(':').find_map(posix_tag));
+    first(var("LANGUAGE")).or_else(|| ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(|n| first(var(n)))).map_or(Lang::En, |t| match_tag(&t))
+}
+
+/// A POSIX locale name as a language tag: "pt_BR.UTF-8" is "pt-BR", "sr_RS@latin" "sr-RS"; "C" and "POSIX" name no language.
+#[cfg(any(not(windows), test))]
+fn posix_tag(locale: &str) -> Option<String> {
+    let name = locale.split(['.', '@']).next()?.trim();
+    if name.is_empty() || name == "C" || name == "POSIX" {
+        return None;
+    }
+    Some(name.replace('_', "-"))
+}
+
 /// The Windows UI language's best translation (English when there is none).
+#[cfg(windows)]
 fn system_lang() -> Lang {
     use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
     let mut buf = [0u16; 85];
@@ -449,6 +468,25 @@ pub fn english(key: &str) -> Option<&'static str> {
     source(key).and_then(|tr| EN.get(tr).copied())
 }
 
+/// For tests that compare texts: the interface language is one process-wide value and one test here switches it for a few
+/// milliseconds, so a test that reads the Turkish keys runs its body again when the language was not Turkish all the way through.
+#[cfg(test)]
+pub(crate) fn while_turkish(body: impl Fn()) {
+    for _ in 0..400 {
+        if is_tr() {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(&body));
+            if is_tr() {
+                if let Err(e) = result {
+                    std::panic::resume_unwind(e);
+                }
+                return;
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    panic!("the interface language did not settle on Turkish");
+}
+
 /// Looks `key` up in the active language (None when missing). In Turkish it is None for a key that is the Turkish text itself.
 fn lookup(key: &str) -> Option<&'static str> {
     let tr = source(key)?;
@@ -591,6 +629,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_posix_locale_names_its_language() {
+        assert_eq!(posix_tag("pt_BR.UTF-8").as_deref(), Some("pt-BR"));
+        assert_eq!(posix_tag("sr_RS@latin").as_deref(), Some("sr-RS"));
+        assert_eq!(posix_tag("de").as_deref(), Some("de"));
+        for none in ["C", "C.UTF-8", "POSIX", "", ".UTF-8", "@euro"] {
+            assert_eq!(posix_tag(none), None, "{none:?}");
+        }
+        assert_eq!(match_tag(&posix_tag("tr_TR.UTF-8").unwrap()), Lang::Tr);
+    }
+
+    #[test]
     fn the_old_name_in_a_text_reads_as_the_new_one_except_in_links_and_the_website() {
         assert_eq!(renamed("rustyfiles'ı yeniden başlat"), "Rusty Explorer'ı yeniden başlat");
         assert_eq!(renamed("Restart rustyfiles"), "Restart Rusty Explorer");
@@ -668,6 +717,13 @@ mod tests {
             include_str!("../../rf-win/src/known.rs"),
             include_str!("../../rf-win/src/fastcopy.rs"),
             include_str!("../../rf-win/src/props.rs"),
+            include_str!("../../rf-win/src/ftp.rs"),
+            include_str!("../../rf-win/src/ftp_os.rs"),
+            include_str!("../../rf-linux/src/copy_os.rs"),
+            include_str!("../../rf-linux/src/fileops.rs"),
+            include_str!("../../rf-linux/src/ftp_os.rs"),
+            include_str!("../../rf-linux/src/network.rs"),
+            include_str!("../../rf-linux/src/recycle.rs"),
             include_str!("../../rf-core/src/history.rs"),
             include_str!("../../rf-core/src/propcols.rs"),
             include_str!("../../rf-archive/src/lib.rs"),

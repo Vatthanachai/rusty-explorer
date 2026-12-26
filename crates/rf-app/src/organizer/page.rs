@@ -178,7 +178,7 @@ pub fn page(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
                         .pl(px(50.))
                         .text_xs()
                         .text_color(p.text_secondary)
-                        .child(t!("Example: images in Downloads go to Pictures\\{year}\\{month}.")),
+                        .child(if cfg!(windows) { t!("Example: images in Downloads go to Pictures\\{year}\\{month}.") } else { t!("Example: images in Downloads go to Pictures/{year}/{month}.") }),
                 )
                 .into_any_element(),
         );

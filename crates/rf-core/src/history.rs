@@ -282,6 +282,10 @@ impl History {
         }
         self.forward.clear();
     }
+    /// The place shown turned out to be `to` (a share, once opened, is a folder of this computer): the history keeps that one.
+    pub fn replace(&mut self, to: Location) {
+        self.current = to.cleaned();
+    }
     pub fn can_back(&self) -> bool {
         !self.back.is_empty()
     }
@@ -440,6 +444,7 @@ mod tests {
 /// is upper case, and there's no trailing separator except on a root. URLs (`ftp://…`),
 /// shell names (`shell:…`, `::{…}`), device / verbatim paths and relative paths are left
 /// as they are.
+#[cfg(windows)]
 pub fn clean_path(p: &Path) -> PathBuf {
     const B: char = '\\';
     let Some(s) = p.to_str() else { return p.to_path_buf() };
@@ -490,11 +495,41 @@ pub fn clean_path(p: &Path) -> PathBuf {
     PathBuf::from(out)
 }
 
+/// The same on Linux, the Unix way: doubled `/` collapse, `.` and `..` resolve lexically, and there's no trailing `/` except on the
+/// root. A backslash is a letter of a name there, not a separator. URLs, shell names and relative paths are left as they are.
+#[cfg(not(windows))]
+pub fn clean_path(p: &Path) -> PathBuf {
+    let Some(s) = p.to_str() else { return p.to_path_buf() };
+    if s.contains("://") || s.to_ascii_lowercase().starts_with("shell:") || s.starts_with("::") || !s.starts_with('/') {
+        return p.to_path_buf();
+    }
+    let mut parts: Vec<&str> = Vec::new();
+    for c in s.split('/') {
+        match c {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            c => parts.push(c),
+        }
+    }
+    if parts.is_empty() {
+        return PathBuf::from("/");
+    }
+    let mut out = String::with_capacity(s.len());
+    for c in parts {
+        out.push('/');
+        out.push_str(c);
+    }
+    PathBuf::from(out)
+}
+
 #[cfg(test)]
 mod clean_tests {
     use super::*;
 
     #[test]
+    #[cfg(windows)]
     fn clean_paths() {
         let c = |s: &str| clean_path(Path::new(s)).to_string_lossy().replace('\\', "|");
         assert_eq!(c("C:/Users/x/./y/../z/"), "C:|Users|x|z");
@@ -516,6 +551,21 @@ mod clean_tests {
         assert_eq!(c("||?|C:|a/b".replace('|', "\\").as_str()), "||?|C:|a/b");
         assert_eq!(c("C:/Fotoğraflar/Tatil"), "C:|Fotoğraflar|Tatil");
         assert_eq!(c("klasör/alt"), "klasör|alt");
+    }
+
+    #[test]
+    #[cfg(not(windows))]
+    fn clean_paths_on_linux() {
+        let c = |s: &str| clean_path(Path::new(s)).to_string_lossy().into_owned();
+        assert_eq!(c("/home/u/./a/../b/"), "/home/u/b");
+        assert_eq!(c("//home//u"), "/home/u");
+        assert_eq!(c("/"), "/");
+        assert_eq!(c("/../.."), "/");
+        assert_eq!(c("/home/u/a\\b"), "/home/u/a\\b", "a backslash is part of a name");
+        assert_eq!(c("/home/Fotoğraflar/ไทย/"), "/home/Fotoğraflar/ไทย");
+        assert_eq!(c("klasör/alt"), "klasör/alt");
+        assert_eq!(c("ftp://host/a/b"), "ftp://host/a/b");
+        assert_eq!(c("shell:Downloads"), "shell:Downloads");
     }
 }
 

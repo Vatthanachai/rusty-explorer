@@ -33,7 +33,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Son sürüm" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="İndirmeler" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11, x64 ve ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="Her sürüm VirusTotal'da taranır: raporlar sürüm notlarının sonunda bağlantılıdır" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT lisansı" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -338,8 +337,8 @@ değiştirilmez.
 Aynı dosya yöneticisi; Rust çekirdeği üzerinde AppKit ve Liquid Glass ile yerel olarak çizilmiş: sekmeler, çift bölme, her
 görünüm, <kbd>Space</kbd> ile Quick Look, klasör gibi arşivler, toplu yeniden adlandırma, disk kullanımı, Shelf, renk
 etiketleri, Git durumu, Connect to Server, Ferry ve aynı 49 dil. Dock, masaüstü, HyperSearch ve DirectLook şimdilik
-Windows'ta kalır; HyperDownload'ın Mac sürümü kendi sürümünde gelir. Apple silicon ve Intel Mac'ler, macOS 26 (Tahoe). Windows uygulaması
-gibi kendini günceller.
+Windows'ta kalır; HyperDownload'ın Mac sürümü kendi sürümünde gelir. Apple silicon ve Intel Mac'ler, macOS 26 (Tahoe). Kendini
+güncellemez; sonraki sürümü aynı şekilde indirin.
 
 ## Kurulum
 
@@ -347,20 +346,20 @@ gibi kendini günceller.
 
 **Windows.** [rusty-explorer-win-Setup.exe dosyasını indirin](https://github.com/Vatthanachai/rusty-explorer/releases/latest)
 (yaklaşık 50 MB) ve açın. Windows, PC'nizi koruduğunu bildiren bir uyarı verirse **Ek bilgi**'ye, sonra **Yine de çalıştır**'a
-tıklayın: kurulum programı henüz kod imzalı değil ve her sürüm [VirusTotal](https://www.virustotal.com) üzerinde taranır
-(raporlar sürüm notlarının sonunda bağlantılıdır). Rusty Explorer kendiliğinden açılır ve Başlat menünüzde bulunur. Yönetici
-parolası gerekmez; güncellemeler arka planda sessizce kurulur.
+tıklayın: kurulum programı henüz kod imzalı değil. Rusty Explorer kendiliğinden açılır ve Başlat menünüzde bulunur. Yönetici
+parolası gerekmez. Güncellemeler kendiliğinden kurulmaz: Ayarlar › Hakkında › **Güncellemeleri denetle** yeni sürümü indirir.
 
-**macOS (beta).** [rusty-explorer-mac.dmg dosyasını indirin](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
-açın ve Rusty Explorer'ı Applications'a sürükleyin. Apple tarafından imzalanmış ve notarize edilmiştir; bu yüzden diğer Mac
-uygulamaları gibi açılır.
+**macOS (beta).** [rusty-explorer-vX.Y.Z-mac-universal.dmg dosyasını indirin](https://github.com/Vatthanachai/rusty-explorer/releases/latest),
+açın ve Rusty Explorer'ı Applications'a sürükleyin. Uygulama yalnızca ad hoc imzalıdır ve Apple tarafından
+notarize edilmemiştir; bu yüzden macOS ilk seferde açmaz: uygulamaya sağ tıklayıp **Aç**'ı seçin veya Sistem Ayarları ›
+Gizlilik ve Güvenlik › **Yine de Aç** ile izin verin.
 
 <details>
 <summary><b>Taşınabilir sürüm, ARM64, varsayılan dosya yöneticisi, kaldırma</b></summary>
 
 **Taşınabilir veya ARM64:** taşınabilir bir zip ve bir ARM64 kurulum programı (`rusty-explorer-win-arm64-Setup.exe`)
 [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) sayfasındadır. Windows 11 gereklidir (Windows 10 denenmedi).
-Linux planlanıyor.
+Linux desteği üzerinde çalışılıyor: [docs/linux-plan.th.md](docs/linux-plan.th.md) (Tayca).
 
 **Rusty Explorer'ta klasörler ve <kbd>Win</kbd>+<kbd>E</kbd>:** Settings › Advanced › Set as default file manager seçeneğini
 açın. İstediğiniz zaman kapatabilirsiniz.
@@ -441,7 +440,7 @@ Her kısayol Settings › Actions'da değiştirilebilir: bir komuta tıklayın, 
 | `macos/`, `crates/rf-mac` | macOS uygulaması (AppKit) ve Rust çekirdeğine köprüsü |
 
 Windows arayüzü, Zed editörünün altyapısı olan [GPUI](https://gpui.rs) ile yapıldı. Windows katmanı, GPU/CPU geçişini
-ekleyen bir çatallamadır (fork): [Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+ekleyen bir çatallamadır (fork): [Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 

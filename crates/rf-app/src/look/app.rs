@@ -48,7 +48,8 @@ fn open_settings() {
             return;
         }
         if let Ok(me) = std::env::current_exe() {
-            let _ = std::process::Command::new(me.with_file_name("rusty-explorer.exe")).arg("--settings=directlook").spawn();
+            let app = if cfg!(windows) { me.with_file_name("rusty-explorer.exe") } else { me };
+            let _ = std::process::Command::new(app).arg("--settings=directlook").spawn();
         }
     });
 }
@@ -170,7 +171,7 @@ fn handle(msg: Msg, cx: &mut App) {
     }
 }
 
-/// directlook.exe
+/// directlook.exe; on Linux `rusty-explorer --directlook` (see `ipc::ARG`).
 pub fn main() {
     // `--look-helper`: DirectLook's PDF viewer starts its own exe as the helper that runs Windows' PDF engine (see look_proc); nothing
     // else of DirectLook is set up for it, no window, no log, no single instance
@@ -178,6 +179,7 @@ pub fn main() {
         std::process::exit(crate::look_proc_helper::run());
     }
     // (not in the installation folder: see `rf_win::ownfolder`)
+    #[cfg(windows)]
     rf_win::ownfolder::leave();
     crate::install_panic_log();
     rf_win::shell::suppress_critical_error_dialogs();
@@ -194,6 +196,8 @@ pub fn main() {
     crate::look_proc::register();
 
     let raw: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(not(windows))]
+    let raw = &raw[usize::from(raw.first().is_some_and(|a| a == super::ipc::ARG))..];
     let first = parse_args(&raw.iter().map(String::as_str).collect::<Vec<_>>());
     let _instance = match rf_win::single_instance::acquire_app(&app_name(), &first.encode()) {
         rf_win::single_instance::Role::Forwarded => return,
@@ -213,6 +217,9 @@ pub fn main() {
     rf_win::tray::set_handler(move |e| {
         let _ = tray_tx.unbounded_send(e);
     });
+
+    #[cfg(target_os = "linux")]
+    crate::set_linux_backends();
 
     // (DirectLook opens on the card: the fast start is for the file manager's own window only, see `fast_start::before_app`)
     crate::fast_start::before_app(false);

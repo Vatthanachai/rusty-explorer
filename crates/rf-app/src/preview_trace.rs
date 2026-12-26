@@ -38,7 +38,23 @@ pub fn mark(text: &str) {
     }
 }
 
+/// (idle, all) CPU time of the whole machine, from the first line of `/proc/stat` (in the kernel's ticks: only their ratio is used).
+#[cfg(not(windows))]
+fn cpu_times() -> Option<(u64, u64)> {
+    proc_stat_times(&std::fs::read_to_string("/proc/stat").ok()?)
+}
+
+/// The `cpu` line's (idle + iowait, every field) of a `/proc/stat` text.
+#[cfg(any(not(windows), test))]
+fn proc_stat_times(stat: &str) -> Option<(u64, u64)> {
+    let line = stat.lines().next()?.strip_prefix("cpu ")?;
+    let f: Vec<u64> = line.split_whitespace().map(|v| v.parse().ok()).collect::<Option<_>>()?;
+    let idle = f.get(3)? + f.get(4).copied().unwrap_or(0);
+    Some((idle, f.iter().sum()))
+}
+
 /// (idle, kernel + user) CPU time of the whole machine, in 100 ns units.
+#[cfg(windows)]
 fn cpu_times() -> Option<(u64, u64)> {
     use windows::Win32::Foundation::FILETIME;
     use windows::Win32::System::Threading::GetSystemTimes;
@@ -56,8 +72,13 @@ fn busy_percent(from: Option<(u64, u64)>) -> String {
     }
 }
 
+/// Windows' priority class and power throttling have no counterpart worth a line on Linux.
+#[cfg(not(windows))]
+pub fn process_facts(_what: &str) {}
+
 /// How this process was started: its priority class and whether Windows throttles it (the dialog is a process
 /// started by another program, which may be running at a lower class, and a throttled one runs on slow cores).
+#[cfg(windows)]
 pub fn process_facts(what: &str) {
     if !on() {
         return;
@@ -135,5 +156,18 @@ pub fn pool_answer(urgent: bool, dropped: bool, ok: bool, waited: Duration, took
             waited.as_secs_f64() * 1000.0,
             took.as_secs_f64() * 1000.0
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_machines_cpu_times_from_proc_stat() {
+        let stat = "cpu  100 5 50 800 20 1 2 3 0 0\ncpu0 50 2 25 400 10 0 1 1 0 0\nintr 1 2\n";
+        assert_eq!(super::proc_stat_times(stat), Some((820, 981)));
+        assert_eq!(super::proc_stat_times(""), None);
+        assert_eq!(super::proc_stat_times("cpu0 1 2 3 4\n"), None, "the machine's line comes first");
+        assert_eq!(super::proc_stat_times("cpu  1 2 x 4\n"), None);
+        assert_eq!(super::proc_stat_times("cpu  1 2 3\n"), None, "too few fields");
     }
 }

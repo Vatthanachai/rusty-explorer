@@ -44,7 +44,7 @@ The English and Thai pages document this fork. The other translations describe t
 </p>
 
 > [!IMPORTANT]
-> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. The `.sha256` is also signed with the project's key, and from 1.2.4 on each Setup.exe and Portable.zip has a build provenance attestation that names the release workflow which built it: [SECURITY.md](SECURITY.md#checking-a-download) shows how to check both. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
+> **Get Rusty Explorer only from this repository's [Releases](https://github.com/Vatthanachai/rusty-explorer/releases).** Every file of a release comes with a `.sha256` file, and GitHub shows each file's SHA-256 beside it: compare it with your download before you run it. The `.sha256` is also signed with the project's key, and from 1.2.4 on each Setup.exe and Portable.zip (from 1.2.5 also the Mac .dmg and .zip) has a build provenance attestation that names the release workflow which built it: [SECURITY.md](SECURITY.md#checking-a-download) shows how to check both. Nobody from Rusty Explorer will ask you to paste a command into PowerShell or the Run box to install or fix it: a comment or message that does is malware.
 
 Rusty Explorer is a fork of gelenmedya/rustyfiles, renamed, that documents a local Windows 11 x64
 build. The program is `rusty-explorer.exe`, its settings are in `%APPDATA%\rusty-explorer` and it is installed to
@@ -384,6 +384,37 @@ On Windows 11, download the x64 or ARM64 `Setup.exe` that matches your PC from t
 Windows SmartScreen may warn before it starts. Updates are not installed by themselves: Settings › About › **Check for updates** looks at
 this repository's releases, downloads the new `Setup.exe` and checks it against the SHA-256 the release publishes before you run it.
 
+**Update channel** on the same page chooses what it looks for: **Release** (releases only) or **Beta** (beta versions too, whichever is
+newer). Until you choose, a release looks for releases and a beta for betas. Choosing Release on a beta does not go back to an older
+version: the beta stays until a newer release is out. The Mac app has no such choice yet.
+
+### Install on macOS
+
+From 1.2.5 each release has a Mac app for macOS 26 or later, one build for Apple silicon and Intel:
+`rusty-explorer-vX.Y.Z-mac-universal.dmg` (open it and drag the app to Applications) or the same app as a `.zip`. It is ad-hoc
+signed and not notarized, so macOS refuses it the first time: right-click it and choose **Open**, or allow it in System Settings ›
+Privacy & Security › **Open Anyway**. It does not update itself; download the next release the same way.
+
+### Install on Linux
+
+From 1.3.0-beta.1 each release has a Linux app for x86_64 and aarch64, in two forms. It needs glibc 2.39 or later, as on Ubuntu 24.04. It is an
+early version, tried on Ubuntu 24.04 with GNOME and KDE Plasma.
+
+- **AppImage**, `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: make it executable (`chmod +x`) and run it. Settings › About › **Check for
+  updates** downloads the next version, checks its signature and puts it in the old file's place.
+- **`.tar.gz`**: unpack it and run `rusty-explorer`. It tells you of a new version but does not update itself. To have it in the
+  applications menu, run this in the unpacked folder (and again if you move the folder):
+
+```sh
+mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/256x256/apps
+cp rusty-explorer.png ~/.local/share/icons/hicolor/256x256/apps/
+sed "s|^Exec=rusty-explorer|Exec=\"$PWD/rusty-explorer\"|" rusty-explorer.desktop > ~/.local/share/applications/rusty-explorer.desktop
+```
+
+Some things use programs of the system when they are there: PDFs need `poppler-utils`, converting videos `ffmpeg`, thumbnails of videos
+`ffmpegthumbnailer`, and Windows shares gvfs (`gio`). Outside KDE a program cannot have a shortcut for the whole desktop: for HyperSearch,
+add one in the desktop's keyboard settings that runs `rusty-explorer --quick-search`.
+
 #### Moving from rustyfiles
 
 Rusty Explorer 1.2.0 is the first version under the new name, and it installs beside rustyfiles instead of over it.
@@ -432,8 +463,8 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-The **Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers and an ad-hoc signed Mac app (Apple
-silicon and Intel, as a .dmg and a .zip) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
+The **Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers, an ad-hoc signed Mac app (Apple
+silicon and Intel, as a .dmg and a .zip) and the Linux app (x86_64 and aarch64, as an AppImage and a .tar.gz) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 <details>
@@ -500,7 +531,7 @@ Every shortcut can be changed in Settings › Actions: click a command, then pre
 
 The Windows interface is built with [GPUI](https://gpui.rs), the framework behind the Zed editor. Its
 Windows layer is a fork that adds the GPU/CPU switch:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows).
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows).
 
 </details>
 
@@ -546,7 +577,8 @@ Explorer and changes nothing of Windows on disk.
 
 ## Status
 
-This fork focuses on the local Windows x64 build. Linux is on the upstream roadmap.
+This fork builds Windows x64 and ARM64 installers and, from 1.2.5, the Mac app (Apple silicon and Intel). From 1.3.0-beta.1 it
+also builds the Linux app (x86_64 and aarch64), an early version tried on Ubuntu 24.04 with GNOME and KDE Plasma (Wayland and X11). The plan and its status are in [docs/linux-plan.th.md](docs/linux-plan.th.md).
 
 ## Where the upstream project is listed
 

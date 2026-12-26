@@ -9,9 +9,6 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use rf_win::ctxmenu::MenuOutcome;
 use rf_win::fileops::{self, Transfer};
-use windows::Win32::Foundation::POINT;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT};
-use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
 use crate::folder_view::FolderView;
 use rf_win::ctxmenu::ExtraItem;
@@ -354,7 +351,7 @@ impl FolderView {
                     ),
                     Err(e) => {
                         log::warn!("lockers: {e:#}");
-                        (t!("Programs using it"), t!("Windows could not tell this right now.").to_string())
+                        (t!("Programs using it"), (if cfg!(windows) { t!("Windows could not tell this right now.") } else { t!("The system could not tell this right now.") }).to_string())
                     }
                 };
                 crate::prompt::notice(title, text, window, cx);
@@ -647,6 +644,15 @@ impl FolderView {
                 };
                 match clip {
                     // items cut in the Recycle Bin: the shell restores them here under their own names (`rf_win::recycle::cut`)
+                    #[cfg(not(windows))]
+                    Some((paths, _)) if paths.iter().any(|p| rf_win::recycle::in_bin(p)) => {
+                        rf_win::sta::run(move |owner| match rf_win::recycle::drop_into(owner, &dir, &paths) {
+                            // (they were cut: a second paste has nothing to bring)
+                            Ok(()) => drop(rf_win::clipboard::clear(owner)),
+                            Err(e) => log::warn!("paste from the trash: {e:#}"),
+                        });
+                    }
+                    #[cfg(windows)]
                     Some((paths, _)) if paths.iter().any(|p| rf_win::recycle::in_bin(p)) => {
                         let target = rf_win::ctxmenu::ShellTarget::Background(dir.clone());
                         rf_win::sta::run(move |owner| {
@@ -993,7 +999,7 @@ impl FolderView {
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, window, cx| match ev {
             InputEvent::PressEnter { .. } => this.commit_rename(window, cx),
             // (not while the box's own right-click menu has the keyboard: text_menu.rs, as in multi_rename.rs)
-            InputEvent::Blur if !crate::fluent_menu::is_open(cx) => this.commit_rename(window, cx),
+            InputEvent::Blur if !crate::text_menu::keeps_box(window, cx) => this.commit_rename(window, cx),
             _ => {}
         });
         input.update(cx, |s, cx| {
@@ -1268,16 +1274,13 @@ impl FolderView {
         self.native_menu = true;
         cx.notify();
         // Read Shift here: the shell thread has its own input state.
-        let extended = unsafe { GetKeyState(VK_SHIFT.0 as i32) < 0 };
+        let extended = rf_win::keys::shift_down();
         rf_win::sta::run(move |owner| {
-            let mut pt = POINT::default();
-            unsafe {
-                let _ = GetCursorPos(&mut pt);
-            }
+            let (x, y) = rf_win::keys::cursor_pos();
             let r = if background {
-                rf_win::ctxmenu::show_for_background(owner, &dir, (pt.x, pt.y), extended, &extra)
+                rf_win::ctxmenu::show_for_background(owner, &dir, (x, y), extended, &extra)
             } else {
-                rf_win::ctxmenu::show_for_items(owner, &items, (pt.x, pt.y), extended, &extra)
+                rf_win::ctxmenu::show_for_items(owner, &items, (x, y), extended, &extra)
             };
             let r = r.unwrap_or_else(|e| {
                 log::warn!("context menu: {e:#}");
@@ -1418,10 +1421,7 @@ impl FolderView {
 /// [`drag_paths_out`] for items of an FTP server: downloaded on a thread of their own into a temp folder first, then dragged as real
 /// files that may only be copied.
 fn drag_ftp_items_out(items: Vec<(String, bool)>) {
-    let ui_thread = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
-    unsafe {
-        let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
-    }
+    let ui_thread = rf_win::dnd::hand_over_mouse();
     std::thread::spawn(move || {
         let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
         let dest = crate::archive_view::temp_root().join(format!("ftp-{stamp:x}"));
@@ -1490,10 +1490,7 @@ fn paste_as_file(what: Pasted, dir: PathBuf, view: WeakEntity<FolderView>, cx: &
 }
 
 pub(crate) fn drag_archive_items_out(items: Vec<PathBuf>) {
-    let ui_thread = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
-    unsafe {
-        let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
-    }
+    let ui_thread = rf_win::dnd::hand_over_mouse();
     std::thread::spawn(move || {
         let real = match crate::archive_view::extract_items(&items, &|| false, &mut |_| {}) {
             Ok(r) => r,
@@ -1516,10 +1513,7 @@ pub(crate) fn drag_paths_out(items: Vec<PathBuf>) {
         if items.is_empty() {
             return;
         }
-        let ui_thread = unsafe { windows::Win32::System::Threading::GetCurrentThreadId() };
-        unsafe {
-            let _ = windows::Win32::UI::Input::KeyboardAndMouse::ReleaseCapture();
-        }
+        let ui_thread = rf_win::dnd::hand_over_mouse();
         rf_win::dnd::drag_asked();
         rf_win::sta::run_drag(move |owner| {
             if let Err(e) = rf_win::dnd::drag_out(owner, ui_thread, &items) {
@@ -1543,11 +1537,8 @@ impl FolderView {
             .collect();
         let (tx, rx) = oneshot::channel::<Option<u32>>();
         rf_win::sta::run(move |owner| {
-            let mut pt = POINT::default();
-            unsafe {
-                let _ = GetCursorPos(&mut pt);
-            }
-            let _ = tx.send(rf_win::ctxmenu::show_simple(owner, (pt.x, pt.y), &items));
+            let (x, y) = rf_win::keys::cursor_pos();
+            let _ = tx.send(rf_win::ctxmenu::show_simple(owner, (x, y), &items));
         });
         cx.spawn(async move |this, cx| {
             if let Ok(Some(id)) = rx.await {
@@ -1571,11 +1562,8 @@ impl FolderView {
         items.push(ExtraItem { id: settings_id, label: t!("Ferry settings…").to_string(), enabled: true });
         let (tx, rx) = oneshot::channel::<Option<u32>>();
         rf_win::sta::run(move |owner| {
-            let mut pt = POINT::default();
-            unsafe {
-                let _ = GetCursorPos(&mut pt);
-            }
-            let _ = tx.send(rf_win::ctxmenu::show_simple(owner, (pt.x, pt.y), &items));
+            let (x, y) = rf_win::keys::cursor_pos();
+            let _ = tx.send(rf_win::ctxmenu::show_simple(owner, (x, y), &items));
         });
         cx.spawn(async move |_, cx| {
             if let Ok(Some(id)) = rx.await {
@@ -1699,7 +1687,7 @@ mod tests {
     /// Issue 862: the keys whose cursor says "link" make shortcuts; Ctrl alone still copies and Shift alone moves.
     #[test]
     fn alt_or_ctrl_shift_at_the_drop_makes_shortcuts_when_the_source_allows_links() {
-        use gpui_windows::dnd_hint::{COPY, LINK, MOVE};
+        use crate::dnd_hint::{COPY, LINK, MOVE};
         let all = COPY | MOVE | LINK;
         assert!(super::drop_makes_links(false, false, true, all), "Alt");
         assert!(super::drop_makes_links(true, true, false, all), "Ctrl+Shift");
@@ -1860,10 +1848,10 @@ pub(crate) fn make_shortcuts(paths: &[std::path::PathBuf], dir: &std::path::Path
     let mut made = Vec::new();
     for p in paths {
         let stem = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t!("Shortcut").into());
-        let mut link = dir.join(format!("{stem}.lnk"));
+        let mut link = dir.join(rf_win::shortcut::file_name(&stem));
         let mut n = 2;
         while link.exists() {
-            link = dir.join(format!("{stem} ({n}).lnk"));
+            link = dir.join(rf_win::shortcut::file_name(&format!("{stem} ({n})")));
             n += 1;
         }
         match rf_win::shortcut::create(&link, p) {
@@ -1880,9 +1868,9 @@ pub(crate) fn make_shortcuts(paths: &[std::path::PathBuf], dir: &std::path::Path
 }
 
 /// Whether a drop makes shortcuts instead of moving or copying (issue 862): Alt, or Ctrl+Shift, held at the drop, as in Explorer and as
-/// the drag's cursor already says (`gpui_windows::dnd_hint`), when the drag's source allows links (`allowed`, `dnd_hint` bits).
+/// the drag's cursor already says (`crate::dnd_hint`), when the drag's source allows links (`allowed`, `dnd_hint` bits).
 pub(crate) fn drop_makes_links(ctrl: bool, shift: bool, alt: bool, allowed: u32) -> bool {
-    (alt || (ctrl && shift)) && allowed & gpui_windows::dnd_hint::LINK != 0
+    (alt || (ctrl && shift)) && allowed & crate::dnd_hint::LINK != 0
 }
 
 /// Copy or move for files dropped from another program (or another of our processes): [`rf_win::dnd::default_transfer`], but a
@@ -1890,7 +1878,7 @@ pub(crate) fn drop_makes_links(ctrl: bool, shift: bool, alt: bool, allowed: u32)
 /// Moving them anyway took the source's own files away, and Windows refused the drop outright before the GPUI fork chose an effect
 /// the source allows: a file dragged from an archive onto the desktop did nothing (2026-11-18).
 pub(crate) fn drop_transfer(sources: &[std::path::PathBuf], dest: &std::path::Path, ctrl: bool, shift: bool) -> rf_win::fileops::Transfer {
-    use gpui_windows::dnd_hint;
+    use crate::dnd_hint;
     let kind = rf_win::dnd::default_transfer(sources, dest, ctrl, shift);
     if kind == rf_win::fileops::Transfer::Move && dnd_hint::allowed() & dnd_hint::MOVE == 0 { rf_win::fileops::Transfer::Copy } else { kind }
 }
@@ -1911,9 +1899,8 @@ pub(crate) fn drop_on_handler(target: PathBuf, files: Vec<PathBuf>, window: &mut
 }
 
 pub(crate) fn drop_on_program(program: PathBuf, files: Vec<PathBuf>, window: &mut Window, cx: &mut App) {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_CONTROL, VK_SHIFT};
-    let ctrl = unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) < 0 } || gpui_windows::dnd_hint::allowed() & gpui_windows::dnd_hint::MOVE == 0;
-    let shift = unsafe { GetAsyncKeyState(VK_SHIFT.0 as i32) < 0 };
+    let (ctrl, shift, _) = crate::dnd_hint::keys();
+    let ctrl = ctrl || crate::dnd_hint::allowed() & crate::dnd_hint::MOVE == 0;
     let window = window.window_handle();
     let (tx, rx) = futures::channel::oneshot::channel();
     // COM work must not queue behind the shell STA's own modal drag.

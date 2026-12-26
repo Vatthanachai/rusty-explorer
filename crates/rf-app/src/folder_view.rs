@@ -437,6 +437,9 @@ pub enum FolderEvent {
     Escape,
     /// Browsing into a protected archive: (archive, the given password was wrong).
     NeedPassword(PathBuf, bool),
+    /// A server on Linux wants a name and a password: (the place, the ones given were wrong).
+    #[cfg(not(windows))]
+    NeedSignIn(PathBuf, bool),
     /// Open/Save dialog: files were opened (double click, Enter): they are the answer.
     Picked(Vec<PathBuf>),
     /// Settings → "Typing filters this folder": a letter typed in the list opens the filter bar with it (issue 106).
@@ -752,7 +755,43 @@ enum Msg {
     ShellTrail(Vec<(String, String)>),
     /// What a search is doing now, shown while it runs (issue 67: the steps are shown, so a slow search is understood).
     Stage(SearchStage),
+    /// The place is this folder of the computer (a share on Linux, once it is opened): shown instead.
+    #[cfg(not(windows))]
+    Is(PathBuf),
     Done(Result<usize, String>),
+}
+
+/// Linux: lists a server's shares, or opens a share, on a thread; false when `path` is no such place.
+#[cfg(not(windows))]
+fn open_share(path: &Path, tx: &mpsc::UnboundedSender<Msg>) -> bool {
+    let server = rf_win::network::server_root(path);
+    if server.is_none() && !rf_win::smb::is_share(path) {
+        return false;
+    }
+    let (path, tx) = (path.to_path_buf(), tx.clone());
+    std::thread::spawn(move || {
+        let error = |e| Msg::Done(Err(crate::share_sign_in::error_text(e, &path)));
+        let answer = match server {
+            Some(server) => match rf_win::smb::shares(&server) {
+                Ok(list) => {
+                    let es: Vec<Entry> = list.iter().map(|s| Entry::new(&s.name, rf_core::EntryKind::Dir, 0, 0, 0, 0x10)).collect();
+                    let n = es.len();
+                    let _ = tx.unbounded_send(Msg::Batch(es));
+                    Msg::Done(Ok(n))
+                }
+                Err(e) => error(e),
+            },
+            None => rf_win::smb::open(&path).map_or_else(error, Msg::Is),
+        };
+        let _ = tx.unbounded_send(answer);
+    });
+    true
+}
+
+/// (Windows opens a share like any folder, and lists a server's below)
+#[cfg(windows)]
+fn open_share(_path: &Path, _tx: &mpsc::UnboundedSender<Msg>) -> bool {
+    false
 }
 
 /// The step a search is on.
@@ -1670,6 +1709,12 @@ impl FolderView {
 
     pub fn up(&mut self, cx: &mut Context<Self>) {
         let cur = self.location().clone();
+        // (above an opened share is its server, not the folder gvfs keeps it in)
+        #[cfg(not(windows))]
+        if let Some(server) = cur.path().and_then(|p| rf_win::network::opened(p).filter(|o| o.root == p)).and_then(|o| o.server) {
+            self.navigate(Location::Path(server), cx);
+            return;
+        }
         if let Some(parent) = cur.parent() {
             // Settings → "Select the previous folder when going up"; in the columns layout always, as Left there walks back the way
             // one came (issue 73: "Back (left arrow) always takes you to top of parent folder")
@@ -2647,7 +2692,10 @@ impl FolderView {
             let generation = self.generation;
             let (tx, mut rx) = mpsc::unbounded::<Msg>();
             std::thread::spawn(move || {
+                #[cfg(windows)]
                 use std::os::windows::fs::MetadataExt;
+                #[cfg(not(windows))]
+                use rf_win::os_ext::MetadataExt;
                 let mut es = Vec::new();
                 let mut ps: Vec<Arc<std::path::Path>> = Vec::new();
                 for p in paths {
@@ -2697,7 +2745,9 @@ impl FolderView {
         let generation = self.generation;
         let cancel = self.cancel.clone();
         let (tx, mut rx) = mpsc::unbounded::<Msg>();
-        if rf_win::ftp::is_ftp(&path) {
+        if open_share(&path, &tx) {
+            // (its thread answers)
+        } else if rf_win::ftp::is_ftp(&path) {
             let url = path.to_string_lossy().into_owned();
             std::thread::Builder::new()
                 .name("rf-ftp".into())
@@ -2755,7 +2805,10 @@ impl FolderView {
                         let mut es = Vec::new();
                         let mut ps: Vec<Arc<std::path::Path>> = Vec::new();
                         for p in paths {
+                            #[cfg(windows)]
                             use std::os::windows::fs::MetadataExt;
+                            #[cfg(not(windows))]
+                            use rf_win::os_ext::MetadataExt;
                             let Ok(m) = std::fs::metadata(&p) else { continue };
                             let ms = |t: std::io::Result<std::time::SystemTime>| {
                                 t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
@@ -2957,6 +3010,14 @@ impl FolderView {
         if generation != self.generation {
             return;
         }
+        #[cfg(not(windows))]
+        if let Some(Msg::Is(dir)) = msgs.iter().find(|m| matches!(m, Msg::Is(_))) {
+            self.history.replace(Location::Path(dir.clone()));
+            // (the sidebar lists it from now on)
+            self.places.update(cx, |p, cx| p.refresh(cx));
+            self.load(cx);
+            return;
+        }
         if self.soft_pending.is_some() {
             self.apply_soft(msgs, cx);
             return;
@@ -2995,6 +3056,8 @@ impl FolderView {
                 Msg::ShellName(n) => self.shell_title = Some(n),
                 Msg::ShellTrail(t) => self.shell_trail = t,
                 Msg::Stage(s) => self.search_stage = Some(s),
+                #[cfg(not(windows))]
+                Msg::Is(_) => {}
                 Msg::Done(r) => {
                     done = true;
                     self.loading = false;
@@ -3018,6 +3081,12 @@ impl FolderView {
                         log::info!("live: listed {} entries in {} ms", self.entries.len(), self.load_started.elapsed().as_millis());
                     }
                     if let Err(e) = r {
+                        #[cfg(not(windows))]
+                        if let Some((place, wrong)) = crate::share_sign_in::wanted(&e) {
+                            self.error = Some(t!("The server wants a user name and a password").to_string());
+                            cx.emit(FolderEvent::NeedSignIn(place, wrong));
+                            continue;
+                        }
                         if let Some(rest) = e.strip_prefix(crate::archive_view::PASSWORD_MARK) {
                             // "<0|1><archive path>": ask the workspace to prompt for it
                             let wrong = rest.starts_with('1');
@@ -3180,6 +3249,8 @@ impl FolderView {
                     }
                 }
                 Msg::Hits(..) | Msg::Shell(..) | Msg::ShellKept(..) | Msg::ShellName(_) | Msg::ShellTrail(_) | Msg::Stage(_) => {}
+                #[cfg(not(windows))]
+                Msg::Is(_) => {}
                 Msg::Done(Err(e)) if e.contains("bulunamadı") => {
                     // The folder we are showing was deleted/renamed away: step up.
                     self.soft_pending = None;
@@ -5652,6 +5723,7 @@ impl FolderView {
                 let Some(now) = v.visible.iter().position(|&e| e == ei) else { return };
                 // with Ctrl held the item joins the selection, with Shift the selection runs from the anchor to it, as in Explorer's
                 // "point to select" (issue 101: each hover replaced the selection)
+                #[cfg(windows)]
                 let (ctrl, shift, mouse_down) = unsafe {
                     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_CONTROL, VK_LBUTTON, VK_RBUTTON, VK_SHIFT};
                     (
@@ -5660,6 +5732,9 @@ impl FolderView {
                         GetKeyState(VK_LBUTTON.0 as i32) < 0 || GetKeyState(VK_RBUTTON.0 as i32) < 0,
                     )
                 };
+                // (Linux: the keys held are known to a window's events only, and this runs after a timer: the item is selected alone)
+                #[cfg(not(windows))]
+                let (ctrl, shift, mouse_down) = (false, false, false);
                 // not while a press, a drag, a rubber band, a rename, or a context menu is open, and not over an already-selected item
                 // inside a multi-selection (issue 603: hovering a selected item to right-click collapsed the selection to that item alone)
                 let busy = v.drag_origin.is_some()
@@ -5711,7 +5786,7 @@ impl FolderView {
     /// a folder in the list and a file with its program, whatever stands under the pointer by now (the listing is a new one, so
     /// the list itself does not take the pair for a double click). `false`: no such pick was waiting.
     fn finish_col_pick(&mut self, cx: &mut Context<Self>) -> bool {
-        let wait = std::time::Duration::from_millis(unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64);
+        let wait = double_click_time();
         let Some(pick) = self.col_pick.take().filter(|p| p.at.elapsed() <= wait) else { return false };
         if pick.is_dir {
             self.clear_reselect();
@@ -5764,7 +5839,7 @@ impl FolderView {
         self.slow_click_serial += 1;
         let serial = self.slow_click_serial;
         self.slow_click = Some((ei, serial));
-        let wait = std::time::Duration::from_millis(unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64);
+        let wait = double_click_time();
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(wait).await;
             let _ = this.update(cx, |v, cx| {
@@ -6534,7 +6609,9 @@ impl FolderView {
         }
         let ei = self.cursor_entry()?;
         let e = self.entries.get(ei as usize)?;
-        Some((self.path_of(ei)?, e.clone()))
+        let path = self.path_of(ei)?;
+        let e = under_new_name(e, self.renamed.as_ref(), &path);
+        Some((path, e))
     }
 
     pub(crate) fn entry(&self, ei: u32) -> &Entry {
@@ -6742,7 +6819,7 @@ impl FolderView {
                         ring.hot_since = Instant::now();
                     }
                     // a format: a copy is made; the middle: nothing happens
-                    gpui_windows::dnd_hint::set(if h.is_some() { gpui_windows::dnd_hint::COPY } else { gpui_windows::dnd_hint::NONE });
+                    crate::dnd_hint::set(if h.is_some() { crate::dnd_hint::COPY } else { crate::dnd_hint::NONE });
                     return (true, changed, None);
                 }
             }
@@ -6782,7 +6859,7 @@ impl FolderView {
         let center = cr::fit_center(center + self.content_origin, self.viewport, targets.len()) - self.content_origin;
         let r = &mut self.ring;
         r.show(cr::Ring::new(center, targets, serial, cr::Mode::Drag));
-        gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::NONE);
+        crate::dnd_hint::set(crate::dnd_hint::NONE);
         cx.notify();
         // (Esc, or the drag left the window: no drop comes, the drag events stop)
         cx.spawn(async move |this, cx| {
@@ -9023,15 +9100,10 @@ impl FolderView {
                                 return;
                             }
                             let path = target.clone();
-                            let shift = unsafe {
-                                windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT.0 as i32) < 0
-                            };
+                            let shift = rf_win::keys::shift_down();
                             rf_win::sta::run(move |owner| {
-                                let mut pt = windows::Win32::Foundation::POINT::default();
-                                unsafe {
-                                    let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt);
-                                }
-                                if let Err(e) = rf_win::ctxmenu::show_for_one(owner, &path, (pt.x, pt.y), shift, &[]) {
+                                let (x, y) = rf_win::keys::cursor_pos();
+                                if let Err(e) = rf_win::ctxmenu::show_for_one(owner, &path, (x, y), shift, &[]) {
                                     log::warn!("recent item menu: {e:#}");
                                 }
                             });
@@ -9128,7 +9200,7 @@ impl FolderView {
                                         .cursor_pointer()
                                         .hover(|s| s.bg(p.hover).text_color(p.text))
                                         .tooltip(|w, cx| {
-                                            gpui_kit::component::tooltip::Tooltip::new(t!("Empties this list; Windows' own list of recent items is left alone")).build(w, cx)
+                                            gpui_kit::component::tooltip::Tooltip::new(if cfg!(windows) { t!("Empties this list; Windows' own list of recent items is left alone") } else { t!("Empties this list; the desktop's own list of recent items is left alone") }).build(w, cx)
                                         })
                                         .child(t!("Clear"))
                                         .on_click(cx.listener(|_, _, _, cx| {
@@ -9361,6 +9433,8 @@ mod tile_tests {
         assert_eq!(names, ["IMG_0001.jpg", "IMG_0002.jpg"]);
     }
 
+    // (the places of Windows' shell)
+    #[cfg(windows)]
     #[test]
     fn shell_layout_keys_and_item_paths() {
         use super::{Location, columns_walk_continues, own_layout_key, shell_items_have_paths, tags_col_shown, typing_starts_search, up_reselect_name};
@@ -10436,8 +10510,27 @@ fn tag_layout_key(id: u32) -> PathBuf {
     PathBuf::from(format!("<tag {id}>"))
 }
 
+/// The system's double-click time (Control Panel › Mouse; 500 ms out of the box).
+#[cfg(windows)]
+fn double_click_time() -> std::time::Duration {
+    std::time::Duration::from_millis(unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime() } as u64)
+}
+
+/// GTK's default double-click time: the desktop's own one is not read yet.
+#[cfg(not(windows))]
+fn double_click_time() -> std::time::Duration {
+    std::time::Duration::from_millis(400)
+}
+
+/// Windows' hover time out of the box: Linux desktops have no such setting.
+#[cfg(not(windows))]
+fn hover_time() -> std::time::Duration {
+    std::time::Duration::from_millis(400)
+}
+
 /// How long the pointer rests on an item before "Select on hover" selects it: the system's hover time (Control Panel › Mouse;
 /// 400 ms out of the box), as Explorer's "point to select" waits.
+#[cfg(windows)]
 fn hover_time() -> std::time::Duration {
     use windows::Win32::UI::WindowsAndMessaging::{SPI_GETMOUSEHOVERTIME, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW};
     let mut ms: u32 = 0;
@@ -10821,6 +10914,8 @@ mod tagged_hit_tests {
     use super::{Path, tagged_hit};
     use rf_core::EntryKind;
 
+    // (a share's `\\server\share` is Windows' own form)
+    #[cfg(windows)]
     #[test]
     fn unc_share_roots_show_the_share_without_adding_a_path_component() {
         for path in [
@@ -10840,8 +10935,8 @@ mod tagged_hit_tests {
     #[test]
     fn tagged_items_with_a_filename_keep_it() {
         for (path, name) in [(r"\\server\share\reports", "reports"), (r"D:\reports", "reports")] {
-            let path = Path::new(path);
-            let (entry, parent) = tagged_hit(path, EntryKind::Dir, 0, 0, 0, 0);
+            let path = crate::test_path::here(path);
+            let (entry, parent) = tagged_hit(&path, EntryKind::Dir, 0, 0, 0, 0);
             assert_eq!(entry.shown(), name);
             assert!(entry.label.is_none());
             assert_eq!(parent.join(&*entry.name), path);
@@ -10853,7 +10948,10 @@ mod tagged_hit_tests {
 /// at a time, and sent in order; paths gone since they were indexed are left out. Returns how
 /// many were sent.
 fn send_index_hits(paths: &[PathBuf], tx: &mpsc::UnboundedSender<Msg>, cancel: &AtomicBool) -> usize {
+    #[cfg(windows)]
     use std::os::windows::fs::MetadataExt;
+    #[cfg(not(windows))]
+    use rf_win::os_ext::MetadataExt;
     let ms = |t: std::io::Result<std::time::SystemTime>| t.ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64);
     let row = |p: &PathBuf| -> Option<(Entry, Arc<std::path::Path>)> {
         let m = std::fs::symlink_metadata(p).ok()?;
@@ -10877,6 +10975,38 @@ fn send_index_hits(paths: &[PathBuf], tx: &mpsc::UnboundedSender<Msg>, cancel: &
         let _ = tx.unbounded_send(Msg::Hits(es, ps));
     }
     sent
+}
+
+/// `e`, whose file is at `path`: under its new name when a rename (`renamed`: old, new) is on the disk but not in the listing yet, as
+/// `path_of` answers then. The preview pane was given the new path with the old name, and kept the name: when the listing came, the
+/// path, the size and the time were the ones it had.
+fn under_new_name(e: &Entry, renamed: Option<&(Arc<str>, Arc<str>)>, path: &Path) -> Entry {
+    match renamed {
+        Some((old, new)) if *old == e.name && path.file_name().is_some_and(|n| n == std::ffi::OsStr::new(&**new)) => {
+            Entry { link: e.link, ..Entry::new(new, e.kind, e.size, e.modified_ms, e.created_ms, e.attrs) }
+        }
+        _ => e.clone(),
+    }
+}
+
+#[cfg(test)]
+mod under_new_name_tests {
+    use super::under_new_name;
+    use rf_core::{Entry, EntryKind};
+    use std::path::Path;
+
+    #[test]
+    fn an_item_whose_rename_is_not_listed_yet_goes_by_its_new_name() {
+        let e = Entry::new("a.png", EntryKind::File, 7, 5, 3, 0);
+        let renamed = (std::sync::Arc::from("a.png"), std::sync::Arc::from("b.txt"));
+        let n = under_new_name(&e, Some(&renamed), Path::new("/x/b.txt"));
+        assert_eq!((&*n.name, &*n.ext, n.size, n.modified_ms, n.created_ms), ("b.txt", "txt", 7, 5, 3));
+        // still under its old name on the disk, another item, no rename
+        assert_eq!(&*under_new_name(&e, Some(&renamed), Path::new("/x/a.png")).name, "a.png");
+        let other = Entry::new("c.png", EntryKind::File, 1, 1, 1, 0);
+        assert_eq!(&*under_new_name(&other, Some(&renamed), Path::new("/x/c.png")).name, "c.png");
+        assert_eq!(&*under_new_name(&e, None, Path::new("/x/a.png")).name, "a.png");
+    }
 }
 
 #[cfg(test)]
@@ -11109,7 +11239,7 @@ fn file_drop_target(row: Stateful<Div>, target: PathBuf, is_dir: bool, p: &Palet
             if is_dir {
                 show_drop_effect(ev.drag(cx).paths(), &target);
             } else {
-                gpui_windows::dnd_hint::set(gpui_windows::dnd_hint::COPY);
+                crate::dnd_hint::set(crate::dnd_hint::COPY);
             }
         }
     })
@@ -11163,9 +11293,9 @@ pub(crate) fn show_drop_effect(paths: &[PathBuf], dir: &std::path::Path) {
     }
     let t = rf_win::dnd::default_transfer(paths, dir, false, false);
     log::debug!("drag over {}: {t:?} ({} item(s), the first {:?})", dir.display(), paths.len(), paths.first());
-    gpui_windows::dnd_hint::set(match t {
-        rf_win::fileops::Transfer::Move => gpui_windows::dnd_hint::MOVE,
-        rf_win::fileops::Transfer::Copy => gpui_windows::dnd_hint::COPY,
+    crate::dnd_hint::set(match t {
+        rf_win::fileops::Transfer::Move => crate::dnd_hint::MOVE,
+        rf_win::fileops::Transfer::Copy => crate::dnd_hint::COPY,
     });
 }
 
@@ -11375,9 +11505,21 @@ fn location_way(ctrl: bool, shift: bool) -> LocationWay {
     }
 }
 
+#[cfg(windows)]
 use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_CONTROL, VK_SHIFT};
 
+// (Linux has no way to ask for a key's state outside a window's events: "Open file location" opens in this tab there)
+#[cfg(not(windows))]
+const VK_CONTROL: () = ();
+#[cfg(not(windows))]
+const VK_SHIFT: () = ();
+#[cfg(not(windows))]
+fn key_held(_vk: ()) -> bool {
+    false
+}
+
 /// Whether a key is held now (the hardware's state, not the window's queue: a menu's click comes after its own window).
+#[cfg(windows)]
 fn key_held(vk: VIRTUAL_KEY) -> bool {
     (unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk.0 as i32) } as u16 & 0x8000) != 0
 }

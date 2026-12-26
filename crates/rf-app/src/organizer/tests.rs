@@ -60,10 +60,32 @@ fn the_starter_is_the_downloads_to_pictures_example_and_is_not_saved() {
     assert!(!r.auto && !r.subfolders && r.enabled);
     assert!(matches!(&r.conditions[..], [Condition::Kind { kinds }] if kinds == &[FileKind::Image]));
     let Action::MoveToTemplate { template } = &r.action else { panic!("{:?}", r.action) };
-    assert!(template.ends_with(r"{year}\{month}"), "{template}");
+    assert!(template.ends_with(if cfg!(windows) { r"{year}\{month}" } else { "/{year}/{month}" }), "{template}");
+    assert_eq!(rf_core::organize::rule::check_template(template, true), Ok(()));
     let b = blank_rule(PathBuf::from(r"D:\x"));
     assert_eq!(b.folder, PathBuf::from(r"D:\x"));
     assert!(b.conditions.is_empty() && !b.auto);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn the_systems_places_and_the_home_folder_are_kept_away_from() {
+    use rf_core::organize::Refusal;
+    let mut p = ProtectedPaths::default();
+    super::linux_places(&mut p, Some(PathBuf::from("/var/home/me")));
+    let r = |dir: &str, sub: bool| p.refuse(Path::new(dir), sub);
+    for d in ["/etc", "/usr/share", "/var/lib/x", "/run/user/1000"] {
+        assert_eq!(r(d, false), Some(Refusal::ProgramFiles), "{d}");
+    }
+    assert_eq!(r("/", false), Some(Refusal::DriveRoot));
+    assert_eq!(r("/var/home/me", false), Some(Refusal::UserProfile));
+    assert!(r("/var/home", true).is_some(), "it holds the home folder");
+    assert_eq!(r("/var/home/me/.config/app", false), Some(Refusal::AppData));
+    // a folder of the user's, a drive, and names that only begin the same
+    for d in ["/var/home/me/Downloads", "/run/media/me/USB", "/mnt/data", "/etcetera", "/media/me/disk"] {
+        assert_eq!(r(d, true), None, "{d}");
+    }
+    assert!(p.refuse_dest(Path::new("/usr/local/x")).is_some() && p.refuse_dest(Path::new("/var/home/me")).is_none());
 }
 
 #[test]
@@ -106,7 +128,7 @@ fn the_plan_of_a_real_folder_uses_the_apps_kinds_and_labels() {
     let mut r = blank_rule(dir.clone());
     r.name = "tür".into();
     r.conditions = vec![Condition::Kind { kinds: vec![FileKind::Image, FileKind::Document] }];
-    r.action = Action::MoveToTemplate { template: format!(r"{}\{{kind}}", dir.display()) };
+    r.action = Action::MoveToTemplate { template: dir.join("{kind}").display().to_string() };
     let plan = make_plan(&[r], &Source::Scan { root: dir.clone(), subfolders: false }, &Default::default(), &ProtectedPaths::default(), &|| false);
     let mut dests: Vec<String> = plan
         .steps
@@ -120,7 +142,7 @@ fn the_plan_of_a_real_folder_uses_the_apps_kinds_and_labels() {
     // (the folder names are in whatever language another test has switched to; what matters is
     // that the two kinds go to two different folders and keep their names)
     assert_eq!(dests.len(), 2, "{dests:?}");
-    let split: Vec<(&str, &str)> = dests.iter().filter_map(|d| d.split_once('\\')).collect();
+    let split: Vec<(&str, &str)> = dests.iter().filter_map(|d| d.split_once(std::path::MAIN_SEPARATOR)).collect();
     assert_eq!(split.len(), 2, "{dests:?}");
     assert_ne!(split[0].0, split[1].0, "{dests:?}");
     let mut files: Vec<&str> = split.iter().map(|s| s.1).collect();
@@ -208,6 +230,8 @@ fn a_run_comes_off_the_ctrl_z_stack_by_its_token_only_once() {
     assert!(forget_organized(0xfeed_0003));
 }
 
+// (mklink)
+#[cfg(windows)]
 #[test]
 fn a_junction_to_a_protected_place_is_refused_like_the_place_itself() {
     struct Cleanup(PathBuf, PathBuf);
@@ -244,7 +268,7 @@ fn a_junction_to_a_protected_place_is_refused_like_the_place_itself() {
 #[test]
 fn skipped_files_are_named_by_reason() {
     use rf_win::organize::{Skip, Why};
-    let skip = |n: &str, why| Skip { path: PathBuf::from(format!(r"C:\x\{n}")), why };
+    let skip = |n: &str, why| Skip { path: crate::test_path::here(&format!(r"C:\x\{n}")), why };
     let lines = super::skipped_lines(&[skip("a.zip", Why::InUse), skip("b.zip", Why::InUse), skip("c.txt", Why::Hidden), skip("d.zip", Why::InUse), skip("e.zip", Why::InUse), skip("f.zip", Why::InUse)]);
     assert_eq!(lines.len(), 2, "one line per reason: {lines:?}");
     assert!(lines[0].contains("a.zip, b.zip, d.zip +2"), "{lines:?}");

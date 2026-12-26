@@ -30,6 +30,8 @@ const EVERYONE_MINUTES: u32 = 10;
 const QUESTION_LIFE: Duration = Duration::from_secs(185);
 const WINDOW_W: f32 = 380.;
 const WINDOW_H: f32 = 176.;
+/// Room left under the window on Linux: there it grows downwards (a pairing code makes it taller), and must not leave the screen.
+const GROWS: f32 = if cfg!(windows) { 0. } else { 90. };
 
 /// What the crate says, carried to the UI thread.
 enum Ev {
@@ -201,7 +203,7 @@ fn start(w: Started, cx: &mut App) {
     let Some(dir) = settings::app_dir().map(|d| d.join("ferry")) else { return };
     let config = Config {
         name: w.name.clone(),
-        os: "windows".into(),
+        os: if cfg!(windows) { "windows" } else { "linux" }.into(),
         state_dir: dir.to_string_lossy().into_owned(),
         inbox: w.inbox.clone(),
         auto_accept_trusted: w.auto_accept_trusted,
@@ -248,12 +250,22 @@ fn stop(cx: &mut App) {
     }
 }
 
+/// The computer's own name.
+fn computer_name() -> Option<String> {
+    #[cfg(windows)]
+    let name = std::env::var("COMPUTERNAME").ok()?;
+    // (not HOSTNAME: that one is the shell's, a program started from the desktop does not have it)
+    #[cfg(not(windows))]
+    let name = std::fs::read_to_string("/proc/sys/kernel/hostname").ok()?.trim().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
 fn name_of(s: &Settings) -> String {
     let name = s.ferry_name.trim();
     if !name.is_empty() {
         return name.to_string();
     }
-    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows PC".into())
+    computer_name().unwrap_or_else(|| if cfg!(windows) { "Windows PC" } else { "Linux PC" }.into())
 }
 
 fn inbox_of(s: &Settings) -> PathBuf {
@@ -488,9 +500,10 @@ fn texts(q: &Question) -> (String, Vec<String>, Option<String>, &'static str, &'
 }
 
 /// Windows shows our toasts only for the installed app: its Start menu shortcut carries the AppUserModelID. A build from the source
-/// tree or the portable zip has none, and a toast would vanish without a word: those ask in the window.
+/// tree or the portable zip has none, and a toast would vanish without a word: those ask in the window. Linux's notifications come
+/// from any copy, and turn into the window by themselves when the desktop has no service for them.
 fn toasts_usable() -> bool {
-    dirs::data_dir().is_some_and(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\Rusty Explorer.lnk").exists())
+    cfg!(target_os = "linux") || dirs::data_dir().is_some_and(|d| d.join(r"Microsoft\Windows\Start Menu\Programs\Rusty Explorer.lnk").exists())
 }
 
 fn toast_question(q: &Question, cx: &App) -> bool {
@@ -636,9 +649,13 @@ fn sync_window(cx: &mut App) {
 
 /// At the bottom right of the main screen, over the other windows, without taking the keyboard from the app in front.
 fn open_window(cx: &mut App) {
-    let Some(display) = cx.primary_display() else { return };
+    // (Wayland names no main screen, and places the window itself: any screen will do there)
+    let Some(display) = cx.primary_display().or_else(|| cx.displays().into_iter().next()) else {
+        log::warn!("ferry: no screen for the question window");
+        return;
+    };
     let area = display.visible_bounds();
-    let origin = point(area.origin.x + area.size.width - px(WINDOW_W + 16.), area.origin.y + area.size.height - px(WINDOW_H + 16.));
+    let origin = point(area.origin.x + area.size.width - px(WINDOW_W + 16.), area.origin.y + area.size.height - px(WINDOW_H + GROWS + 16.));
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(origin, size(px(WINDOW_W), px(WINDOW_H))))),
         display_id: Some(display.id()),
@@ -765,6 +782,11 @@ impl Render for QuestionView {
                             let h = b.size.height.ceil();
                             if (f32::from(h) - f32::from(vh)).abs() > 1. {
                                 window.on_next_frame(move |w, _| {
+                                    // (Linux has no window handle to place by: the window is only given its height)
+                                    if !cfg!(windows) {
+                                        w.resize(size(px(WINDOW_W), h));
+                                        return;
+                                    }
                                     let hwnd = crate::look::window::hwnd_of(w);
                                     let new_h = (f32::from(h) * w.scale_factor()).round() as i32;
                                     if let Some((r, _)) = rf_win::window::rect(hwnd) {
@@ -852,7 +874,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         p,
         L::Send,
         t!("Use Ferry"),
-        Some(t!("rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. When you turn it on, Windows Firewall may ask you to let rustyfiles use the network: allow it for private networks.")),
+        Some(if cfg!(windows) { t!("rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. When you turn it on, Windows Firewall may ask you to let rustyfiles use the network: allow it for private networks.") } else { t!("rustyfiles on the same network find each other; files go encrypted straight from device to device, with no server or account. If this computer has a firewall, it has to let rustyfiles use the network.") }),
         switch("ferry-on", p, on, move |_, cx| settings::update(cx, |s| s.ferry_enabled = !on)),
     )];
     if !on {
@@ -898,7 +920,7 @@ pub(crate) fn page(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             crate::prompt::show(
                 t!("Device name"),
                 Some(t!("Other devices see this PC by this name. Leave it empty to use the computer's name.").to_string()),
-                Some((current, std::env::var("COMPUTERNAME").unwrap_or_default())),
+                Some((current, computer_name().unwrap_or_default())),
                 vec![ok, crate::prompt::Button::cancel()],
                 window,
                 cx,

@@ -12,14 +12,14 @@ latest version is one click or one restart away; WinGet and Scoop follow within 
 
 ## Checking a download
 
-Each release's installers and portable zips can be checked two ways, both with tools of your own:
+Each release's installers, portable zips, (from 1.2.5) the Mac disk image and zip and (from 1.3.0-beta.1) the Linux AppImage and .tar.gz can be checked two ways, both with tools of your own:
 
 - **Built by this repository's release workflow:** GitHub keeps a signed build provenance attestation
   of each file, naming the workflow and the commit it was built from. With the
   [GitHub CLI](https://cli.github.com):
 
   ```
-  gh attestation verify rusty-explorer-v1.2.4-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
+  gh attestation verify rusty-explorer-v1.2.5-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
     --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml
   ```
 
@@ -59,9 +59,9 @@ connections on the local network. Reports about any of them are welcome.
 
 ## Scope
 
-In scope: the Rusty Explorer app for Windows and macOS, its Open / Save dialog component, the Dock and
+In scope: the Rusty Explorer app for Windows, macOS and Linux, its Open / Save dialog component, the Dock and
 desktop, DirectLook, Ferry, the archive and copy engines, the updater, and the HyperDownload
 add-on. Out of scope: problems that need an attacker who already runs code as your user or as an
-administrator, and bugs in Windows or macOS themselves (report those to Microsoft or Apple).
+administrator, and bugs in Windows, macOS or a Linux desktop themselves (report those to their makers).
 
 Thanks to everyone who has reported problems privately so far, among them Ruchir317.

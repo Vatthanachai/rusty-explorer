@@ -5,8 +5,12 @@
 
 use std::path::Path;
 
+#[cfg(windows)]
 use windows_registry::{CURRENT_USER, Key, LOCAL_MACHINE};
 
+// (rf-linux compiles this file too, for the names the Properties window uses: Linux runs no Windows programs, so there the settings
+// read empty and are not stored)
+#[cfg(windows)]
 const LAYERS: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,21 +180,25 @@ pub fn format(c: &Compat) -> String {
     if v.is_empty() { String::new() } else { format!("~ {}", v.join(" ")) }
 }
 
+#[cfg(windows)]
 fn read_from(root: &Key, exe: &Path) -> Compat {
     root.open(LAYERS).and_then(|k| k.get_string(exe.to_string_lossy().as_ref())).map(|s| parse(&s)).unwrap_or_default()
 }
 
 /// This user's settings for the program (HKCU).
+#[cfg(windows)]
 pub fn read(exe: &Path) -> Compat {
     read_from(CURRENT_USER, exe)
 }
 
 /// The all-users settings for the program (HKLM), read-only.
+#[cfg(windows)]
 pub fn read_all_users(exe: &Path) -> Compat {
     read_from(LOCAL_MACHINE, exe)
 }
 
 /// Stores the settings for this user (HKCU only); removes the value when nothing is set.
+#[cfg(windows)]
 pub fn write(exe: &Path, c: &Compat) -> anyhow::Result<()> {
     let name = exe.to_string_lossy().to_string();
     let text = format(c);
@@ -203,6 +211,21 @@ pub fn write(exe: &Path, c: &Compat) -> anyhow::Result<()> {
     }
     CURRENT_USER.create(LAYERS)?.set_string(&name, &text)?;
     Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn read(_exe: &Path) -> Compat {
+    Compat::default()
+}
+
+#[cfg(not(windows))]
+pub fn read_all_users(_exe: &Path) -> Compat {
+    Compat::default()
+}
+
+#[cfg(not(windows))]
+pub fn write(_exe: &Path, _c: &Compat) -> anyhow::Result<()> {
+    anyhow::bail!("compatibility settings are Windows' alone")
 }
 
 #[cfg(test)]
@@ -243,6 +266,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
     fn write_read_delete_on_a_fake_path() {
         let exe = std::env::temp_dir().join(format!("rf-compat-test-{}.exe", std::process::id()));
         assert_eq!(read(&exe), Compat::default());

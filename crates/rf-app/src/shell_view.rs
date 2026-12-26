@@ -106,14 +106,11 @@ impl crate::folder_view::FolderView {
         let items: Vec<PathBuf> = if background { Vec::new() } else { sel.iter().filter_map(|&i| self.shell_items.get(i as usize)).map(|c| PathBuf::from(&c.parsing)).collect() };
         let (tx, rx) = futures::channel::oneshot::channel();
         rf_win::sta::run(move |owner| {
-            let mut pt = windows::Win32::Foundation::POINT::default();
-            unsafe {
-                let _ = windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt);
-            }
+            let (x, y) = rf_win::keys::cursor_pos();
             let r = match items.as_slice() {
-                [] => rf_win::ctxmenu::show_for_background(owner, std::path::Path::new(&parsing), (pt.x, pt.y), false, &[]),
-                [one] => rf_win::ctxmenu::show_for_one(owner, one, (pt.x, pt.y), false, &[]),
-                many => rf_win::ctxmenu::show_for_items(owner, many, (pt.x, pt.y), false, &[]),
+                [] => rf_win::ctxmenu::show_for_background(owner, std::path::Path::new(&parsing), (x, y), false, &[]),
+                [one] => rf_win::ctxmenu::show_for_one(owner, one, (x, y), false, &[]),
+                many => rf_win::ctxmenu::show_for_items(owner, many, (x, y), false, &[]),
             };
             let _ = tx.send(r.map_err(|e| format!("{e:#}")));
         });
@@ -233,6 +230,8 @@ mod tests {
 
     /// Items inside a `.zip` have no file-system path, like a phone's: `copy_to_temp` pulls them
     /// out into a temp folder and returns real files; items with a path pass through.
+    // (the places of Windows' shell)
+    #[cfg(windows)]
     #[test]
     fn items_without_a_path_become_real_files() {
         if rf_win::engine_guard::not_run_without_shell("items_without_a_path_become_real_files") {

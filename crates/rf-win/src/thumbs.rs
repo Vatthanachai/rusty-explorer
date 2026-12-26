@@ -1,25 +1,39 @@
 //! Shell icons and thumbnails via IShellItemImageFactory, decoded to BGRA pixels.
 //! Blocking + COM: call from the worker pool (`ThumbPool`), never the UI thread.
+//!
+//! rf-linux has this file too (docs/linux-plan.th.md): the pool, the disk cache and the pictures made from the file itself are the same
+//! there; where the shell is asked here, its `thumb_os` answers.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use crossbeam_channel::{Receiver, Sender};
 use parking_lot::Mutex;
+#[cfg(windows)]
 use windows::Win32::Foundation::SIZE;
+#[cfg(windows)]
 use windows::Win32::Graphics::Gdi::{
     BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, DIB_RGB_COLORS, DIBSECTION, DeleteObject, GetDC, GetDIBits, GetObjectW, HBITMAP,
     HGDIOBJ, ReleaseDC,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL, THREAD_MODE_BACKGROUND_BEGIN};
+#[cfg(windows)]
 use windows::Win32::UI::Shell::{
     IShellItemImageFactory, SHCreateItemFromParsingName, SIIGBF, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY,
     SIIGBF_RESIZETOFIT, SIIGBF_THUMBNAILONLY,
 };
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
+#[cfg(windows)]
 use crate::shell::ensure_com;
+#[cfg(windows)]
 use crate::wide::wide;
+
+/// (no COM on Linux)
+#[cfg(not(windows))]
+fn ensure_com() {}
 
 /// Straight-alpha BGRA, top-down rows.
 #[derive(Clone)]
@@ -46,6 +60,7 @@ pub enum Kind {
 /// WHY (issue 307): thumbnails were asked for a fixed list of types only (pictures, videos, PDFs and a few more), so a type that a
 /// thumbnail extension such as SageThumbs 2K draws (`.pcraft`, `.swf`, a sound file's cover) stayed an icon here while Explorer
 /// showed its picture.
+#[cfg(windows)]
 pub fn has_provider(ext: &str) -> bool {
     static KNOWN: Mutex<Option<std::collections::HashMap<String, bool>>> = Mutex::new(None);
     if ext.is_empty() || ext.len() > 32 || !ext.chars().all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '+' | '~')) {
@@ -60,14 +75,22 @@ pub fn has_provider(ext: &str) -> bool {
     found
 }
 
+/// (Linux: the types the desktop has a thumbnailer program for)
+#[cfg(not(windows))]
+pub fn has_provider(ext: &str) -> bool {
+    crate::thumbnailers::has(ext)
+}
+
 /// What the shell answers for an extension nobody registered: a provider that stands for every file there is (should one exist)
 /// is no sign that this type has a picture of its own.
+#[cfg(windows)]
 fn none_provider() -> Option<String> {
     static NONE: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     NONE.get_or_init(|| provider_of("rusty-explorer-no-such-type")).clone()
 }
 
 /// The class of the thumbnail provider the shell would use for this extension (IThumbnailProvider, or the older IExtractImage).
+#[cfg(windows)]
 fn provider_of(ext: &str) -> Option<String> {
     use windows::Win32::UI::Shell::{ASSOCF_NONE, ASSOCSTR_SHELLEXTENSION, AssocQueryStringW};
     let dotted = wide(&format!(".{ext}"));
@@ -93,6 +116,7 @@ fn provider_of(ext: &str) -> Option<String> {
 /// and then wait for the GDI+ lock: a deadlock that also blocks every new thread of the
 /// process (the folder listing never starts). With our own reference held for the whole
 /// process lifetime, the shell's shutdown calls only decrement the count and never wait.
+#[cfg(windows)]
 pub fn keep_gdiplus_alive() {
     use windows::Win32::Graphics::GdiPlus::{GdiplusStartup, GdiplusStartupInput, Status};
     static ONCE: std::sync::Once = std::sync::Once::new();
@@ -105,6 +129,9 @@ pub fn keep_gdiplus_alive() {
         }
     });
 }
+
+#[cfg(not(windows))]
+pub fn keep_gdiplus_alive() {}
 
 /// A design file's thumbnail from the file itself (`crate::design`), not from the shell: the
 /// program's own thumbnail provider may be missing, or draw only the page (CorelDRAW's is blank
@@ -206,6 +233,7 @@ pub enum FontGate {
 /// Whether a font (`is_font`) is shown as its icon rather than the shell's thumbnail: unless the checker (`gate`, `None` when the
 /// program registered none, as in rf-win's own tests) passed it. Before, a font with no helper to check it went to the shell, so
 /// once the helper had died three times every font after was read by Windows' font reader inside the file manager again.
+#[cfg(windows)]
 fn font_shown_as_icon(gate: Option<FontGate>) -> bool {
     matches!(gate, Some(FontGate::Refused | FontGate::NotThere))
 }
@@ -259,6 +287,7 @@ pub fn set_icon_elsewhere(f: fn(&Path, u32) -> Elsewhere) {
 
 /// The shell's own icon of the file `path`, asked in this process whatever its handler, about `size` big; `None` when the shell
 /// gives none. For the helper that makes the icons of `ICON_ELSEWHERE`. Blocking.
+#[cfg(windows)]
 pub fn shell_icon_here(path: &Path, size: u32) -> Option<Bgra> {
     keep_gdiplus_alive();
     ensure_com();
@@ -273,7 +302,13 @@ pub fn shell_icon_here(path: &Path, size: u32) -> Option<Bgra> {
     r.map(|b| fit_to(b, size))
 }
 
+#[cfg(not(windows))]
+pub fn shell_icon_here(_path: &Path, _size: u32) -> Option<Bgra> {
+    None
+}
+
 /// Windows' plain document icon (the one of a file no program opens), from its own file and not through any handler.
+#[cfg(windows)]
 fn plain_document_icon(size: u32) -> anyhow::Result<Bgra> {
     use windows::Win32::UI::Shell::{SHGSI_ICONLOCATION, SHGetStockIconInfo, SHSTOCKICONINFO, SIID_DOCNOASSOC};
     let mut info = SHSTOCKICONINFO { cbSize: std::mem::size_of::<SHSTOCKICONINFO>() as u32, ..Default::default() };
@@ -286,6 +321,7 @@ fn plain_document_icon(size: u32) -> anyhow::Result<Bgra> {
 
 /// The shell's own thumbnail of the file `path`, made in this process whatever its handler, its long side about `size`; `None` when
 /// it has none. For the helper that makes the thumbnails of `SHELL_ELSEWHERE`. Blocking.
+#[cfg(windows)]
 pub fn shell_thumbnail_here(path: &Path, size: u32) -> Option<Bgra> {
     keep_gdiplus_alive();
     ensure_com();
@@ -300,7 +336,13 @@ pub fn shell_thumbnail_here(path: &Path, size: u32) -> Option<Bgra> {
     r
 }
 
+#[cfg(not(windows))]
+pub fn shell_thumbnail_here(path: &Path, size: u32) -> Option<Bgra> {
+    crate::thumb_os::desktop_thumbnail(path, size)
+}
+
 /// The font files whose thumbnail the shell makes in this process: the ones the checker knows how to check.
+#[cfg(windows)]
 fn is_font(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["ttf", "otf", "ttc", "otc"].iter().any(|f| e.eq_ignore_ascii_case(f)))
 }
@@ -308,11 +350,15 @@ fn is_font(path: &Path) -> bool {
 /// Bitmap and Type 1 fonts: the shell's font reader makes their thumbnail in this process too (measured with a .fon: `fontext.dll`
 /// was loaded for the thumbnail, not for the icon), and DirectWrite, which the checker uses, does not read them, so they cannot be
 /// checked first. They get their icon.
+#[cfg(windows)]
 fn is_unchecked_font(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| ["fon", "fnt", "pfm", "pfb"].iter().any(|f| e.eq_ignore_ascii_case(f)))
 }
 
 pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
+    // (a named pipe among the files would hold the thread that opens it for ever)
+    #[cfg(not(windows))]
+    anyhow::ensure!(matches!(kind, Kind::Icon) || std::fs::metadata(path)?.is_file(), "not a file");
     if matches!(kind, Kind::Thumbnail) {
         if let Some(b) = design_thumbnail(path, size) {
             return Ok(b);
@@ -350,6 +396,15 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
             return Ok(b);
         }
     }
+    system_image(path, size, kind)
+}
+
+#[cfg(not(windows))]
+use crate::thumb_os::image as system_image;
+
+/// The shell's picture of a file that gave none of its own.
+#[cfg(windows)]
+fn system_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
     // A customised folder's icon straight from the file its desktop.ini names. The shell keeps a folder's desktop.ini in this
     // process: asked again after the icon was changed a second time, it gave the first icon back (issue 65). A file that gives no
     // picture leaves it to the shell, as before. Only a folder the shell itself would read it for: a plain folder's picture fills the
@@ -455,6 +510,7 @@ pub fn get_image(path: &Path, size: u32, kind: Kind) -> anyhow::Result<Bgra> {
 }
 
 /// The picture types every PC can show, which our own decoders read without Windows' codecs. Pure.
+#[cfg(windows)]
 fn is_common_picture(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
         ["jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "tif", "tiff"].iter().any(|x| e.eq_ignore_ascii_case(x))
@@ -462,9 +518,11 @@ fn is_common_picture(path: &Path) -> bool {
 }
 
 /// The sizes icons come in (Windows' image lists and the usual .ico sizes): an icon asked at another size is asked at the next one up.
+#[cfg(windows)]
 const ICON_STEPS: [u32; 10] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 
 /// The icon size to ask the shell for, for a picture `size` px big.
+#[cfg(windows)]
 fn icon_step(size: u32) -> u32 {
     ICON_STEPS.iter().copied().find(|&s| s >= size).unwrap_or(size)
 }
@@ -523,6 +581,7 @@ fn fit_to(b: Bgra, size: u32) -> Bgra {
 }
 
 /// The file's own picture only (a song's cover art, a video's frame), never its type's icon: `None` when it has none. Blocking.
+#[cfg(windows)]
 pub fn picture_only(path: &Path, size: u32) -> Option<Bgra> {
     keep_gdiplus_alive();
     ensure_com();
@@ -537,6 +596,12 @@ pub fn picture_only(path: &Path, size: u32) -> Option<Bgra> {
     r
 }
 
+#[cfg(not(windows))]
+pub fn picture_only(path: &Path, size: u32) -> Option<Bgra> {
+    crate::thumb_os::desktop_thumbnail(path, size)
+}
+
+#[cfg(windows)]
 fn hbitmap_to_bgra(hbmp: HBITMAP) -> anyhow::Result<Bgra> {
     unsafe {
         let mut ds = DIBSECTION::default();
@@ -587,6 +652,10 @@ fn hbitmap_to_bgra(hbmp: HBITMAP) -> anyhow::Result<Bgra> {
     }
 }
 
+/// Linux: the listing found an icon the folder was given (`folder_custom`). A bit no file system there gives a meaning, and one that
+/// Windows never sets on a folder (`FILE_ATTRIBUTE_VIRTUAL`).
+pub const OWN_ICON: u32 = 0x1_0000;
+
 /// Whether a folder with these attributes can have an icon of its own. The shell looks into a folder's `desktop.ini` (an icon the
 /// user chose under Properties > Customize, the pictures of Downloads, Documents and the like) only when the folder is read-only or
 /// a system folder: that is how Windows marks a customised folder. Such a folder is asked for its own icon; every other folder shares
@@ -595,12 +664,13 @@ fn hbitmap_to_bgra(hbmp: HBITMAP) -> anyhow::Result<Bgra> {
 pub fn folder_has_own_icon(attrs: u32) -> bool {
     const READONLY: u32 = 0x1;
     const SYSTEM: u32 = 0x4;
-    attrs & (READONLY | SYSTEM) != 0
+    // (elsewhere a read-only folder is just that: Linux's list marks the ones with an icon)
+    attrs & if cfg!(windows) { READONLY | SYSTEM } else { OWN_ICON } != 0
 }
 
 /// Extensions whose icon differs per file (must not be cached by extension).
 pub fn has_unique_icon(ext: &str) -> bool {
-    matches!(ext, "exe" | "lnk" | "ico" | "url" | "cur" | "ani" | "scr" | "cpl" | "msc" | "appref-ms" | "website")
+    cfg!(windows) && matches!(ext, "exe" | "lnk" | "ico" | "url" | "cur" | "ani" | "scr" | "cpl" | "msc" | "appref-ms" | "website")
 }
 
 pub struct Request {
@@ -756,6 +826,9 @@ impl ThumbPool {
             std::thread::Builder::new()
                 .name(format!("rf-thumb-{i}"))
                 .spawn(move || {
+                    #[cfg(not(windows))]
+                    crate::thumb_os::be_background();
+                    #[cfg(windows)]
                     unsafe {
                         // Background mode lowers CPU *and* I/O priority: never compete with the user's work.
                         let _ = SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
@@ -820,6 +893,7 @@ impl ThumbPool {
 mod tests {
     /// Issue 1440: a JPG the shell gave no thumbnail for showed its icon. Our own decoders make one from the file alone, at the asked
     /// size, upright, whatever Windows' codecs do; only picture types every PC reads are tried this way.
+    #[cfg(windows)]
     #[test]
     fn a_picture_the_shell_cannot_thumbnail_is_decoded_here() {
         use std::path::Path;
@@ -834,6 +908,7 @@ mod tests {
         assert!(!super::is_common_picture(Path::new("c.mp4")) && !super::is_common_picture(Path::new("d")));
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_fonts_checked_before_the_shell_reads_them_are_known_by_name() {
         for f in ["a.ttf", "B.OTF", "c.ttc", "d.otc"] {
@@ -845,6 +920,7 @@ mod tests {
     }
 
     /// A font gets the shell's thumbnail only once the checker passed it: refused, or with the helper off, it gets its icon.
+    #[cfg(windows)]
     #[test]
     fn a_font_the_helper_could_not_check_gets_its_icon() {
         use super::{FontGate, font_shown_as_icon};
@@ -855,6 +931,7 @@ mod tests {
     }
 
     /// A bitmap font gets its icon and never a thumbnail the shell would make here: no font reader is asked for it.
+    #[cfg(windows)]
     #[test]
     fn a_bitmap_font_gets_its_icon() {
         for f in ["a.fon", "B.FNT", "c.pfm", "d.pfb"] {
@@ -880,6 +957,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[cfg(windows)]
     #[test]
     fn an_icon_is_asked_at_the_next_size_it_comes_in() {
         use super::icon_step;
@@ -935,6 +1013,7 @@ mod tests {
         assert_eq!((small.width, small.height, small.data[0]), (48, 48, 7));
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_type_has_a_thumbnail_provider_only_when_one_is_registered_for_it() {
         // (Windows registers one for its own picture types; nothing does for a type nobody knows, a name that is no extension, or none)
@@ -952,6 +1031,7 @@ mod tests {
 
     /// A JPEG with a red top-left corner, turned clockwise via its EXIF tag: the shell
     /// thumbnail must show the red corner at the top right (it came out upside down once).
+    #[cfg(windows)]
     #[test]
     fn exif_rotated_thumbnail_is_upright() {
         use windows::Win32::Foundation::GENERIC_WRITE;
@@ -1027,6 +1107,10 @@ mod tests {
             let gate = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
             let g = gate.clone();
             let pool = ThumbPool::new(workers, move |r| {
+                // (Linux: nice, which counts the other way)
+                #[cfg(not(windows))]
+                let priority = -rustix::process::getpriority_process(None).unwrap();
+                #[cfg(windows)]
                 let priority = unsafe { windows::Win32::System::Threading::GetThreadPriority(GetCurrentThread()) };
                 if r.key < 100 && !r.dropped {
                     let _ = etx.send(r.key);
@@ -1109,6 +1193,7 @@ mod tests {
         assert!(workers.iter().all(|w| !w.urgent && w.priority < 0), "the workers run below normal priority");
     }
 
+    #[cfg(windows)]
     #[test]
     fn only_a_read_only_or_system_folder_can_have_an_icon_of_its_own() {
         const DIR: u32 = 0x10;
@@ -1122,6 +1207,7 @@ mod tests {
 
     /// On the system the tests run on: a folder given an icon of its own (as Properties > Customize does) is marked the way
     /// `folder_has_own_icon` looks for, and the shell gives it a picture that is not the plain folder's.
+    #[cfg(windows)]
     #[test]
     fn a_folder_with_its_own_icon_gets_its_own_picture() {
         let base = std::env::temp_dir().join(format!("rf-foldericon-{}", std::process::id()));
@@ -1143,6 +1229,7 @@ mod tests {
 
     /// A desktop.ini in a folder that is neither read-only nor a system folder is not read, as the shell does not read it: the
     /// folder is drawn as a plain one (issue 917, a Synology share's `#recycle` naming the Recycle Bin icon).
+    #[cfg(windows)]
     #[test]
     fn an_unmarked_folder_with_a_desktop_ini_is_drawn_plain() {
         let base = std::env::temp_dir().join(format!("rf-foldericon-unmarked-{}", std::process::id()));
@@ -1156,6 +1243,7 @@ mod tests {
         assert!(i_plain.data == i_recycle.data, "an unmarked folder took the icon its desktop.ini names");
     }
 
+    #[cfg(windows)]
     #[test]
     fn icon_for_exe_and_folder() {
         let exe = PathBuf::from(r"C:\Windows\explorer.exe");

@@ -34,7 +34,6 @@
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="最新バージョン" src="https://img.shields.io/github/v/release/Vatthanachai/rusty-explorer?label=download&labelColor=232326&color=ff6a1a"></a>
   <a href="https://github.com/Vatthanachai/rusty-explorer/releases"><img alt="ダウンロード数" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FVatthanachai%2Frusty-explorer%2Fbadges%2Fdownloads.json"></a>
   <img alt="Windows 11、x64 と ARM64" src="https://img.shields.io/badge/Windows_11-x64_%7C_ARM64-3d3d44?labelColor=232326">
-  <a href="https://github.com/Vatthanachai/rusty-explorer/releases/latest"><img alt="すべてのリリースは VirusTotal でスキャンされ、そのレポートはリリースノートの末尾にリンクされている" src="https://img.shields.io/badge/VirusTotal-every_release_scanned-3d3d44?labelColor=232326"></a>
   <a href="LICENSE"><img alt="MIT ライセンス" src="https://img.shields.io/badge/license-MIT-3d3d44?labelColor=232326"></a>
 </p>
 
@@ -273,20 +272,20 @@ Rusty Explorer はローカルドライブの名前インデックスを保持�
 
 ## macOS（ベータ版）
 
-同じファイルマネージャーを、同じ Rust のコアの上に AppKit と Liquid Glass でネイティブに描いたものです。タブ、デュアルペイン、すべての表示、<kbd>Space</kbd> での Quick Look、フォルダーのように開ける書庫、一括名前変更、ディスク使用量、Shelf、色タグ、Git の状態、サーバーへの接続、Ferry、そして同じ49言語。Dock、デスクトップ、HyperSearch、DirectLook は当面 Windows にあります。HyperDownload の Mac 版は、独自のリリースで後から続きます。Apple silicon と Intel の Mac、macOS 26（Tahoe）。Windows 版と同じように自分で更新されます。
+同じファイルマネージャーを、同じ Rust のコアの上に AppKit と Liquid Glass でネイティブに描いたものです。タブ、デュアルペイン、すべての表示、<kbd>Space</kbd> での Quick Look、フォルダーのように開ける書庫、一括名前変更、ディスク使用量、Shelf、色タグ、Git の状態、サーバーへの接続、Ferry、そして同じ49言語。Dock、デスクトップ、HyperSearch、DirectLook は当面 Windows にあります。HyperDownload の Mac 版は、独自のリリースで後から続きます。Apple silicon と Intel の Mac、macOS 26（Tahoe）。自動では更新されません。次のバージョンも同じ方法でダウンロードしてください。
 
 ## インストール
 
 > **Rusty Explorer は、このリポジトリの [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) からのみダウンロードしてください。** rustyfiles.com と、winget・Scoop・SourceForge にある rustyfiles のパッケージは元のプロジェクトのもので、このフォークのものではありません。
 
-**Windows。** [rusty-explorer-win-Setup.exe をダウンロード](https://github.com/Vatthanachai/rusty-explorer/releases/latest)（約 50 MB）して開きます。Windows に「Windows によって PC が保護されました」と表示されたら、**詳細情報** をクリックしてから **実行** をクリックしてください。インストーラーはまだコード署名されておらず、すべてのリリースは [VirusTotal](https://www.virustotal.com) でスキャンされています（レポートはリリースノートの末尾にリンクされています）。Rusty Explorer は自動で開き、スタートメニューに入ります。管理者パスワードは不要で、更新はバックグラウンドで静かにインストールされます。
+**Windows。** [rusty-explorer-win-Setup.exe をダウンロード](https://github.com/Vatthanachai/rusty-explorer/releases/latest)（約 50 MB）して開きます。Windows に「Windows によって PC が保護されました」と表示されたら、**詳細情報** をクリックしてから **実行** をクリックしてください。インストーラーはまだコード署名されていません。Rusty Explorer は自動で開き、スタートメニューに入ります。管理者パスワードは不要です。更新は自動ではインストールされません。設定 › バージョン情報 › **更新プログラムのチェック** で新しいバージョンをダウンロードします。
 
-**macOS（ベータ版）。** [rusty-explorer-mac.dmg をダウンロード](https://github.com/Vatthanachai/rusty-explorer/releases/latest)して開き、Rusty Explorer を「アプリケーション」にドラッグします。Apple による署名と公証があるので、ほかの Mac アプリと同じように開きます。
+**macOS（ベータ版）。** [rusty-explorer-vX.Y.Z-mac-universal.dmg をダウンロード](https://github.com/Vatthanachai/rusty-explorer/releases/latest)して開き、Rusty Explorer を「アプリケーション」にドラッグします。アプリはアドホック署名のみで Apple の公証を受けていないため、初回は macOS が起動を拒否します。アプリを右クリックして **開く** を選ぶか、システム設定 › プライバシーとセキュリティ › **このまま開く** で許可してください。
 
 <details>
 <summary><b>ポータブル、ARM64、既定のファイルマネージャー、アンインストール</b></summary>
 
-**ポータブル版または ARM64 版:** ポータブルの zip と ARM64 版インストーラー（`rusty-explorer-win-arm64-Setup.exe`）が [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) ページにあります。Windows 11 が必要です（Windows 10 では未検証）。Linux は計画中です。
+**ポータブル版または ARM64 版:** ポータブルの zip と ARM64 版インストーラー（`rusty-explorer-win-arm64-Setup.exe`）が [Releases](https://github.com/Vatthanachai/rusty-explorer/releases) ページにあります。Windows 11 が必要です（Windows 10 では未検証）。Linux 対応は作業中です: [docs/linux-plan.th.md](docs/linux-plan.th.md)（タイ語）。
 
 **Rusty Explorer でフォルダーと <kbd>Win</kbd>+<kbd>E</kbd>:** 設定 › 詳細設定 › 既定のファイルマネージャーとして設定 をオンにします。いつでもオフにできます。
 
@@ -361,7 +360,7 @@ cd rusty-explorer
 | `macos/`、`crates/rf-mac` | macOS アプリ（AppKit）と Rust コアへのブリッジ |
 
 Windows のインターフェースは [GPUI](https://gpui.rs) で作られています。Zed エディターを支えるフレームワークです。その Windows 層は、GPU/CPU の切り替えを加えたフォークです:
-[Vatthanachai/gpui-pre-windows](https://github.com/Vatthanachai/gpui-pre-windows)。
+[Vatthanachai/rust-gpui-pre-windows](https://github.com/Vatthanachai/rust-gpui-pre-windows)。
 
 </details>
 

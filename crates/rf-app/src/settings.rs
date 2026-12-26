@@ -133,6 +133,16 @@ pub enum DatePref {
     Universal,
 }
 
+/// Which versions are offered as updates (Settings > About). `None` in the settings: not chosen, see [`Settings::takes_betas`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UpdateChannel {
+    /// Releases only.
+    Release,
+    /// Beta versions (GitHub pre-releases) and releases, whichever is newer.
+    Beta,
+}
+
 /// A window's tabs saved under a name, to open again later in a window of their own (issue 41: "a feature to save or load sessions
 /// (similar to the Lister feature in Directory Opus)"). Written as the last session is: `session_tabs`, `session_panes`.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,6 +249,7 @@ impl DockMaximizedBackdrop {
     }
 }
 
+#[cfg(windows)]
 impl DockMagnify {
     /// What the dock's magnification takes.
     pub fn strength(self) -> rf_win::dock::magnify::Strength {
@@ -296,6 +307,7 @@ pub enum DockAppsWhere {
     Main,
 }
 
+#[cfg(windows)]
 impl DockAppsWhere {
     /// The rule `rf_win::dock::monitors` works with, on the main screen's dock (`home`) or another's.
     pub fn rule_on(self, home: bool) -> rf_win::dock::monitors::AppsWhere {
@@ -759,6 +771,7 @@ pub enum WebSearch {
 /// setting is Auto: under Auto a card that another program keeps busy (a video render) makes the renderer build a software device and
 /// move the islands to it, which costs seconds of CPU for windows that are a few hundred pixels wide. A user who chose the software
 /// renderer on purpose keeps it.
+#[cfg(windows)]
 pub(crate) fn renderer_mode(pref: RendererPref, dock: bool) -> gpui_windows::hybrid::RendererMode {
     use gpui_windows::hybrid::RendererMode;
     match pref {
@@ -949,10 +962,13 @@ pub struct Settings {
     pub sound_long_ops: bool,
     /// Updates (GitHub Releases) are looked for and downloaded in the background.
     pub auto_update: bool,
-    /// Beta versions (GitHub pre-releases) are taken as updates too. Off by default: a copy never moves to a beta by itself. A copy
-    /// that IS a beta takes the next betas whatever this says (`installer::takes_betas`): whoever installed one by hand is in the
-    /// beta program until a release arrives, which is newer than its betas.
+    /// The switch from before `update_channel`: beta versions are taken as updates too. Read only while no channel is chosen, and
+    /// written with the channel, so an older version that reads this file does the same.
     pub beta_updates: bool,
+    /// The update channel the user chose. Until then a release stays on releases and a beta goes on with the betas
+    /// (`installer::takes_betas`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update_channel: Option<UpdateChannel>,
     /// The builds without Velopack's updater (this repository's releases, `release_check`) look for a new release on GitHub a little
     /// after start. Off by default: no request is made unless the user turns this on or presses the About page's button.
     pub release_check_at_start: bool,
@@ -1738,6 +1754,7 @@ impl Default for Settings {
             sound_long_ops: false,
             auto_update: true,
             beta_updates: false,
+            update_channel: None,
             release_check_at_start: false,
             first_start_ms: 0,
             starts: 0,
@@ -2085,7 +2102,8 @@ pub fn animations() -> bool {
 /// setting says and in every process (a side process that never loads these settings asks too).
 /// Settings › Right-click menu › "rustyfiles' menu on Recent items", read by the list's selection (where there is no `App`).
 pub fn home_recent_own_menu() -> bool {
-    HOME_RECENT_OWN_MENU.load(Ordering::Relaxed)
+    // (the other choice is Windows' own menu: on Linux there is none, and the right click did nothing)
+    !cfg!(windows) || HOME_RECENT_OWN_MENU.load(Ordering::Relaxed)
 }
 
 /// Settings › "Windows' icons while pictures load", read where there is no `App` at hand.
@@ -2142,7 +2160,7 @@ pub fn solid_backdrop() -> bool {
 /// whole frame (issue 24). Mica is not among them: there it left the window see-through. Issue 78: a Windows 10 user found Acrylic
 /// right on their PC and asked for it and HyperGlass back.
 pub fn main_window_only(b: BackdropPref) -> bool {
-    matches!(b, BackdropPref::Acrylic | BackdropPref::Glass)
+    cfg!(windows) && matches!(b, BackdropPref::Acrylic | BackdropPref::Glass)
 }
 
 /// Whether Windows gives windows a material (Mica, Mica Alt, Acrylic): from Windows 11 22H2 on (`rf_win::osver`, issue 24). Where it
@@ -2150,16 +2168,21 @@ pub fn main_window_only(b: BackdropPref) -> bool {
 /// `RUSTY_EXPLORER_NO_BACKDROP=1` answers "no" on any Windows, to look at that state on a developer's PC. Read once.
 pub fn materials_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_none() && rf_win::osver::system_backdrops())
+    #[cfg(windows)]
+    let system = rf_win::osver::system_backdrops;
+    // (the materials are Windows': every window is "Solid" on Linux)
+    #[cfg(not(windows))]
+    let system = || false;
+    *V.get_or_init(|| std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_none() && system())
 }
 
 /// Whether rustyfiles's own HyperGlass (D3D11 + DirectComposition) may attach to the dock and glass popups.
 /// Unlike Windows's Mica and Acrylic (`materials_available`, Windows 11 22H2+), HyperGlass does not use
 /// `DWMWA_SYSTEMBACKDROP_TYPE` and runs on Windows 10 via Desktop Duplication (as the main window already
-/// does, issue 78). `RUSTY_EXPLORER_NO_BACKDROP=1` still turns it off for testing the plain fallback.
+/// does, issue 78). `RUSTY_EXPLORER_NO_BACKDROP=1` still turns it off for testing the plain fallback. There is no engine on Linux.
 pub fn glass_available() -> bool {
     static V: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *V.get_or_init(|| glass_available_for(std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_some()))
+    *V.get_or_init(|| cfg!(windows) && glass_available_for(std::env::var_os("RUSTY_EXPLORER_NO_BACKDROP").is_some()))
 }
 
 /// Pure check behind [`glass_available`].
@@ -2499,6 +2522,16 @@ impl Settings {
         }
     }
 
+    /// Whether this copy is offered beta versions, by the channel (or, with none chosen, by what this copy is).
+    pub fn takes_betas(&self) -> bool {
+        crate::installer::takes_betas(self.update_channel, self.beta_updates, env!("CARGO_PKG_VERSION"))
+    }
+
+    pub fn set_update_channel(&mut self, channel: UpdateChannel) {
+        self.update_channel = Some(channel);
+        self.beta_updates = channel == UpdateChannel::Beta;
+    }
+
     /// For "Import settings".
     pub fn parse_lenient_pub(text: &str) -> Result<Settings, toml::de::Error> {
         Self::parse_lenient(text)
@@ -2506,6 +2539,7 @@ impl Settings {
 
     pub(crate) fn apply_side_effects(&self) {
         rf_win::dock::layout::set_radius(self.dock_corner_radius as f32);
+        #[cfg(windows)]
         rf_win::dock::preview::set_size(self.dock_preview_size.max(1) as f32 / 100.0);
         sync_name_index(self.name_index, &self.index_excluded, self.index_hard_drives, &self.index_drives, &self.index_clouds);
         crate::i18n::set(self.language);
@@ -2554,6 +2588,7 @@ impl Settings {
         HG_SURFACE.store(self.hg_surface.min(100), Ordering::Relaxed);
         rf_win::glass::set_look(self.hyperglass_look());
         rf_win::glass::set_freeze_when_behind(self.hg_freeze_behind);
+        #[cfg(windows)]
         gpui_windows::SMOOTH_SCROLL.store(self.smooth_scroll, Ordering::Relaxed);
         WINDOWS_FILE_EXPLORER_THEME.store(self.windows_file_explorer_theme, Ordering::Relaxed);
         COMPACT_WINDOW.store(self.compact_window, Ordering::Relaxed);
@@ -2576,6 +2611,7 @@ impl Settings {
         rf_win::menu_theme::set_wanted(wanted_dark);
         // every GPUI window's frame and material from its first frame: a light app on a dark Windows opened its menus black and kept
         // them dark-tinted
+        #[cfg(windows)]
         gpui_windows::set_frame_dark(wanted_dark);
         THEME.store(
             match self.theme {
@@ -2593,6 +2629,7 @@ impl Settings {
         }, Ordering::Relaxed);
         *ICON_PACK.get_or_init(|| parking_lot::RwLock::new(String::new())).write() = self.icon_theme_pack.clone();
         // An explicit RUSTY_EXPLORER_RENDERER env var wins (debugging).
+        #[cfg(windows)]
         if std::env::var_os("RUSTY_EXPLORER_RENDERER").is_none() {
             gpui_windows::hybrid::set_mode(renderer_mode(self.renderer, crate::background::DOCK_PROCESS.load(Ordering::Relaxed)));
         }
@@ -2703,6 +2740,11 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
     if s.state_api != old.state_api {
         crate::state_api::apply(s.state_api, cx);
     }
+    // what the last check found belongs to the other channel: a beta must not stay on offer once the user left the betas
+    if s.takes_betas() != old.takes_betas() {
+        crate::installer::set_beta_updates(s.takes_betas());
+        crate::release_check::forget();
+    }
     s.apply_side_effects();
     apply_component_theme(cx);
     let icon_pack_changed = s.icon_theme != old.icon_theme || s.icon_theme_pack != old.icon_theme_pack;
@@ -2714,6 +2756,7 @@ pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
             crate::look::ipc::send(crate::look::ipc::Msg::Reload, false);
         }
         // after the save: the dock process reads the file when it is told to reload
+        #[cfg(windows)]
         crate::dock::control::sync_process(&s);
     });
     // (Ferry follows its settings: started, stopped, started anew, or shown to others differently)
@@ -2754,6 +2797,7 @@ pub fn update_live(cx: &mut App, f: impl FnOnce(&mut Settings)) {
                 std::thread::spawn(move || {
                     snapshot.save();
                     // the running dock takes the look from the file: tell it, or it hears of a slider only at its next look at the file
+                    #[cfg(windows)]
                     crate::dock::control::sync_process(&snapshot);
                 });
             });
@@ -2777,6 +2821,8 @@ mod tests {
 
     /// The FTP password of a pin is not in the file a save writes, and a load puts it back from Credential Manager (the real one of
     /// whoever runs the test: an entry of its own, removed at the end).
+    // (it needs a password store: a Linux test machine has none, and there a password stays in the file)
+    #[cfg(windows)]
     #[test]
     fn an_ftp_pin_keeps_its_password_out_of_the_file() {
         let user = format!("rf-test-{}", std::process::id());
@@ -2798,6 +2844,7 @@ mod tests {
         assert_eq!(back.pinned, Some(vec![url]));
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_dock_stays_on_the_graphics_card_unless_the_user_chose_the_software_renderer() {
         use super::{RendererPref as P, renderer_mode};
@@ -2862,6 +2909,29 @@ mod tests {
     }
 
     /// The Freedesktop choice and its pack survive the file; an unknown choice is inert, a bad pack is dropped.
+    #[test]
+    fn the_update_channel_of_old_new_and_broken_files() {
+        let read = |t: &str| Settings::parse_migrated(t).unwrap();
+        // a file from before the channels: the switch counts until a channel is chosen
+        assert_eq!(read("").update_channel, None);
+        assert!(read("beta_updates = true").takes_betas());
+        assert!(!read("beta_updates = true\nupdate_channel = \"release\"").takes_betas());
+        // a channel of a newer version, or no text at all, is as if none was chosen, and the rest of the file stays
+        for odd in ["\"nightly\"", "7", "\"\"", "[]"] {
+            let s = read(&format!("update_channel = {odd}\nbeta_updates = true\nshow_perf_info = true"));
+            assert_eq!(s.update_channel, None, "{odd}");
+            assert!(s.takes_betas() && s.show_perf_info, "{odd}");
+        }
+        // chosen and written: read back the same, and the old switch says so to an older version
+        for (channel, betas) in [(super::UpdateChannel::Release, false), (super::UpdateChannel::Beta, true)] {
+            let mut s = read("beta_updates = true");
+            s.set_update_channel(channel);
+            let back = read(&toml::to_string(&s).unwrap());
+            assert_eq!((back.update_channel, back.beta_updates, back.takes_betas()), (Some(channel), betas, betas));
+        }
+        assert!(!toml::to_string(&Settings::default()).unwrap().contains("update_channel"));
+    }
+
     #[test]
     fn icon_theme_choice_and_pack_roundtrip() {
         let s = Settings { icon_theme: super::IconThemePref::Freedesktop, icon_theme_pack: "Papirus".into(), ..Default::default() };
@@ -3168,6 +3238,8 @@ yeni_alan = 3").unwrap();
         assert_eq!(Settings::default().backdrop, BackdropPref::Mica);
     }
 
+    // (the engine is Windows' own)
+    #[cfg(windows)]
     #[test]
     fn hyperglass_defaults_match_the_engine_and_the_shipped_look() {
         let d = Settings::default();
@@ -3568,7 +3640,11 @@ dock_own_notifications = 3
         assert!(!Settings::parse_lenient("dock_scroll_volume = false\n").unwrap().dock_scroll_volume);
         assert_eq!(Settings::parse_lenient("theme = \"dark\"\n").unwrap().dock_magnify, DockMagnify::Full, "a file from before has none: the default");
         for (m, s, name) in [(DockMagnify::Off, Strength::Off, "off"), (DockMagnify::Subtle, Strength::Subtle, "subtle"), (DockMagnify::Full, Strength::Full, "full")] {
+            // (the dock itself is Windows' own; its setting is kept in the file on both systems)
+            #[cfg(windows)]
             assert_eq!(m.strength(), s);
+            #[cfg(not(windows))]
+            let _ = s;
             let text = toml::to_string_pretty(&Settings { dock_magnify: m, ..Default::default() }).unwrap();
             assert!(text.contains(&format!("dock_magnify = \"{name}\"")), "{text}");
             assert_eq!(Settings::parse_lenient(&text).unwrap().dock_magnify, m);

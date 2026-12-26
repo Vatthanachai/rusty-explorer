@@ -37,6 +37,11 @@ fn offered(mut cmds: Vec<Cmd>, terminal: bool) -> Vec<Cmd> {
         let link = crate::i18n::t("Download from a link…");
         cmds.retain(|c| c.label != link);
     }
+    // (Windows' own windows; on Linux a share is opened by its address and closed from the sidebar)
+    if cfg!(not(windows)) {
+        let theirs = [crate::i18n::t("Map network drive…"), crate::i18n::t("Disconnect network drive…")];
+        cmds.retain(|c| !theirs.contains(&c.label));
+    }
     cmds
 }
 
@@ -571,7 +576,8 @@ mod tests {
     #[test]
     fn the_terminal_commands_are_offered_only_where_a_terminal_can_start() {
         // (with add-ons off, "Bağlantıdan indir…" is never offered: see the next test)
-        let all = commands().len() - usize::from(!crate::addons::ENABLED);
+        // (nor, where they are not Windows' own windows, the two for a network drive)
+        let all = commands().len() - usize::from(!crate::addons::ENABLED) - if cfg!(windows) { 0 } else { 2 };
         assert_eq!(offered(commands(), true).len(), all);
         let without = offered(commands(), false);
         assert_eq!(without.len(), all - 2);

@@ -15,19 +15,37 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::fileops::Tracker;
 
+#[cfg(windows)]
 fn is_reparse(m: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     m.file_attributes() & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
 }
 
+/// Linux: a link is removed as a file, and whether an item can go is its folder's business, not its own mode's, so nothing's mode is
+/// touched here.
+#[cfg(not(windows))]
+fn is_reparse(m: &std::fs::Metadata) -> bool {
+    m.is_symlink()
+}
+
+#[cfg(not(windows))]
+fn dir_attr(_m: &std::fs::Metadata) -> bool {
+    false
+}
+
+#[cfg(not(windows))]
+use std::fs::{remove_dir as remove_link_or_dir, remove_file};
+
 /// A link's own directory bit: std reports junctions and folder symlinks as `is_dir() == false`
 /// (they are "symlinks"), but they must be removed with RemoveDirectory.
+#[cfg(windows)]
 fn dir_attr(m: &std::fs::Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     m.file_attributes() & windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_DIRECTORY.0 != 0
 }
 
 /// Removes a file, clearing the read-only attribute if that is what stops it.
+#[cfg(windows)]
 fn remove_file(p: &Path) -> std::io::Result<()> {
     match std::fs::remove_file(p) {
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
@@ -45,6 +63,7 @@ fn remove_file(p: &Path) -> std::io::Result<()> {
 }
 
 /// A folder entry: links / junctions to folders are removed with `remove_dir` (the link only).
+#[cfg(windows)]
 fn remove_link_or_dir(p: &Path) -> std::io::Result<()> {
     std::fs::remove_dir(p).or_else(|e| {
         // a read-only folder can't be removed either
@@ -131,7 +150,7 @@ fn delete_inner(paths: &[PathBuf], tracker: Arc<Tracker>, threads: usize, shell_
         let m = match std::fs::symlink_metadata(p) {
             Ok(m) => m,
             // with no shell to hand it to, an item that is already gone is simply done
-            Err(e) if !shell_fallback && e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) if (!shell_fallback || cfg!(not(windows))) && e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(_) => {
                 to_shell.push(p.clone());
                 continue;
@@ -141,7 +160,9 @@ fn delete_inner(paths: &[PathBuf], tracker: Arc<Tracker>, threads: usize, shell_
             if dir_attr(&m) { links.push(p.clone()) } else { files.push(p.clone()) }
         } else if m.is_dir() {
             let (mut f, mut l, mut d) = (Vec::new(), Vec::new(), Vec::new());
-            if walk(p, &mut f, &mut l, &mut d).is_err() {
+            if let Err(_e) = walk(p, &mut f, &mut l, &mut d) {
+                #[cfg(not(windows))]
+                tracker.failures.lock().unwrap().push((_e, Some(p.clone())));
                 // can't list it all (access denied somewhere): the shell handles the whole item
                 to_shell.push(p.clone());
                 continue;
@@ -168,6 +189,8 @@ fn delete_inner(paths: &[PathBuf], tracker: Arc<Tracker>, threads: usize, shell_
                     let Some(f) = files.get(i) else { return };
                     if let Err(e) = remove_file(f) {
                         log::info!("fastdelete: {} ({e})", f.display());
+                        #[cfg(not(windows))]
+                        tracker.failures.lock().unwrap().push((e, Some(f.clone())));
                     }
                     let n = done.fetch_add(1, Ordering::Relaxed);
                     if n % 128 == 0 {
@@ -190,6 +213,8 @@ fn delete_inner(paths: &[PathBuf], tracker: Arc<Tracker>, threads: usize, shell_
     for d in dirs.iter().rev() {
         if let Err(e) = remove_link_or_dir(d) {
             log::info!("fastdelete: dir {} ({e})", d.display());
+            #[cfg(not(windows))]
+            tracker.failures.lock().unwrap().push((e, Some(d.clone())));
         }
         done.fetch_add(1, Ordering::Relaxed);
     }
@@ -197,19 +222,31 @@ fn delete_inner(paths: &[PathBuf], tracker: Arc<Tracker>, threads: usize, shell_
     // whatever is still there goes to the shell (it shows what is wrong, offers elevation)
     let left: Vec<PathBuf> = paths.iter().filter(|p| std::fs::symlink_metadata(p).is_ok() && !to_shell.contains(p)).cloned().collect();
     to_shell.extend(left);
+    #[cfg(windows)]
     let mut ok = true;
+    #[cfg(not(windows))]
+    let ok = true;
     if !shell_fallback {
         return Ok(to_shell.is_empty());
     }
-    #[cfg(test)]
+    // (no shell on Linux to hand them to: what is left is said, with the reason)
+    #[cfg(not(windows))]
+    if !to_shell.is_empty() {
+        return Err(crate::fileops::not_done(crate::fileops::Job::Delete, to_shell.len(), &tracker));
+    }
+    #[cfg(all(test, windows))]
     if !to_shell.is_empty() {
         panic!("would hand to the shell: {to_shell:?}");
     }
+    #[cfg(windows)]
     if !to_shell.is_empty() {
         ok = crate::fileops::delete_tracked(&to_shell, true, tracker)?;
     }
+    #[cfg(windows)]
     let mut parents: Vec<&Path> = paths.iter().filter_map(|p| p.parent()).collect();
+    #[cfg(windows)]
     parents.dedup();
+    #[cfg(windows)]
     for p in parents {
         crate::shell::notify_updated(p);
     }
@@ -254,12 +291,16 @@ mod tests {
         std::fs::set_permissions(&ro, perm).unwrap();
         // a junction inside the victim pointing at the folder we must keep (no admin needed)
         let j = victim.join("bağlantı");
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(&keep, &j).unwrap();
+        #[cfg(windows)]
         let st = std::process::Command::new("cmd")
             .args(["/c", "mklink", "/J"])
             .arg(&j)
             .arg(&keep)
             .output()
             .unwrap();
+        #[cfg(windows)]
         assert!(st.status.success(), "{}", String::from_utf8_lossy(&st.stderr));
         let lone = base.join("tek.txt");
         std::fs::write(&lone, b"1").unwrap();

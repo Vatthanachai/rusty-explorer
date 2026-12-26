@@ -117,6 +117,7 @@ impl Part {
 /// A dock the guard started as the Windows shell IS the shell (the desktop, Start, the tray, the keys): it runs with the Dock's switch
 /// on whatever the file says. Issue 1085: with `dock_enabled = false` the shell's host ran with its parts off, and turning the switch
 /// off stopped the host, which the guard started again at once. Applied to this process's copy of the settings where it reads them.
+#[cfg(windows)]
 pub fn hold_on_as_shell(s: &mut Settings) {
     hold_on(std::env::var_os(rf_win::shellhost::ready::VAR).is_some(), s);
 }
@@ -265,7 +266,7 @@ pub fn failure_lines(failures: &[(Part, Why)]) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dock_page::while_turkish;
+    use crate::i18n::while_turkish;
 
     /// Issue 812: as the shell there is no Explorer desktop, so "use Windows' own desktop" left a black screen: the shell runs with
     /// its own desktop, and the Dock's switch on, whatever the file says. Outside the shell nothing changes.

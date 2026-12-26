@@ -124,7 +124,7 @@ fn ask_program_path(ix: usize, window: &mut Window, cx: &mut App) {
 fn delete_dialog(ix: usize, window: &mut Window, cx: &mut App) {
     crate::prompt::show(
         t!("Delete this list?"),
-        Some(t!("Files of this type open with Windows' default program again.").to_string()),
+        Some(if cfg!(windows) { t!("Files of this type open with Windows' default program again.") } else { t!("Files of this type open with the system's default program again.") }.to_string()),
         None,
         vec![
             crate::prompt::Button::new(t!("Delete"), crate::prompt::Kind::Danger, move |_, _, cx| {
@@ -155,7 +155,7 @@ pub(crate) fn rule_line(r: &OpenRule) -> String {
     match (r.programs.first(), r.double_click) {
         (None, _) => t!("No program yet: add one.").to_string(),
         (Some(first), true) => format!("{}: {}", t!("Double click"), openrules::program_label(first)),
-        (Some(_), false) => t!("A double click opens with Windows' default; the programs are only under \"Open with\".").to_string(),
+        (Some(_), false) => (if cfg!(windows) { t!("A double click opens with Windows' default; the programs are only under \"Open with\".") } else { t!("A double click opens with the system's default; the programs are only under \"Open with\".") }).to_string(),
     }
 }
 
@@ -265,7 +265,7 @@ pub fn page(p: &Palette, s: &Settings) -> Vec<AnyElement> {
                 p,
                 L::AppWindow,
                 t!("Programs by file type").into(),
-                Some(t!("Make your own list of programs for a file type: the first program in the list opens that type on a double click, and all of them stand at the top of \"Open with\" in the right-click menu. Programs are given by their paths, so a program Windows does not know works too. Only rustyfiles follows these lists; Windows' default programs do not change.").into()),
+                Some((if cfg!(windows) { t!("Make your own list of programs for a file type: the first program in the list opens that type on a double click, and all of them stand at the top of \"Open with\" in the right-click menu. Programs are given by their paths, so a program Windows does not know works too. Only rustyfiles follows these lists; Windows' default programs do not change.") } else { t!("Make your own list of programs for a file type: the first program in the list opens that type on a double click, and all of them stand at the top of \"Open with\" in the right-click menu. Programs are given by their paths, so a program that is not in the applications menu works too. Only rustyfiles follows these lists; the system's default programs do not change.") }).into()),
                 Some(button("or-new", p, t!("New type"), |window, cx| ask_exts(None, window, cx))),
             ))
             .into_any_element(),
@@ -299,13 +299,13 @@ mod tests {
     use super::{exts_answer, rule_line};
 
     fn rule(exts: &[&str], programs: &[&str], double_click: bool) -> OpenRule {
-        OpenRule { exts: exts.iter().map(|s| s.to_string()).collect(), programs: programs.iter().map(|s| s.to_string()).collect(), double_click }
+        OpenRule { exts: exts.iter().map(|s| s.to_string()).collect(), programs: programs.iter().map(|s| crate::test_path::here(s).to_string_lossy().into_owned()).collect(), double_click }
     }
 
     #[test]
     fn the_dialog_takes_extensions_and_says_what_is_wrong_with_the_rest() {
         let rules = [rule(&["dll", "sys"], &[], true), rule(&["js"], &[], true)];
-        crate::dock_page::while_turkish(|| {
+        crate::i18n::while_turkish(|| {
             assert_eq!(exts_answer(&rules, None, ".bin, DAT"), Ok(vec!["bin".to_string(), "dat".to_string()]));
             assert_eq!(exts_answer(&rules, Some(0), "dll, sys, bin"), Ok(vec!["dll".to_string(), "sys".to_string(), "bin".to_string()]), "a list keeps its own extensions");
             assert_eq!(exts_answer(&rules, None, "  "), Err("En az bir uzantı yazın.".to_string()));
@@ -317,9 +317,9 @@ mod tests {
 
     #[test]
     fn a_lists_line_says_what_a_double_click_does() {
-        crate::dock_page::while_turkish(|| {
+        crate::i18n::while_turkish(|| {
             assert_eq!(rule_line(&rule(&["dll"], &[r"C:\t\dnSpy.exe", r"C:\t\ghidraRun.bat"], true)), "Çift tıklama: dnSpy");
-            assert!(rule_line(&rule(&["exe"], &[r"C:\t\ghidraRun.bat"], false)).starts_with("Çift tıklama Windows'un varsayılanıyla açar"));
+            assert!(rule_line(&rule(&["exe"], &[r"C:\t\ghidraRun.bat"], false)).starts_with(if cfg!(windows) { "Çift tıklama Windows'un varsayılanıyla açar" } else { "Çift tıklama" }));
             assert!(rule_line(&rule(&["dll"], &[], true)).starts_with("Henüz program yok"));
         });
     }

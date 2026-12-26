@@ -687,7 +687,7 @@ pub fn open_window(cx: &mut App) {
         window_bounds: Some(bounds),
         window_min_size: Some(size(px(560.), px(360.))),
         window_background: crate::theme::cleartype_material(WindowBackgroundAppearance::MicaBackdrop),
-        ..gpui_kit::component::TitleBar::window_options()
+        ..crate::window_options()
     };
     match cx.open_window(options, |window, cx| {
         window.set_window_title("HyperDownload");
@@ -708,6 +708,8 @@ mod tests {
     use super::live_of;
     use serde_json::json;
 
+    // (HyperDownload is a Windows program and tells Windows paths)
+    #[cfg(windows)]
     #[test]
     fn a_status_becomes_a_row() {
         let v = json!({ "gid": "00000000000000a1", "status": "active", "totalLength": "1000", "completedLength": "400", "downloadSpeed": "100",

@@ -41,6 +41,8 @@ pub mod dnd;
 pub mod lockers;
 pub mod dock;
 pub mod docs;
+pub mod drive_kinds;
+pub mod drop_rules;
 pub mod drives;
 pub mod encoding;
 pub mod engine_guard;
@@ -65,6 +67,8 @@ pub mod inputlang;
 pub mod known;
 pub mod libraries;
 pub mod ftp;
+// (its connection; Linux has its own)
+mod ftp_os;
 pub mod keys;
 pub mod explorer_catch;
 pub mod look;
@@ -130,6 +134,8 @@ pub mod snip;
 // the text in a picture, read by Windows' own OCR engine (the snip's Copy text)
 pub mod ocr;
 pub mod handover;
+// (what it asks of Windows; Linux has its own)
+mod handover_os;
 pub mod shell_window;
 pub mod shellhost;
 pub mod sta;
@@ -142,6 +148,7 @@ pub mod font_probe;
 pub mod rotate;
 pub mod thumb_disk;
 pub mod thumbs;
+pub mod transfer;
 pub mod inproc_thumbs;
 pub mod tray;
 pub mod tray_wire;

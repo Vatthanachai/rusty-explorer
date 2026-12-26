@@ -22,7 +22,9 @@
 //!
 //! Nothing here runs unless the caller asks: no thread is started until the first job is queued.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::VecDeque;
+#[cfg(windows)]
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -31,21 +33,28 @@ use std::time::{Duration, Instant};
 use parking_lot::{Condvar, Mutex};
 use rf_core::attrs;
 use rf_core::propcols::{PropCell, PropKind, PropValue};
+#[cfg(windows)]
 use windows::Win32::Foundation::PROPERTYKEY;
+#[cfg(windows)]
 use windows::Win32::System::Com::CoTaskMemFree;
+#[cfg(windows)]
 use windows::Win32::System::Com::StructuredStorage::{
     PROPVARIANT, PropVariantToBoolean, PropVariantToDouble, PropVariantToFileTime, PropVariantToInt64, PropVariantToUInt64,
 };
+#[cfg(windows)]
 use windows::Win32::System::Variant::{
     PSTF_UTC, VT_BOOL, VT_FILETIME, VT_I1, VT_I2, VT_I4, VT_I8, VT_INT, VT_NULL, VT_R4, VT_R8, VT_UI1, VT_UI2, VT_UI4, VT_UI8, VT_UINT,
 };
+#[cfg(windows)]
 use windows::Win32::UI::Shell::PropertiesSystem::{
     GETPROPERTYSTOREFLAGS, GPS_BESTEFFORT, GPS_NO_OPLOCK, IPropertyDescription, IPropertyDescriptionList, IPropertyStore, PDEF_COLUMN,
     PDEF_VIEWABLE, PDFF_DEFAULT, PDTF_MASK_ALL, PDTF_MULTIPLEVALUES, PDVF_HIDDEN, PROPDESC_ENUMFILTER, PSEnumeratePropertyDescriptions,
     PSFormatForDisplayAlloc, PSGetPropertyDescriptionByName, PSGetPropertyKeyFromName, SHGetPropertyStoreFromParsingName,
 };
+#[cfg(windows)]
 use windows::core::{Interface, PCWSTR, PWSTR};
 
+#[cfg(windows)]
 use crate::wide::wide;
 
 // ------------------------------------------------------------------ pure helpers
@@ -101,6 +110,7 @@ pub enum Listing {
     Column,
 }
 
+#[cfg(windows)]
 fn take_pwstr(p: PWSTR) -> String {
     if p.is_null() {
         return String::new();
@@ -110,6 +120,7 @@ fn take_pwstr(p: PWSTR) -> String {
     s
 }
 
+#[cfg(windows)]
 fn info_of(d: &IPropertyDescription) -> Option<PropInfo> {
     unsafe {
         let canonical = take_pwstr(d.GetCanonicalName().ok()?);
@@ -129,6 +140,7 @@ fn info_of(d: &IPropertyDescription) -> Option<PropInfo> {
     }
 }
 
+#[cfg(windows)]
 fn enumerate(filter: PROPDESC_ENUMFILTER) -> Vec<PropInfo> {
     let mut raw = std::ptr::null_mut();
     let list: IPropertyDescriptionList = unsafe {
@@ -152,6 +164,7 @@ fn enumerate(filter: PROPDESC_ENUMFILTER) -> Vec<PropInfo> {
 
 /// The properties the system lists, by display name. Blocks (the schema is loaded on first use):
 /// never call it on the UI thread.
+#[cfg(windows)]
 pub fn list_properties(which: Listing) -> Vec<PropInfo> {
     let filter = match which {
         Listing::Viewable => PDEF_VIEWABLE,
@@ -161,6 +174,7 @@ pub fn list_properties(which: Listing) -> Vec<PropInfo> {
 }
 
 /// The description of each named property (None: the system does not know the name).
+#[cfg(windows)]
 pub fn describe(names: &[Arc<str>]) -> Vec<Option<PropInfo>> {
     let n = names.len();
     let names: Vec<Arc<str>> = names.to_vec();
@@ -203,15 +217,18 @@ pub trait PropSource: Send + Sync {
     fn read(&self, path: &Path, names: &[Arc<str>]) -> Result<Vec<PropCell>, ReadFail>;
 }
 
+#[cfg(windows)]
 type KeyMap = Mutex<HashMap<Arc<str>, Option<PROPERTYKEY>>>;
 
 /// The Windows property system.
+#[cfg(windows)]
 pub struct SystemSource {
     limit: Duration,
     flags: GETPROPERTYSTOREFLAGS,
     keys: Arc<KeyMap>,
 }
 
+#[cfg(windows)]
 impl SystemSource {
     /// `limit`: the longest one file may take once the shell thread has started on it.
     pub fn new(limit: Duration) -> Self {
@@ -224,6 +241,7 @@ impl SystemSource {
     }
 }
 
+#[cfg(windows)]
 fn key_of(keys: &KeyMap, name: &Arc<str>) -> Option<PROPERTYKEY> {
     if let Some(k) = keys.lock().get(name) {
         return *k;
@@ -241,6 +259,7 @@ pub fn date_value(ticks: u64) -> PropValue {
     if ticks == 0 { PropValue::Empty } else { PropValue::Int(filetime_to_unix_ms(ticks)) }
 }
 
+#[cfg(windows)]
 fn value_of(pv: &PROPVARIANT, text: &str) -> PropValue {
     let vt = pv.vt();
     // lists and arrays order by their text
@@ -261,6 +280,7 @@ fn value_of(pv: &PROPVARIANT, text: &str) -> PropValue {
     }
 }
 
+#[cfg(windows)]
 fn read_cell(store: &IPropertyStore, key: &PROPERTYKEY) -> PropCell {
     let Ok(pv) = (unsafe { store.GetValue(key) }) else { return PropCell::empty() };
     if pv.is_empty() || pv.vt() == VT_NULL {
@@ -280,6 +300,7 @@ fn read_cell(store: &IPropertyStore, key: &PROPERTYKEY) -> PropCell {
     PropCell::new(&text, value)
 }
 
+#[cfg(windows)]
 fn read_on_sta(path: &Path, names: &[Arc<str>], keys: &KeyMap, flags: GETPROPERTYSTOREFLAGS) -> Result<Vec<PropCell>, ReadFail> {
     // (the parsing name wants backslashes: a path built with a slash somewhere is not found)
     let mut w = wide(path);
@@ -315,6 +336,7 @@ pub fn precheck(attributes: u32) -> Result<(), ReadFail> {
 /// which charged a file for the time other shell work spent in front of it. A job that did not get
 /// its turn in time is skipped when its turn comes (the file is not read for nobody). `None`: out of
 /// time. Never call it from the shell thread itself (the job would wait for its own turn).
+#[cfg(windows)]
 fn call_timed<R: Send + 'static>(queue_wait: Duration, run_limit: Duration, f: impl FnOnce() -> R + Send + 'static) -> Option<R> {
     let (started_tx, started_rx) = std::sync::mpsc::sync_channel::<()>(1);
     let (tx, rx) = std::sync::mpsc::sync_channel::<R>(1);
@@ -334,6 +356,7 @@ fn call_timed<R: Send + 'static>(queue_wait: Duration, run_limit: Duration, f: i
     rx.recv_timeout(run_limit).ok()
 }
 
+#[cfg(windows)]
 impl PropSource for SystemSource {
     fn read(&self, path: &Path, names: &[Arc<str>]) -> Result<Vec<PropCell>, ReadFail> {
         use std::os::windows::fs::MetadataExt;
@@ -349,6 +372,45 @@ impl PropSource for SystemSource {
             Some(r) => r,
             None => Err(ReadFail::Timeout),
         }
+    }
+}
+
+// Linux: the property schema and its handlers are Windows' own; the desktops have nothing that answers for every file type the same
+// way. No property is listed, so no such column is offered, and a file read anyway has no values. (A file's own length, size and
+// date come from `props` and the listing.)
+#[cfg(not(windows))]
+pub fn list_properties(_which: Listing) -> Vec<PropInfo> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+pub fn describe(names: &[Arc<str>]) -> Vec<Option<PropInfo>> {
+    vec![None; names.len()]
+}
+
+#[cfg(not(windows))]
+pub struct SystemSource;
+
+#[cfg(not(windows))]
+impl SystemSource {
+    pub fn new(_limit: Duration) -> Self {
+        SystemSource
+    }
+
+    pub fn with_flags(_limit: Duration, _flags: i32) -> Self {
+        SystemSource
+    }
+}
+
+#[cfg(not(windows))]
+impl PropSource for SystemSource {
+    fn read(&self, path: &Path, _names: &[Arc<str>]) -> Result<Vec<PropCell>, ReadFail> {
+        use crate::os_ext::MetadataExt;
+        match std::fs::symlink_metadata(path) {
+            Ok(md) => precheck(md.file_attributes())?,
+            Err(_) => return Err(ReadFail::Unavailable),
+        }
+        Err(ReadFail::Unavailable)
     }
 }
 
@@ -655,6 +717,8 @@ mod tests {
         assert_eq!(precheck(attrs::DIRECTORY | attrs::RECALL_ON_OPEN), Err(ReadFail::OnlineOnly));
     }
 
+    // (the shell thread's limits are the Windows reader's; Linux reads no properties through it)
+    #[cfg(windows)]
     #[test]
     fn work_in_front_of_a_job_on_the_shell_thread_is_not_charged_to_it() {
         // the shell thread is busy for 300 ms with something else (a menu, an icon)
@@ -666,6 +730,7 @@ mod tests {
         assert_eq!(call_timed(Duration::from_secs(10), Duration::from_secs(10), || 1), Some(1), "the thread lives on");
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_job_that_never_got_its_turn_is_skipped_when_the_turn_comes() {
         let ran = Arc::new(AtomicBool::new(false));
@@ -773,6 +838,7 @@ mod tests {
     }
 
     /// The real property system on files made here: sizes and names are always there.
+    #[cfg(windows)]
     #[test]
     fn the_system_source_reads_a_file_made_here_and_skips_a_folder() {
         let dir = std::env::temp_dir().join(format!("rf-propcols-test-{}", std::process::id()));
@@ -796,6 +862,18 @@ mod tests {
         assert_eq!(missing, Err(ReadFail::Unavailable));
     }
 
+    /// Linux lists no property and reads none; a file that is gone or a folder still says why.
+    #[cfg(not(windows))]
+    #[test]
+    fn linux_lists_no_properties_and_reads_none() {
+        assert!(list_properties(Listing::Viewable).is_empty());
+        assert_eq!(describe(&[Arc::from("System.Size")]), vec![None]);
+        let src = SystemSource::new(Duration::from_secs(1));
+        assert_eq!(src.read(&std::env::temp_dir(), &[]), Err(ReadFail::Unavailable));
+        assert_eq!(src.read(Path::new("/no/such/file"), &[]), Err(ReadFail::Unavailable));
+    }
+
+    #[cfg(windows)]
     #[test]
     fn the_system_lists_properties_with_display_names_and_describes_them_by_name() {
         let all = list_properties(Listing::Viewable);

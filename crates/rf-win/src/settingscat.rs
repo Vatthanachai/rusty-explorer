@@ -25,7 +25,9 @@
 //! folder that the next start reads instead. The file is thrown away when the catalogue files' sizes or dates or the display
 //! language differ.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+#[cfg(windows)]
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 /// How an entry is opened.
@@ -264,10 +266,12 @@ pub fn from_text(key: &str, text: &str) -> Option<Vec<Entry>> {
 
 // ---------------------------------------------------------------- the system
 
+#[cfg(windows)]
 fn catalogue_dir() -> Option<PathBuf> {
     std::env::var_os("WINDIR").or_else(|| std::env::var_os("SystemRoot")).map(|w| PathBuf::from(w).join("ImmersiveControlPanel").join("Settings"))
 }
 
+#[cfg(windows)]
 fn catalogue_files() -> Vec<PathBuf> {
     let Some(dir) = catalogue_dir() else { return Vec::new() };
     let mut v: Vec<PathBuf> = std::fs::read_dir(dir)
@@ -282,6 +286,7 @@ fn catalogue_files() -> Vec<PathBuf> {
 }
 
 /// What the small file is valid for: the catalogue files' names, sizes and dates, and the display language.
+#[cfg(windows)]
 fn key_now(files: &[PathBuf]) -> String {
     let lang = unsafe { windows::Win32::Globalization::GetUserDefaultUILanguage() };
     let mut key = format!("lang{lang}");
@@ -294,6 +299,7 @@ fn key_now(files: &[PathBuf]) -> String {
     key
 }
 
+#[cfg(windows)]
 fn resolve(reference: &str) -> Option<String> {
     use windows::Win32::UI::Shell::SHLoadIndirectString;
     use windows::core::PCWSTR;
@@ -307,8 +313,10 @@ fn resolve(reference: &str) -> Option<String> {
     (!s.is_empty() && !s.starts_with('@')).then_some(s)
 }
 
+#[cfg(windows)]
 struct ComGuard(bool);
 
+#[cfg(windows)]
 impl ComGuard {
     fn init() -> Self {
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
@@ -317,6 +325,7 @@ impl ComGuard {
     }
 }
 
+#[cfg(windows)]
 impl Drop for ComGuard {
     fn drop(&mut self) {
         if self.0 {
@@ -327,6 +336,7 @@ impl Drop for ComGuard {
 
 /// Reads the catalogue: from the small file in `cache_dir` when it is valid, else from Windows' files (seconds), writing the small
 /// file for the next time. Blocks: never on the UI thread.
+#[cfg(windows)]
 pub fn load(cache_dir: &Path) -> Vec<Entry> {
     let files = catalogue_files();
     if files.is_empty() {
@@ -358,6 +368,13 @@ pub fn load(cache_dir: &Path) -> Vec<Entry> {
     entries
 }
 
+/// Linux: the catalogue is Windows' own (its Settings app and Control Panel), and the desktops ship none like it: the search has no
+/// settings rows.
+#[cfg(not(windows))]
+pub fn load(_cache_dir: &Path) -> Vec<Entry> {
+    Vec::new()
+}
+
 enum State {
     Idle,
     Loading,
@@ -378,8 +395,10 @@ pub fn get_or_start(cache_dir: &Path) -> Option<Arc<Vec<Entry>>> {
     *st = State::Loading;
     let dir = cache_dir.to_path_buf();
     let spawned = std::thread::Builder::new().name("rf-settings-catalogue".into()).spawn(move || {
+        #[cfg(windows)]
         use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_LOWEST};
         // SAFETY: the calling thread's own pseudo handle.
+        #[cfg(windows)]
         let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_LOWEST) };
         let entries = Arc::new(load(&dir));
         *STATE.lock().unwrap_or_else(|p| p.into_inner()) = State::Ready(entries);
@@ -390,6 +409,7 @@ pub fn get_or_start(cache_dir: &Path) -> Option<Arc<Vec<Entry>>> {
     None
 }
 
+#[cfg(windows)]
 const SETTINGS_APP: &str = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel";
 
 /// A command line's program and arguments: the program ends with its `.exe`.
@@ -413,6 +433,7 @@ pub fn split_control(link: &str) -> (&str, Option<&str>) {
     }
 }
 
+#[cfg(windows)]
 fn exec(file: &str, params: &str) -> anyhow::Result<()> {
     use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -432,6 +453,7 @@ fn exec(file: &str, params: &str) -> anyhow::Result<()> {
 }
 
 /// Opens what the entry stands for. Blocks while the system starts it: off the UI thread.
+#[cfg(windows)]
 pub fn open(launch: &Launch) -> anyhow::Result<()> {
     match launch {
         Launch::Page(page) => crate::activate::packaged(SETTINGS_APP, &format!("page={page}")),
@@ -449,6 +471,12 @@ pub fn open(launch: &Launch) -> anyhow::Result<()> {
         }
         Launch::Shell(what) => crate::shell::open(Path::new(what)),
     }
+}
+
+/// (No row is ever offered on Linux: see [`load`].)
+#[cfg(not(windows))]
+pub fn open(_launch: &Launch) -> anyhow::Result<()> {
+    anyhow::bail!("Windows' settings are not on Linux")
 }
 
 #[cfg(test)]

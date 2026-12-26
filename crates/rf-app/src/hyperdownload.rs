@@ -22,6 +22,7 @@ const EXTENSION_IDS: &[&str] = &["pbnficneolckhnkmpagjimjbhjahcepa", "leelanjmdo
 const HOST_NAME: &str = "com.gelenmedya.hyperdownload";
 
 /// Where the browsers look for native messaging hosts (current user only).
+#[cfg(windows)]
 const HOST_KEYS: &[&str] = &[
     r"Software\Google\Chrome\NativeMessagingHosts",
     r"Software\Microsoft\Edge\NativeMessagingHosts",
@@ -84,6 +85,8 @@ pub fn register_host_with(settings: &crate::settings::Settings) {
     if std::fs::write(&manifest_path, serde_json::to_vec_pretty(&manifest).unwrap_or_default()).is_err() || test_copy {
         return;
     }
+    // (Linux: the browsers read the host from a file in their own folders instead, which is not written yet)
+    #[cfg(windows)]
     for key in HOST_KEYS {
         if let Ok(k) = windows_registry::CURRENT_USER.create(format!("{key}\\{HOST_NAME}")) {
             let _ = k.set_string("", manifest_path.to_string_lossy().as_ref());
@@ -133,6 +136,7 @@ pub fn unregister_host() {
             }
         }
     }
+    #[cfg(windows)]
     for key in HOST_KEYS {
         // (opened for writing: `open` alone gives a read-only key, and removing under it failed quietly)
         if let Ok(k) = windows_registry::CURRENT_USER.options().read().write().open(key) {
@@ -178,7 +182,14 @@ fn in_folder(path: &Path, folder: Option<&str>) -> bool {
     folder.is_none_or(|f| path.components().any(|c| c.as_os_str().to_string_lossy().to_lowercase().starts_with(f)))
 }
 
+/// Linux has no "App Paths": no browser is offered there yet.
+#[cfg(not(windows))]
+fn app_path(_exe: &str) -> Option<PathBuf> {
+    None
+}
+
 /// A program's path from Windows' "App Paths" (the user's entry first, then the machine's), when the file is there.
+#[cfg(windows)]
 fn app_path(exe: &str) -> Option<PathBuf> {
     let key = format!(r"Software\Microsoft\Windows\CurrentVersion\App Paths\{exe}");
     [windows_registry::CURRENT_USER, windows_registry::LOCAL_MACHINE]
@@ -755,6 +766,8 @@ mod tests {
         assert_eq!(base64(&[0xff, 0xfe, 0xfd]), "//79");
     }
 
+    // (Windows' programs and folders)
+    #[cfg(windows)]
     #[test]
     fn a_plain_browser_exe_counts_only_from_yandex_s_folder() {
         use std::path::Path;
@@ -764,6 +777,8 @@ mod tests {
         assert!(super::in_folder(Path::new(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), None));
     }
 
+    // (Windows' programs and folders)
+    #[cfg(windows)]
     #[test]
     fn opera_gx_is_told_from_opera_by_its_folder() {
         use std::path::Path;

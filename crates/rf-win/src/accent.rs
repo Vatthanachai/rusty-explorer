@@ -34,10 +34,28 @@ pub fn parse_palette(raw: &[u8]) -> Option<AccentPalette> {
 }
 
 /// Windows' own palette, read from HKCU; `None` if unavailable (then use Fluent's default blue).
+#[cfg(windows)]
 pub fn system_palette() -> Option<AccentPalette> {
     let key = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent").ok()?;
     let raw = key.get_value("AccentPalette").ok()?;
     parse_palette(&raw)
+}
+
+/// The desktop's accent colour on Linux (rf-linux compiles this file too), as [`set_system_color`] was told last.
+#[cfg(not(windows))]
+static SYSTEM: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(NO_OVERRIDE);
+
+/// Tells the desktop's accent colour (0xRRGGBB; `None`: it has none).
+#[cfg(not(windows))]
+pub fn set_system_color(color: Option<u32>) {
+    SYSTEM.store(color.map_or(NO_OVERRIDE, |c| c & 0xFF_FFFF), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The shades of the desktop's accent colour; `None` when it has none or was not asked yet.
+#[cfg(not(windows))]
+pub fn system_palette() -> Option<AccentPalette> {
+    let c = SYSTEM.load(std::sync::atomic::Ordering::Relaxed);
+    (c != NO_OVERRIDE).then(|| from_color(c))
 }
 
 /// The colour the user chose for rustyfiles in place of Windows' accent (`NO_OVERRIDE`: none). One value for the process, set from the
@@ -118,6 +136,12 @@ pub fn dark_from_value(light_theme: Option<u32>) -> bool {
     light_theme == Some(0)
 }
 
+#[cfg(not(windows))]
+fn theme_value(_name: &str) -> Option<u32> {
+    None
+}
+
+#[cfg(windows)]
 fn theme_value(name: &str) -> Option<u32> {
     let key = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").ok()?;
     key.get_u32(name).ok()

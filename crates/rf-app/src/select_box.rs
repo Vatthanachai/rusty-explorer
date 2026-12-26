@@ -224,13 +224,14 @@ fn open(key: SharedString, field: Bounds<Pixels>, choices: Vec<Choice>, window: 
         crate::settings::ThemePref::System => matches!(cx.window_appearance(), WindowAppearance::Dark | WindowAppearance::VibrantDark),
     };
     let main = window.window_handle();
+    let kind = crate::anchored::at(main, point(px(x), px(y)) - win.origin, window.viewport_size(), false, cx);
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(point(px(x), px(y)), size(px(w), px(h))))),
         display_id: crate::theme::popup_display(window, cx),
         titlebar: None,
         focus: true,
         show: true,
-        kind: WindowKind::PopUp,
+        kind,
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -252,6 +253,7 @@ fn open(key: SharedString, field: Bounds<Pixels>, choices: Vec<Choice>, window: 
     match opened {
         Ok(h) => {
             // the app window keeps its active look while the popup has the keyboard
+            #[cfg(windows)]
             gpui_windows::KEEP_ACTIVE_LOOK.store(true, std::sync::atomic::Ordering::Relaxed);
             cx.default_global::<Host>().open = Some(h.into());
         }
@@ -262,6 +264,7 @@ fn open(key: SharedString, field: Bounds<Pixels>, choices: Vec<Choice>, window: 
 /// Closes the open popup (if any), after the current update.
 fn close_open(cx: &mut App) {
     let Some(w) = cx.default_global::<Host>().open.take() else { return };
+    #[cfg(windows)]
     gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
     cx.defer(move |cx| {
         let _ = w.update(cx, |_, window, _| window.remove_window());
@@ -315,6 +318,15 @@ impl SelectView {
                 this.dismiss(cx);
             }
         })];
+        // Wayland's desktop closes the window itself (a press elsewhere, a refused grab)
+        let own = window.window_handle();
+        subs.push(cx.on_release(move |this: &mut Self, cx| {
+            let h = cx.default_global::<Host>();
+            if cfg!(target_os = "linux") && h.open == Some(own) {
+                h.open = None;
+                h.closed = Some((this.key.clone(), Instant::now()));
+            }
+        }));
         let search = search.then(|| {
             let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search")));
             subs.push(cx.subscribe_in(&input, window, |this: &mut Self, input, ev: &InputEvent, _, cx| {

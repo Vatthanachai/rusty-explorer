@@ -280,7 +280,14 @@ fn wic(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
     wic_here(path, max_side)
 }
 
+/// (Linux has no codecs of the system's: what our own decoders cannot read is not read)
+#[cfg(not(windows))]
+pub fn wic_here(_path: &Path, _max_side: u32) -> anyhow::Result<Decoded> {
+    Err(anyhow!("the system has no codec for this file"))
+}
+
 /// The first frame read with WIC in this process, its long side at most `max_side` (what the helper process runs).
+#[cfg(windows)]
 pub fn wic_here(path: &Path, max_side: u32) -> anyhow::Result<Decoded> {
     use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::Graphics::Imaging::*;
@@ -531,6 +538,16 @@ pub fn dimensions(path: &Path) -> Option<(u32, u32)> {
             }
         }
     }
+    wic_dimensions(path)
+}
+
+#[cfg(not(windows))]
+fn wic_dimensions(_path: &Path) -> Option<(u32, u32)> {
+    None
+}
+
+#[cfg(windows)]
+fn wic_dimensions(path: &Path) -> Option<(u32, u32)> {
     use windows::Win32::Foundation::GENERIC_READ;
     use windows::Win32::Graphics::Imaging::*;
     use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
@@ -809,7 +826,7 @@ mod tests {
     use super::*;
 
     fn data(name: &str) -> std::path::PathBuf {
-        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data").join(name)
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../rf-win/tests/data").join(name)
     }
 
     /// Issue 1001: an SVG gets a thumbnail of its own, fitted into the size asked for.

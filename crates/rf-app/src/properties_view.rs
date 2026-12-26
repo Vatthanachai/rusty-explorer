@@ -113,7 +113,7 @@ fn open_on_display(paths: Vec<PathBuf>, images: Entity<ImageCache>, locked: bool
         display_id: display,
         window_min_size: Some(size(px(MIN_SIZE[0]), px(MIN_SIZE[1]))),
         window_background: crate::theme::cleartype_material(WindowBackgroundAppearance::MicaBackdrop),
-        ..TitleBar::window_options()
+        ..crate::window_options()
     };
     match gpui_kit::open_window(options, cx, move |window, cx| {
         // it often lies over a main window: with glass behind it, the glass must not bend its picture
@@ -444,9 +444,9 @@ fn signable(p: &Path) -> bool {
     is_pe(p) || matches!(ext_of(p).as_str(), "msi" | "msp" | "cab" | "cat" | "ps1" | "psm1" | "psd1" | "vbs" | "js" | "appx" | "msix" | "appxbundle" | "msixbundle")
 }
 
-/// A drive's root ("C:\").
+/// A drive's root ("C:\"), or "/" on Linux: it has no name to change.
 fn is_root(p: &Path) -> bool {
-    p.parent().is_none() && p.to_string_lossy().contains(':')
+    p.parent().is_none() && (p.to_string_lossy().contains(':') || p == Path::new("/"))
 }
 
 /// Text with a breaking point after each backslash (long paths wrap at folders).
@@ -959,7 +959,12 @@ impl PropsView {
                 if to.exists() && !n.eq_ignore_ascii_case(&file_name(&from)) {
                     return Err(t!("An item with this name already exists").to_string());
                 }
-                std::fs::rename(&from, &to).map_err(|e| e.to_string())?;
+                // (never over another item: on Linux "a" and "A" are two, the look above lets both through, and a plain rename replaced
+                // the other one without a word)
+                rf_win::fileops::rename_no_replace(&from, &to).map_err(|e| match e.kind() {
+                    std::io::ErrorKind::AlreadyExists => t!("An item with this name already exists").to_string(),
+                    _ => e.to_string(),
+                })?;
                 renamed = Some((from, to.clone()));
                 paths[0] = to;
             }
@@ -1017,6 +1022,7 @@ impl PropsView {
         self.paths.iter().any(|p| crate::archive_view::split_inside(p).is_some())
     }
 
+    #[cfg(windows)]
     fn windows_properties(&self) {
         let paths = self.paths.clone();
         rf_win::sta::run(move |hwnd| {
@@ -1045,10 +1051,18 @@ impl PropsView {
     /// Windows' "Open with" chooser for the type; the new default shows when it closes.
     fn change_app(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(p) = self.single().map(Path::to_path_buf) else { return };
+        #[cfg(windows)]
         let owner = Self::hwnd(window);
+        #[cfg(not(windows))]
+        let _ = window;
         let (tx, rx) = futures::channel::oneshot::channel();
         rf_win::sta::run(move |_| {
+            #[cfg(windows)]
             let _ = rf_win::shell::open_with_dialog(windows::Win32::Foundation::HWND(owner as *mut _), &p);
+            #[cfg(not(windows))]
+            if let Err(e) = rf_win::shell::open_with(&p) {
+                log::warn!("open with: {e:#}");
+            }
             let _ = tx.send(rf_win::fileinfo::opens_with(&p));
         });
         cx.spawn(async move |this, cx| {
@@ -1067,9 +1081,20 @@ impl PropsView {
     /// Windows' "Change Icon" dialog; `apply` takes the choice to the shortcut or the folder.
     fn pick_icon(&mut self, start: (String, i32), for_link: bool, window: &mut Window, cx: &mut Context<Self>) {
         let owner = Self::hwnd(window);
+        #[cfg(not(windows))]
+        let (title, files) = (t!("Choose an icon"), t!("Icon files"));
         let (tx, rx) = futures::channel::oneshot::channel();
         rf_win::sta::run(move |_| {
+            #[cfg(windows)]
             let _ = tx.send(rf_win::folder_custom::pick_icon(windows::Win32::Foundation::HWND(owner as *mut _), &start.0, start.1));
+            #[cfg(not(windows))]
+            {
+                // (a picture's file: there are no programs with icons inside them)
+                let _ = start;
+                let filters = [(files, "*.png;*.svg;*.ico;*.jpg;*.jpeg;*.webp;*.gif;*.bmp")];
+                let picked = rf_win::dialogs::pick(rf_win::sta::HWND(owner), title, rf_win::dialogs::Pick::File { filters: &filters });
+                let _ = tx.send(picked.map(|p| (p.to_string_lossy().into_owned(), 0)));
+            }
         });
         cx.spawn(async move |this, cx| {
             if let Ok(Some((file, index))) = rx.await {
@@ -1093,7 +1118,11 @@ impl PropsView {
         let p = self.single()?;
         let Some(Ok(i)) = &self.info else { return None };
         let kind = if i.is_dir { EntryKind::Dir } else { EntryKind::File };
-        Some(Entry::new(&file_name(p), kind, i.size, i.modified_ms, i.created_ms, i.attrs))
+        let attrs = i.attrs;
+        // (the mark the lists put on a folder with an icon of its own)
+        #[cfg(not(windows))]
+        let attrs = if self.folder_icon_loaded.is_some() { attrs | rf_win::thumbs::OWN_ICON } else { attrs };
+        Some(Entry::new(&file_name(p), kind, i.size, i.modified_ms, i.created_ms, attrs))
     }
 
     fn is_dir(&self) -> bool {
@@ -1233,6 +1262,7 @@ impl PropsView {
                 ],
             ));
         }
+        #[cfg(windows)]
         out.push(
             link_button(p, "win-props", L::ExternalLink, t!("Windows properties (previous versions and more)…"))
                 .when(self.in_archive(), |d| d.hidden()).on_click(cx.listener(|v, _, _, _| v.windows_properties()))
@@ -1363,7 +1393,7 @@ impl PropsView {
                 div().text_xs().text_color(p.text_secondary).child(format!("{} {}", t!("Full:"), crate::i18n::pct(frac * 100.0))).into_any_element(),
             ],
         ));
-        if d.kind != DriveKind::Network && d.kind != DriveKind::Optical {
+        if cfg!(windows) && d.kind != DriveKind::Network && d.kind != DriveKind::Optical {
             let letter = d.letter;
             out.push(
                 link_button(p, "cleanup", L::Eraser, t!("Disk Cleanup…"))
@@ -1374,6 +1404,7 @@ impl PropsView {
                     .into_any_element(),
             );
         }
+        #[cfg(windows)]
         out.push(
             link_button(p, "win-props", L::ExternalLink, t!("Windows properties (tools, hardware, quota)…"))
                 .when(self.in_archive(), |d| d.hidden()).on_click(cx.listener(|v, _, _, _| v.windows_properties()))
@@ -1702,11 +1733,19 @@ impl PropsView {
         if s.protected {
             out.push(note(p, t!("This item does not inherit permissions from its parent folder.")));
         }
+        #[cfg(windows)]
         out.push(note(p, t!("To change permissions, use Windows' Security window (it may ask for administrator permission).")));
         out.push(self.win_props_link(p, cx));
         out
     }
 
+    /// (Linux has no such window: no link there)
+    #[cfg(not(windows))]
+    fn win_props_link(&self, _: &Palette, _: &mut Context<Self>) -> AnyElement {
+        div().into_any_element()
+    }
+
+    #[cfg(windows)]
     fn win_props_link(&self, p: &Palette, cx: &mut Context<Self>) -> AnyElement {
         link_button(p, "win-props2", L::ExternalLink, t!("Windows properties…")).when(self.in_archive(), |d| d.hidden()).on_click(cx.listener(|v, _, _, _| v.windows_properties())).into_any_element()
     }
@@ -1725,6 +1764,10 @@ impl PropsView {
                     .child(text_field(p, input))
                     .into_any_element()
             };
+            // (Linux keeps a description beside the file; the others would have to be written into it)
+            #[cfg(not(windows))]
+            out.push(card(p, vec![section(p, t!("Description")), field(t!("Comments"), &inputs[3]), note(p, t!("Kept with the file as an attribute; the file itself is not changed."))]));
+            #[cfg(windows)]
             out.push(card(
                 p,
                 vec![
@@ -1887,6 +1930,7 @@ impl PropsView {
 
     fn render_customize(&self, p: &Palette, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let current = match &self.folder_icon {
+            Some((f, _)) if cfg!(not(windows)) => file_name(Path::new(f)),
             Some((f, i)) => format!("{}, {i}", file_name(Path::new(f))),
             None => t!("Default").to_string(),
         };
@@ -1911,7 +1955,7 @@ impl PropsView {
                         .into_any_element(),
                 ],
             ),
-            note(p, t!("The icon is set by writing a desktop.ini file into the folder; File Explorer shows the same icon.")),
+            note(p, if cfg!(windows) { t!("The icon is set by writing a desktop.ini file into the folder; File Explorer shows the same icon.") } else { t!("Your desktop's own file manager shows the same icon.") }),
         ]
     }
 }
@@ -1934,6 +1978,12 @@ fn load_one(p: &Path) -> Loaded {
         l.desc = rf_win::props::editable(p);
     }
     l.caps = rf_win::fileinfo::volume_caps(p);
+    // (a drive of Linux is the folder it is mounted on)
+    #[cfg(not(windows))]
+    if is_dir {
+        l.drive = rf_win::drives::list_drives().into_iter().find(|d| d.root == p);
+    }
+    #[cfg(windows)]
     if is_dir && is_root(p) {
         let letter = p.to_string_lossy().chars().next().unwrap_or('C').to_ascii_uppercase();
         l.drive = rf_win::drives::list_drives().into_iter().find(|d| d.letter.to_ascii_uppercase() == letter);
@@ -2033,7 +2083,10 @@ fn walk(dir: &Path, cancel: &AtomicBool) -> Vec<PathBuf> {
             let p = e.path();
             if ft.is_dir() {
                 // a junction is a directory with a reparse point
+                #[cfg(windows)]
                 use std::os::windows::fs::MetadataExt;
+                #[cfg(not(windows))]
+                use rf_win::os_ext::MetadataExt;
                 if e.metadata().is_ok_and(|m| m.file_attributes() & 0x400 != 0) {
                     continue;
                 }
@@ -2348,7 +2401,7 @@ impl Render for PropsView {
                 .child(label)
         };
         let dirty = self.dirty(cx);
-        let bar_w = title_bar_content_width(f32::from(window.viewport_size().width));
+        let bar_w = title_bar_content_width(crate::theme::frame_width(window));
 
         v_flex()
             .size_full()
@@ -2465,6 +2518,9 @@ mod tests {
     fn kinds_of_files() {
         assert!(is_pe(Path::new(r"C:\a\b.EXE")) && is_pe(Path::new("x.dll")) && !is_pe(Path::new("x.txt")));
         assert!(signable(Path::new("kur.msi")) && signable(Path::new("a.ps1")) && !signable(Path::new("a.png")));
+        assert!(is_root(Path::new("/")) && !is_root(Path::new("/home")) && !is_root(Path::new("")));
+        // (a drive's root)
+        #[cfg(windows)]
         assert!(is_root(Path::new(r"C:\")) && !is_root(Path::new(r"C:\Windows")));
     }
 

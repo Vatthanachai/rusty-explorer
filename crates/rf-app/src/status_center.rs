@@ -2604,11 +2604,13 @@ pub fn sync_popup(ops: &Entity<Ops>, cx: &mut App) {
         (true, None) if !in_window => {
             let Some(owner) = owner else { return };
             // the app window keeps its active look (Mica, caption) while the flyout has focus
+            #[cfg(windows)]
             gpui_windows::KEEP_ACTIVE_LOOK.store(true, std::sync::atomic::Ordering::Relaxed);
             let opened = if std::env::var_os("RF_INWINDOW_MENU").is_some() { None } else { open_popup(ops, owner, cx) };
             match opened {
                 Some(h) => cx.set_global(ScPopup(Some(h))),
                 None => ops.update(cx, |o, cx| {
+                    #[cfg(windows)]
                     gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
                     o.in_window = true;
                     cx.notify();
@@ -2616,6 +2618,7 @@ pub fn sync_popup(ops: &Entity<Ops>, cx: &mut App) {
             }
         }
         (false, Some(h)) => {
+            #[cfg(windows)]
             gpui_windows::KEEP_ACTIVE_LOOK.store(false, std::sync::atomic::Ordering::Relaxed);
             cx.set_global(ScPopup(None));
             let _ = h.update(cx, |_, w, _| w.remove_window());
@@ -2628,8 +2631,8 @@ pub fn sync_popup(ops: &Entity<Ops>, cx: &mut App) {
 fn open_popup(ops: &Entity<Ops>, owner: AnyWindowHandle, cx: &mut App) -> Option<AnyWindowHandle> {
     // anchored under the title-bar button: right edge 8 px in from the window's
     let explorer_style = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
-    let (origin, width, dark, display, owner_hwnd) = owner
-        .update(cx, |_, w, cx| (w.bounds().origin, w.viewport_size().width, Palette::for_window(w).dark, crate::theme::popup_display(w, cx), crate::look::window::hwnd_of(w)))
+    let (origin, owner_size, dark, display, owner_hwnd) = owner
+        .update(cx, |_, w, cx| (w.bounds().origin, w.viewport_size(), Palette::for_window(w).dark, crate::theme::popup_display(w, cx), crate::look::window::hwnd_of(w)))
         .ok()?;
     // the popup menus' material when it is not Automatic, as the menus have it (issue 380); an opaque one draws the card
     let material = cx.global::<crate::settings::Settings>().menu_material;
@@ -2638,15 +2641,16 @@ fn open_popup(ops: &Entity<Ops>, owner: AnyWindowHandle, cx: &mut App) -> Option
     let explorer_style = bg == WindowBackgroundAppearance::Opaque;
     let backdrop = if bg == WindowBackgroundAppearance::Blurred { crate::theme::window_material(bg) } else { bg };
     let top = theme::titlebar_h() + px(theme::address_row_h(false) - 4.);
-    let x = origin.x + width - px(8. + FLYOUT_W);
-    let bounds = Bounds::new(point(x, origin.y + top), size(px(FLYOUT_W), px(120.)));
+    let at = point(owner_size.width - px(8. + FLYOUT_W), top);
+    let kind = crate::anchored::at(owner, at, owner_size, false, cx);
+    let bounds = Bounds::new(origin + at, size(px(FLYOUT_W), px(120.)));
     let opts = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         display_id: display,
         titlebar: None,
         focus: true,
         show: true,
-        kind: WindowKind::PopUp,
+        kind,
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -2691,6 +2695,22 @@ impl ScView {
             // clicking anywhere else closes it, like a Windows 11 flyout
             cx.observe_window_activation(window, |this: &mut Self, window, cx| {
                 if window.is_window_active() {
+                    return;
+                }
+                let ops = this.ops.clone();
+                cx.defer(move |cx| {
+                    ops.update(cx, |o, cx| {
+                        if o.open {
+                            o.open = false;
+                            o.auto_closed = Some(Instant::now());
+                            cx.notify();
+                        }
+                    })
+                });
+            }),
+            // Wayland's desktop closes the window itself (a press elsewhere, a refused grab)
+            cx.on_release(|this: &mut Self, cx| {
+                if !crate::anchored::needed(cx) {
                     return;
                 }
                 let ops = this.ops.clone();

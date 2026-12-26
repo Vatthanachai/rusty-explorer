@@ -1,0 +1,56 @@
+[package]
+name = "rf-linux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Linux's platform layer, the counterpart of rf-win (docs/linux-plan.th.md). rf-app takes it under rf-win's name on Linux, so the
+# modules and names here are rf-win's. The modules that never touch Windows are rf-win's own files, compiled here too.
+
+[dependencies]
+image = { workspace = true, features = ["png", "jpeg", "gif", "webp", "bmp", "ico", "tiff", "tga", "qoi", "exr", "hdr", "dds", "pnm"] }
+zip.workspace = true
+md-5.workspace = true
+sha1.workspace = true
+sha2.workspace = true
+crc32fast.workspace = true
+rayon.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+
+# (for the modules that are compiled on Linux only: the dock's tray order file, a folder's entries, the user's folders,
+# watching a folder)
+[target.'cfg(target_os = "linux")'.dependencies]
+rf-core.workspace = true
+dirs.workspace = true
+notify.workspace = true
+crossbeam-channel.workspace = true
+log.workspace = true
+parking_lot.workspace = true
+# (what std does not have: how big a file system is and how much of it is free, a rename that never replaces, a copy inside the
+# system, a file's own attributes, and who the user is, for the trash)
+rustix = { version = "1.1", features = ["fs", "process"] }
+serde.workspace = true
+serde_json.workspace = true
+# (what rf-win's picture decoder and thumbnails read and shrink pictures with, in the same versions)
+fast_image_resize = { version = "6.2", features = ["only_u8x4"] }
+resvg = { version = "0.46", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+kamadak-exif = "0.6"
+psd = "0.3"
+# (the code pages of `.url` files from Windows: the version rf-win reads them with)
+encoding_rs = "0.8"
+# (the duplicate files' hashes: the version rf-win hashes them with)
+blake3 = "1"
+# (the converter's core: what turns into what, and the writing; rf-win's converter files are shared)
+rf-convert.workspace = true
+# (dates written the way the region writes them: the version rf-win and rf-core use)
+jiff.workspace = true
+# (app packages' and documents' XML, for the preview and the info pane: the version rf-win reads it with)
+roxmltree = "0.20"
+# (a video's length, size and sound for the media details: the workspace's own container reader, which rf-app already builds)
+rustdecoder.workspace = true
+# (the user's keyring, for FTP passwords: the version and features GPUI's Linux layer already builds; move it together with GPUI)
+oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
+# (the walls around the desktop's thumbnailer programs, which read files that may just have been downloaded)
+landlock = "0.4"

@@ -1,4 +1,4 @@
-//! Audio output: WASAPI (shared mode), and for tests a silent `NullSink` that advances in real time.
+//! Audio output: WASAPI (shared mode; Linux's is in `audio_pulse`), and for tests a silent `NullSink` that advances in real time.
 
 use std::time::Instant;
 
@@ -83,8 +83,10 @@ impl AudioSink for NullSink {
     }
 }
 
+#[cfg(windows)]
 pub use wasapi::wasapi_sink;
 
+#[cfg(windows)]
 mod wasapi {
     use super::AudioSink;
     use anyhow::Context;
