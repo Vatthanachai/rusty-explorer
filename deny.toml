@@ -4,9 +4,16 @@
 # than crates.io and the two git repositories below (plan item 1 in docs/hardening-plan.th.md).
 
 [graph]
-# the program is built for Windows only (the macOS app is outside this workspace): advisories of crates other systems pull in
-# do not concern it
-targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+# every system a release has files for. The macOS app has its own Cargo.lock (crates/rf-mac), which the job checks with this file too:
+# while only Windows was looked at, that one kept a serde_json with three advisories this workspace had already left behind.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+]
 
 [advisories]
 # A vulnerability always fails. An unmaintained crate fails only when the workspace depends on it itself: one deep in another
