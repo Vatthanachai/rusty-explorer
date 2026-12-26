@@ -84,6 +84,13 @@ mod tests {
         assert_eq!(parse(&text, 1).len(), 1);
     }
 
+    /// A stack overflow would end the app.
+    #[test]
+    fn a_list_nested_very_deep_is_empty() {
+        assert!(parse(&"<a>".repeat(MOST_BYTES as usize / 3), 5).is_empty());
+        assert!(parse(&format!("<xbel>{}{}</xbel>", "<a>".repeat(200_000), "</a>".repeat(200_000)), 5).is_empty());
+    }
+
     #[test]
     fn a_broken_list_is_empty() {
         for text in ["", "no xml", HEAD, "<xbel><bookmark/></xbel>", r#"<!DOCTYPE x [<!ENTITY a "b">]><xbel>&a;</xbel>"#] {

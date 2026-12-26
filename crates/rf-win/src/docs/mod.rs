@@ -253,7 +253,12 @@ fn docx_para(p: roxmltree::Node) -> (String, Option<usize>, bool) {
     (para.finish(), level, listed)
 }
 
-fn docx_blocks(parent: roxmltree::Node, out: &mut String) -> bool {
+/// `depth`: how many wrappers it is inside. A real document has a few; what a made one has below the last is left out.
+fn docx_blocks(parent: roxmltree::Node, out: &mut String, depth: usize) -> bool {
+    const DEEPEST: usize = 64;
+    if depth > DEEPEST {
+        return true;
+    }
     for n in parent.children() {
         let ok = match n.tag_name().name() {
             "p" => {
@@ -279,7 +284,7 @@ fn docx_blocks(parent: roxmltree::Node, out: &mut String) -> bool {
                 push_block(out, &table(&rows))
             }
             // content controls and the like wrap ordinary blocks
-            "sdt" | "sdtContent" | "customXml" | "smartTag" => docx_blocks(n, out),
+            "sdt" | "sdtContent" | "customXml" | "smartTag" => docx_blocks(n, out, depth + 1),
             _ => true,
         };
         if !ok {
@@ -295,7 +300,7 @@ fn docx(path: &Path) -> Result<String> {
     let doc = roxmltree::Document::parse(&xml).context(crate::tr::tr("Couldn't read the document"))?;
     let Some(body) = doc.descendants().find(|n| n.tag_name().name() == "body") else { bail!(crate::tr::tr("No text found in the document")) };
     let mut out = String::new();
-    docx_blocks(body, &mut out);
+    docx_blocks(body, &mut out, 0);
     Ok(end(out))
 }
 
@@ -701,6 +706,24 @@ mod tests {
     }
 
     /// A cell reference of many letters is a column past the sheet's, not a panic (the sum overflowed in a debug build).
+    /// A stack overflow cannot be caught: it would end the app over a file that is only looked at.
+    #[test]
+    fn a_document_nested_very_deep_does_not_overflow_the_stack() {
+        let nested = |tag: &str, n: usize, inside: &str| format!("{}{inside}{}", format!("<{tag}>").repeat(n), format!("</{tag}>").repeat(n));
+        let text = "<w:p><w:r><w:t>found</w:t></w:r></w:p>";
+        let docx = |body: &str| format!(r#"<w:document xmlns:w="w"><w:body>{text}{body}</w:body></w:document>"#);
+        // (the stack the app's workers have)
+        let read = move |body: String| {
+            let p = tmp("deep.docx");
+            zip_of(&p, &[("word/document.xml", &docx(&body))]);
+            let got = std::thread::Builder::new().stack_size(2 << 20).spawn(move || super::docx(&p)).unwrap().join().unwrap();
+            got.unwrap()
+        };
+        assert!(read(nested("w:x", 200_000, "")).contains("found"));
+        assert!(read(nested("w:sdt", 200_000, text)).contains("found"));
+        assert_eq!(read(nested("w:sdt", 20, text)).matches("found").count(), 2);
+    }
+
     #[test]
     fn a_long_cell_reference_is_a_far_column() {
         assert_eq!(column_of("BC12"), 54);
