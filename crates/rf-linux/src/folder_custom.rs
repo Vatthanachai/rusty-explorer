@@ -132,6 +132,13 @@ fn with_icon(text: &str, icon: Option<&str>) -> String {
 
 fn write_directory(folder: &Path, icon: Option<&str>) -> std::io::Result<()> {
     let path = folder.join(DIRECTORY);
+    // (a folder may come from anybody: a link in it would have a file elsewhere written, one of the user's settings say)
+    if path.symlink_metadata().is_ok_and(|m| !m.is_file()) {
+        return Err(std::io::Error::other(format!("{DIRECTORY} is no plain file")));
+    }
+    if icon.is_some_and(|i| i.contains(char::is_control)) {
+        return Err(std::io::Error::other("the picture's name cannot be written"));
+    }
     let old = read_directory(folder);
     if old.is_none() && path.symlink_metadata().is_ok() {
         return Err(std::io::Error::other(format!("{DIRECTORY} does not read")));
@@ -141,8 +148,21 @@ fn write_directory(folder: &Path, icon: Option<&str>) -> std::io::Result<()> {
     }
     match with_icon(old.as_deref().unwrap_or(""), icon) {
         t if t.is_empty() => std::fs::remove_file(path),
-        t => std::fs::write(path, t),
+        t => replace(&path, &t),
     }
+}
+
+/// `text` as the file at `path`, in one step: the old one stays whole when the disk is full.
+fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let beside = path.with_file_name(format!("{DIRECTORY}.rf-{}.tmp", std::process::id()));
+    // (`create_new`: a link somebody put there is not written through)
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&beside)?;
+    let done = f.write_all(text.as_bytes()).and_then(|()| match std::fs::metadata(path) {
+        Ok(m) => f.set_permissions(m.permissions()),
+        Err(_) => Ok(()),
+    });
+    done.and_then(|()| std::fs::rename(&beside, path)).inspect_err(|_| drop(std::fs::remove_file(&beside)))
 }
 
 pub fn folder_icon_info(dir: &Path) -> Option<FolderIcon> {
@@ -289,6 +309,27 @@ mod tests {
         write_directory(&sub, None).unwrap();
         write_directory(&sub, None).unwrap();
         assert!(!sub.join(DIRECTORY).exists() && Icons::inside(&d).of(&sub).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folders_icon_is_written_into_that_folder_only() {
+        let d = std::env::temp_dir().join(format!("rf-dir-link-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("sub")).unwrap();
+        let (own, sub) = (d.join("own settings"), d.join("sub"));
+        std::fs::write(&own, "a=1\n").unwrap();
+        // a folder that came from elsewhere, its `.directory` a link to a file of the user's
+        std::os::unix::fs::symlink(&own, sub.join(DIRECTORY)).unwrap();
+        assert!(write_directory(&sub, Some("/a.png")).is_err());
+        assert_eq!(std::fs::read_to_string(&own).unwrap(), "a=1\n");
+        std::fs::remove_file(sub.join(DIRECTORY)).unwrap();
+        // a line's end in the picture's name would begin a line of its own
+        assert!(write_directory(&sub, Some("/a\nURL=b.png")).is_err());
+        assert_eq!(std::fs::read_dir(&sub).unwrap().count(), 0);
+        write_directory(&sub, Some("/a.png")).unwrap();
+        write_directory(&sub, Some("/b.png")).unwrap();
+        assert_eq!(std::fs::read_to_string(sub.join(DIRECTORY)).unwrap(), "[Desktop Entry]\nIcon=/b.png\n");
+        assert_eq!(std::fs::read_dir(&sub).unwrap().count(), 1, "no passing file is left");
         let _ = std::fs::remove_dir_all(&d);
     }
 }
