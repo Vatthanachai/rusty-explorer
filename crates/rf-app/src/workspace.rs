@@ -454,6 +454,17 @@ pub fn release_drive(letter: char, cx: &mut App) {
     }
 }
 
+/// The server's folder at `root` was signed out of: in every window the panes inside it go Home and its previews close. The
+/// folder went without a word to its watchers, so a tab kept showing the files that were there.
+#[cfg(not(windows))]
+fn release_share(root: &Path, cx: &mut App) {
+    let list = cx.try_global::<OpenWorkspaces>().map(|g| g.0.clone()).unwrap_or_default();
+    for (handle, ws) in list {
+        let Some(ws) = ws.upgrade() else { continue };
+        let _ = handle.update(cx, |_, _, cx| ws.update(cx, |w, cx| w.release_share(root, cx)));
+    }
+}
+
 /// `paths` are about to be deleted, moved or renamed: nothing of ours may hold a handle under them, or Windows refuses the move
 /// of a folder (the Recycle Bin is a move) with "Folder Access Denied" (issue 1236). In every window the folder tree closes its
 /// open folders there and a pane showing a folder inside goes to the folder above. Call it from no update of a window or a
@@ -2634,6 +2645,23 @@ impl Workspace {
         if moved {
             log::info!("{letter}: is being removed; its panes went Home");
         }
+        cx.notify();
+    }
+
+    #[cfg(not(windows))]
+    fn release_share(&mut self, root: &Path, cx: &mut Context<Self>) {
+        let views: Vec<Entity<FolderView>> =
+            self.tabs.iter().flat_map(|t| std::iter::once(t.left.clone()).chain(t.right.clone())).collect();
+        for v in views {
+            if v.read(cx).location().path().is_some_and(|p| p.starts_with(root)) {
+                v.update(cx, |v, cx| v.navigate(Location::Home, cx));
+            }
+        }
+        self.close_quick_look(cx);
+        if let Some(tree) = self.side_tree.view() {
+            tree.update(cx, |t, cx| t.release_paths(&[root.to_path_buf()], cx));
+        }
+        self.preview.update(cx, |pv, cx| pv.release_share(root, cx));
         cx.notify();
     }
 
@@ -5579,7 +5607,12 @@ impl Workspace {
     fn close_share(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let places = self.places.clone();
         cx.spawn_in(window, async move |_, cx| {
-            let done = cx.background_executor().spawn(async move { rf_win::smb::close(&root) }).await;
+            let place = root.clone();
+            let done = cx.background_executor().spawn(async move { rf_win::smb::close(&place) }).await;
+            if done.is_ok() {
+                // (from no update of a window: it updates them all)
+                let _ = cx.update(|_, cx| cx.defer(move |cx| release_share(&root, cx)));
+            }
             let _ = cx.update(|window, cx| {
                 places.update(cx, |p, cx| p.refresh(cx));
                 if let Err(e) = done {
