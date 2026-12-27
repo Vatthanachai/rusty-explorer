@@ -82,7 +82,7 @@ fn category_name(c: Option<Category>) -> &'static str {
 
 impl ChooserView {
     fn new(target: Option<WeakEntity<crate::folder_view::FolderView>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search properties…")));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Search properties…"))));
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, _, cx| {
             if let InputEvent::Change = ev {
                 this.refilter(cx);

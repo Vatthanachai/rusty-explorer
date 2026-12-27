@@ -394,7 +394,7 @@ fn set_pin(pins: &mut PinFile, app: &AppEntry, pin: bool) -> bool {
 
 impl StartView {
     pub fn new(island: Rc<RefCell<IslandGlass>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder_for(FieldAt::Top)));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(placeholder_for(FieldAt::Top))));
         let subs = vec![cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, _, cx| {
             if let InputEvent::Change = ev {
                 this.on_query_changed(cx);
@@ -541,7 +541,7 @@ impl StartView {
             self.placeholder_short = short;
             // (in the island's row the word is drawn by the row itself, in the island's own colour and place: `render_row_field`)
             let text = if short { "" } else { placeholder_for(FieldAt::Top) };
-            self.input.update(cx, |s, cx| s.set_placeholder(text, window, cx));
+            self.input.update(cx, |s, cx| s.set_placeholder(crate::rtl::hint(text), window, cx));
         }
     }
 

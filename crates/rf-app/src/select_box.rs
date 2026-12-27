@@ -328,7 +328,7 @@ impl SelectView {
             }
         }));
         let search = search.then(|| {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search")));
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Search"))));
             subs.push(cx.subscribe_in(&input, window, |this: &mut Self, input, ev: &InputEvent, _, cx| {
                 if let InputEvent::Change = ev {
                     let q = input.read(cx).value().to_string();

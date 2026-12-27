@@ -1176,9 +1176,9 @@ impl Workspace {
             cx.notify()
         })
         .detach();
-        let address = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Enter a path")));
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search by name or a pattern like *.pdf; Enter looks in subfolders too")));
-        let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("File name")));
+        let address = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Enter a path"))));
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Search by name or a pattern like *.pdf; Enter looks in subfolders too"))));
+        let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("File name"))));
 
         let mut subs = Vec::new();
         // Intercept before GPUI dispatches BackspaceBack or the input's delete action.

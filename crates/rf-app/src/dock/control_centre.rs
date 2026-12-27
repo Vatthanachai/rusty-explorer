@@ -757,7 +757,7 @@ impl CcView {
                 let input = match &self.wifi_input {
                     Some(input) => input.clone(),
                     None => {
-                        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Password #2")).masked(true));
+                        let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Password #2"))).masked(true));
                         self._subs.push(cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, window, cx| match ev {
                             InputEvent::PressEnter { .. } => this.submit_wifi_password(window, cx),
                             InputEvent::Change => {

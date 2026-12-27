@@ -119,13 +119,13 @@ pub(crate) fn edit(index: Option<usize>, window: &mut Window, cx: &mut App) {
     let initial = current.clone().unwrap_or(QuickCommand {
         label: String::new(), program: String::new(), arguments: String::new(), icon: None, tooltip: String::new(), in_menu: false,
     });
-    let label = cx.new(|cx| InputState::new(window, cx).default_value(initial.label).placeholder(tx("Düğme adı", "Button label")));
+    let label = cx.new(|cx| InputState::new(window, cx).default_value(initial.label).placeholder(crate::rtl::hint(tx("Düğme adı", "Button label"))));
     let tooltip = cx.new(|cx| InputState::new(window, cx).default_value(initial.tooltip)
-        .placeholder(tx("Düğme veya program adı", "Button or program name")));
+        .placeholder(crate::rtl::hint(tx("Düğme veya program adı", "Button or program name"))));
     let program = cx.new(|cx| InputState::new(window, cx).default_value(initial.program).placeholder(r"C:\Tools\tool.exe"));
     let args = cx.new(|cx| InputState::new(window, cx).default_value(initial.arguments).placeholder("--input {selection}"));
     let icon = cx.new(|cx| InputState::new(window, cx).default_value(initial.icon.unwrap_or_default())
-        .placeholder(tx("Program simgesini kullan", "Use the program's icon")));
+        .placeholder(crate::rtl::hint(tx("Program simgesini kullan", "Use the program's icon"))));
     let error: Entity<Option<String>> = cx.new(|_| None);
     let in_menu = cx.new(|_| initial.in_menu);
     let initial_focus = std::cell::Cell::new(true);

@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use gpui_kit::{
     AbsoluteLength, AnyElement, App, Bounds, ContentMask, Context, Element, ElementId, Entity, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, KeyDownEvent, LayoutId, Pixels, TextRun, Window, component::input::InputState, fill, point, size,
+    IntoElement, KeyDownEvent, LayoutId, Pixels, SharedString, TextRun, Window, component::input::InputState, fill, point, size,
 };
 use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
 use unicode_segmentation::UnicodeSegmentation;
@@ -16,6 +16,15 @@ pub fn display_text(text: &str) -> String {
     } else {
         text.to_owned()
     }
+}
+
+/// The hint of an empty text box. The box puts its caret where the hint's first letter is drawn: in Hebrew, Arabic or Persian that
+/// is inside the hint, at the right, while what is typed starts at the left. A left-to-right mark and a hair space before the hint give
+/// the caret its place at the left (the mark alone does not: DirectWrite has no glyph for it); the hint keeps its own direction
+/// behind them (between RLE and PDF).
+pub fn hint(text: impl AsRef<str>) -> SharedString {
+    let text = text.as_ref();
+    if first_strong_is_rtl(text) { format!("\u{200E}\u{200A}\u{202B}{text}\u{202C}").into() } else { text.to_owned().into() }
 }
 
 pub fn handle_key_down<T: 'static>(

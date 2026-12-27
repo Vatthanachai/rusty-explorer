@@ -460,7 +460,7 @@ fn open_window(pipe: File, req: Request, cx: &mut App) {
                 },
             )
             .map(Rc::new);
-            let name = cx.new(|cx| InputState::new(window, cx).placeholder(hint).default_value(req.file_name.clone()));
+            let name = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(hint)).default_value(req.file_name.clone()));
             let session = Rc::new(PickSession {
                 filter_ix: Cell::new(req.filter_index.max(1)),
                 req,

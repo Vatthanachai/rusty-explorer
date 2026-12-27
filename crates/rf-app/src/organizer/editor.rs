@@ -150,7 +150,7 @@ pub struct EditorView {
 
 fn new_input(window: &mut Window, cx: &mut Context<EditorView>, placeholder: &str, value: &str) -> Entity<InputState> {
     let (ph, v) = (placeholder.to_string(), value.to_string());
-    cx.new(|cx| InputState::new(window, cx).placeholder(ph).default_value(v))
+    cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(ph)).default_value(v))
 }
 
 fn parse_number(s: &str) -> Option<f64> {
@@ -595,7 +595,7 @@ impl Render for EditorView {
                                     row.kinds.clear();
                                     row.text.update(cx, |s, cx| {
                                         s.set_value("", window, cx);
-                                        s.set_placeholder(value_hint(f), window, cx);
+                                        s.set_placeholder(crate::rtl::hint(value_hint(f)), window, cx);
                                     });
                                 }
                                 cx.notify();
@@ -758,7 +758,7 @@ impl Render for EditorView {
                                 v.action = a;
                                 v.dest.update(cx, |s, cx| {
                                     s.set_value("", window, cx);
-                                    s.set_placeholder(a.placeholder(), window, cx);
+                                    s.set_placeholder(crate::rtl::hint(a.placeholder()), window, cx);
                                 });
                             }
                             cx.notify();
