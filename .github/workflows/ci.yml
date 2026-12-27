@@ -189,6 +189,16 @@ jobs:
           fi
           xwd -root -silent | convert xwd:- "$RUNNER_TEMP/linux-window.png"
           kill "$pid"
+      - name: Pack and install the .deb
+        # as fork-release.yml packs it, so a package that cannot be made or installed is not found out at a tag (the debug program
+        # without its symbols: they take minutes to compress)
+        run: |
+          strip -o "$RUNNER_TEMP/rusty-explorer" target/debug/rusty-explorer
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          linux/make-deb.sh "$RUNNER_TEMP/rusty-explorer" "$version" "$RUNNER_TEMP/rusty-explorer.deb"
+          sudo apt-get install -y -q --no-install-recommends "$RUNNER_TEMP/rusty-explorer.deb"
+          dpkg --verify rusty-explorer
+          if ldd /usr/bin/rusty-explorer | grep 'not found'; then exit 1; fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

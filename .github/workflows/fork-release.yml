@@ -176,8 +176,8 @@ jobs:
           compression-level: 0
 
   linux:
-    # Step 5 of docs/linux-plan.th.md: the Linux app for x86_64 and aarch64 as an AppImage (one file that runs as it is) and a
-    # .tar.gz (the program, its .desktop entry, its icon and LICENSE). Built on Ubuntu 24.04, so it needs a glibc as new as that
+    # Step 5 of docs/linux-plan.th.md: the Linux app for x86_64 and aarch64 as an AppImage (one file that runs as it is), a
+    # .deb (linux/make-deb.sh) and a .tar.gz (the program, its .desktop entry, its icon and LICENSE). Built on Ubuntu 24.04, so it needs a glibc as new as that
     # one's. It never updates itself (no-app-updates; on Linux there is no Velopack either). The tests ran in CI on the same commit
     # (ci.yml's linux and linux-app jobs).
     name: Build Linux ${{ matrix.arch }}
@@ -237,6 +237,8 @@ jobs:
           # (the time of the tagged commit; an assignment, so a git that fails stops the step instead of leaving tar a bad time)
           stamp=$(git log -1 --format=%ct)
           tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$stamp" -czf "release-assets/$base.tar.gz" "$base"
+      - name: Make the .deb
+        run: linux/make-deb.sh target/release/rusty-explorer "${GITHUB_REF_NAME#v}" "release-assets/rusty-explorer-${GITHUB_REF_NAME}-linux-${{ matrix.arch }}.deb"
       - name: Make the AppImage
         # appimagetool 1.9.1 and the AppImage runtime of 20251108, pinned by their SHA-256 (the digests GitHub shows for those release
         # files): left to itself appimagetool downloads the newest runtime while it packs. It runs unpacked (APPIMAGE_EXTRACT_AND_RUN),
@@ -265,14 +267,15 @@ jobs:
       - name: Checksums
         working-directory: release-assets
         run: |
-          for asset in *.AppImage *.tar.gz; do
+          for asset in *.AppImage *.deb *.tar.gz; do
             sha256sum "$asset" > "$asset.sha256"
           done
-      - name: Attest the AppImage and the archive
+      - name: Attest the AppImage, the package and the archive
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
             release-assets/*.AppImage
+            release-assets/*.deb
             release-assets/*.tar.gz
       - name: Upload release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -344,7 +347,7 @@ jobs:
             assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
           done
           for arch in x86_64 aarch64; do
-            for kind in AppImage tar.gz; do
+            for kind in AppImage deb tar.gz; do
               asset="rusty-explorer-${GITHUB_REF_NAME}-linux-$arch.$kind"
               sha256sum --check --strict "$asset.sha256"
               assets+=("$asset" "$asset.sha256" "$asset.sha256.sig")
@@ -369,5 +372,5 @@ jobs:
           fi
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --title "Rusty Explorer $GITHUB_REF_NAME" \
-            --notes 'Windows: run the Setup.exe for your architecture (x64 or ARM64), or unzip the Portable.zip anywhere. Mac (macOS 26 or later, Apple silicon and Intel): open the .dmg and drag the app to Applications, or unzip the .zip. Linux (x86_64 or aarch64, glibc 2.39 or later, as on Ubuntu 24.04): make the .AppImage executable (chmod +x) and run it, or unpack the .tar.gz and run rusty-explorer; it is an early version (docs/linux-plan.th.md). The installers are unsigned (the Mac app is ad-hoc signed and not notarized: the first time, right-click it and choose Open, or allow it in System Settings > Privacy & Security) and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer, disk image, zip, AppImage and tar.gz has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
+            --notes 'Windows: run the Setup.exe for your architecture (x64 or ARM64), or unzip the Portable.zip anywhere. Mac (macOS 26 or later, Apple silicon and Intel): open the .dmg and drag the app to Applications, or unzip the .zip. Linux (x86_64 or aarch64, glibc 2.39 or later, as on Ubuntu 24.04): make the .AppImage executable (chmod +x) and run it, install the .deb (sudo apt install ./<file>), or unpack the .tar.gz and run rusty-explorer; it is an early version (docs/linux-plan.th.md). The installers are unsigned (the Mac app is ad-hoc signed and not notarized: the first time, right-click it and choose Open, or allow it in System Settings > Privacy & Security) and in-app updates are disabled. Each .sha256 is signed with Ed25519 (.sig; public key: crates/rf-app/assets/release-key.der), and each installer, disk image, zip, AppImage, .deb and tar.gz has a build provenance attestation: gh attestation verify <file> --repo Vatthanachai/rusty-explorer --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml' \
             --generate-notes "${release_options[@]}"
