@@ -224,7 +224,7 @@ incremental = true
 [patch.crates-io]
 # Velopack with one change: its downloads trust the Windows certificate store (issue 121), see vendor/velopack/VENDORED.md
 velopack = { path = "vendor/velopack" }
-# GPUI itself with one change: lines of Thai, Lao, Khmer and Burmese break between words, see vendor/gpui-pre/VENDORED.md
+# GPUI itself with two changes: lines of Thai, Lao, Khmer and Burmese break between words, and right-to-left lines wrap in reading order, see vendor/gpui-pre/VENDORED.md
 gpui-pre = { path = "vendor/gpui-pre" }
 # GPUI's Linux layer with file lists on the clipboard, see vendor/gpui-pre-linux/VENDORED.md
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
