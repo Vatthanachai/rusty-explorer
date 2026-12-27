@@ -62,11 +62,15 @@ impl TaffyLayoutEngine {
     pub fn request_layout(
         &mut self,
         style: Style,
+        right_to_left: bool,
         rem_size: Pixels,
         scale_factor: f32,
         children: &[LayoutId],
     ) -> LayoutId {
-        let taffy_style = style.to_taffy(rem_size, scale_factor);
+        let mut taffy_style = style.to_taffy(rem_size, scale_factor);
+        if right_to_left {
+            taffy_style.direction = taffy::Direction::Rtl;
+        }
 
         if children.is_empty() {
             self.taffy
@@ -85,6 +89,7 @@ impl TaffyLayoutEngine {
     pub fn request_measured_layout(
         &mut self,
         style: Style,
+        right_to_left: bool,
         rem_size: Pixels,
         scale_factor: f32,
         measure: impl FnMut(
@@ -95,7 +100,10 @@ impl TaffyLayoutEngine {
         ) -> Size<Pixels>
         + 'static,
     ) -> LayoutId {
-        let taffy_style = style.to_taffy(rem_size, scale_factor);
+        let mut taffy_style = style.to_taffy(rem_size, scale_factor);
+        if right_to_left {
+            taffy_style.direction = taffy::Direction::Rtl;
+        }
         let measure = Box::new(measure) as Box<MeasureFn>;
         #[cfg(feature = "stacker")]
         let measure = StackSafe::new(measure);

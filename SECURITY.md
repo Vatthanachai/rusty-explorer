@@ -12,7 +12,7 @@ latest version is one click or one restart away; WinGet and Scoop follow within 
 
 ## Checking a download
 
-Each release's installers, portable zips, (from 1.2.5) the Mac disk image and zip and (from 1.3.0-beta.1) the Linux AppImage and .tar.gz can be checked two ways, both with tools of your own:
+Each release's installers, portable zips, (from 1.2.5) the Mac disk image and zip and (from 1.3.0-beta.1) the Linux AppImage, .deb and .tar.gz can be checked two ways, both with tools of your own:
 
 - **Built by this repository's release workflow:** GitHub keeps a signed build provenance attestation
   of each file, naming the workflow and the commit it was built from. With the

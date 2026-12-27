@@ -1,0 +1,28 @@
+name: Wrong or odd translation
+description: A text in your language is wrong, unclear or sounds unnatural
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Most translations were made by a machine, so a native speaker's eye helps a lot. One text or many, both are welcome.
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      placeholder: Hebrew
+    validations:
+      required: true
+  - type: textarea
+    id: texts
+    attributes:
+      label: What it says, and what it should say
+      placeholder: |
+        Now: …
+        Better: …
+    validations:
+      required: true
+  - type: textarea
+    id: place
+    attributes:
+      label: Where you saw it
+      description: The page or menu, or a screenshot.

@@ -58,7 +58,7 @@ HyperGlass, Dock และเดสก์ท็อปมีไว้ให้ท
 บน Windows 11 ให้ดาวน์โหลด `Setup.exe` รุ่น x64 หรือ ARM64 ให้ตรงกับเครื่องจาก [Releases ของ fork](https://github.com/Vatthanachai/rusty-explorer/releases) แล้วเปิดไฟล์เพื่อติดตั้ง ตัวติดตั้งไม่มีลายเซ็นดิจิทัล Windows SmartScreen จึงอาจเตือนก่อนเปิด
 แอปไม่ติดตั้งอัปเดตเอง แต่ Settings › About › **Check for updates** จะดู Releases ของ repo นี้ ดาวน์โหลด `Setup.exe` รุ่นใหม่ และตรวจกับค่า SHA-256 ที่ release เผยแพร่ไว้ก่อนให้คุณเปิด
 
-**Update channel** ในหน้าเดียวกันใช้เลือกว่าจะรับรุ่นไหน: **Release** รับเฉพาะรุ่นจริง ส่วน **Beta** รับรุ่น beta ด้วย แล้วแต่ตัวไหนใหม่กว่า ถ้ายังไม่เลือก รุ่นจริงจะรับรุ่นจริง และรุ่น beta จะรับ beta การเลือก Release บนรุ่น beta ไม่ลดรุ่นให้ แต่จะรอจนมีรุ่นจริงที่ใหม่กว่า แอป Mac ยังไม่มีตัวเลือกนี้
+**Update channel** ในหน้าเดียวกันใช้เลือกว่าจะรับรุ่นไหน: **Release** รับเฉพาะรุ่นจริง ส่วน **Beta** รับรุ่น beta ด้วย แล้วแต่ตัวไหนใหม่กว่า ถ้ายังไม่เลือก รุ่นจริงจะรับรุ่นจริง และรุ่น beta จะรับ beta การเลือก Release บนรุ่น beta ไม่ลดรุ่นให้ แต่จะรอจนมีรุ่นจริงที่ใหม่กว่า
 
 ### ย้ายมาจาก rustyfiles
 
@@ -82,13 +82,14 @@ Windows เก็บไอคอนที่เคยแสดงไว้ใน
 
 ## ติดตั้งบน macOS
 
-ตั้งแต่ 1.2.5 ทุก release มีแอป Mac สำหรับ macOS 26 ขึ้นไป ไฟล์เดียวใช้ได้ทั้ง Apple silicon และ Intel ดาวน์โหลด `rusty-explorer-vX.Y.Z-mac-universal.dmg` แล้วลากแอปไปไว้ใน Applications หรือใช้ไฟล์ `.zip` ที่เป็นแอปตัวเดียวกัน แอปเซ็นแบบ ad-hoc และไม่ได้ notarize ครั้งแรก macOS จะไม่ยอมเปิด ให้คลิกขวาที่แอปแล้วเลือก **Open** หรืออนุญาตที่ System Settings › Privacy & Security › **Open Anyway** แอปไม่อัปเดตตัวเอง รุ่นใหม่ให้ดาวน์โหลดแบบเดียวกัน
+ตั้งแต่ 1.2.5 ทุก release มีแอป Mac สำหรับ macOS 26 ขึ้นไป ไฟล์เดียวใช้ได้ทั้ง Apple silicon และ Intel ดาวน์โหลด `rusty-explorer-vX.Y.Z-mac-universal.dmg` แล้วลากแอปไปไว้ใน Applications หรือใช้ไฟล์ `.zip` ที่เป็นแอปตัวเดียวกัน แอปเซ็นแบบ ad-hoc และไม่ได้ notarize ครั้งแรก macOS จะไม่ยอมเปิด ให้คลิกขวาที่แอปแล้วเลือก **Open** หรืออนุญาตที่ System Settings › Privacy & Security › **Open Anyway** แอปไม่อัปเดตตัวเอง ปุ่ม **Check for updates** ใน Settings › About ดู Releases ของ repo นี้ตาม **Update channel** ที่เลือกไว้ แล้วเปิดหน้าของรุ่นใหม่ให้ดาวน์โหลดแบบเดียวกัน
 
 ## ติดตั้งบน Linux
 
-ตั้งแต่ 1.3.0-beta.1 ทุก release มีแอป Linux สำหรับ x86_64 และ aarch64 สองแบบ ต้องใช้ glibc 2.39 ขึ้นไป (เท่ากับ Ubuntu 24.04) เป็นรุ่นแรก ๆ ที่ลองแล้วบน Ubuntu 24.04 กับ GNOME และ KDE Plasma
+ตั้งแต่ 1.3.0-beta.1 ทุก release มีแอป Linux สำหรับ x86_64 และ aarch64 ต้องใช้ glibc 2.39 ขึ้นไป (เท่ากับ Ubuntu 24.04) เป็นรุ่นแรก ๆ ที่ลองแล้วบน Ubuntu 24.04 กับ GNOME และ KDE Plasma
 
 - **AppImage** `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: ทำให้รันได้ด้วย `chmod +x` แล้วเปิด ปุ่ม **Check for updates** ใน Settings › About ดาวน์โหลดรุ่นใหม่ ตรวจลายเซ็น แล้วแทนที่ไฟล์เดิมให้
+- **`.deb`** (ตั้งแต่ 1.3.0) สำหรับ Ubuntu 24.04, Debian 13 ขึ้นไป: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb` จะติดตั้งแอปพร้อมสิ่งที่ต้องใช้และใส่ในเมนูแอปให้ แบบนี้บอกเมื่อมีรุ่นใหม่ แล้วติดตั้งรุ่นใหม่ด้วยวิธีเดียวกัน
 - **`.tar.gz`**: แตกไฟล์แล้วรัน `rusty-explorer` แบบนี้บอกเมื่อมีรุ่นใหม่แต่ไม่อัปเดตตัวเอง ถ้าต้องการให้อยู่ในเมนูแอป ให้รันคำสั่งนี้ในโฟลเดอร์ที่แตกออกมา (และรันอีกครั้งถ้าย้ายโฟลเดอร์)
 
 ```sh
@@ -132,7 +133,7 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น แอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc และแอป Linux (x86_64 และ aarch64 เป็น AppImage และ `.tar.gz`) พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
+Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น แอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc และแอป Linux (x86_64 และ aarch64 เป็น AppImage, `.deb` และ `.tar.gz`) พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
 ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.2.0-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา

@@ -1,4 +1,4 @@
-# gpui-pre 0.3.11, vendored with two changes
+# gpui-pre 0.3.11, vendored with three changes
 
 This is the `gpui-pre` crate 0.3.11 from crates.io (Apache-2.0, a snapshot of Zed's `gpui`,
 https://github.com/zed-industries/zed), used through `[patch.crates-io]` in the workspace's Cargo.toml, without its `Cargo.lock`,
@@ -17,6 +17,13 @@ its own, in the paragraph's direction. Colours and underlines (`paint_line`, `pa
 whose place in the text goes back. A line whose first letter is right-to-left (or a right-to-left mark) is laid out in that direction as well when it
 fits (`shape`), if the app asks for it (`set_directed_lines`, for an interface in such a language): its full stop stood at the
 wrong end. `with_lines_as_typed` leaves an edit box out of that. Any other text goes the old way.
+
+The third change: a window can be laid out from the right (`Window::set_right_to_left`), for an interface in Hebrew, Arabic or
+Persian. Its boxes are given to the layout engine with the right-to-left direction it knows already (`src/taffy.rs`), and what a style
+says of the left it then says of the right (`Style::mirror` in `src/style.rs`, called where `div.rs` and `canvas.rs` work a style out).
+Bounds, the pointer and scroll offsets stay counted from the left; a box that scrolls sideways starts at its right end
+(`clamp_scroll_position` in `src/elements/div.rs`). `with_right_to_left` leaves a part of the window out of it. A window that does
+not ask is laid out as before.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests; `line_breaks` in `crates/rf-app` tests the changes.

@@ -386,6 +386,8 @@ impl Element for UniformList {
             window,
             cx,
             |_style, mut scroll_offset, hitbox, window, cx| {
+                // (the items are placed from the left here in both directions)
+                scroll_offset.x = shared_scroll_offset.borrow().x;
                 let y_flipped = if let Some(scroll_handle) = &self.scroll_handle {
                     let scroll_state = scroll_handle.0.borrow();
                     scroll_state.y_flipped
@@ -499,7 +501,9 @@ impl Element for UniformList {
                             let item_origin = padded_bounds.origin
                                 + point(scroll_offset.x, Pixels::from(item_top));
 
-                            let available_width = if can_scroll_horizontally {
+                            let available_width = if window.is_right_to_left() {
+                                content_size.width
+                            } else if can_scroll_horizontally {
                                 padded_bounds.size.width + scroll_offset.x.abs()
                             } else {
                                 padded_bounds.size.width

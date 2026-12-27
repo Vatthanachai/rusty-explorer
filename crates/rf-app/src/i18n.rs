@@ -156,9 +156,6 @@ fn match_tag(tag: &str) -> Lang {
     match lang {
         "tr" => return Lang::Tr,
         "en" if lower != "en-gb" => return Lang::En,
-        // Right to left: the texts are drawn right, but the window is not mirrored yet, so nobody gets it unasked (they are in the
-        // list to choose).
-        "ar" | "he" | "iw" | "fa" => return Lang::En,
         _ => {}
     }
     let pick = |code: &str| LOCALES.iter().position(|l| l.0.eq_ignore_ascii_case(code)).map(|i| Lang::Other(i as u16));
@@ -173,6 +170,8 @@ fn match_tag(tag: &str) -> Lang {
         "es" => Some(if lower == "es-es" { "es-ES" } else { "es-419" }),
         "pt" => Some(if lower == "pt-br" { "pt-BR" } else { "pt-PT" }),
         "en" => Some("en-GB"),
+        // (the old code of Hebrew)
+        "iw" => Some("he-IL"),
         _ => None,
     };
     if let Some(l) = special.and_then(pick) {
@@ -255,7 +254,9 @@ pub fn set(lang: Lang) {
     {
         ACTIVE.store(code, Ordering::Relaxed);
         // (the process's, like `ACTIVE`: a test sets it itself)
-        gpui_kit::set_directed_lines(["ar", "he-IL", "fa-IR"].contains(&l.code()));
+        let right_to_left = crate::rtl::is_rtl_language(l.code());
+        gpui_kit::set_directed_lines(right_to_left);
+        rf_core::format::set_in_right_to_left(right_to_left);
     }
     rf_core::format::set_english(l != Lang::Tr);
     rf_core::format::set_relative_words(relative_words);
@@ -766,16 +767,17 @@ mod tests {
             assert_eq!(Lang::from_code(l.code()), l);
             assert!(!l.native_name().is_empty());
         }
-        // right-to-left languages can be chosen, but the system's language does not choose them yet
         for code in ["ar", "he-IL", "fa-IR"] {
             assert!(Lang::all().iter().any(|l| l.code() == code), "{code}");
         }
-        assert_eq!(match_tag("he-IL"), Lang::En);
+        assert_eq!(match_tag("he").code(), "he-IL");
+        assert_eq!(match_tag("iw-IL").code(), "he-IL");
+        assert_eq!(match_tag("fa-AF").code(), "fa-IR");
         assert_eq!(directed("Dock כבוי".into()), "\u{200F}Dock כבוי");
         for same in ["כבוי Dock", "DirectLook", "Zuletzt geöffnet", ""] {
             assert_eq!(directed(same.into()), same);
         }
-        assert_eq!(match_tag("ar-SA"), Lang::En);
+        assert_eq!(match_tag("ar-SA").code(), "ar");
         if let Some(i) = LOCALES.iter().position(|l| l.0 == "de-DE") {
             assert_eq!(match_tag("de-AT"), Lang::Other(i as u16));
         }

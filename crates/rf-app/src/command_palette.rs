@@ -519,7 +519,7 @@ impl Render for CommandPalette {
                             ),
                     )
                     .child(div().relative().child(list).when(scrolls, |d| {
-                        d.child(gpui_kit::component::scroll::Scrollbar::vertical(&self.scroll).id("palette-scrollbar").mode(gpui_kit::component::scroll::ScrollbarMode::Always))
+                        d.child(crate::rtl::scrollbar(&self.scroll).id("palette-scrollbar").mode(gpui_kit::component::scroll::ScrollbarMode::Always))
                     }))
                     .when(self.rows() == 0, |d| {
                         let none = match self.mode {

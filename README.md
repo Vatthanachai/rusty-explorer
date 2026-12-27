@@ -303,7 +303,7 @@ same letters before is the first row.
 **Languages.** 49 of them, following the system's display language (or pick one in Settings ›
 General). The interface is written in Turkish and English; the other languages started from the Files
 community's wording and are machine-translated from there on. Right-to-left names and text read right
-to left (thanks to @ialhabbal); the interface itself is not mirrored yet. Corrections are welcome:
+to left (thanks to @ialhabbal), and in Hebrew, Arabic and Persian the windows are laid out from the right. Corrections are welcome:
 each language is one JSON file in `crates/rf-app/locales/`.
 
 </details>
@@ -386,22 +386,26 @@ this repository's releases, downloads the new `Setup.exe` and checks it against 
 
 **Update channel** on the same page chooses what it looks for: **Release** (releases only) or **Beta** (beta versions too, whichever is
 newer). Until you choose, a release looks for releases and a beta for betas. Choosing Release on a beta does not go back to an older
-version: the beta stays until a newer release is out. The Mac app has no such choice yet.
+version: the beta stays until a newer release is out.
 
 ### Install on macOS
 
 From 1.2.5 each release has a Mac app for macOS 26 or later, one build for Apple silicon and Intel:
 `rusty-explorer-vX.Y.Z-mac-universal.dmg` (open it and drag the app to Applications) or the same app as a `.zip`. It is ad-hoc
 signed and not notarized, so macOS refuses it the first time: right-click it and choose **Open**, or allow it in System Settings ›
-Privacy & Security › **Open Anyway**. It does not update itself; download the next release the same way.
+Privacy & Security › **Open Anyway**. It does not update itself:
+Settings › About › **Check for updates** looks at this repository's releases, by the **Update channel** chosen there, and opens the
+page of a newer one to download it the same way.
 
 ### Install on Linux
 
-From 1.3.0-beta.1 each release has a Linux app for x86_64 and aarch64, in two forms. It needs glibc 2.39 or later, as on Ubuntu 24.04. It is an
+From 1.3.0-beta.1 each release has a Linux app for x86_64 and aarch64. It needs glibc 2.39 or later, as on Ubuntu 24.04. It is an
 early version, tried on Ubuntu 24.04 with GNOME and KDE Plasma.
 
 - **AppImage**, `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: make it executable (`chmod +x`) and run it. Settings › About › **Check for
   updates** downloads the next version, checks its signature and puts it in the old file's place.
+- **`.deb`** (from 1.3.0), for Ubuntu 24.04, Debian 13 and later: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb`
+  puts it in the applications menu with what it needs. It tells you of a new version; install that one the same way.
 - **`.tar.gz`**: unpack it and run `rusty-explorer`. It tells you of a new version but does not update itself. To have it in the
   applications menu, run this in the unpacked folder (and again if you move the folder):
 
@@ -464,7 +468,7 @@ git push origin v1.2.0
 ```
 
 The **Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers, an ad-hoc signed Mac app (Apple
-silicon and Intel, as a .dmg and a .zip) and the Linux app (x86_64 and aarch64, as an AppImage and a .tar.gz) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
+silicon and Intel, as a .dmg and a .zip) and the Linux app (x86_64 and aarch64, as an AppImage, a .deb and a .tar.gz) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 <details>

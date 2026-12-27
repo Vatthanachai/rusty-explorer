@@ -586,6 +586,7 @@ impl HoverTipView {
 
 impl Render for HoverTipView {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let Some(d) = &self.data else {
             return div().size_full().into_any_element();
         };

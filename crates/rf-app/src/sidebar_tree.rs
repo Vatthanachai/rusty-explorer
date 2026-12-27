@@ -643,7 +643,7 @@ impl SidebarTree {
         if m.shift {
             return;
         }
-        let k = match key {
+        let k = match crate::rtl::key(key) {
             "up" => TreeKey::Up,
             "down" => TreeKey::Down,
             "left" => TreeKey::Left,
@@ -775,7 +775,7 @@ impl SidebarTree {
         let b = self.scroll.bounds();
         let top = f32::from(b.origin.y) + f32::from(self.scroll.offset().y) + self.tree_top.get() + row as f32 * self.row_h;
         let y = (top + self.row_h).clamp(f32::from(b.origin.y) + self.row_h, f32::from(b.origin.y + b.size.height).max(f32::from(b.origin.y) + self.row_h));
-        point(b.origin.x + px(40.), px(y))
+        point(if crate::rtl::mirrored() { b.right() - px(40.) } else { b.origin.x + px(40.) }, px(y))
     }
 
     /// Moves the sidebar's scroll position to a wanted row. The content height is known by the time this runs (the rows are
@@ -901,7 +901,7 @@ impl SidebarTree {
                 })
                 .into_any_element()
         } else if can_expand {
-            Icon::new(if expanded { L::ChevronDown } else { L::ChevronRight }).size(px(12.)).text_color(p.text_tertiary).into_any_element()
+            Icon::new(if expanded { L::ChevronDown } else { crate::rtl::facing(L::ChevronRight) }).size(px(12.)).text_color(p.text_tertiary).into_any_element()
         } else {
             div().into_any_element()
         };
@@ -1294,6 +1294,7 @@ impl Workspace {
         )
         .absolute()
         .size_full();
+        let track_for_grab = track.clone();
         let thumb_el = div()
             .id("tree-sideways-thumb")
             .group("tree-sideways-thumb")
@@ -1307,7 +1308,7 @@ impl Workspace {
             // (the press is the thumb's alone: on the track under it, it would be a click that jumps)
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_drag(TreeBarDrag, move |_, at: Point<Pixels>, _, cx| {
-                grab.set(f32::from(at.x));
+                grab.set(crate::rtl::along(f32::from(at.x), 0., track_for_grab.get().1 * share));
                 cx.new(|_| ResizeGhost)
             })
             .child(div().w_full().h(px(4.)).rounded_full().bg(thumb).group_hover("tree-sideways-thumb", move |s| s.h(px(6.)).bg(thumb_hover)));
@@ -1330,14 +1331,14 @@ impl Workspace {
                         if wide > 1.0
                             && let Some(view) = this.side_tree.view.clone()
                         {
-                            let at = f32::from(ev.position.x) - left - wide * share / 2.0;
+                            let at = crate::rtl::along(f32::from(ev.position.x), left, wide) - left - wide * share / 2.0;
                             view.update(cx, |t, cx| t.slide_bar_to(at, wide, cx));
                         }
                     }),
                 )
                 .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<TreeBarDrag>, _, cx| {
                     let (left, wide) = (f32::from(ev.bounds.origin.x), f32::from(ev.bounds.size.width));
-                    let at = f32::from(ev.event.position.x) - left - this.side_tree.bar_grab.get();
+                    let at = crate::rtl::along(f32::from(ev.event.position.x), left, wide) - left - this.side_tree.bar_grab.get();
                     if let Some(view) = this.side_tree.view.clone() {
                         view.update(cx, |t, cx| t.slide_bar_to(at, wide, cx));
                     }

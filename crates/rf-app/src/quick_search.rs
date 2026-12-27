@@ -1523,6 +1523,7 @@ fn img_el(i: Arc<RenderImage>) -> impl IntoElement {
 
 impl Render for QuickSearch {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         let n = self.items.len();
         let mut list = v_flex().px_2().pb_2();
