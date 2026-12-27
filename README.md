@@ -386,14 +386,16 @@ this repository's releases, downloads the new `Setup.exe` and checks it against 
 
 **Update channel** on the same page chooses what it looks for: **Release** (releases only) or **Beta** (beta versions too, whichever is
 newer). Until you choose, a release looks for releases and a beta for betas. Choosing Release on a beta does not go back to an older
-version: the beta stays until a newer release is out. The Mac app has no such choice yet.
+version: the beta stays until a newer release is out.
 
 ### Install on macOS
 
 From 1.2.5 each release has a Mac app for macOS 26 or later, one build for Apple silicon and Intel:
 `rusty-explorer-vX.Y.Z-mac-universal.dmg` (open it and drag the app to Applications) or the same app as a `.zip`. It is ad-hoc
 signed and not notarized, so macOS refuses it the first time: right-click it and choose **Open**, or allow it in System Settings ›
-Privacy & Security › **Open Anyway**. It does not update itself; download the next release the same way.
+Privacy & Security › **Open Anyway**. It does not update itself:
+Settings › About › **Check for updates** looks at this repository's releases, by the **Update channel** chosen there, and opens the
+page of a newer one to download it the same way.
 
 ### Install on Linux
 

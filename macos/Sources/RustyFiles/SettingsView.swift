@@ -202,20 +202,37 @@ enum SettingsContent {
             return AddonsPage.rows()
         case .about:
             func open(_ s: String) -> () -> Void { { if let u = URL(string: s) { NSWorkspace.shared.open(u) } } }
+            // (a copy that cannot update itself only looks, and only when asked to)
+            let byItself: SettingsRow = Updater.installsItself
+                ? .card(
+                    title: String(localized: "Download updates by themselves"), detail: String(localized: "Looks soon after start and every two hours; a new version installs when rustyfiles restarts."), icon: "download",
+                    control: .toggle(get: { AppSettings.autoUpdate }, set: { AppSettings.autoUpdate = $0 }))
+                : .card(
+                    title: String(localized: "Check for a new version at start"), detail: String(localized: "GitHub is asked once, a little after the program starts. Off: it is asked only when you press the button. Nothing is downloaded by itself."), icon: "download",
+                    control: .toggle(get: { AppSettings.checkAtStart }, set: { AppSettings.checkAtStart = $0 }))
+            var updateButtons: [(String, () -> Void)] = [(String(localized: "Check for updates"), { Updater.check(manual: true) })]
+            if Updater.ready != nil {
+                updateButtons = [(String(localized: "Restart to update"), { Updater.restart() })]
+            } else if Updater.notice != nil {
+                updateButtons.insert((String(localized: "Open"), { Updater.act() }), at: 0)
+            }
             return [
                 .card(title: "rustyfiles", detail: String(localized: "A file manager that never freezes. Written in Rust."), icon: "info", control: .value(String(localized: "Version \(Updater.version)"))),
                 .section(String(localized: "Updates")),
                 .card(
                     title: Updater.summary, detail: nil, icon: "refresh-cw",
-                    control: .buttons(Updater.ready != nil
-                        ? [(String(localized: "Restart to update"), { Updater.restart() })]
-                        : [(String(localized: "Check for updates"), { Updater.check(manual: true) })])),
+                    control: .buttons(updateButtons)),
+                byItself,
                 .card(
-                    title: String(localized: "Download updates by themselves"), detail: String(localized: "Looks soon after start and every two hours; a new version installs when rustyfiles restarts."), icon: "download",
-                    control: .toggle(get: { AppSettings.autoUpdate }, set: { AppSettings.autoUpdate = $0 })),
-                .card(
-                    title: String(localized: "Beta versions"), detail: String(localized: "Pre-releases arrive as updates too. A beta installed by hand takes the next betas anyway."), icon: "flask-conical",
-                    control: .toggle(get: { AppSettings.betaUpdates }, set: { AppSettings.betaUpdates = $0 })),
+                    title: String(localized: "Update channel"),
+                    detail: Updater.takesBetas
+                        ? String(localized: "Beta versions are offered too, before the release: new things arrive early, and so may bugs.")
+                        : String(localized: "Only releases are offered, no beta versions."),
+                    icon: "flask-conical",
+                    control: .choice(
+                        options: [("release", String(localized: "Release")), ("beta", String(localized: "Beta"))],
+                        get: { Updater.takesBetas ? "beta" : "release" },
+                        set: { Updater.choose($0 == "beta" ? .beta : .release) })),
                 .section("GitHub"),
                 .card(
                     title: String(localized: "Star it on GitHub"), detail: String(localized: "If rustyfiles is useful to you, it helps others find it too."), icon: "star",

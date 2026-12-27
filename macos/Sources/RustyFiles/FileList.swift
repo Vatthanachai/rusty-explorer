@@ -741,7 +741,7 @@ final class StatusBarView: FlippedView {
     var progress = "" { didSet { needsDisplay = true } }
     var progressFraction: Double? { didSet { needsDisplay = true } }
     var performance = "" { didSet { needsDisplay = true } }
-    /// A downloaded update: "Restart to update" at the right, as on Windows.
+    /// A downloaded update or a new release (`Updater.notice`), at the right, as on Windows.
     var update: String? { didSet { if update != oldValue { needsDisplay = true } } }
     var onUpdate: (() -> Void)?
     private var updateRect: NSRect = .zero
@@ -766,13 +766,12 @@ final class StatusBarView: FlippedView {
         gitRect = .zero
         updateRect = .zero
         if let update {
-            let text = String(localized: "Restart to update to \(update)")
-            let tw = min(Draw.textWidth(text, font: Metrics.textXs), 260)
+            let tw = min(Draw.textWidth(update, font: Metrics.textXs), 260)
             let w = 16 + 6 + tw + 12
             updateRect = NSRect(x: r.maxX - w, y: r.midY - 11, width: w, height: 22)
             Draw.roundedRect(updateRect, radius: Metrics.radiusSmall, fill: p.accent.withAlphaComponent(0.18))
             Draw.icon("download", in: NSRect(x: updateRect.minX + 6, y: updateRect.minY, width: 14, height: updateRect.height), size: 13, color: p.accent)
-            Draw.text(text, in: NSRect(x: updateRect.minX + 6 + 16, y: updateRect.minY, width: tw, height: updateRect.height), font: Metrics.textXs, color: p.text)
+            Draw.text(update, in: NSRect(x: updateRect.minX + 6 + 16, y: updateRect.minY, width: tw, height: updateRect.height), font: Metrics.textXs, color: p.text)
             r.size.width = max(updateRect.minX - 8 - r.minX, 0)
         }
         if let git {
