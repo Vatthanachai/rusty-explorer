@@ -228,5 +228,7 @@ velopack = { path = "vendor/velopack" }
 gpui-pre = { path = "vendor/gpui-pre" }
 # GPUI's Linux layer with file lists on the clipboard, see vendor/gpui-pre-linux/VENDORED.md
 gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+# D-Bus with the fix of RUSTSEC-2026-0724, which its authors made in 6.9 only while GPUI is still on 5, see vendor/zbus/VENDORED.md
+zbus = { path = "vendor/zbus" }
 # our fork of GPUI's Windows layer (GPU/CPU hot-swap renderer), see its FORK.md
 gpui-pre-windows = { git = "https://github.com/Vatthanachai/rust-gpui-pre-windows", rev = "ebfdfb8301ba00dca0f0e01bc04046bf5f9cf108" }
