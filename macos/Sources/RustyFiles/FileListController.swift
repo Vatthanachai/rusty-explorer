@@ -279,7 +279,7 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
         NotificationCenter.default.addObserver(self, selector: #selector(cutChanged), name: .rfCutChanged, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(folderSized), name: .rfFolderSized, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(updateChanged), name: .rfUpdateChanged, object: nil)
-        status.onUpdate = { Updater.restart() }
+        status.onUpdate = { Updater.act() }
         applyScrollBars()
         card.applyBackground()
         NotificationCenter.default.addObserver(self, selector: #selector(columnsChanged), name: NSTableView.columnDidResizeNotification, object: table)
@@ -2699,7 +2699,7 @@ final class FileListController: NSObject, NSTableViewDataSource, NSTableViewDele
         return PreviewPane.hoverDetails(URL(fileURLWithPath: p), folder: item.isDir)
     }
 
-    @objc func updateChanged() { status.update = Updater.ready }
+    @objc func updateChanged() { status.update = Updater.notice }
 
     /// Hidden items and items cut but not yet pasted are drawn faded.
     func faded(_ item: FileItem, row: Int) -> Bool {
