@@ -218,7 +218,7 @@ impl Workspace {
                     .flex_shrink_0()
                     .when(fit.is_some_and(|f| i >= f), |d| d.invisible())
                     .child(self.bookmark_button(i, &items[i], slot, m, p, cx))
-                    .child(canvas(move |b, _, _| edge.borrow_mut()[i] = Some(b.right()), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
+                    .child(canvas(move |b, _, _| edge.borrow_mut()[i] = Some(if crate::rtl::mirrored() { b.left() } else { b.right() }), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
                 bar = bar.child(button);
             }
         }
@@ -231,8 +231,10 @@ impl Workspace {
                     if !measuring {
                         return;
                     }
-                    let right = bounds.right() - px(8.);
-                    let fits = bookmarks_that_fit(&edges.borrow(), right, OVERFLOW_W);
+                    // (both ends counted from the side the bar starts at)
+                    let along = |x: Pixels| px(crate::rtl::along(f32::from(x), f32::from(bounds.left()), f32::from(bounds.size.width)));
+                    let ends: Vec<_> = edges.borrow().iter().map(|e| e.map(along)).collect();
+                    let fits = bookmarks_that_fit(&ends, bounds.right() - px(8.), OVERFLOW_W);
                     let _ = me.update(cx, |ws, cx| {
                         if ws.bookmarks_fit != fits {
                             ws.bookmarks_fit = fits;
@@ -272,8 +274,8 @@ impl Workspace {
             .text_color(p.text_secondary)
             // two chevrons, one over the other, as big as a bookmark's icon (browsers draw it so): a "»" in the bar's text was a speck,
             // and a bigger one sat low, as the glyph does in its line
-            .child(Icon::new(L::ChevronRight).size(px(16.)).text_color(p.text_secondary))
-            .child(div().ml(px(-10.)).child(Icon::new(L::ChevronRight).size(px(16.)).text_color(p.text_secondary)))
+            .child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(16.)).text_color(p.text_secondary))
+            .child(div().ml(px(-10.)).child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(16.)).text_color(p.text_secondary)))
             .tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("More bookmarks")).build(w, cx))
             .on_click(cx.listener(move |this, ev: &ClickEvent, window, cx| {
                 let items = this.bar_bookmarks(cx);
@@ -356,13 +358,14 @@ impl Workspace {
     /// it: bookmarks of different widths would otherwise trade places back and forth under a pointer that stands still.)
     fn bookmark_drop_over(&mut self, k: usize, last: bool, bounds: Bounds<Pixels>, pos: Point<Pixels>, cx: &mut Context<Self>) {
         let Some(pv) = self.bookmark_drop.as_mut() else { return };
-        if pos.y < bounds.top() - px(2.) || pos.y > bounds.bottom() + px(2.) || (k > 0 && pos.x < bounds.left()) || (!last && pos.x >= bounds.right()) {
+        let x = px(crate::rtl::along(f32::from(pos.x), f32::from(bounds.left()), f32::from(bounds.size.width)));
+        if pos.y < bounds.top() - px(2.) || pos.y > bounds.bottom() + px(2.) || (k > 0 && x < bounds.left()) || (!last && x >= bounds.right()) {
             return;
         }
         let middle = bounds.center().x;
-        let to = if k >= pv.to && pos.x > middle {
+        let to = if k >= pv.to && x > middle {
             k + 1
-        } else if k < pv.to && pos.x < middle {
+        } else if k < pv.to && x < middle {
             k
         } else {
             return;

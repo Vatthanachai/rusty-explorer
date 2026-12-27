@@ -2043,9 +2043,13 @@ impl Element for Div {
             let mut state = scroll_handle.0.borrow_mut();
             state.child_bounds = Vec::with_capacity(request_layout.child_layout_ids.len());
             for child_layout_id in &request_layout.child_layout_ids {
-                let child_bounds = window.layout_bounds(*child_layout_id);
+                let mut child_bounds = window.layout_bounds(*child_layout_id);
                 child_min = child_min.min(&child_bounds.origin);
                 child_max = child_max.max(&child_bounds.bottom_right());
+                if window.is_right_to_left() {
+                    // (where it is with the offset at zero: at the left end, see `clamp_scroll_position`)
+                    child_bounds.origin.x += state.max_offset.x;
+                }
                 state.child_bounds.push(child_bounds);
             }
             (child_max - child_min).into()
@@ -2196,6 +2200,7 @@ pub struct Interactivity {
     pub(crate) tracked_scroll_handle: Option<ScrollHandle>,
     pub(crate) scroll_anchor: Option<ScrollAnchor>,
     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+    pub(crate) scroll_max_x: Option<Rc<Cell<Pixels>>>,
     pub(crate) ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
     pub(crate) group: Option<SharedString>,
     /// The base style of the element, before any modifications are applied
@@ -2340,6 +2345,8 @@ impl Interactivity {
                             .get_or_insert_with(|| Rc::new(RefCell::new(OngoingScroll::default())))
                             .clone(),
                     );
+                    self.scroll_max_x =
+                        Some(element_state.scroll_max_x.get_or_insert_with(Rc::default).clone());
                 }
 
                 let style = self.compute_style_internal(None, element_state.as_mut(), window, cx);
@@ -2532,6 +2539,19 @@ impl Interactivity {
             // were removed or the bounds became larger).
             let mut scroll_offset = scroll_offset.borrow_mut();
 
+            if window.is_right_to_left() {
+                // The offset is counted from the left end in both directions, so what reads it needs no change. Laid out from the
+                // right, though, the content starts at the right end and stays as far from it as it was when a width changes.
+                let previous_max = match (&tracked_scroll_handle, &self.scroll_max_x) {
+                    (Some(state), _) => state.max_offset.x,
+                    (None, Some(max)) => max.get(),
+                    (None, None) => scroll_max.x,
+                };
+                scroll_offset.x += previous_max - scroll_max.x;
+            }
+            if let Some(max) = &self.scroll_max_x {
+                max.set(scroll_max.x);
+            }
             scroll_offset.x = scroll_offset.x.clamp(-scroll_max.x, px(0.));
             if scroll_to_bottom {
                 scroll_offset.y = -scroll_max.y;
@@ -2544,7 +2564,11 @@ impl Interactivity {
                 scroll_handle_state.bounds = bounds;
             }
 
-            *scroll_offset
+            let mut shown = *scroll_offset;
+            if window.is_right_to_left() {
+                shown.x += scroll_max.x;
+            }
+            shown
         } else {
             Point::default()
         }
@@ -3397,6 +3421,7 @@ impl Interactivity {
             let line_height = window.line_height();
             let hitbox = hitbox.clone();
             let current_view = window.current_view();
+            let right_to_left = window.is_right_to_left();
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.should_handle_scroll(window) {
                     let mut scroll_offset = scroll_offset.borrow_mut();
@@ -3417,7 +3442,8 @@ impl Interactivity {
                         Overflow::Scroll
                             if !restrict_scroll_to_axis && overflow.y != Overflow::Scroll =>
                         {
-                            delta.y
+                            // (the wheel goes towards the content's end, at the left in a window laid out from the right)
+                            if right_to_left { -delta.y } else { delta.y }
                         }
                         _ => Pixels::ZERO,
                     };
@@ -3585,6 +3611,9 @@ impl Interactivity {
             }
         }
 
+        if window.is_right_to_left() {
+            style.mirror();
+        }
         style
     }
 
@@ -3682,6 +3711,7 @@ pub struct InteractiveElementState {
     /// blur). `None` means no activation key is pending.
     pub(crate) pending_keyboard_down: Option<Rc<RefCell<Option<u64>>>>,
     pub(crate) scroll_offset: Option<Rc<RefCell<Point<Pixels>>>>,
+    pub(crate) scroll_max_x: Option<Rc<Cell<Pixels>>>,
     ongoing_scroll: Option<Rc<RefCell<OngoingScroll>>>,
     pub(crate) active_tooltip: Option<Rc<RefCell<Option<ActiveTooltip>>>>,
     long_press_tooltip_active: Option<Rc<Cell<bool>>>,

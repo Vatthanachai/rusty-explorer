@@ -9,10 +9,12 @@ use gpui_kit::*;
 use crate::fluent_menu::{Item, Menu, MenuIcon};
 use crate::t;
 
-/// `Input::new(state)` with our right-click menu instead of the kit's.
+/// `Input::new(state)` with our right-click menu instead of the kit's. In a mirrored window its text stands at the right.
 pub fn input(state: &Entity<InputState>) -> Input {
     let st = state.clone();
-    Input::new(state).context_menu(move |nothing, window, cx| {
+    let input = Input::new(state);
+    let input = if crate::rtl::mirrored() { input.text_right() } else { input };
+    input.context_menu(move |nothing, window, cx| {
         show(&st, window, cx);
         // (the kit shows nothing for an empty menu: ours is the one on the screen)
         nothing

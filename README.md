@@ -303,7 +303,7 @@ same letters before is the first row.
 **Languages.** 49 of them, following the system's display language (or pick one in Settings ›
 General). The interface is written in Turkish and English; the other languages started from the Files
 community's wording and are machine-translated from there on. Right-to-left names and text read right
-to left (thanks to @ialhabbal); the interface itself is not mirrored yet. Corrections are welcome:
+to left (thanks to @ialhabbal), and in Hebrew, Arabic and Persian the windows are laid out from the right. Corrections are welcome:
 each language is one JSON file in `crates/rf-app/locales/`.
 
 </details>

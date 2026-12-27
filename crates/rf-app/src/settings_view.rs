@@ -1057,7 +1057,7 @@ fn toolbar_icon_of(key: &str) -> L {
         "filter" => L::ListFilter,
         "sort" => L::ArrowUpDown,
         "view" => L::LayoutGrid,
-        "preview" => L::PanelRight,
+        "preview" => crate::rtl::facing(L::PanelRight),
         _ => L::Settings,
     }
 }
@@ -1245,7 +1245,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                                     .children(f.desc.map(|d| div().text_xs().text_color(p.text_secondary).child(d))),
                             )
                             .child(div().flex_shrink_0().text_xs().text_color(p.text_secondary).child(page_label))
-                            .child(Icon::new(L::ChevronRight).size(px(14.)).flex_shrink_0().text_color(p.text_secondary)),
+                            .child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(14.)).flex_shrink_0().text_color(p.text_secondary)),
                     )
                     .into_any_element(),
             );
@@ -1300,7 +1300,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
                     ),
                 )
                 .child(
-                    gpui_kit::component::scroll::Scrollbar::vertical(scroll)
+                    crate::rtl::scrollbar(scroll)
                         .id("settings-scrollbar")
                         .mode(crate::folder_view::scrollbar_mode()),
                 ),
@@ -1352,10 +1352,10 @@ fn related_rows(p: &Palette, sub: Sub) -> Vec<AnyElement> {
                         .py_2()
                         .gap_4()
                         .items_center()
-                        .child(Icon::new(nav::info(to).icon).size(px(16.)).flex_shrink_0().text_color(p.text_secondary))
+                        .child(Icon::new(crate::rtl::facing(nav::info(to).icon)).size(px(16.)).flex_shrink_0().text_color(p.text_secondary))
                         .child(div().flex_1().min_w_0().text_sm().child(shown))
                         .child(div().flex_shrink_0().text_xs().text_color(p.text_secondary).child(path_text(to)))
-                        .child(Icon::new(L::ChevronRight).size(px(14.)).flex_shrink_0().text_color(p.text_secondary)),
+                        .child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(14.)).flex_shrink_0().text_color(p.text_secondary)),
                 )
                 .into_any_element(),
         );
@@ -1384,7 +1384,7 @@ fn path_row(p: &Palette, cat: Cat, cat_name: &str) -> AnyElement {
             open_place(Place::cat(cat), cx);
             window.refresh();
         })
-        .child(Icon::new(L::ChevronLeft).size(px(14.)))
+        .child(Icon::new(crate::rtl::facing(L::ChevronLeft)).size(px(14.)))
         .child(cat_name.to_string())
         .into_any_element()
 }
@@ -1404,10 +1404,10 @@ fn sub_card(p: &Palette, i: usize, info: &'static nav::SubInfo) -> AnyElement {
         })
         .child(card_body(
             p,
-            info.icon,
+            crate::rtl::facing(info.icon),
             title.into(),
             Some(crate::i18n::t(info.blurb).into()),
-            Some(Icon::new(L::ChevronRight).size(px(14.)).text_color(p.text_secondary).into_any_element()),
+            Some(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(14.)).text_color(p.text_secondary).into_any_element()),
         ))
         .into_any_element()
 }
@@ -2529,7 +2529,7 @@ pub(crate) fn slider_for(spec: SliderSpec, p: &Palette, value: u8, focus: FocusH
             window.focus(&f_down, cx);
             SLIDER_HELD.store(id, std::sync::atomic::Ordering::Relaxed);
             let b = b_down.get();
-            apply_down(slider_position_at(f32::from(e.position.x), f32::from(b.left()), f32::from(b.size.width), thumb_w, max), cx);
+            apply_down(slider_position_at(crate::rtl::along(f32::from(e.position.x), f32::from(b.left()), f32::from(b.size.width)), f32::from(b.left()), f32::from(b.size.width), thumb_w, max), cx);
             cx.stop_propagation();
         })
         .on_drag(SliderDrag(id), |_, _, _, cx| cx.new(|_| SliderGhost))
@@ -2541,7 +2541,7 @@ pub(crate) fn slider_for(spec: SliderSpec, p: &Palette, value: u8, focus: FocusH
                 }
                 // the same box as a click uses (the probe's), so a click and a drag agree on the value under the pointer
                 let b = b_drag.get();
-                apply_drag(slider_position_at(f32::from(e.event.position.x), f32::from(b.left()), f32::from(b.size.width), thumb_w, max), cx);
+                apply_drag(slider_position_at(crate::rtl::along(f32::from(e.event.position.x), f32::from(b.left()), f32::from(b.size.width)), f32::from(b.left()), f32::from(b.size.width), thumb_w, max), cx);
             }
         })
         // (captured, so the arrows reach the slider before the file list's own shortcuts do)
@@ -2550,7 +2550,7 @@ pub(crate) fn slider_for(spec: SliderSpec, p: &Palette, value: u8, focus: FocusH
             let big = spec.big;
             move |ev: &KeyDownEvent, _, cx| {
                 let now = get(cx);
-                if let Some(v) = slider_key_in(now, ev.keystroke.key.as_str(), ev.keystroke.modifiers.shift, max, big) {
+                if let Some(v) = slider_key_in(now, crate::rtl::key(ev.keystroke.key.as_str()), ev.keystroke.modifiers.shift, max, big) {
                     apply_key(v, cx);
                     // (no release here: a held key is a run of key presses, and a slider whose end does costly work (the dock's band
                     // and icons) would do it for each one. Whoever listens settles by itself once the steps stop.)
@@ -2859,7 +2859,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         (ag(AppearanceGroup::Sidebar), card(
             p,
-            L::PanelLeft,
+            crate::rtl::facing(L::PanelLeft),
             t!("Sidebar text size"),
             Some(t!("The size of the sidebar's text only; the rest of the window stays as it is")),
             dropdown(
@@ -2897,7 +2897,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         )),
         (ag(AppearanceGroup::Sidebar), card(
             p,
-            L::PanelLeft,
+            crate::rtl::facing(L::PanelLeft),
             t!("Sidebar icon rail"),
             Some(t!("When on, collapses the sidebar into a narrow icon rail that slides out on hover. You can also drag its edge to switch.")),
             sw("sidebar-rail", p, s.sidebar_rail, |s, v| s.sidebar_rail = v),
@@ -3142,7 +3142,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
         Some(t!("Shows the combined duration in the status bar when video or audio files are selected")),
         sw("statusbar-media-duration", p, s.statusbar_media_duration, |s, v| s.statusbar_media_duration = v),
     )));
-    v.push((ag(AppearanceGroup::Preview), card(p, L::PanelRight, t!("Preview pane"), Some("Alt+P"), sw("preview", p, s.preview_open, |s, v| s.preview_open = v))));
+    v.push((ag(AppearanceGroup::Preview), card(p, crate::rtl::facing(L::PanelRight), t!("Preview pane"), Some("Alt+P"), sw("preview", p, s.preview_open, |s, v| s.preview_open = v))));
     v.push((ag(AppearanceGroup::Preview), card(
         p,
         L::PanelBottom,
@@ -3152,7 +3152,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
             "preview-position",
             p,
             s.preview_position,
-            vec![(rf_core::previewpane::PreviewPos::Right, t!("Right").into()), (rf_core::previewpane::PreviewPos::Bottom, t!("Bottom").into())],
+            vec![(rf_core::previewpane::PreviewPos::Right, if crate::rtl::mirrored() { t!("Left") } else { t!("Right") }.into()), (rf_core::previewpane::PreviewPos::Bottom, t!("Bottom").into())],
             |s, v| s.preview_position = v,
         ),
     )));
@@ -3202,7 +3202,7 @@ fn appearance(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     v.push((ag(AppearanceGroup::Sidebar), expander(
         "sidebar",
         p,
-        L::PanelLeft,
+        crate::rtl::facing(L::PanelLeft),
         t!("Sidebar sections"),
         None,
         None,
@@ -4820,7 +4820,7 @@ fn menu_button(id: &'static str, p: &Palette, label: impl Into<SharedString>, it
             // picture (or tick) before it and, in the liquid look, the tick column
             let longest = items.iter().map(|i| if let Item::Action { label, .. } = i { label.chars().count() } else { 0 }).max().unwrap_or(0) as f32;
             let width = (longest * 7.6 + 110.).min(560.);
-            fluent_menu::show_wide(Menu { quick: Vec::new(), items }, point(b.left(), b.bottom() + px(4.)), width, window, cx);
+            fluent_menu::show_wide(Menu { quick: Vec::new(), items }, point(if crate::rtl::mirrored() { b.right() } else { b.left() }, b.bottom() + px(4.)), width, window, cx);
         })
         .into_any_element()
 }
@@ -5515,7 +5515,7 @@ fn advanced(p: &Palette, s: &Settings, cx: &mut App) -> Vec<AnyElement> {
     #[cfg(windows)]
     out.push(card(
         p,
-        L::PanelLeft,
+        crate::rtl::facing(L::PanelLeft),
         t!("Sidebar open in the Open / Save window"),
         Some(t!("Off, the sidebar is a strip of icons that opens while the pointer is over it. Dragging its edge in a dialog changes this too.")),
         sw("picker-sidebar", p, !s.picker_sidebar_rail, |s, v| s.picker_sidebar_rail = !v),
@@ -5825,7 +5825,7 @@ fn about_wordmark(p: &Palette) -> AnyElement {
 
 fn about(p: &Palette, cx: &mut App) -> Vec<AnyElement> {
     let ver = crate::installer::version_full();
-    let version = format!("{} {ver}", t!("Version:"));
+    let version = format!("{} {}", t!("Version:"), crate::rtl::isolated(&ver));
     let pp = *p;
     let s = cx.global::<Settings>().clone();
     // the Store edition is updated by the Store: the switches for our own updates have nothing to switch there

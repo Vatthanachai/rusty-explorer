@@ -1239,6 +1239,7 @@ pub struct Window {
     pub(crate) text_style_stack: Vec<TextStyleRefinement>,
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
+    right_to_left: bool,
     pub(crate) element_opacity: f32,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
@@ -2366,6 +2367,7 @@ impl Window {
             text_style_stack: Vec::new(),
             rendered_entity_stack: Vec::new(),
             element_offset_stack: Vec::new(),
+            right_to_left: false,
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
             requested_autoscroll: None,
@@ -2678,10 +2680,34 @@ impl Window {
     /// The current text style. Which is composed of all the style refinements provided to `with_text_style`.
     pub fn text_style(&self) -> TextStyle {
         let mut style = TextStyle::default();
+        if self.right_to_left {
+            style.text_align = crate::TextAlign::Right;
+        }
         for refinement in &self.text_style_stack {
             style.refine(refinement);
         }
         style
+    }
+
+    /// Lays this window out from the right, as an interface in Hebrew, Arabic or Persian is: rows start at the right, and what a
+    /// style says of the left (margins, padding, borders, corners, insets, the text's side) is said of the right, and the other way.
+    /// Bounds, pointer positions and scroll offsets stay as they are, from the window's left.
+    pub fn set_right_to_left(&mut self, on: bool) {
+        self.right_to_left = on;
+    }
+
+    /// Whether what is being laid out or painted now is laid out from the right, see [`Self::set_right_to_left`].
+    pub fn is_right_to_left(&self) -> bool {
+        self.right_to_left
+    }
+
+    /// Runs `f` with the other direction for the elements laid out and painted in it: a part that is not mirrored (a picture's
+    /// tools, a film's time line, code) in a window that is.
+    pub fn with_right_to_left<R>(&mut self, on: bool, f: impl FnOnce(&mut Self) -> R) -> R {
+        let was = mem::replace(&mut self.right_to_left, on);
+        let result = f(self);
+        self.right_to_left = was;
+        result
     }
 
     /// Check if the platform window is maximized.
@@ -5448,6 +5474,7 @@ impl Window {
 
         self.layout_engine.as_mut().unwrap().request_layout(
             style,
+            self.right_to_left,
             rem_size,
             scale_factor,
             &cx.layout_id_buffer,
@@ -5474,7 +5501,7 @@ impl Window {
         self.layout_engine
             .as_mut()
             .unwrap()
-            .request_measured_layout(style, rem_size, scale_factor, measure)
+            .request_measured_layout(style, self.right_to_left, rem_size, scale_factor, measure)
     }
 
     /// Compute the layout for the given id within the given available space.

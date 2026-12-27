@@ -708,6 +708,7 @@ impl QuestionView {
 
 impl Render for QuestionView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         // (the questions asked in a toast are not asked here too)
         let questions: Vec<Question> = cx

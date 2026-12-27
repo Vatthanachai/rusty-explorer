@@ -180,6 +180,8 @@ fn a_right_to_left_paragraph_wraps_in_reading_order() {
         assert_eq!(drawn_rows("אבג דהו זחט יכל", 4, Some(2), falling).len(), 2);
         // a name between isolates (`rtl::display_text`) keeps its direction in every row
         assert_eq!(drawn_rows("\u{2067}אבג דהו זחט zip.\u{2069}", 8, None, falling), [back("אבג דהו"), ".zip טחז".into()]);
+        // a size at the start does not turn the paragraph
+        assert_eq!(drawn_rows("\u{202A}7 zip\u{202C}\u{200F} אבג דהו", 9, None, falling), ["גבא 7 zip", "והד"]);
         // what fits stays one line
         assert_eq!(drawn_rows("open אבג", 8, None, falling).len(), 1);
     }
@@ -198,6 +200,9 @@ fn a_right_to_left_line_ends_at_the_left() {
         assert_eq!(in_a_box, ["גבא.zip"]);
         // a mark says so for a text that starts with a Latin word
         assert_eq!(drawn_rows("\u{200F}zip אבג.", 30, None, falling), [".גבא zip"]);
+        // a size (`rf_core::format::size`) does not turn the line that starts with it, nor take in the number after it
+        assert_eq!(drawn_rows("\u{202A}7 zip\u{202C}\u{200F}, 3 אבג.", 30, None, falling), [".גבא 3 ,7 zip"]);
+        assert_eq!(drawn_rows("\u{202A}7 zip\u{202C}\u{200F}", 30, None, falling), ["7 zip"]);
         // the hint of an empty box: read from the right, and its first place (the caret's) is at the left
         let hint = crate::rtl::hint("אבג zip.");
         assert_eq!(drawn_rows(&hint, 30, None, falling)[0].trim_start(), ".zip גבא");

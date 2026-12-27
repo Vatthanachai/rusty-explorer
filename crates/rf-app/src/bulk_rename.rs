@@ -523,7 +523,7 @@ impl Render for BulkRename {
                                     .text_color(p.text_secondary)
                                     .child(old),
                             )
-                            .child(Icon::new(L::ArrowRight).size(px(14.)).text_color(p.text_tertiary))
+                            .child(Icon::new(crate::rtl::facing(L::ArrowRight)).size(px(14.)).text_color(p.text_tertiary))
                             .child(match err {
                                 Some(e) => h_flex()
                                     .flex_1()

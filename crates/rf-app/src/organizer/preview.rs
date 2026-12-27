@@ -319,7 +319,7 @@ impl Render for PreviewView {
                                             .child(div().text_sm().overflow_hidden().text_ellipsis().whitespace_nowrap().child(name))
                                             .child(div().text_xs().text_color(p.text_tertiary).overflow_hidden().text_ellipsis().whitespace_nowrap().child(from_dir)),
                                     )
-                                    .child(Icon::new(L::ArrowRight).size(px(14.)).flex_shrink_0().text_color(p.text_tertiary))
+                                    .child(Icon::new(crate::rtl::facing(L::ArrowRight)).size(px(14.)).flex_shrink_0().text_color(p.text_tertiary))
                                     .child(
                                         v_flex()
                                             .flex_1()

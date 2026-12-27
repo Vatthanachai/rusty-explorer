@@ -647,7 +647,9 @@ impl RecycleView {
         let st = self.scroll.0.borrow();
         let b = st.base_handle.bounds();
         let off = st.base_handle.offset();
-        point(pos.x - b.origin.x - off.x, pos.y - b.origin.y - off.y)
+        // (counted from the side the rows start at, as the band is drawn)
+        let x = px(crate::rtl::along(f32::from(pos.x), f32::from(b.origin.x), f32::from(b.size.width)));
+        point(x - b.origin.x - off.x, pos.y - b.origin.y - off.y)
     }
 
     fn band_moved(&mut self, ev: &MouseMoveEvent, cx: &mut Context<Self>) {
@@ -1034,7 +1036,7 @@ impl Render for RecycleView {
             .on_mouse_up_out(MouseButton::Left, cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_press(cx)))
             .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<Col>, _, cx| {
                 let Some(drag) = &this.column_resize else { return };
-                let width = drag.width + f32::from(ev.event.position.x - drag.start_x);
+                let width = drag.width + crate::rtl::growth(f32::from(ev.event.position.x - drag.start_x));
                 // Keep the Name width at the start of the drag so growing a column moves the columns after it.
                 this.name_width.get_or_insert(drag.name_width);
                 match drag.column {
@@ -1068,7 +1070,7 @@ impl Render for RecycleView {
                     // over the visible part, whatever the columns' sideways scroll
                     .when(cx.global::<crate::settings::Settings>().show_scrollbar, |d| {
                         let rows = VisibleRows { rows: self.scroll.clone(), visible: self.column_scroll.clone() };
-                        d.child(Scrollbar::vertical(&rows).id("recycle-scrollbar").mode(crate::folder_view::scrollbar_mode()))
+                        d.child(crate::rtl::scrollbar(&rows).id("recycle-scrollbar").mode(crate::folder_view::scrollbar_mode()))
                     })
                     .into_any_element()
             })
