@@ -45,7 +45,9 @@ fn build_info() {
 /// `locales/<code>.json` (UI translations, `{"<id>": "text"}`) embedded as
 /// `LOCALES: &[(code, json)]`, sorted by code. Files starting with "_" are not locales.
 fn locales() {
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("locales");
+    // The folder as Cargo names it now, not `env!`: that is where this script was compiled, and a script kept in a target folder
+    // that two checkouts share looked for the locales in the other one, since deleted.
+    let dir = std::path::PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("locales");
     println!("cargo:rerun-if-changed={}", dir.display());
     let mut found: Vec<(String, std::path::PathBuf)> = std::fs::read_dir(&dir)
         .into_iter()
@@ -58,6 +60,8 @@ fn locales() {
             (!code.starts_with('_')).then_some((code, p))
         })
         .collect();
+    // (without them the program builds and runs, in English and Turkish only, and nothing says why)
+    assert!(!found.is_empty(), "no translations in {}", dir.display());
     found.sort();
     // A `static`, not a `const`: a const is written out again where it is used, and the release build came to hold every translation
     // twice (6.8 MB more in rusty-explorer.exe and in directlook.exe, seen in 0.9.8 against 0.9.4, and a start some 14 ms longer: issue 289).
