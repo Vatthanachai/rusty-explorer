@@ -269,6 +269,41 @@ mod tests {
         assert_eq!(plain(&"ก".repeat(5000)).chars().count(), MAX_TEXT);
     }
 
+    /// A signal's bytes with these flags and, after the fields every signal has, one string field with this code.
+    fn signal(flags: u8, code: u8) -> Vec<u8> {
+        let mut fields = Vec::new();
+        for (code, kind, value) in [(1, b'o', "/a"), (2, b's', "a.b"), (3, b's', "C"), (code, b's', "later")] {
+            fields.resize(fields.len().next_multiple_of(8), 0);
+            fields.extend([code, 1, kind, 0]);
+            fields.extend((value.len() as u32).to_le_bytes());
+            fields.extend(value.bytes().chain([0]));
+        }
+        let mut bytes = vec![b'l', 4, flags, 1, 0, 0, 0, 0, 1, 0, 0, 0];
+        bytes.extend((fields.len() as u32).to_le_bytes());
+        bytes.extend(fields);
+        bytes.resize(bytes.len().next_multiple_of(8), 0);
+        bytes
+    }
+
+    /// zbus 5 closed the connection at such a message, and the app got no answer from the bus any more (RUSTSEC-2026-0724, fixed in
+    /// our copy in vendor/zbus: this fails when an update loses it).
+    #[test]
+    fn an_unknown_header_field_or_flag_is_ignored() {
+        use zbus::zvariant::{Endian, serialized};
+        let read = |bytes| {
+            let data = serialized::Data::new(bytes, serialized::Context::new_dbus(Endian::Little, 0));
+            // SAFETY: no message here says that it carries file descriptors; the bytes are made above.
+            unsafe { zbus::Message::from_bytes(data) }
+        };
+        for (flags, code) in [(1, 200), (1, 10), (0x81, 255), (0xF9, 200)] {
+            let message = read(signal(flags, code)).unwrap();
+            assert_eq!(message.header().member().map(|m| m.as_str()), Some("C"), "{flags} {code}");
+            assert_eq!(message.primary_header().flags().bits(), 1);
+        }
+        // 0 is no code at all, by the specification
+        assert!(read(signal(1, 0)).is_err());
+    }
+
     #[test]
     fn a_press_gives_its_argument_once() {
         for (key, argument) in [("0", "no"), ("1", "yes"), (CLICK, "show")] {
