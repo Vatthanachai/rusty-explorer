@@ -399,11 +399,13 @@ page of a newer one to download it the same way.
 
 ### Install on Linux
 
-From 1.3.0-beta.1 each release has a Linux app for x86_64 and aarch64, in two forms. It needs glibc 2.39 or later, as on Ubuntu 24.04. It is an
+From 1.3.0-beta.1 each release has a Linux app for x86_64 and aarch64. It needs glibc 2.39 or later, as on Ubuntu 24.04. It is an
 early version, tried on Ubuntu 24.04 with GNOME and KDE Plasma.
 
 - **AppImage**, `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: make it executable (`chmod +x`) and run it. Settings › About › **Check for
   updates** downloads the next version, checks its signature and puts it in the old file's place.
+- **`.deb`** (from the release after 1.3.0-beta.2), for Ubuntu 24.04, Debian 13 and later: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb`
+  puts it in the applications menu with what it needs. It tells you of a new version; install that one the same way.
 - **`.tar.gz`**: unpack it and run `rusty-explorer`. It tells you of a new version but does not update itself. To have it in the
   applications menu, run this in the unpacked folder (and again if you move the folder):
 
@@ -466,7 +468,7 @@ git push origin v1.2.0
 ```
 
 The **Release** workflow runs workspace tests, builds unsigned x64 and ARM64 installers, an ad-hoc signed Mac app (Apple
-silicon and Intel, as a .dmg and a .zip) and the Linux app (x86_64 and aarch64, as an AppImage and a .tar.gz) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
+silicon and Intel, as a .dmg and a .zip) and the Linux app (x86_64 and aarch64, as an AppImage, a .deb and a .tar.gz) and publishes them with SHA-256 checksums on the fork's Releases page. A matching tag with a prerelease suffix, such as `v1.2.0-beta.1`, publishes a GitHub
 prerelease. CI also runs workspace tests and release builds on branch pushes, pull requests and manual runs.
 
 <details>
