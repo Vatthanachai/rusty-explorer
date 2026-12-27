@@ -404,7 +404,7 @@ early version, tried on Ubuntu 24.04 with GNOME and KDE Plasma.
 
 - **AppImage**, `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: make it executable (`chmod +x`) and run it. Settings › About › **Check for
   updates** downloads the next version, checks its signature and puts it in the old file's place.
-- **`.deb`** (from the release after 1.3.0-beta.2), for Ubuntu 24.04, Debian 13 and later: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb`
+- **`.deb`** (from 1.3.0), for Ubuntu 24.04, Debian 13 and later: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb`
   puts it in the applications menu with what it needs. It tells you of a new version; install that one the same way.
 - **`.tar.gz`**: unpack it and run `rusty-explorer`. It tells you of a new version but does not update itself. To have it in the
   applications menu, run this in the unpacked folder (and again if you move the folder):

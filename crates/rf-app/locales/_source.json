@@ -19055,5 +19055,17 @@
   "key": "çıktı",
   "tr": "çıktı",
   "en": "output"
+ },
+ {
+  "id": "5ff53efa",
+  "key": "Solda",
+  "tr": "Solda",
+  "en": "Left"
+ },
+ {
+  "id": "a43d7581",
+  "key": "Önizleme solda",
+  "tr": "Önizleme solda",
+  "en": "Preview on the left"
  }
 ]
