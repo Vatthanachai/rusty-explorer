@@ -157,7 +157,8 @@ mod tests {
     fn windows_own_types_are_told_apart() {
         assert!(!made_here(Path::new(r"C:\a\photo.JPG")));
         assert!(!made_here(Path::new(r"C:\a\clip.mp4")));
-        assert!(made_here(Path::new(r"C:\a\font.ttf")));
+        // (.fon and not .ttf: a PC where no program is settled for .ttf has it as "Unknown", and the shell uses no handler for it then)
+        assert!(made_here(Path::new(r"C:\a\font.fon")));
         assert!(made_here(Path::new(r"C:\a\aero.theme")));
         assert!(!made_here(Path::new(r"C:\a\notes.txt")));
         assert!(!made_here(Path::new(r"C:\a\no extension")));

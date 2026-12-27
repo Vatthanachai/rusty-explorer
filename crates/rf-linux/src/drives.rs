@@ -334,4 +334,12 @@ mod tests {
         let _ = (disk_kind(Path::new("/")), slow_to_read(Path::new("/proc/self")));
         assert_eq!(disk_kind(Path::new("relative")), DiskKind::Unknown);
     }
+
+    #[test]
+    fn fuzz_changed_names_of_disks_and_shares() {
+        crate::fuzz::changed_text(&[r"My\x20Disk\xe0\xb8\x81", "//me@nas/media/a", "nas:/export/media"], 5000, |t| {
+            unescape(t);
+            share_name(t);
+        });
+    }
 }

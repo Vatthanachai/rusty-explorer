@@ -84,6 +84,13 @@ mod tests {
         assert_eq!(parse(&text, 1).len(), 1);
     }
 
+    /// A stack overflow would end the app.
+    #[test]
+    fn a_list_nested_very_deep_is_empty() {
+        assert!(parse(&"<a>".repeat(MOST_BYTES as usize / 3), 5).is_empty());
+        assert!(parse(&format!("<xbel>{}{}</xbel>", "<a>".repeat(200_000), "</a>".repeat(200_000)), 5).is_empty());
+    }
+
     #[test]
     fn a_broken_list_is_empty() {
         for text in ["", "no xml", HEAD, "<xbel><bookmark/></xbel>", r#"<!DOCTYPE x [<!ENTITY a "b">]><xbel>&a;</xbel>"#] {
@@ -91,5 +98,11 @@ mod tests {
         }
         assert!(read(Path::new("/nowhere/x.xbel"), 10).is_empty());
         assert!(read(Path::new("/dev/zero"), 10).is_empty(), "no plain file");
+    }
+
+    #[test]
+    fn fuzz_a_changed_list() {
+        let text = [HEAD, &mark("file:///home/a/%E0%B8%A0&amp;1.png", "2026-12-25T08:30:00.250000Z", ""), &mark("file:///b", "2026-12-24T10:00:00Z", "<bookmark:private/>"), "</xbel>"].concat();
+        crate::fuzz::changed_text(&[&text], 3000, |t| assert!(parse(t, 5).iter().all(|(_, p)| p.is_absolute())));
     }
 }

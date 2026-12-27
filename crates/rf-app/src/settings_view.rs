@@ -1097,7 +1097,7 @@ pub fn render(p: &Palette, window: &mut Window, cx: &mut App, lens_owner: bool, 
     let search = match ui(cx).search.clone() {
         Some(e) => e,
         None => {
-            let e = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search settings")));
+            let e = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Search settings"))));
             // typing redraws the page (the box is not part of a view of its own)
             cx.observe(&e, |_, cx| cx.refresh_windows()).detach();
             ui(cx).search = Some(e.clone());

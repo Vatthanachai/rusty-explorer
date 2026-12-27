@@ -118,7 +118,7 @@ impl BulkRename {
         .detach();
 
         let mk = |window: &mut Window, cx: &mut Context<Self>, ph: &'static str, val: &'static str| {
-            cx.new(|cx| InputState::new(window, cx).placeholder(ph).default_value(val))
+            cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(ph)).default_value(val))
         };
         let find = mk(window, cx, t!("Text to find"), "");
         let replace = mk(window, cx, t!("Replace with"), "");

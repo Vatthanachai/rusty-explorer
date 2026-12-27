@@ -1147,7 +1147,7 @@ pub struct QuickSearch {
 
 impl QuickSearch {
     fn new(images: Entity<ImageCache>, max_h: f32, glassy: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search apps, files or the web")));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Search apps, files or the web"))));
         let mut subs = vec![cx.subscribe_in(&input, window, |this: &mut Self, _, ev: &InputEvent, _, cx| {
             if let InputEvent::Change = ev {
                 this.run_search(cx);

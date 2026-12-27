@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use gpui_kit::{
     AbsoluteLength, AnyElement, App, Bounds, ContentMask, Context, Element, ElementId, Entity, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, KeyDownEvent, LayoutId, Pixels, TextRun, Window, component::input::InputState, fill, point, size,
+    IntoElement, KeyDownEvent, LayoutId, Pixels, SharedString, TextRun, Window, component::input::InputState, fill, point, size,
 };
 use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
 use unicode_segmentation::UnicodeSegmentation;
@@ -16,6 +16,15 @@ pub fn display_text(text: &str) -> String {
     } else {
         text.to_owned()
     }
+}
+
+/// The hint of an empty text box. The box puts its caret where the hint's first letter is drawn: in Hebrew, Arabic or Persian that
+/// is inside the hint, at the right, while what is typed starts at the left. A left-to-right mark and a hair space before the hint give
+/// the caret its place at the left (the mark alone does not: DirectWrite has no glyph for it); the hint keeps its own direction
+/// behind them (between RLE and PDF).
+pub fn hint(text: impl AsRef<str>) -> SharedString {
+    let text = text.as_ref();
+    if first_strong_is_rtl(text) { format!("\u{200E}\u{200A}\u{202B}{text}\u{202C}").into() } else { text.to_owned().into() }
 }
 
 pub fn handle_key_down<T: 'static>(
@@ -243,17 +252,17 @@ impl Element for RtlSelection {
     }
 
     fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
-        // (the box's own layout: this element adds none)
-        (self.child.request_layout(window, cx), ())
+        // (the box's own layout: this element adds none; its text as in the list, whose names are laid out from the left)
+        (gpui_kit::with_lines_as_typed(|| self.child.request_layout(window, cx)), ())
     }
 
     fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
-        self.child.prepaint(window, cx);
+        gpui_kit::with_lines_as_typed(|| self.child.prepaint(window, cx));
     }
 
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
         // (after the box's prepaint, which placed its text for this frame, and before its paint, so the band lies under the letters)
-        if let Some((bands, view)) = self.bands(window, cx) {
+        if let Some((bands, view)) = gpui_kit::with_lines_as_typed(|| self.bands(window, cx)) {
             let color = gpui_kit::component::theme::Theme::global(cx).selection;
             // (a long name scrolled in its box: only the part inside the box)
             window.with_content_mask(Some(ContentMask { bounds: view }), |window| {
@@ -264,7 +273,7 @@ impl Element for RtlSelection {
             let style = kit_input_style(Hsla { a: 0.001, ..color }, cx);
             self.state.update(cx, |s, _| s.set_editor_style(style));
         }
-        self.child.paint(window, cx);
+        gpui_kit::with_lines_as_typed(|| self.child.paint(window, cx));
     }
 }
 

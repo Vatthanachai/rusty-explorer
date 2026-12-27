@@ -238,4 +238,14 @@ mod tests {
         // the real one: whatever it is, reading it does not fail
         let _ = lan_link();
     }
+
+    #[test]
+    fn fuzz_changed_names_and_routes() {
+        crate::fuzz::changed_text(&["smb-share:server=nas,share=a%2Cb,user=me", "sftp:host=example.com,user=me"], 5000, |t| {
+            gvfs_name(t);
+            fact(t, "server");
+        });
+        let routes = "Iface Destination Gateway Flags RefCnt Use Metric Mask MTU Window IRTT\neth0 00000000 0100A8C0 0003 0 0 100 00000000 0 0 0\nwlan0 00000000 0100A8C0 0003 0 0 600 00000000 0 0 0\n";
+        crate::fuzz::changed_text(&[routes], 5000, |t| assert!(default_interface(t).is_none_or(|n| !n.contains('/') && n != "..")));
+    }
 }

@@ -100,9 +100,15 @@ impl Meta {
     fn any_in_tree(&self, folder: &[u8]) -> Option<bool> {
         let keys: Vec<usize> = [ICON, ICON_NAME].iter().filter_map(|k| self.key(k)).collect();
         let mut open = vec![self.entry(folder)?];
+        // (and so is each folder's list of values: a broken file may give them all the same long one)
+        let mut values = self.tree.len() / 8;
         // (each folder is a place of its own in the file: more of them than fit are a circle in a broken one)
         for _ in 0..self.tree.len() / 16 {
             let Some(entry) = open.pop() else { return Some(false) };
+            if let Some(list) = self.u32(entry + 8).filter(|&at| at != 0) {
+                let Some(left) = values.checked_sub(self.u32(list).unwrap_or(0)) else { return Some(false) };
+                values = left;
+            }
             if keys.iter().any(|&k| self.value(entry, k).is_some()) {
                 return Some(true);
             }
@@ -146,7 +152,11 @@ impl Meta {
 
     fn key(&self, key: &[u8]) -> Option<usize> {
         let keys = self.u32(20)?;
-        (0..self.u32(keys)?.min(self.tree.len() / 4)).find(|i| self.u32(keys + 4 + i * 4).and_then(|at| self.text(at)) == Some(key))
+        (0..self.u32(keys)?.min(self.tree.len() / 4)).find(|i| {
+            // (only as far as the key is long: the text at a wrong place may be the whole file)
+            let rest = self.u32(keys + 4 + i * 4).and_then(|at| self.tree.get(at..)?.strip_prefix(key));
+            rest.is_some_and(|rest| rest.first().is_none_or(|&b| b == 0))
+        })
     }
 
     fn entry(&self, path: &[u8]) -> Option<usize> {
@@ -434,5 +444,52 @@ mod tests {
         // a home on a disk of its own is still "home"
         let own = [mount("/", "/dev/a"), mount("/home", "/dev/h")];
         assert_eq!(database(Path::new("/home/me/x"), Path::new("/home/me"), &own, |_| Some("h".into())).unwrap().0, "home");
+    }
+
+    /// GVfs may be writing, and a disk may be failing.
+    #[test]
+    fn fuzz_a_changed_database_or_journal() {
+        let log = journal(&[(3, &["/new", "/pdft"]), (4, &["/pdft"]), (0, &["/a/b", "custom-icon-name", "folder-red"]), (2, &["/pdft/t1", "custom-icon"])]);
+        let ask = |m: Meta| {
+            for p in ["/home/me", "/home/me/pdft/t1", "/home/me/new/t1", "/home/me/a/b"].map(Path::new) {
+                if m.icon(p).is_some() {
+                    assert!(m.any_in(&m.path_of(p).unwrap()), "{p:?} has an icon, and is told to have none");
+                }
+                m.any_in(b"/");
+            }
+        };
+        crate::fuzz::changed(&[&hex(TREE)], 5000, |b| ask(Meta::new("/home/me".into(), b.to_vec(), log.clone())));
+        crate::fuzz::changed(&[&log[..200]], 5000, |b| ask(Meta::new("/home/me".into(), hex(TREE), b.to_vec())));
+    }
+
+    /// Places in the file that are used again and again: a file of a few megabytes would be read for hours.
+    #[test]
+    fn a_database_that_points_in_circles_is_soon_done() {
+        let word = |out: &mut Vec<u8>, n: usize| out.extend((n as u32).to_be_bytes());
+        // 100,000 folders in the root, all with the same 100,000 values, none of them an icon
+        let n = 100_000;
+        let (keys, root, inside) = (36, 60, 76);
+        let values = inside + 4 + n * 16;
+        let mut t = b"\xda\x1ameta\x01\0\0\0\0\0".to_vec();
+        [0, root, keys].iter().for_each(|&v| word(&mut t, v));
+        t.resize(keys, 0);
+        [1, keys + 8].iter().for_each(|&v| word(&mut t, v));
+        t.extend(b"custom-icon\0\0\0\0\0");
+        assert_eq!(t.len(), root);
+        [keys + 19, inside, 0, 0].iter().for_each(|&v| word(&mut t, v));
+        word(&mut t, n);
+        (0..n).for_each(|_| [keys + 19, 0, values, 0].iter().for_each(|&v| word(&mut t, v)));
+        word(&mut t, n);
+        (0..n).for_each(|_| [7, 0].iter().for_each(|&v| word(&mut t, v)));
+        let began = std::time::Instant::now();
+        assert!(!Meta::new("/".into(), t, Vec::new()).any_in(b"/"));
+        // 200,000 keys, all the same long text
+        let mut t = b"\xda\x1ameta\x01\0\0\0\0\0".to_vec();
+        [0, 24, 24, n * 2].iter().for_each(|&v| word(&mut t, v));
+        (0..n * 2).for_each(|_| word(&mut t, 28 + n * 8));
+        t.resize(t.len() + (1 << 20), b'x');
+        t.extend(ICON);
+        assert_eq!(Meta::new("/".into(), t, Vec::new()).icon(Path::new("/")), None);
+        assert!(began.elapsed() < std::time::Duration::from_secs(2), "{:?}", began.elapsed());
     }
 }

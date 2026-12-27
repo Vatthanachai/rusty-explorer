@@ -252,4 +252,9 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&out).unwrap().trim(), t.0.to_string_lossy());
         assert!(matches!(start(&Found { exe: sh, args: "-c 'exit 3'".into() }, &t.0), Started::Failed(_)));
     }
+
+    #[test]
+    fn fuzz_a_changed_command_line() {
+        crate::fuzz::changed_text(&[r#"a 'b \ c' "d \" \x" e\ f"#], 5000, |t| drop(split_args(t)));
+    }
 }

@@ -404,4 +404,16 @@ mod tests {
         assert!(resolve(&d.join("missing.lnk")).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
+
+    /// A `.lnk` comes from anywhere: a USB stick, a download.
+    #[test]
+    fn fuzz_a_changed_windows_shortcut() {
+        let whole = lnk::build::lnk(r"C:\a\b.txt", r"..\b.txt", "--x", r"C:\a", true);
+        crate::fuzz::changed(&[&whole], 20_000, |b| {
+            if let Some(l) = lnk::parse(b) {
+                let read = l.target.len() + l.name.len() + l.relative.len() + l.working_dir.len() + l.args.len() + l.icon.len();
+                assert!(read <= b.len() * 8, "{read} bytes of text out of {}", b.len());
+            }
+        });
+    }
 }

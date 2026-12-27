@@ -613,4 +613,20 @@ mod tests {
         let f = |a| fill(a, Path::new("/p %u"), "file:///p", Path::new("/o"), 128);
         assert_eq!((f("%i"), f("x=%s%%"), f("%u:%o"), f("%")), ("/p %u".into(), "x=128%".into(), "file:///p:/o".into(), "".into()));
     }
+
+    #[test]
+    fn fuzz_a_changed_thumbnailer_file() {
+        let text = "[Thumbnailer Entry]\nTryExec=/bin/sh\nExec=/bin/sh -c 'a \\ b' \"c \\\" d\" %i %o %s %% x\\ y\nMimeType=video/mp4;image/x;\n";
+        crate::fuzz::changed_text(&[text], 2000, |t| {
+            if let Some((r, _)) = read_entry(t) {
+                assert!(r.args.iter().any(|a| a.contains("%o")));
+                r.args.iter().for_each(|a| drop(fill(a, Path::new("/a"), "file:///a", Path::new("/o"), 256)));
+            }
+        });
+        crate::fuzz::changed_text(&["# a\n50:video/mp4:*.mp4\n60:image/x:*.ก\n50:a/b:*.tar.gz\n"], 3000, |t| {
+            let mut all = HashMap::new();
+            read_globs(t, &mut all);
+            assert!(all.keys().all(|e| !e.is_empty() && !e.contains('.')));
+        });
+    }
 }

@@ -76,6 +76,8 @@ mod hash_panel;
 mod i18n;
 #[cfg(test)]
 mod test_path;
+#[cfg(test)]
+mod line_breaks;
 mod i18n_en;
 mod folder_history;
 mod folder_view;

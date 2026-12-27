@@ -331,4 +331,18 @@ mod tests {
         assert!(picture_in(&ppm[..ppm.len() - 1], (2, 1)).is_err());
         assert!(picture_in(b"", (2, 1)).is_err());
     }
+
+    #[test]
+    fn fuzz_what_the_pdf_programs_say() {
+        let said = "Title: Page 1 size: x\nPages:  2\nPage    1 size:  300 x 200 pts (A4)\nPage    1 rot:   90\nPage    2 size:  1e-30 x 999999 pts\n";
+        crate::fuzz::changed_text(&[said], 5000, |t| {
+            for p in facts_in(t).sizes.values() {
+                for width in [0, 800, u32::MAX] {
+                    let (w, h) = drawn_size((p.w, p.h), width);
+                    assert!((1..=MAX_WIDTH).contains(&w) && (1..=MAX_HEIGHT).contains(&h) && w as u64 * h as u64 <= MAX_PIXELS as u64 * 2, "{p:?}: {w} x {h}");
+                }
+            }
+        });
+        crate::fuzz::changed(&[b"P6\n2 1\n255\nabcdef"], 3000, |b| assert!(picture_in(b, (2, 1)).is_ok_and(|p| p.data.len() == 8) || picture_in(b, (2, 1)).is_err()));
+    }
 }

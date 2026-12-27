@@ -119,7 +119,7 @@ fn facts_in(json: &[u8]) -> Result<Facts> {
     let ratio = |v: &serde_json::Value, sep: char| {
         let (a, b) = v.as_str()?.split_once(sep)?;
         let (a, b) = (a.parse::<f64>().ok()?, b.parse::<f64>().ok()?);
-        (a > 0. && b > 0.).then(|| a / b)
+        (a > 0. && b > 0.).then(|| a / b).filter(|r| r.is_finite() && *r > 0.)
     };
     let none = Vec::new();
     let streams = v["streams"].as_array().unwrap_or(&none);
@@ -377,5 +377,21 @@ mod tests {
         std::fs::write(d.join("list.mp4"), "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\n/etc/passwd\n#EXT-X-ENDLIST\n").unwrap();
         assert!(probe(&d.join("list.mp4")).is_err());
         std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn fuzz_what_ffprobe_and_ffmpeg_say() {
+        let said = r#"{"streams":[{"codec_type":"video","width":1440,"height":1080,"avg_frame_rate":"30000/1001","r_frame_rate":"30/1","sample_aspect_ratio":"4:3","disposition":{"attached_pic":0},"side_data_list":[{"rotation":-90}]},{"codec_type":"audio"}],"format":{"duration":"12.5"}}"#;
+        crate::fuzz::changed_text(&[said], 5000, |t| {
+            if let Ok(f) = facts_in(t.as_bytes()) {
+                assert!(f.secs.is_finite() && f.secs >= 0. && f.fps > 0. && f.fps.is_finite(), "{f:?}");
+                assert!(f.size.is_none_or(|(w, h)| w > 0 && h > 0), "{f:?}");
+            }
+        });
+        crate::fuzz::changed_text(&["out_time_us=1500000", "[mov @ 0x55d0] ก damaged\n\n", " V....D libx264  H.264"], 3000, |t| {
+            assert!(done_in(t, 2.).is_none_or(|d| (0. ..1.).contains(&d)) && done_in(t, 0.).is_none_or(|d| (0. ..=1.).contains(&d)));
+            assert!(last_line(t).chars().count() <= 300);
+            codecs_in(t);
+        });
     }
 }
