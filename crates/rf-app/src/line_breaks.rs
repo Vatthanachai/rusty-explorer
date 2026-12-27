@@ -121,26 +121,35 @@ impl PlatformTextSystem for Shaper {
 }
 
 /// The rows of `text` as they stand on the screen, letter by letter from the left, in a box of `width` letters. Checks that
-/// every letter is drawn inside the box.
+/// every letter is drawn inside the box. The direction marks, which nobody sees, are left out.
 fn drawn_rows(text: &str, width: usize, max_lines: Option<usize>, falling: bool) -> Vec<String> {
     let system = WindowTextSystem::new(Arc::new(TextSystem::new(Arc::new(Shaper { falling }))));
     let run = TextRun { len: text.len(), font: font("any"), color: Default::default(), background_color: None, underline: None, strikethrough: None };
     let lines = system.shape_text(text.to_string().into(), px(10.), &[run], Some(px(10. * width as f32)), max_lines).unwrap();
     let line = &lines[0];
-    let mut rows = vec![String::new()];
+    let mut rows: Vec<Vec<(Pixels, char)>> = vec![Vec::new()];
     let mut row_x = px(0.);
     for (run_ix, run) in line.runs().iter().enumerate() {
         for (glyph_ix, glyph) in run.glyphs.iter().enumerate() {
             if line.wrap_boundaries().iter().any(|b| (b.run_ix, b.glyph_ix) == (run_ix, glyph_ix)) {
-                rows.push(String::new());
+                rows.push(Vec::new());
                 row_x = glyph.position.x;
             }
             let x = glyph.position.x - row_x;
+            let letter = text[glyph.index..].chars().next().unwrap();
+            if matches!(letter, '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') {
+                continue;
+            }
             assert!(x >= px(0.) && (max_lines.is_some() || x < px(10. * width as f32)), "a letter of {text:?} is drawn at {x:?}");
-            rows.last_mut().unwrap().extend(text[glyph.index..].chars().next());
+            rows.last_mut().unwrap().push((x, letter));
         }
     }
-    rows
+    rows.into_iter()
+        .map(|mut row| {
+            row.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+            row.into_iter().map(|(_, letter)| letter).collect()
+        })
+        .collect()
 }
 
 /// A long Hebrew paragraph lost most of its text on Windows, and on Linux its rows stood from the last to the first.
@@ -158,7 +167,28 @@ fn a_right_to_left_paragraph_wraps_in_reading_order() {
         assert_eq!(drawn_rows("open the אבג דהו folder", 12, None, falling), ["open the גבא", "והד folder"]);
         // no more rows than asked for
         assert_eq!(drawn_rows("אבג דהו זחט יכל", 4, Some(2), falling).len(), 2);
+        // a name between isolates (`rtl::display_text`) keeps its direction in every row
+        assert_eq!(drawn_rows("\u{2067}אבג דהו זחט zip.\u{2069}", 8, None, falling), [back("אבג דהו"), ".zip טחז".into()]);
         // what fits stays one line
         assert_eq!(drawn_rows("open אבג", 8, None, falling).len(), 1);
+    }
+}
+
+/// A line that fits is laid out in its own direction too: its full stop stood at the right, before the first word, and Latin
+/// words in it turned the order of the words around them.
+#[test]
+fn a_right_to_left_line_ends_at_the_left() {
+    gpui_kit::set_directed_lines(true);
+    for falling in [true, false] {
+        assert_eq!(drawn_rows("אבג zip דהו.", 30, None, falling), [".והד zip גבא"]);
+        assert_eq!(drawn_rows("ابت 12.", 30, None, falling), [".12 تبا"]);
+        // (a name in an edit box stays as it is in the list)
+        let in_a_box = gpui_kit::with_lines_as_typed(|| drawn_rows("אבג.zip", 30, None, falling));
+        assert_eq!(in_a_box, ["גבא.zip"]);
+        // a mark says so for a text that starts with a Latin word
+        assert_eq!(drawn_rows("\u{200F}zip אבג.", 30, None, falling), [".גבא zip"]);
+        // left-to-right text with such letters in it, and text without them, as before
+        assert_eq!(drawn_rows("zip אבג.", 30, None, falling), ["zip גבא."]);
+        assert_eq!(drawn_rows("zip.", 30, None, falling), ["zip."]);
     }
 }
