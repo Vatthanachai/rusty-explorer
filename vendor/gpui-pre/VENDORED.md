@@ -14,7 +14,9 @@ The second change: a line with right-to-left letters (Hebrew, Arabic, Persian) w
 drawn. DirectWrite gives those of a right-to-left run from the right, so the line was cut after its first letter and the rest was
 painted outside the box; on Linux the rows stood from the last to the first. Now each row is cut in reading order and shaped on
 its own, in the paragraph's direction. Colours and underlines (`paint_line`, `paint_line_background` in `line.rs`) follow glyphs
-whose place in the text goes back. A line that fits, and any text without such letters, goes the old way.
+whose place in the text goes back. A line whose first letter is right-to-left (or a right-to-left mark) is laid out in that direction as well when it
+fits (`shape`), if the app asks for it (`set_directed_lines`, for an interface in such a language): its full stop stood at the
+wrong end. `with_lines_as_typed` leaves an edit box out of that. Any other text goes the old way.
 
 The commit that added this folder holds the crate as published, so `git log -p` on it shows exactly what is ours. The crate is not a
 member of the workspace, so `cargo test --workspace` does not run its tests; `line_breaks` in `crates/rf-app` tests the changes.

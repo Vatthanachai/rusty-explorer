@@ -75,25 +75,15 @@ impl Lang {
         }
     }
 
-    /// Every language offered: Turkish, English, then the locale files, by name. Right-to-left
-    /// languages are left out until GPUI lays text out right to left (they draw reversed now).
+    /// Every language offered: Turkish, English, then the locale files, by name.
     pub fn all() -> Vec<Lang> {
         let mut v = vec![Lang::Tr, Lang::En];
-        let mut others: Vec<Lang> = (0..LOCALES.len() as u16).map(Lang::Other).filter(|l| !l.is_rtl()).collect();
+        let mut others: Vec<Lang> = (0..LOCALES.len() as u16).map(Lang::Other).collect();
         others.sort_by_key(|l| l.native_name().to_lowercase());
         v.extend(others);
         v
     }
 }
-
-impl Lang {
-    fn is_rtl(self) -> bool {
-        RTL.contains(&self.code())
-    }
-}
-
-/// Written right to left; translated, but not offered yet (see [`Lang::all`]).
-const RTL: &[&str] = &["ar", "he-IL", "fa-IR"];
 
 impl Serialize for Lang {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
@@ -166,7 +156,8 @@ fn match_tag(tag: &str) -> Lang {
     match lang {
         "tr" => return Lang::Tr,
         "en" if lower != "en-gb" => return Lang::En,
-        // right to left: English until GPUI can draw it
+        // Right to left: the texts are drawn right, but the window is not mirrored yet, so nobody gets it unasked (they are in the
+        // list to choose).
         "ar" | "he" | "iw" | "fa" => return Lang::En,
         _ => {}
     }
@@ -261,7 +252,11 @@ pub fn set(lang: Lang) {
     #[cfg(test)]
     TEST_ACTIVE.set(Some(code));
     #[cfg(not(test))]
-    ACTIVE.store(code, Ordering::Relaxed);
+    {
+        ACTIVE.store(code, Ordering::Relaxed);
+        // (the process's, like `ACTIVE`: a test sets it itself)
+        gpui_kit::set_directed_lines(["ar", "he-IL", "fa-IR"].contains(&l.code()));
+    }
     rf_core::format::set_english(l != Lang::Tr);
     rf_core::format::set_relative_words(relative_words);
     // (the size names of the language, where it has its own: issue 283, "МБ instead of MB" in Russian)
@@ -314,6 +309,13 @@ pub fn is_tr() -> bool {
 static EN: LazyLock<HashMap<&'static str, &'static str>> =
     LazyLock::new(|| crate::i18n_en::EN.iter().copied().collect());
 
+/// A Hebrew, Arabic or Persian text that starts with a Latin word ("Dock" and the rest of the sentence) or a placeholder, with a
+/// right-to-left mark before it: a line's direction is its first letter's, so such a sentence was laid out left to right. The others
+/// need no mark, and texts all in Latin letters (a product's name) get none.
+fn directed(text: String) -> String {
+    if crate::rtl::has_rtl(&text) && !crate::rtl::first_strong_is_rtl(&text) { format!("\u{200F}{text}") } else { text }
+}
+
 /// Parsed locale files, each on first use. Texts are leaked once (a few hundred per language).
 static TABLES: LazyLock<Vec<OnceLock<HashMap<u32, &'static str>>>> = LazyLock::new(|| LOCALES.iter().map(|_| OnceLock::new()).collect());
 
@@ -325,7 +327,7 @@ fn table(i: u16) -> Option<&'static HashMap<u32, &'static str>> {
             HashMap::new()
         });
         raw.into_iter()
-            .filter_map(|(k, v)| Some((u32::from_str_radix(&k, 16).ok()?, &*Box::leak(v.into_boxed_str()))))
+            .filter_map(|(k, v)| Some((u32::from_str_radix(&k, 16).ok()?, &*Box::leak(directed(v).into_boxed_str()))))
             .collect()
     }))
 }
@@ -763,7 +765,15 @@ mod tests {
         for l in Lang::all() {
             assert_eq!(Lang::from_code(l.code()), l);
             assert!(!l.native_name().is_empty());
-            assert!(!l.is_rtl());
+        }
+        // right-to-left languages can be chosen, but the system's language does not choose them yet
+        for code in ["ar", "he-IL", "fa-IR"] {
+            assert!(Lang::all().iter().any(|l| l.code() == code), "{code}");
+        }
+        assert_eq!(match_tag("he-IL"), Lang::En);
+        assert_eq!(directed("Dock כבוי".into()), "\u{200F}Dock כבוי");
+        for same in ["כבוי Dock", "DirectLook", "Zuletzt geöffnet", ""] {
+            assert_eq!(directed(same.into()), same);
         }
         assert_eq!(match_tag("ar-SA"), Lang::En);
         if let Some(i) = LOCALES.iter().position(|l| l.0 == "de-DE") {

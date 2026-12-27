@@ -4,16 +4,41 @@ use itertools::Itertools;
 use smallvec::SmallVec;
 use std::{
     borrow::Borrow,
-    cell::RefCell,
+    cell::{Cell, RefCell},
     hash::{Hash, Hasher},
     ops::Range,
     sync::{
         Arc,
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
 use super::LineWrapper;
+
+static DIRECTED_LINES: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static LINES_AS_TYPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Whether a line whose first letter is right-to-left is laid out from the right: for an interface in such a language. Off, a
+/// line is laid out as the platform does, from the left (the rows of a wrapped line follow its first letter either way).
+pub fn set_directed_lines(on: bool) {
+    DIRECTED_LINES.store(on, Ordering::Relaxed);
+}
+
+/// Runs `f` with lines laid out from the left whatever [`set_directed_lines`] says: a file's name in an edit box stands as it does in
+/// the list.
+pub fn with_lines_as_typed<R>(f: impl FnOnce() -> R) -> R {
+    let before = LINES_AS_TYPED.replace(true);
+    let result = f();
+    LINES_AS_TYPED.set(before);
+    result
+}
+
+fn directed_lines() -> bool {
+    DIRECTED_LINES.load(Ordering::Relaxed) && !LINES_AS_TYPED.get()
+}
 
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
@@ -675,7 +700,9 @@ impl LineLayoutCache {
         SharedString: From<Text>,
     {
         let _font_generation = self.clear_if_font_generation_changed();
+        let directed = directed_lines();
         let key = &CacheKeyRef {
+            directed,
             text: text.as_ref(),
             font_size,
             runs,
@@ -724,6 +751,7 @@ impl LineLayoutCache {
                 wrap_width,
             });
             let key = Arc::new(CacheKey {
+                directed,
                 text,
                 font_size,
                 runs: SmallVec::from(runs),
@@ -740,6 +768,39 @@ impl LineLayoutCache {
 
             layout
         }
+    }
+
+    /// Shapes a text in one direction: the platform's text systems lay every line out as a left-to-right one, which puts the
+    /// full stop, the brackets and the Latin words of a Hebrew sentence on the wrong side. Between RLE and PDF it is laid out
+    /// right to left. (Not the isolates: the line's own direction stays left to right with those.)
+    fn shape(&self, text: &str, font_size: Pixels, runs: &[FontRun], rtl: bool) -> LineLayout {
+        const RLE: &str = "\u{202B}";
+        const PDF: &str = "\u{202C}";
+        // (runs that do not cover the text are left as they are: the marks would shift them)
+        if !rtl || runs.iter().map(|run| run.len).sum::<usize>() != text.len() {
+            return self.platform_text_system.layout_line(text, font_size, runs);
+        }
+        let mut marked_runs: SmallVec<[FontRun; 4]> = SmallVec::from_slice(runs);
+        if let Some(first) = marked_runs.first_mut() {
+            first.len += RLE.len();
+        }
+        if let Some(last) = marked_runs.last_mut() {
+            last.len += PDF.len();
+        }
+        let marked = format!("{RLE}{text}{PDF}");
+        let mut layout = self
+            .platform_text_system
+            .layout_line(&marked, font_size, &marked_runs);
+        for run in &mut layout.runs {
+            run.glyphs.retain_mut(|glyph| {
+                let index = glyph.index.checked_sub(RLE.len()).filter(|index| *index < text.len());
+                glyph.index = index.unwrap_or_default();
+                index.is_some()
+            });
+        }
+        layout.runs.retain(|run| !run.glyphs.is_empty());
+        layout.len = text.len();
+        layout
     }
 
     /// Wraps a line that has right-to-left letters, or returns `None` for any other line and for one that fits.
@@ -766,9 +827,8 @@ impl LineLayoutCache {
         }
 
         // The paragraph's direction (its first letter's) has to hold in every row, whatever that row starts with.
-        const RLE: &str = "\u{202B}";
-        const PDF: &str = "\u{202C}";
-        let rtl = text.chars().find(|c| c.is_alphabetic()).is_some_and(is_rtl_letter);
+        // (one that starts with a direction mark, a name between isolates: only the first row would have the mark)
+        let rtl = reads_right_to_left(text.trim_start_matches(is_direction_mark));
 
         let mut layout = LineLayout {
             font_size: unwrapped.font_size,
@@ -781,38 +841,16 @@ impl LineLayoutCache {
         for row in rows {
             // The space a row ends with would stand at its left edge.
             let row_text = text[row.clone()].trim_end();
-            let mut row_runs = font_runs_in(runs, row.start..row.start + row_text.len());
-            let (Some(first), true) = (row_runs.first_mut(), !row_text.is_empty()) else {
+            let row_runs = font_runs_in(runs, row.start..row.start + row_text.len());
+            if row_text.is_empty() || row_runs.is_empty() {
                 continue;
-            };
-            let (shaped, prefix) = if rtl {
-                first.len += RLE.len();
-                if let Some(last) = row_runs.last_mut() {
-                    last.len += PDF.len();
-                }
-                let marked = format!("{RLE}{row_text}{PDF}");
-                let shaped =
-                    self.platform_text_system
-                        .layout_line(&marked, unwrapped.font_size, &row_runs);
-                (shaped, RLE.len())
-            } else {
-                let shaped =
-                    self.platform_text_system
-                        .layout_line(row_text, unwrapped.font_size, &row_runs);
-                (shaped, 0)
-            };
+            }
+            let shaped = self.shape(row_text, unwrapped.font_size, &row_runs, rtl);
 
             let mut glyphs = Vec::new();
             for run in shaped.runs {
                 for mut glyph in run.glyphs {
-                    let Some(index) = glyph
-                        .index
-                        .checked_sub(prefix)
-                        .filter(|index| *index < row_text.len())
-                    else {
-                        continue;
-                    };
-                    glyph.index = row.start + index;
+                    glyph.index += row.start;
                     glyph.position.x += layout.width;
                     glyphs.push((run.font_id, glyph));
                 }
@@ -854,7 +892,9 @@ impl LineLayoutCache {
         SharedString: From<Text>,
     {
         let _font_generation = self.clear_if_font_generation_changed();
+        let directed = directed_lines();
         let key = &CacheKeyRef {
+            directed,
             text: text.as_ref(),
             font_size,
             runs,
@@ -879,15 +919,16 @@ impl LineLayoutCache {
             layout
         } else {
             let text = SharedString::from(text);
-            let mut layout = self
-                .platform_text_system
-                .layout_line(&text, font_size, runs);
+            // (a terminal's cells, `force_width`, stay in their order)
+            let rtl = directed && force_width.is_none() && reads_right_to_left(&text);
+            let mut layout = self.shape(&text, font_size, runs, rtl);
 
             if let Some(force_width) = force_width {
                 apply_force_width_to_layout(&mut layout, force_width);
             }
 
             let key = Arc::new(CacheKey {
+                directed,
                 text,
                 font_size,
                 runs: SmallVec::from(runs),
@@ -956,6 +997,21 @@ fn is_rtl_letter(c: char) -> bool {
         && c.is_alphabetic()
 }
 
+/// Whether a text reads from right to left: its first letter does, or a right-to-left mark (U+200F) before it. A text that starts with a direction mark of its own is laid out
+/// as that says.
+fn reads_right_to_left(text: &str) -> bool {
+    !text.starts_with(is_direction_mark)
+        && text
+            .chars()
+            .find(|c| c.is_alphabetic() || *c == '\u{200F}')
+            .is_some_and(|c| c == '\u{200F}' || is_rtl_letter(c))
+}
+
+/// The invisible characters that open or close a part with a direction of its own.
+fn is_direction_mark(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
 /// The font runs of a part of a text.
 fn font_runs_in(runs: &[FontRun], range: Range<usize>) -> SmallVec<[FontRun; 4]> {
     let mut start = 0;
@@ -988,6 +1044,7 @@ trait AsCacheKeyRef {
 
 #[derive(Clone, Debug, Eq)]
 struct CacheKey {
+    directed: bool,
     text: SharedString,
     font_size: Pixels,
     runs: SmallVec<[FontRun; 1]>,
@@ -997,6 +1054,7 @@ struct CacheKey {
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
 struct CacheKeyRef<'a> {
+    directed: bool,
     text: &'a str,
     font_size: Pixels,
     runs: &'a [FontRun],
@@ -1021,6 +1079,7 @@ impl Hash for dyn AsCacheKeyRef + '_ {
 impl AsCacheKeyRef for CacheKey {
     fn as_cache_key_ref(&self) -> CacheKeyRef<'_> {
         CacheKeyRef {
+            directed: self.directed,
             text: &self.text,
             font_size: self.font_size,
             runs: self.runs.as_slice(),
