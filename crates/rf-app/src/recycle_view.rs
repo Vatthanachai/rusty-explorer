@@ -245,7 +245,7 @@ impl RecycleView {
         match &self.search {
             Some(s) => s.clone(),
             None => {
-                let s = cx.new(|cx| InputState::new(window, cx).placeholder(t!("Search the bin")));
+                let s = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Search the bin"))));
                 self._search_sub = Some(cx.subscribe(&s, |this, _, ev: &InputEvent, cx| {
                     if let InputEvent::Change = ev {
                         this.rearrange(cx);

@@ -355,7 +355,7 @@ fn make_view(parts: Parts, owner: Option<AnyWindowHandle>, window: &mut Window, 
     cx.new(|cx| {
         let input = input.map(|(initial, placeholder)| {
             cx.new(|cx| {
-                let mut s = InputState::new(window, cx).placeholder(placeholder).masked(masked);
+                let mut s = InputState::new(window, cx).placeholder(crate::rtl::hint(placeholder)).masked(masked);
                 s.set_value(initial, window, cx);
                 s
             })

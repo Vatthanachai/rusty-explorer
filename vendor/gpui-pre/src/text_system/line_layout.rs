@@ -997,13 +997,13 @@ fn is_rtl_letter(c: char) -> bool {
         && c.is_alphabetic()
 }
 
-/// Whether a text reads from right to left: its first letter does, or a right-to-left mark (U+200F) before it. A text that starts with a direction mark of its own is laid out
+/// Whether a text reads from right to left: its first letter does, or the mark (U+200E, U+200F) before it. A text that starts with a direction mark of its own is laid out
 /// as that says.
 fn reads_right_to_left(text: &str) -> bool {
     !text.starts_with(is_direction_mark)
         && text
             .chars()
-            .find(|c| c.is_alphabetic() || *c == '\u{200F}')
+            .find(|c| c.is_alphabetic() || matches!(c, '\u{200E}' | '\u{200F}'))
             .is_some_and(|c| c == '\u{200F}' || is_rtl_letter(c))
 }
 

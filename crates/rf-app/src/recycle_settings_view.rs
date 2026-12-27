@@ -77,7 +77,7 @@ impl BinSettingsDialog {
         for (i, v) in edit.volumes.iter().enumerate() {
             let text = v.size_text.clone();
             let input = cx.new(|cx| {
-                let mut st = InputState::new(window, cx).placeholder(t!("Default"));
+                let mut st = InputState::new(window, cx).placeholder(crate::rtl::hint(t!("Default")));
                 st.set_value(text, window, cx);
                 st
             });

@@ -180,7 +180,7 @@ impl HashPanel {
             return;
         }
         for _ in 0..ALGOS.len() {
-            let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::t!("Compare: paste a hash")));
+            let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(crate::t!("Compare: paste a hash"))));
             self._subs.push(cx.subscribe_in(&input, window, |_, _, ev: &InputEvent, _, cx| {
                 if matches!(ev, InputEvent::Change) {
                     cx.notify();

@@ -105,8 +105,12 @@ impl PlatformTextSystem for Shaper {
                 }
                 let mut glyphs = Vec::new();
                 for index in letters {
-                    glyphs.push(ShapedGlyph { id: GlyphId(1), position: point(x, px(0.)), index, is_emoji: false });
-                    if !matches!(text[index..].chars().next(), Some('\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')) {
+                    let mark = matches!(text[index..].chars().next(), Some('\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'));
+                    // (DirectWrite has no glyph at all for a direction mark)
+                    if !(mark && self.falling) {
+                        glyphs.push(ShapedGlyph { id: GlyphId(1), position: point(x, px(0.)), index, is_emoji: false });
+                    }
+                    if !mark {
                         x += px(10.);
                     }
                 }
@@ -137,7 +141,7 @@ fn drawn_rows(text: &str, width: usize, max_lines: Option<usize>, falling: bool)
             }
             let x = glyph.position.x - row_x;
             let letter = text[glyph.index..].chars().next().unwrap();
-            if matches!(letter, '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') {
+            if matches!(letter, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}') {
                 continue;
             }
             assert!(x >= px(0.) && (max_lines.is_some() || x < px(10. * width as f32)), "a letter of {text:?} is drawn at {x:?}");
@@ -150,6 +154,13 @@ fn drawn_rows(text: &str, width: usize, max_lines: Option<usize>, falling: bool)
             row.into_iter().map(|(_, letter)| letter).collect()
         })
         .collect()
+}
+
+/// Where a caret before the first letter of `text` stands.
+fn first_x(text: &str, falling: bool) -> Pixels {
+    let system = WindowTextSystem::new(Arc::new(TextSystem::new(Arc::new(Shaper { falling }))));
+    let run = TextRun { len: text.len(), font: font("any"), color: Default::default(), background_color: None, underline: None, strikethrough: None };
+    system.shape_line(text.to_string().into(), px(10.), &[run], None).x_for_index(0)
 }
 
 /// A long Hebrew paragraph lost most of its text on Windows, and on Linux its rows stood from the last to the first.
@@ -187,6 +198,14 @@ fn a_right_to_left_line_ends_at_the_left() {
         assert_eq!(in_a_box, ["גבא.zip"]);
         // a mark says so for a text that starts with a Latin word
         assert_eq!(drawn_rows("\u{200F}zip אבג.", 30, None, falling), [".גבא zip"]);
+        // the hint of an empty box: read from the right, and its first place (the caret's) is at the left
+        let hint = crate::rtl::hint("אבג zip.");
+        assert_eq!(drawn_rows(&hint, 30, None, falling)[0].trim_start(), ".zip גבא");
+        assert_eq!(first_x(&hint, falling), px(0.));
+        assert_eq!(first_x(&crate::rtl::hint("אבג"), falling), px(0.));
+        assert_eq!(crate::rtl::hint("Search"), "Search");
+        // (a mark alone would leave the caret at the right on Windows)
+        assert_eq!(first_x("\u{200E}\u{202B}אבג\u{202C}", falling), if falling { px(20.) } else { px(0.) });
         // left-to-right text with such letters in it, and text without them, as before
         assert_eq!(drawn_rows("zip אבג.", 30, None, falling), ["zip גבא."]);
         assert_eq!(drawn_rows("zip.", 30, None, falling), ["zip."]);

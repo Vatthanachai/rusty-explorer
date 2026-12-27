@@ -328,7 +328,7 @@ impl CommandPalette {
             PaletteMode::Folders => crate::t!("Search past folders…"),
             PaletteMode::Tabs => crate::t!("Search tabs…"),
         };
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder(hint));
+        let input = cx.new(|cx| InputState::new(window, cx).placeholder(crate::rtl::hint(hint)));
         let sub = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, _, cx| match ev {
             InputEvent::Change => this.refilter(cx),
             InputEvent::PressEnter { .. } => this.run_selected(cx),
