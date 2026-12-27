@@ -570,6 +570,7 @@ impl DialogView {
 
 impl Render for DialogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         let windowed = self.owner.is_some();
         let mut buttons = h_flex().gap_2().justify_end();

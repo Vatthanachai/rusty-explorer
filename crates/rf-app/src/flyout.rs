@@ -175,6 +175,7 @@ impl FlyoutView {
 
 impl Render for FlyoutView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         let content = (self.body)(&p, window, cx);
         let vh = window.viewport_size().height;

@@ -212,7 +212,11 @@ fn open(key: SharedString, field: Bounds<Pixels>, choices: Vec<Choice>, window: 
     let area = window.display(cx).map(|d| d.bounds()).unwrap_or(win);
     let (ax, ay) = (f32::from(area.origin.x), f32::from(area.origin.y));
     let (right, bottom) = (ax + f32::from(area.size.width), ay + f32::from(area.size.height));
-    let fx = f32::from(win.origin.x + field.origin.x);
+    let mut fx = f32::from(win.origin.x + field.origin.x);
+    if crate::rtl::mirrored() {
+        // under the field's right end, where its text starts
+        fx += fw - w;
+    }
     let ftop = f32::from(win.origin.y + field.origin.y);
     let fbottom = ftop + f32::from(field.size.height);
     let x = fx.clamp(ax + EDGE, (right - EDGE - w).max(ax + EDGE));
@@ -477,6 +481,7 @@ impl SelectView {
 
 impl Render for SelectView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         let liquid = self.liquid;
         let m = liquid::metrics(liquid);

@@ -2989,7 +2989,7 @@ impl Workspace {
         }
         items.push(Item::Separator);
         items.push(
-            Item::action(t!("Sidebar"), MenuIcon::Lucide(L::PanelLeft), |w, cx| w.dispatch_action(Box::new(ToggleSidebar), cx))
+            Item::action(t!("Sidebar"), MenuIcon::Lucide(crate::rtl::facing(L::PanelLeft)), |w, cx| w.dispatch_action(Box::new(ToggleSidebar), cx))
                 .checked(self.sidebar_open)
                 .hint("Ctrl+B"),
         );
@@ -2998,7 +2998,9 @@ impl Workspace {
         // where the preview pane sits (Alt+P shows and hides it); a file dialog's window keeps it at the right, so it has no choice to offer
         if self.picker.is_none() {
             let preview_pos = cx.global::<crate::settings::Settings>().preview_position;
-            for (pos, label, icon) in [(rf_core::previewpane::PreviewPos::Right, t!("Preview on the right"), L::PanelRight), (rf_core::previewpane::PreviewPos::Bottom, t!("Preview at the bottom"), L::PanelBottom)] {
+            // (the side of the pane is the end of the row: the left in a mirrored window)
+            let side = if crate::rtl::mirrored() { t!("Preview on the left") } else { t!("Preview on the right") };
+            for (pos, label, icon) in [(rf_core::previewpane::PreviewPos::Right, side, crate::rtl::facing(L::PanelRight)), (rf_core::previewpane::PreviewPos::Bottom, t!("Preview at the bottom"), L::PanelBottom)] {
                 items.push(Item::action(label, MenuIcon::Lucide(icon), move |_, cx| preview_dock::set_preview_position(cx, pos)).checked(preview_pos == pos));
             }
         }
@@ -3885,7 +3887,7 @@ impl Workspace {
                                 .text_color(p.text_secondary)
                                 .hover(|s| s.bg(p.hover))
                                 .when(!popups_open, |d| d.tooltip(|w, cx| gpui_kit::component::tooltip::Tooltip::new(t!("Tab actions")).build(w, cx)))
-                                .child(Icon::new(if self.compact.is_some() { L::PictureInPicture2 } else { L::PanelLeft }).size(px(16.)))
+                                .child(Icon::new(if self.compact.is_some() { L::PictureInPicture2 } else { crate::rtl::facing(L::PanelLeft) }).size(px(16.)))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(|this, _, window, cx| this.tab_actions_menu(window, cx))),
                         ),
@@ -4807,13 +4809,13 @@ impl Workspace {
                 div()
                     .flex_shrink_0()
                     .on_mouse_down(MouseButton::Right, cx.listener(|this, _, window, cx| this.show_history_menu(true, window, cx)))
-                    .child(self.nav_button("back", L::ArrowLeft, can_back, p, cx, |this, window, cx| this.nav_history(window, cx, |v, cx| v.back(cx)))),
+                    .child(self.nav_button("back", crate::rtl::facing(L::ArrowLeft), can_back, p, cx, |this, window, cx| this.nav_history(window, cx, |v, cx| v.back(cx)))),
             )
             .child(
                 div()
                     .flex_shrink_0()
                     .on_mouse_down(MouseButton::Right, cx.listener(|this, _, window, cx| this.show_history_menu(false, window, cx)))
-                    .child(self.nav_button("fwd", L::ArrowRight, can_fwd, p, cx, |this, window, cx| this.nav_history(window, cx, |v, cx| v.forward(cx)))),
+                    .child(self.nav_button("fwd", crate::rtl::facing(L::ArrowRight), can_fwd, p, cx, |this, window, cx| this.nav_history(window, cx, |v, cx| v.forward(cx)))),
             )
             .child(self.nav_button("up", L::ArrowUp, can_up, p, cx, |this, window, cx| this.nav_history(window, cx, |v, cx| v.up(cx))))
             .child(self.nav_button("refresh", L::RotateCw, true, p, cx, |this, _, cx| this.with_tab(cx, |v, cx| v.refresh(cx))))
@@ -5305,7 +5307,7 @@ impl Workspace {
                     .tooltip(|w, cx| crate::preview::clear_of_preview(gpui_kit::component::tooltip::Tooltip::new(t!("Preview pane  (Alt+P)")).build(w, cx), cx))
                     .when(preview_open, |d| d.bg(p.selection).text_color(p.accent))
                     .when(!preview_open, |d| d.hover(|s| s.bg(p.hover)))
-                    .child(div().flex().when(accent_icons, |d| d.text_color(p.accent)).child(toolbar_icon(L::PanelRight)))
+                    .child(div().flex().when(accent_icons, |d| d.text_color(p.accent)).child(toolbar_icon(crate::rtl::facing(L::PanelRight))))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.toggle_preview(cx);
                     }))
@@ -5515,7 +5517,7 @@ impl Workspace {
                 .px_0p5()
                 .rounded(theme::RADIUS_SM)
                 .hover(|s| s.bg(p.hover))
-                .child(Icon::new(L::ChevronRight).size(px(12.)).text_color(p.text_tertiary))
+                .child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(12.)).text_color(p.text_tertiary))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
                     this.crumb_menu(dir.clone(), window, cx);
@@ -6487,7 +6489,7 @@ impl Workspace {
                         .justify_center()
                         .rounded(px(4.))
                         .hover(|d| d.bg(p.hover))
-                        .child(Icon::new(if open { L::ChevronDown } else { L::ChevronRight }).size(px(12.)).text_color(p.text_tertiary))
+                        .child(Icon::new(if open { L::ChevronDown } else { crate::rtl::facing(L::ChevronRight) }).size(px(12.)).text_color(p.text_tertiary))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                         .on_click(cx.listener(move |this, _, _, cx| {
                             if !this.open_libraries.remove(&file) {
@@ -6634,7 +6636,7 @@ impl Workspace {
                     // to scroll, a thumb drawn on an empty track; issue 419: outside the Windows look the sidebar had none at all)
                     .when(sidebar_scrollable && !classic_bar, |d| {
                         d.child(
-                            gpui_kit::component::scroll::Scrollbar::vertical(&sidebar_scroll)
+                            crate::rtl::scrollbar(&sidebar_scroll)
                                 .id(if rail { "sidebar-scrollbar-rail" } else { "sidebar-scrollbar" })
                                 .mode(crate::folder_view::scrollbar_mode())
                                 .viewport_from_layout(),
@@ -6656,7 +6658,7 @@ impl Workspace {
                                 }
                             }))
                             .child(
-                                gpui_kit::component::scroll::Scrollbar::vertical(&sidebar_scroll)
+                                crate::rtl::scrollbar(&sidebar_scroll)
                                     .id(if rail { "sidebar-scrollbar-rail" } else { "sidebar-scrollbar" })
                                     .mode(gpui_kit::component::scroll::ScrollbarMode::Always)
                                     .viewport_from_layout()
@@ -6755,7 +6757,7 @@ impl Workspace {
                     .justify_between()
                     .gap_1()
                     .group_hover(group, move |s| s.text_color(hover_text))
-                    .child(Icon::new(if folded { L::ChevronRight } else { L::ChevronDown }).size(px(12.)).flex_shrink_0().text_color(p.text_tertiary)),
+                    .child(Icon::new(if folded { crate::rtl::facing(L::ChevronRight) } else { L::ChevronDown }).size(px(12.)).flex_shrink_0().text_color(p.text_tertiary)),
             )
             .on_click(cx.listener(move |this, _, window, cx| {
                 // the folder tree folded while the keyboard is in it: the keyboard goes to the file list, a tree off the screen would
@@ -7919,6 +7921,7 @@ impl Drop for Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         {
             static FIRST: std::sync::Once = std::sync::Once::new();
             FIRST.call_once(|| crate::start_mark("first render"));
@@ -8365,7 +8368,7 @@ impl Render for Workspace {
                                 h_flex()
                                     .flex_none()
                                     .items_center()
-                                    .when(i > 0, |d| d.child(div().px_0p5().text_color(p.text_tertiary).child("›")))
+                                    .when(i > 0, |d| d.child(div().px_0p5().text_color(p.text_tertiary).child(if crate::rtl::mirrored() { "‹" } else { "›" })))
                                     .child(
                                         div()
                                             .id(("pane-step", usize::from(is_right) * 4096 + i))
@@ -8425,7 +8428,7 @@ impl Render for Workspace {
                     .on_drag(ResizeSplit, |_, _, _, cx| cx.new(|_| ResizeGhost));
                 let follow = cx.listener(move |_, e: &DragMoveEvent<ResizeSplit>, _, cx| {
                     let share = if side_by_side {
-                        split_share(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.size.width))
+                        split_share(crate::rtl::along(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.size.width)), f32::from(e.bounds.left()), f32::from(e.bounds.size.width))
                     } else {
                         split_share(f32::from(e.event.position.y), f32::from(e.bounds.top()), f32::from(e.bounds.size.height))
                     };
@@ -8774,11 +8777,13 @@ impl Render for Workspace {
                         let s = cx.global::<crate::settings::Settings>();
                         // (the content card's right margin and border: none in the Explorer look, none at the right when compact)
                         let margin = if s.windows_file_explorer_theme || s.compact_window { 0. } else { 9. };
-                        let w = f32::from(e.bounds.right() - e.event.position.x) - margin;
+                        let x = crate::rtl::along(f32::from(e.event.position.x), f32::from(e.bounds.left()), f32::from(e.bounds.size.width));
+                        let w = f32::from(e.bounds.right()) - x - margin;
                         this.set_pane_width(false, w, cx);
                     }))
                     .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ResizeSidebar>, _, cx| {
-                        let w = f32::from(e.event.position.x - e.bounds.left());
+                        let left = f32::from(e.bounds.left());
+                        let w = crate::rtl::along(f32::from(e.event.position.x), left, f32::from(e.bounds.size.width)) - left;
                         this.set_pane_width(true, w, cx);
                     }))
                     .children(sidebar.map(|s| {

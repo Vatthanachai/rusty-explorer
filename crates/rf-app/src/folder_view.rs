@@ -1891,7 +1891,7 @@ impl FolderView {
                     ), self.part_frac(ei))).when_some(self.path_of(ei).and_then(|p| crate::tags::first_color(&p, cx)), |d, c| d.child(crate::tags::corner_dot(c, p.card_bg))))
                     .child(name_el)
                     .children(compare_marks.as_ref().and_then(|m| self.compare_mark_of(m, ei)).map(|m| compare::badge(m, vi)))
-                    .when(is_dir, |d| d.child(Icon::new(L::ChevronRight).size(px(12.)).text_color(p.text_tertiary)))
+                    .when(is_dir, |d| d.child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(12.)).text_color(p.text_tertiary)))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, ev: &MouseDownEvent, window, cx| this.on_row_mouse_down(vi, ev, window, cx)),
@@ -1954,7 +1954,7 @@ impl FolderView {
         if std::mem::take(&mut self.col_reveal) {
             let n_cols = ancestors.len() + 1 + usize::from(next_dir.is_some());
             let over = (COL_W * n_cols as f32 - self.content_width).max(px(0.));
-            self.col_scroll.set_offset(point(-over, px(0.)));
+            self.scroll_from_start(&self.col_scroll, -over);
         }
 
         let entity = cx.entity();
@@ -1992,7 +1992,7 @@ impl FolderView {
                         .p_1(),
                 )
                 // the thin scrollbar of the other layouts (issue 560)
-                .when(count > 0, |d| d.child(Scrollbar::vertical(&self.scroll).id("col-cur-scrollbar").mode(scrollbar_mode()))),
+                .when(count > 0, |d| d.child(crate::rtl::scrollbar(&self.scroll).id("col-cur-scrollbar").mode(scrollbar_mode()))),
         );
         if let Some(nd) = next_dir {
             let list = self.column_cache.get(&nd).cloned();
@@ -4521,7 +4521,7 @@ impl FolderView {
             self.reveal_list_column(vi);
         }
         let total = x + LIST_PAD_LEFT;
-        let off = -f32::from(base.offset().x);
+        let off = -f32::from(self.from_start(&base));
         let width = if view.size.width > px(1.) { f32::from(view.size.width) } else { f32::from(self.content_width) };
         let first = self.list_cols.partition_point(|&(x, w)| x + w < off);
         let last = self.list_cols.partition_point(|&(x, _)| x <= off + width);
@@ -4574,9 +4574,8 @@ impl FolderView {
                 }
                 let base = this.scroll.0.borrow().base_handle.clone();
                 let most = base.max_offset().x;
-                let mut o = base.offset();
-                o.x = (o.x + d.y).clamp(-most, px(0.));
-                base.set_offset(o);
+                let x = (this.from_start(&base) + d.y).clamp(-most, px(0.));
+                this.scroll_from_start(&base, x);
                 cx.stop_propagation();
                 cx.notify();
             }))
@@ -4689,16 +4688,15 @@ impl FolderView {
         let width = f32::from(base.bounds().size.width);
         let Some(&(left, cw)) = self.list_cols.get(vi / rows) else { return };
         let right = left + cw + f32::from(GRID_GAP) + LIST_PAD_LEFT;
-        let mut o = base.offset();
-        let off = -f32::from(o.x);
-        if left - LIST_PAD_LEFT < off {
-            o.x = px(-(left - LIST_PAD_LEFT).max(0.));
+        let off = -f32::from(self.from_start(&base));
+        let x = if left - LIST_PAD_LEFT < off {
+            px(-(left - LIST_PAD_LEFT).max(0.))
         } else if width > 1. && right > off + width {
-            o.x = px(-(right - width));
+            px(-(right - width))
         } else {
             return;
-        }
-        base.set_offset(o);
+        };
+        self.scroll_from_start(&base, x);
     }
 
     pub fn set_view_mode(&mut self, m: ViewMode, cx: &mut Context<Self>) {
@@ -4752,7 +4750,7 @@ impl FolderView {
             .hover(|s| s.text_color(p.text))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(&key, cx)))
-            .child(Icon::new(if folded { L::ChevronRight } else { L::ChevronDown }).size(px(12.)))
+            .child(Icon::new(if folded { crate::rtl::facing(L::ChevronRight) } else { L::ChevronDown }).size(px(12.)))
             .child(crate::i18n::td(label))
             .child(div().text_color(p.text_tertiary).child(format!("{n}")))
             .child(div().flex_1().mb(px(6.)).h(px(1.)).bg(p.divider))
@@ -5224,6 +5222,8 @@ impl FolderView {
                     let shown = self.row_label(e, ext_display, renamed.as_ref());
                     let (stem, ext) = split_for_ellipsis(&shown, e.is_dir());
                     h_flex()
+                        // (a mirrored window would put the extension of a Latin name before it: ".txtfile 1"; "start" is its right end, turned or not)
+                        .when(crate::rtl::mirrored() && !crate::rtl::first_strong_is_rtl(stem), |d| d.flex_row_reverse().justify_start())
                         .flex_1()
                         .min_w_0()
                         .text_size(list_text)
@@ -5907,12 +5907,40 @@ impl FolderView {
         }
     }
 
+    /// The list's sideways scroll, 0 or less, counted from the side its content starts at (GPUI counts it from the left end).
+    fn from_start(&self, handle: &ScrollHandle) -> Pixels {
+        if crate::rtl::mirrored() { -handle.max_offset().x - handle.offset().x } else { handle.offset().x }
+    }
+
+    /// Scrolls the list sideways to `x`, 0 or less, counted as [`Self::from_start`] does.
+    fn scroll_from_start(&self, handle: &ScrollHandle, x: Pixels) {
+        let x = if crate::rtl::mirrored() { -handle.max_offset().x - x } else { x };
+        handle.set_offset(point(x, handle.offset().y));
+    }
+
+    /// The arrow key along the row was pressed: `on` to the next item (right, or left in a mirrored window), else back.
+    fn side_key(&mut self, on: bool, cx: &mut Context<Self>) {
+        match self.view_mode {
+            _ if self.renaming.is_some() => {}
+            ViewMode::Grid => self.move_cursor(if on { self.side_step() } else { -self.side_step() }, false, cx),
+            ViewMode::Columns if !on => self.up(cx),
+            ViewMode::Columns => {
+                if let Some(ei) = self.cursor_entry().filter(|&ei| self.entries[ei as usize].is_dir()) {
+                    self.open_entry(ei, cx);
+                }
+            }
+            ViewMode::Details => {}
+        }
+    }
+
     /// Window position → coordinates inside the scrolled list content.
     fn content_point(&self, pos: Point<Pixels>) -> Point<Pixels> {
         let st = self.scroll.0.borrow();
         let b = st.base_handle.bounds();
         let off = st.base_handle.offset();
-        point(pos.x - b.origin.x - off.x, pos.y - b.origin.y - off.y)
+        // (counted from the side the items start at, as they and the selection box are placed)
+        let x = px(crate::rtl::along(f32::from(pos.x), f32::from(b.origin.x), f32::from(b.size.width)));
+        point(x - b.origin.x - self.from_start(&st.base_handle), pos.y - b.origin.y - off.y)
     }
 
     fn begin_marquee(&mut self, ev: &MouseDownEvent) {
@@ -6090,12 +6118,16 @@ impl FolderView {
 
     fn render_marquee(&self, p: &Palette) -> Option<AnyElement> {
         let m = self.marquee.as_ref()?;
-        let (off, list_origin) = {
+        let (off, list) = {
             let st = self.scroll.0.borrow();
-            (st.base_handle.offset(), st.base_handle.bounds().origin)
+            (point(self.from_start(&st.base_handle), st.base_handle.offset().y), st.base_handle.bounds())
         };
         // the Column view's list is the current column, right of the others: the band is drawn where that column is (issue 263)
-        let shift = if self.view_mode == ViewMode::Columns { list_origin - self.content_origin } else { Point::default() };
+        let shift = match self.view_mode {
+            ViewMode::Columns if crate::rtl::mirrored() => point(self.content_origin.x + self.content_width - list.right(), list.origin.y - self.content_origin.y),
+            ViewMode::Columns => list.origin - self.content_origin,
+            _ => Point::default(),
+        };
         let x0 = m.start.x.min(m.cur.x) + off.x + shift.x;
         let y0 = m.start.y.min(m.cur.y) + off.y + shift.y;
         let w = (m.start.x - m.cur.x).abs();
@@ -6138,7 +6170,7 @@ impl FolderView {
         let altgr = m.control && m.alt;
         // Ctrl+arrows walk the focus without touching the selection (the Explorer way); Ctrl+Space is ToggleSelection's.
         if self.view_mode != ViewMode::Columns && m.control && !m.alt && !m.platform && self.renaming.is_none() {
-            let delta = match ev.keystroke.key.as_str() {
+            let delta = match crate::rtl::key(ev.keystroke.key.as_str()) {
                 "down" => Some(self.row_step()),
                 "up" => Some(-self.row_step()),
                 "left" if self.view_mode == ViewMode::Grid => Some(-self.side_step()),
@@ -7374,6 +7406,7 @@ impl FolderView {
         .absolute()
         .size_full();
         let (thumb, thumb_hover) = (p.text_tertiary.opacity(0.55), p.text_secondary.opacity(0.8));
+        let track_for_grab = track.clone();
         let thumb_el = div()
             .id("list-sideways-thumb")
             .group("list-sideways-thumb")
@@ -7386,7 +7419,7 @@ impl FolderView {
             .items_center()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_drag(SidewaysDrag, move |_, at: Point<Pixels>, _, cx| {
-                grab.set(f32::from(at.x));
+                grab.set(crate::rtl::along(f32::from(at.x), 0., track_for_grab.get().1 * share));
                 cx.new(|_| ColumnGhost)
             })
             .child(div().w_full().h(px(4.)).rounded_full().bg(thumb).group_hover("list-sideways-thumb", move |s| s.h(px(6.)).bg(thumb_hover)));
@@ -7406,14 +7439,14 @@ impl FolderView {
                         cx.stop_propagation();
                         let (left, wide) = track.get();
                         if wide > 1. {
-                            let at = f32::from(ev.position.x) - left - wide * share / 2.;
+                            let at = crate::rtl::along(f32::from(ev.position.x), left, wide) - left - wide * share / 2.;
                             this.slide_sideways_bar(at, wide, cx);
                         }
                     }),
                 )
                 .on_drag_move(cx.listener(|this, ev: &DragMoveEvent<SidewaysDrag>, _, cx| {
                     let (left, wide) = (f32::from(ev.bounds.origin.x), f32::from(ev.bounds.size.width));
-                    let at = f32::from(ev.event.position.x) - left - this.hbar_grab.get();
+                    let at = crate::rtl::along(f32::from(ev.event.position.x), left, wide) - left - this.hbar_grab.get();
                     this.slide_sideways_bar(at, wide, cx);
                 }))
                 .child(thumb_el)
@@ -7550,7 +7583,7 @@ impl FolderView {
             .border_color(p.divider)
             .on_drag_move(cx.listener(|this, e: &DragMoveEvent<ColumnResize>, _, cx| {
                 let Some((ix, sx, sw)) = this.col_drag else { return };
-                let dx = f32::from(e.event.position.x) - sx;
+                let dx = crate::rtl::growth(f32::from(e.event.position.x) - sx);
                 // The columns after Name scroll sideways (issues 342, 372): a column may grow past the pane's edge, and the Name column
                 // may take the pane up to a strip of the others. Nothing is hidden any more for being too wide.
                 if ix == NAME_COL {
@@ -7809,7 +7842,7 @@ impl FolderView {
                                 .hover(|s| s.text_color(p.text))
                                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(&key, cx)))
-                                .child(Icon::new(if folded { L::ChevronRight } else { L::ChevronDown }).size(px(12.)))
+                                .child(Icon::new(if folded { crate::rtl::facing(L::ChevronRight) } else { L::ChevronDown }).size(px(12.)))
                                 .child(crate::i18n::td(&label))
                                 .child(div().text_color(p.text_tertiary).child(format!("{n}")))
                                 .child(div().flex_1().h(px(1.)).bg(p.divider))
@@ -8647,7 +8680,7 @@ impl FolderView {
                                     cx.notify();
                                 }))
                             })
-                            .child(r.render(p, point(px(half), px(half)))),
+                            .child(crate::rtl::left_to_right(r.render(p, point(px(half), px(half))))),
                         ))
                         .with_priority(2)
                     }))
@@ -8656,7 +8689,7 @@ impl FolderView {
                     // so it doesn't sit over the right-aligned Size column; always, when Windows is
                     // told to keep scrollbars shown (issue 86)
                     .when(list_body && cx.global::<crate::settings::Settings>().show_scrollbar, |d| {
-                        d.child(Scrollbar::vertical(&self.scroll).id("list-scrollbar").mode(scrollbar_mode()))
+                        d.child(crate::rtl::scrollbar(&self.scroll).id("list-scrollbar").mode(scrollbar_mode()))
                     })
                     .when(side_bar && cx.global::<crate::settings::Settings>().show_scrollbar, |d| {
                         let base = self.scroll.0.borrow().base_handle.clone();
@@ -9727,7 +9760,7 @@ fn static_column(
                                 None => crate::settings::loading_icon(icons::icon_for(cat), px(16.), theme::kind_color(cat, pal.dark), is_dir),
                             })
                             .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(crate::rtl::display_text(&shown_name(e, ext))))
-                            .when(is_dir, |d| d.child(Icon::new(L::ChevronRight).size(px(12.)).text_color(pal.text_tertiary)))
+                            .when(is_dir, |d| d.child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(12.)).text_color(pal.text_tertiary)))
                             // the press is the row's: the list's background under the columns took it as a click on nothing and
                             // cleared the selection, which took this column away before the button came up, and the click was lost
                             // (issue 57: "If I click on one of the folders in the second column, it disappears")
@@ -9788,7 +9821,7 @@ fn static_column(
         // the same thin scrollbar as the other layouts (issue 560: "add scroll bar on the column view list")
         .relative()
         .child(body)
-        .children(scroll.filter(|_| has_rows).map(|h| Scrollbar::vertical(&h).id(("col-bar", bar_key)).mode(scrollbar_mode())))
+        .children(scroll.filter(|_| has_rows).map(|h| crate::rtl::scrollbar(&h).id(("col-bar", bar_key)).mode(scrollbar_mode())))
 }
 
 const GRID_GAP: Pixels = px(4.);
@@ -10098,22 +10131,8 @@ impl Render for FolderView {
             .on_action(cx.listener(|this, _: &SelectPrev, _, cx| this.move_cursor(-this.row_step(), false, cx)))
             .on_action(cx.listener(|this, _: &ExtendNext, _, cx| this.move_cursor(this.row_step(), true, cx)))
             .on_action(cx.listener(|this, _: &ExtendPrev, _, cx| this.move_cursor(-this.row_step(), true, cx)))
-            .on_action(cx.listener(|this, _: &SelectLeft, _, cx| match this.view_mode {
-                _ if this.renaming.is_some() => {}
-                ViewMode::Grid => this.move_cursor(-this.side_step(), false, cx),
-                ViewMode::Columns => this.up(cx),
-                ViewMode::Details => {}
-            }))
-            .on_action(cx.listener(|this, _: &SelectRight, _, cx| match this.view_mode {
-                _ if this.renaming.is_some() => {}
-                ViewMode::Grid => this.move_cursor(this.side_step(), false, cx),
-                ViewMode::Columns => {
-                    if let Some(ei) = this.cursor_entry().filter(|&ei| this.entries[ei as usize].is_dir()) {
-                        this.open_entry(ei, cx);
-                    }
-                }
-                ViewMode::Details => {}
-            }))
+            .on_action(cx.listener(|this, _: &SelectLeft, _, cx| this.side_key(crate::rtl::mirrored(), cx)))
+            .on_action(cx.listener(|this, _: &SelectRight, _, cx| this.side_key(!crate::rtl::mirrored(), cx)))
             .on_action(cx.listener(|this, _: &ExtendLeft, _, cx| {
                 if this.renaming.is_none() && this.view_mode == ViewMode::Grid {
                     this.move_cursor(-this.side_step(), true, cx);

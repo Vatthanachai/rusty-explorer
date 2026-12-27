@@ -828,7 +828,7 @@ impl LineLayoutCache {
 
         // The paragraph's direction (its first letter's) has to hold in every row, whatever that row starts with.
         // (one that starts with a direction mark, a name between isolates: only the first row would have the mark)
-        let rtl = reads_right_to_left(text.trim_start_matches(is_direction_mark));
+        let rtl = reads_right_to_left(text) || reads_right_to_left(text.trim_start_matches(is_direction_mark));
 
         let mut layout = LineLayout {
             font_size: unwrapped.font_size,
@@ -997,14 +997,20 @@ fn is_rtl_letter(c: char) -> bool {
         && c.is_alphabetic()
 }
 
-/// Whether a text reads from right to left: its first letter does, or the mark (U+200E, U+200F) before it. A text that starts with a direction mark of its own is laid out
-/// as that says.
+/// Whether a text reads from right to left: its first letter does, or the mark (U+200E, U+200F) before it. A part with a direction
+/// of its own (a size, a version: embedded or between isolates) does not count, and a text that is all such a part is laid out as that says.
 fn reads_right_to_left(text: &str) -> bool {
-    !text.starts_with(is_direction_mark)
-        && text
-            .chars()
-            .find(|c| c.is_alphabetic() || matches!(c, '\u{200E}' | '\u{200F}'))
-            .is_some_and(|c| c == '\u{200F}' || is_rtl_letter(c))
+    let mut parts = 0usize;
+    text.chars()
+        .find(|c| {
+            match c {
+                '\u{202A}' | '\u{202B}' | '\u{202D}' | '\u{202E}' | '\u{2066}'..='\u{2068}' => parts += 1,
+                '\u{202C}' | '\u{2069}' => parts = parts.saturating_sub(1),
+                _ => {}
+            }
+            parts == 0 && (c.is_alphabetic() || matches!(c, '\u{200E}' | '\u{200F}'))
+        })
+        .is_some_and(|c| c == '\u{200F}' || is_rtl_letter(c))
 }
 
 /// The invisible characters that open or close a part with a direction of its own.

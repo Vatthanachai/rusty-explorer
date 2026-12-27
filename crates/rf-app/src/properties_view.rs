@@ -1304,7 +1304,7 @@ impl PropsView {
                 .text_color(p.accent)
                 .cursor_pointer()
                 .hover(|s| s.opacity(0.8))
-                .child(Icon::new(if open { L::ChevronDown } else { L::ChevronRight }).size(px(14.)))
+                .child(Icon::new(if open { L::ChevronDown } else { crate::rtl::facing(L::ChevronRight) }).size(px(14.)))
                 .child(t!("Advanced attributes"))
                 .on_click(cx.listener(move |v, _, _, cx| {
                     v.advanced_open = !open;
@@ -2275,6 +2275,7 @@ fn check_row(
 
 impl Render for PropsView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         self.hotkey.sync(window);
         if self.frame_dark != Some(p.dark) {

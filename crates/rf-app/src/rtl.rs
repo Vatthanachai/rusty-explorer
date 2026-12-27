@@ -1,8 +1,10 @@
 use std::ops::Range;
 
+use gpui_kit::assets::IconName as L;
+use gpui_kit::component::scroll::{Scrollbar, ScrollbarHandle};
 use gpui_kit::{
     AbsoluteLength, AnyElement, App, Bounds, ContentMask, Context, Element, ElementId, Entity, GlobalElementId, Hsla, InspectorElementId,
-    IntoElement, KeyDownEvent, LayoutId, Pixels, SharedString, TextRun, Window, component::input::InputState, fill, point, size,
+    IntoElement, KeyDownEvent, LayoutId, Pixels, Point, SharedString, Size, TextRun, Window, component::input::InputState, fill, point, px, size,
 };
 use unicode_bidi::{BidiClass, BidiInfo, Level, bidi_class};
 use unicode_segmentation::UnicodeSegmentation;
@@ -21,10 +23,154 @@ pub fn display_text(text: &str) -> String {
 /// The hint of an empty text box. The box puts its caret where the hint's first letter is drawn: in Hebrew, Arabic or Persian that
 /// is inside the hint, at the right, while what is typed starts at the left. A left-to-right mark and a hair space before the hint give
 /// the caret its place at the left (the mark alone does not: DirectWrite has no glyph for it); the hint keeps its own direction
-/// behind them (between RLE and PDF).
+/// behind them (between RLE and PDF). In a mirrored window what is typed starts at the right as well, so the hint is left as it is.
 pub fn hint(text: impl AsRef<str>) -> SharedString {
     let text = text.as_ref();
-    if first_strong_is_rtl(text) { format!("\u{200E}\u{200A}\u{202B}{text}\u{202C}").into() } else { text.to_owned().into() }
+    if first_strong_is_rtl(text) && !mirrored() { format!("\u{200E}\u{200A}\u{202B}{text}\u{202C}").into() } else { text.to_owned().into() }
+}
+
+/// Whether the windows are laid out from the right: the interface's language is Hebrew, Arabic or Persian.
+pub fn mirrored() -> bool {
+    is_rtl_language(crate::i18n::active().code())
+}
+
+/// Whether the interface language `code` is written from the right.
+pub fn is_rtl_language(code: &str) -> bool {
+    ["ar", "he-IL", "fa-IR"].contains(&code)
+}
+
+/// Lays `window` out in the language's direction. Called at the start of its root view's render, so that a language chosen in
+/// Settings turns the window at once. The dock, the desktop, the screenshot tool and DirectLook do not call it: they work out
+/// places on the screen themselves.
+pub fn set_direction(window: &mut Window) {
+    window.set_right_to_left(mirrored());
+}
+
+/// `x`, of the pointer over a strip `width` wide from `left`, as if the strip ran from the left: a slider's or a scroll bar's share is
+/// counted from the side the strip starts at.
+pub fn along(x: f32, left: f32, width: f32) -> f32 {
+    along_in(x, left, width, mirrored())
+}
+
+fn along_in(x: f32, left: f32, width: f32, mirrored: bool) -> f32 {
+    if mirrored { 2. * left + width - x } else { x }
+}
+
+/// How much wider a column gets when its edge is dragged `dx` pixels to the right.
+pub fn growth(dx: f32) -> f32 {
+    if mirrored() { -dx } else { dx }
+}
+
+/// An arrow key by what it means along a row: in a mirrored window the next item is at the left.
+pub fn key(key: &str) -> &str {
+    match key {
+        "left" if mirrored() => "right",
+        "right" if mirrored() => "left",
+        _ => key,
+    }
+}
+
+/// An icon that points along a row (back, forward, open), pointing the right way in a mirrored window.
+pub fn facing(icon: L) -> L {
+    if !mirrored() {
+        return icon;
+    }
+    match icon {
+        L::ArrowLeft => L::ArrowRight,
+        L::ArrowRight => L::ArrowLeft,
+        L::ChevronLeft => L::ChevronRight,
+        L::ChevronRight => L::ChevronLeft,
+        L::PanelLeft => L::PanelRight,
+        L::PanelRight => L::PanelLeft,
+        other => other,
+    }
+}
+
+/// A value in Latin letters and digits (a version, a path) inside a sentence of the interface: kept together and read from the left,
+/// where a right-to-left sentence put its parts in the other order ("beta.2 · 27.12.2026 -1.3.0"). Embedded, as
+/// rf-core does with a size: DirectWrite takes no notice of isolates.
+pub fn isolated(value: &str) -> String {
+    if mirrored() { format!("\u{202A}{value}\u{202C}\u{200F}") } else { value.to_owned() }
+}
+
+/// The vertical scroll bar of `handle`'s box, at the end of its rows: the right, or the left in a mirrored window (the toolkit puts it at
+/// the right of the box it is given, so there it is given a strip at the left).
+pub fn scrollbar<H: ScrollbarHandle + Clone>(handle: &H) -> Scrollbar {
+    Scrollbar::vertical(&RowEnd(handle.clone()))
+}
+
+#[derive(Clone)]
+struct RowEnd<H>(H);
+
+impl<H: ScrollbarHandle> ScrollbarHandle for RowEnd<H> {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        let mut bounds = self.0.viewport_bounds();
+        if mirrored() {
+            // (the toolkit's track is as wide)
+            bounds.size.width = bounds.size.width.min(px(16.));
+        }
+        bounds
+    }
+
+    fn offset(&self) -> Point<Pixels> {
+        self.0.offset()
+    }
+
+    fn set_offset(&self, offset: Point<Pixels>) {
+        self.0.set_offset(offset);
+    }
+
+    fn content_size(&self) -> Size<Pixels> {
+        self.0.content_size()
+    }
+
+    fn start_drag(&self) {
+        self.0.start_drag();
+    }
+
+    fn end_drag(&self) {
+        self.0.end_drag();
+    }
+}
+
+/// `child` laid out from the left also in a mirrored window: a file's own text, a film's time line, the convert ring.
+pub fn left_to_right(child: impl IntoElement) -> LeftToRight {
+    LeftToRight(child.into_any_element())
+}
+
+pub struct LeftToRight(AnyElement);
+
+impl IntoElement for LeftToRight {
+    type Element = Self;
+
+    fn into_element(self) -> Self {
+        self
+    }
+}
+
+impl Element for LeftToRight {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, ()) {
+        (window.with_right_to_left(false, |window| self.0.request_layout(window, cx)), ())
+    }
+
+    fn prepaint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
+        window.with_right_to_left(false, |window| self.0.prepaint(window, cx));
+    }
+
+    fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+        window.with_right_to_left(false, |window| self.0.paint(window, cx));
+    }
 }
 
 pub fn handle_key_down<T: 'static>(
@@ -441,6 +587,25 @@ mod tests {
         // without duplicating newline offsets or inverting paragraph 2 ahead of paragraph 1.
         let multiline = "ابت\nجحخ";
         assert_eq!(visual_boundaries(multiline), vec![6, 4, 2, 0, 13, 11, 9, 7]);
+    }
+
+    /// Only the right-to-left languages turn the window, with the arrow keys, the icons and the pointer's share of a strip.
+    #[test]
+    fn a_right_to_left_language_mirrors_the_window() {
+        // (this thread's language only; the lock is for the words rf-core formats, which are the process's)
+        let _language = crate::i18n::hold_language();
+        for (code, on) in [("he-IL", true), ("ar", true), ("fa-IR", true), ("en", false), ("tr", false), ("de-DE", false)] {
+            crate::i18n::set(crate::i18n::Lang::from_code(code));
+            assert_eq!(mirrored(), on, "{code}");
+            assert_eq!([key("left"), key("right"), key("down")], if on { ["right", "left", "down"] } else { ["left", "right", "down"] });
+            assert_eq!(facing(L::ArrowLeft).path(), if on { L::ArrowRight } else { L::ArrowLeft }.path());
+            assert_eq!(facing(L::Copy).path(), L::Copy.path());
+            assert_eq!(growth(5.), if on { -5. } else { 5. });
+            assert_eq!(isolated("1.3.0"), if on { "\u{202A}1.3.0\u{202C}\u{200F}" } else { "1.3.0" });
+        }
+        crate::i18n::set(crate::i18n::Lang::Tr);
+        // a strip 200 wide from 100: its start is the right end when mirrored
+        assert_eq!([along_in(300., 100., 200., true), along_in(150., 100., 200., true), along_in(150., 100., 200., false)], [100., 250., 150.]);
     }
 
     #[test]

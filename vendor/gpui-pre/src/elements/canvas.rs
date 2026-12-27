@@ -55,6 +55,9 @@ impl<T: 'static> Element for Canvas<T> {
     ) -> (crate::LayoutId, Self::RequestLayoutState) {
         let mut style = Style::default();
         style.refine(&self.style);
+        if window.is_right_to_left() {
+            style.mirror();
+        }
         let layout_id = window.request_layout(style.clone(), [], cx);
         (layout_id, style)
     }

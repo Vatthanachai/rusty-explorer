@@ -22,11 +22,13 @@ pub(crate) fn at(owner: AnyWindowHandle, at: Point<Pixels>, size: Size<Pixels>, 
     if turn {
         constraint_adjustment |= PopupConstraintAdjustment::FLIP_X | PopupConstraintAdjustment::FLIP_Y;
     }
+    // (a menu of a mirrored window opens to the left of the pointer)
+    let gravity = if turn && crate::rtl::mirrored() { PopupGravity::BottomLeft } else { PopupGravity::BottomRight };
     WindowKind::AnchoredPopup(PopupOptions {
         parent: owner,
         anchor_rect,
         anchor: PopupAnchor::TopLeft,
-        gravity: PopupGravity::BottomRight,
+        gravity,
         constraint_adjustment,
         offset,
         // it has the keyboard, and a press elsewhere closes it

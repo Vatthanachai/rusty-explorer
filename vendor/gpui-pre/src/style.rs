@@ -761,6 +761,21 @@ impl Style {
         }
     }
 
+    /// The style with its left and right exchanged, for a window laid out from the right.
+    pub(crate) fn mirror(&mut self) {
+        mem::swap(&mut self.inset.left, &mut self.inset.right);
+        mem::swap(&mut self.margin.left, &mut self.margin.right);
+        mem::swap(&mut self.padding.left, &mut self.padding.right);
+        mem::swap(&mut self.border_widths.left, &mut self.border_widths.right);
+        mem::swap(&mut self.corner_radii.top_left, &mut self.corner_radii.top_right);
+        mem::swap(&mut self.corner_radii.bottom_left, &mut self.corner_radii.bottom_right);
+        self.text.text_align = self.text.text_align.map(|align| match align {
+            TextAlign::Left => TextAlign::Right,
+            TextAlign::Center => TextAlign::Center,
+            TextAlign::Right => TextAlign::Left,
+        });
+    }
+
     fn is_border_visible(&self) -> bool {
         self.border_color
             .is_some_and(|color| !color.is_transparent())

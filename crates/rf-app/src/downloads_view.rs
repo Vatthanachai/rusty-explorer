@@ -660,6 +660,7 @@ struct DownloadsWindow {
 
 impl Render for DownloadsWindow {
     fn render(&mut self, window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         v_flex()
             .size_full()

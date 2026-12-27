@@ -2641,7 +2641,7 @@ fn open_popup(ops: &Entity<Ops>, owner: AnyWindowHandle, cx: &mut App) -> Option
     let explorer_style = bg == WindowBackgroundAppearance::Opaque;
     let backdrop = if bg == WindowBackgroundAppearance::Blurred { crate::theme::window_material(bg) } else { bg };
     let top = theme::titlebar_h() + px(theme::address_row_h(false) - 4.);
-    let at = point(owner_size.width - px(8. + FLYOUT_W), top);
+    let at = point(if crate::rtl::mirrored() { px(8.) } else { owner_size.width - px(8. + FLYOUT_W) }, top);
     let kind = crate::anchored::at(owner, at, owner_size, false, cx);
     let bounds = Bounds::new(origin + at, size(px(FLYOUT_W), px(120.)));
     let opts = WindowOptions {
@@ -2735,6 +2735,7 @@ impl ScView {
 
 impl Render for ScView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         let ops = self.ops.clone();
         let panel = panel(&ops, &p, cx);

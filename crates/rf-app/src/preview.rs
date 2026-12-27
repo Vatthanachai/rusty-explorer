@@ -328,9 +328,9 @@ impl Preview {
                 .bg(p.content_bg)
                 .text_sm()
                 // (right-to-left lines and Markdown blocks are drawn by `rtl_markdown`: the toolkit lays them out left to right)
-                .when(is_table(&e), |d| d.child(table_preview("ql-table", &text, &e.ext, &p)))
-                .when(!is_markdown(&e) && !is_table(&e), |d| d.font_family("Cascadia Mono").child(crate::look::viewers::rtl_markdown::plain_text(&text, window, cx)))
-                .when(is_markdown(&e), |d| d.child(gpui_kit::component::text::TextView::markdown("ql-md", text.clone()).markdown_extensions(crate::look::viewers::rtl_markdown::extensions())))
+                .when(is_table(&e), |d| d.child(crate::rtl::left_to_right(table_preview("ql-table", &text, &e.ext, &p))))
+                .when(!is_markdown(&e) && !is_table(&e), |d| d.font_family("Cascadia Mono").child(crate::rtl::left_to_right(crate::look::viewers::rtl_markdown::plain_text(&text, window, cx))))
+                .when(is_markdown(&e), |d| d.child(crate::rtl::left_to_right(gpui_kit::component::text::TextView::markdown("ql-md", text.clone()).markdown_extensions(crate::look::viewers::rtl_markdown::extensions()))))
                 .into_any_element()
         } else {
             self.hide_host();
@@ -1177,7 +1177,7 @@ impl Render for Preview {
             return col
                 .items_center()
                 .justify_center()
-                .child(Icon::new(if self.wide.is_some() { L::PanelBottom } else { L::PanelRight }).size(px(32.)).text_color(p.text_tertiary))
+                .child(Icon::new(if self.wide.is_some() { L::PanelBottom } else { crate::rtl::facing(L::PanelRight) }).size(px(32.)).text_color(p.text_tertiary))
                 .child(div().text_sm().text_color(p.text_secondary).child(t!("Select an item to preview")))
                 .into_any_element();
         };
@@ -1315,9 +1315,9 @@ impl Render for Preview {
                         .border_color(p.border)
                         .text_xs()
                         // (right-to-left lines and Markdown blocks are drawn by `rtl_markdown`: the toolkit lays them out left to right)
-                        .when(is_table(&e), |d| d.p_0().child(table_preview("pv-table", text, &e.ext, &p)))
-                        .when(!md && !is_table(&e), |d| d.font_family("Cascadia Mono").text_color(p.text_secondary).child(crate::look::viewers::rtl_markdown::plain_text(text, window, cx)))
-                        .when(md, |d| d.child(gpui_kit::component::text::TextView::markdown("pv-md", text.clone()).markdown_extensions(crate::look::viewers::rtl_markdown::extensions()))),
+                        .when(is_table(&e), |d| d.p_0().child(crate::rtl::left_to_right(table_preview("pv-table", text, &e.ext, &p))))
+                        .when(!md && !is_table(&e), |d| d.font_family("Cascadia Mono").text_color(p.text_secondary).child(crate::rtl::left_to_right(crate::look::viewers::rtl_markdown::plain_text(text, window, cx))))
+                        .when(md, |d| d.child(crate::rtl::left_to_right(gpui_kit::component::text::TextView::markdown("pv-md", text.clone()).markdown_extensions(crate::look::viewers::rtl_markdown::extensions())))),
                 );
             }
         }
@@ -1382,7 +1382,7 @@ impl Preview {
             .relative()
             .size_full()
             .child(body)
-            .child(gpui_kit::component::scroll::Scrollbar::vertical(&self.scroll).id("preview-scrollbar").mode(crate::folder_view::scrollbar_mode()))
+            .child(crate::rtl::scrollbar(&self.scroll).id("preview-scrollbar").mode(crate::folder_view::scrollbar_mode()))
             .into_any_element()
     }
 }

@@ -17,7 +17,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui_kit::assets::IconName as L;
-use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
+use gpui_kit::component::scroll::ScrollbarMode;
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -846,6 +846,7 @@ impl LevelView {
 
 impl Render for LevelView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        crate::rtl::set_direction(window);
         let p = Palette::for_window(window);
         let level = self.level;
         let vh = f32::from(window.viewport_size().height);
@@ -1206,7 +1207,8 @@ impl MenuView {
                 self.skip_to_selectable(if key == "down" { 1 } else { -1 }, cx);
                 cx.notify();
             }
-            "right" => {
+            // (towards the submenu, which opens at the left in a mirrored window)
+            k if crate::rtl::key(k) == "right" => {
                 if let Some((lv, ix)) = self.hl {
                     let is_sub = self.levels().get(lv).and_then(|l| l.get(ix)).is_some_and(|i| matches!(i, Item::Sub { .. }));
                     if is_sub {
@@ -1214,7 +1216,7 @@ impl MenuView {
                     }
                 }
             }
-            "left" => {
+            k if crate::rtl::key(k) == "left" => {
                 if let Some((lv, _)) = self.hl.filter(|(lv, _)| *lv > 0) {
                     let parent = self.open[lv - 1];
                     self.open.truncate(lv - 1);
@@ -1660,7 +1662,7 @@ fn row_content(
         .child(div().flex_1().min_w_0().overflow_hidden().text_ellipsis().whitespace_nowrap().child(label))
         .children(end_side.map(|b| div().flex_shrink_0().flex().items_center().justify_center().child(b)))
         .children(hint.map(|h| div().flex_shrink_0().text_xs().text_color(p.text_secondary).child(h)))
-        .when(sub, |d| d.child(Icon::new(L::ChevronRight).size(px(12.)).text_color(p.text_secondary)))
+        .when(sub, |d| d.child(Icon::new(crate::rtl::facing(L::ChevronRight)).size(px(12.)).text_color(p.text_secondary)))
         .into_any_element()
 }
 
@@ -1712,7 +1714,9 @@ impl MenuView {
             let (x, y) = match out.last() {
                 None => {
                     let (px_, py_) = (f32::from(anchor.x), f32::from(anchor.y));
-                    let mut x = if px_ + self.width() > right - EDGE { px_ - self.width() } else { px_ };
+                    // (a mirrored menu opens to the left of the pointer, and to its right where there is no room)
+                    let to_left = if crate::rtl::mirrored() { px_ - self.width() >= ax + EDGE } else { px_ + self.width() > right - EDGE };
+                    let mut x = if to_left { px_ - self.width() } else { px_ };
                     x = x.clamp(ax + EDGE, (right - EDGE - self.width()).max(ax + EDGE));
                     let mut y = if py_ + h > bottom - EDGE { py_ - h } else { py_ };
                     if y < ay + EDGE {
@@ -1728,10 +1732,9 @@ impl MenuView {
                     // (a parent that scrolls: where the row is now; the offset is 0 or below)
                     let scrolled = f32::from(self.scroll_of(lv - 1).offset().y);
                     let row_y = py0 + m.pad_y + if parent_quick { quick_h() } else { 0. } + parent[..ix].iter().map(|i| i.height(&m)).sum::<f32>() + scrolled;
-                    let mut x = px0 + self.width() - 2.;
-                    if x + self.width() > right - EDGE {
-                        x = px0 - self.width() + 2.;
-                    }
+                    let (at_right, at_left) = (px0 + self.width() - 2., px0 - self.width() + 2.);
+                    let to_left = if crate::rtl::mirrored() { at_left >= ax + EDGE } else { at_right + self.width() > right - EDGE };
+                    let mut x = if to_left { at_left } else { at_right };
                     x = x.max(ax + EDGE);
                     let mut y = row_y - m.pad_y;
                     if y + h > bottom - EDGE {
@@ -1785,7 +1788,7 @@ impl MenuView {
             div()
                 .relative()
                 .child(list)
-                .child(Scrollbar::vertical(&handle).id(("menu-scrollbar", lv)).mode(ScrollbarMode::Always))
+                .child(crate::rtl::scrollbar(&handle).id(("menu-scrollbar", lv)).mode(ScrollbarMode::Always))
                 .into_any_element()
         } else {
             list.into_any_element()

@@ -170,10 +170,20 @@ fn relative(kind: Relative, n: i64, en: bool) -> String {
     template.replace("{n}", &n.to_string())
 }
 
+static IN_RIGHT_TO_LEFT: AtomicBool = AtomicBool::new(false);
+
+/// Whether the sizes are put in Hebrew, Arabic or Persian sentences: "19 bytes" is then embedded from the left, without which such a
+/// sentence shows it as "bytes 19" (a number has no direction of its own). The mark after it keeps a number that follows out of it.
+/// (Not between isolates: DirectWrite takes no notice of them.)
+pub fn set_in_right_to_left(on: bool) {
+    IN_RIGHT_TO_LEFT.store(on, Ordering::Relaxed);
+}
+
 /// "0 bayt", "512 bayt", "1,2 KB", "34,5 MB", "1,02 GB" (Turkish decimal comma).
 pub fn size(bytes: u64) -> String {
     let decimal = DECIMAL.load(Ordering::Relaxed);
-    size_with(bytes, ENGLISH.load(Ordering::Relaxed), decimal, !decimal && IEC.load(Ordering::Relaxed))
+    let size = size_with(bytes, ENGLISH.load(Ordering::Relaxed), decimal, !decimal && IEC.load(Ordering::Relaxed));
+    if IN_RIGHT_TO_LEFT.load(Ordering::Relaxed) { format!("\u{202A}{size}\u{202C}\u{200F}") } else { size }
 }
 
 fn size_with(bytes: u64, en: bool, decimal: bool, iec: bool) -> String {
