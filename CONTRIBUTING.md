@@ -69,6 +69,11 @@ The interface was first written in Turkish and is shown in 49 languages. A new t
 know Turkish, write the English in both places and say so in the PR: the maintainer words the
 Turkish and runs the translations for the other languages (`scripts/i18n_*.py`).
 
+**Is a translation wrong in your language?** Most were made by a machine and no native speaker has read them. Open a "Wrong or odd
+translation" issue for a text or two. To go through a whole language, ask for its table there, or make it yourself with
+`python scripts/i18n_review.py de-DE --since v1.2.5`: a CSV file with the English beside the translation. Fill the column `correct`
+where something is wrong and attach the file to the issue.
+
 ## License
 
 Rusty Explorer is MIT licensed. By sending a pull request you agree that your contribution is released
