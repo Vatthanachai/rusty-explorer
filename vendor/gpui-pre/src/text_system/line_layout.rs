@@ -191,6 +191,74 @@ impl LineLayout {
         (left, right)
     }
 
+    fn clone_layout(&self) -> LineLayout {
+        LineLayout {
+            font_size: self.font_size,
+            width: self.width,
+            ascent: self.ascent,
+            descent: self.descent,
+            runs: self.runs.clone(),
+            len: self.len,
+        }
+    }
+
+    /// The byte ranges of the rows this line is cut into at `wrap_width`, in reading order whatever the letters' direction.
+    fn rows_in_reading_order(
+        &self,
+        text: &str,
+        wrap_width: Pixels,
+        max_lines: Option<usize>,
+    ) -> Vec<Range<usize>> {
+        // A glyph reaches to the next one on the screen; the glyphs of one letter count together.
+        let mut drawn: Vec<(Pixels, usize)> = self
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(|g| (g.position.x, g.index)))
+            .collect();
+        drawn.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let mut letters: Vec<(usize, Pixels)> = drawn
+            .iter()
+            .enumerate()
+            .map(|(ix, (x, index))| {
+                (*index, drawn.get(ix + 1).map_or(self.width, |(x, _)| *x) - *x)
+            })
+            .collect();
+        letters.sort_by_key(|(index, _)| *index);
+        letters.dedup_by(|next, kept| {
+            let same = next.0 == kept.0;
+            if same {
+                kept.1 += next.1;
+            }
+            same
+        });
+
+        let breaks: FxHashSet<usize> = LineWrapper::break_indices(text).collect();
+        let mut rows = Vec::new();
+        let mut row_start = 0;
+        let mut row_width = px(0.);
+        // where the row can be cut, and its width up to there
+        let mut candidate = None;
+        for (index, width) in letters {
+            if index > row_start && breaks.contains(&index) {
+                candidate = Some((index, row_width));
+            }
+            let is_space = text[index..].starts_with(char::is_whitespace);
+            // (the widths are differences of positions: a hair too much is rounding)
+            if index > row_start && !is_space && row_width + width > wrap_width + px(0.01) {
+                if max_lines.is_some_and(|max| rows.len() >= max.saturating_sub(1)) {
+                    break;
+                }
+                let (cut, cut_width) = candidate.take().unwrap_or((index, row_width));
+                rows.push(row_start..cut);
+                row_start = cut;
+                row_width -= cut_width;
+            }
+            row_width += width;
+        }
+        rows.push(row_start..text.len());
+        rows
+    }
+
     fn compute_wrap_boundaries(
         &self,
         text: &str,
@@ -634,15 +702,21 @@ impl LineLayoutCache {
             drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
+            let rtl_rows = wrap_width.and_then(|wrap_width| {
+                self.layout_rtl_rows(&text, &unwrapped_layout, runs, wrap_width, max_lines)
+            });
+            let (unwrapped_layout, wrap_boundaries) = if let Some((rows, boundaries)) = rtl_rows {
+                (Arc::new(rows), boundaries)
+            } else if let Some(wrap_width) = wrap_width {
+                let boundaries = unwrapped_layout.compute_wrap_boundaries(
                     text.as_ref(),
                     wrap_width,
                     max_lines,
                     &mut self.wrap_scratch.borrow_mut(),
-                )
+                );
+                (unwrapped_layout, boundaries)
             } else {
-                SmallVec::new()
+                (unwrapped_layout, SmallVec::new())
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
@@ -666,6 +740,106 @@ impl LineLayoutCache {
 
             layout
         }
+    }
+
+    /// Wraps a line that has right-to-left letters, or returns `None` for any other line and for one that fits.
+    ///
+    /// `compute_wrap_boundaries` walks the glyphs as they are drawn. In right-to-left text that is not the reading
+    /// order, and DirectWrite's glyphs even come with falling x positions: the line was cut after its first letter and
+    /// the rest was painted left of the box. Here the rows are cut in reading order, each is shaped on its own, and
+    /// they are put after one another, their glyphs from left to right, which is what the rest of GPUI expects.
+    fn layout_rtl_rows(
+        &self,
+        text: &str,
+        unwrapped: &LineLayout,
+        runs: &[FontRun],
+        wrap_width: Pixels,
+        max_lines: Option<usize>,
+    ) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>)> {
+        if unwrapped.width <= wrap_width || !text.chars().any(is_rtl_letter) {
+            return None;
+        }
+        let rows = unwrapped.rows_in_reading_order(text, wrap_width, max_lines);
+        if rows.len() < 2 {
+            // (nothing to cut; the other way would still cut it in the wrong place)
+            return Some((unwrapped.clone_layout(), SmallVec::new()));
+        }
+
+        // The paragraph's direction (its first letter's) has to hold in every row, whatever that row starts with.
+        const RLE: &str = "\u{202B}";
+        const PDF: &str = "\u{202C}";
+        let rtl = text.chars().find(|c| c.is_alphabetic()).is_some_and(is_rtl_letter);
+
+        let mut layout = LineLayout {
+            font_size: unwrapped.font_size,
+            ascent: unwrapped.ascent,
+            descent: unwrapped.descent,
+            len: text.len(),
+            ..Default::default()
+        };
+        let mut boundaries = SmallVec::new();
+        for row in rows {
+            // The space a row ends with would stand at its left edge.
+            let row_text = text[row.clone()].trim_end();
+            let mut row_runs = font_runs_in(runs, row.start..row.start + row_text.len());
+            let (Some(first), true) = (row_runs.first_mut(), !row_text.is_empty()) else {
+                continue;
+            };
+            let (shaped, prefix) = if rtl {
+                first.len += RLE.len();
+                if let Some(last) = row_runs.last_mut() {
+                    last.len += PDF.len();
+                }
+                let marked = format!("{RLE}{row_text}{PDF}");
+                let shaped =
+                    self.platform_text_system
+                        .layout_line(&marked, unwrapped.font_size, &row_runs);
+                (shaped, RLE.len())
+            } else {
+                let shaped =
+                    self.platform_text_system
+                        .layout_line(row_text, unwrapped.font_size, &row_runs);
+                (shaped, 0)
+            };
+
+            let mut glyphs = Vec::new();
+            for run in shaped.runs {
+                for mut glyph in run.glyphs {
+                    let Some(index) = glyph
+                        .index
+                        .checked_sub(prefix)
+                        .filter(|index| *index < row_text.len())
+                    else {
+                        continue;
+                    };
+                    glyph.index = row.start + index;
+                    glyph.position.x += layout.width;
+                    glyphs.push((run.font_id, glyph));
+                }
+            }
+            glyphs.sort_by(|(_, a), (_, b)| a.position.x.partial_cmp(&b.position.x).unwrap_or(std::cmp::Ordering::Equal));
+            if !glyphs.is_empty() && !layout.runs.is_empty() {
+                boundaries.push(WrapBoundary {
+                    run_ix: layout.runs.len(),
+                    glyph_ix: 0,
+                });
+            }
+            // (a row starts a run of its own, so that the boundary above is its first glyph)
+            let row_start_run = layout.runs.len();
+            for (font_id, glyph) in glyphs {
+                match layout.runs[row_start_run..].last_mut() {
+                    Some(run) if run.font_id == font_id => run.glyphs.push(glyph),
+                    _ => layout.runs.push(ShapedRun {
+                        font_id,
+                        glyphs: vec![glyph],
+                    }),
+                }
+            }
+            layout.width += shaped.width;
+            layout.ascent = layout.ascent.max(shaped.ascent);
+            layout.descent = layout.descent.max(shaped.descent);
+        }
+        Some((layout, boundaries))
     }
 
     pub fn layout_line<Text>(
@@ -773,6 +947,31 @@ fn apply_force_width_to_layout(layout: &mut LineLayout, force_width: Pixels) {
             }
         }
     }
+}
+
+/// Whether `c` is a letter of a right-to-left script (Hebrew, Arabic, Syriac and the others of Unicode's blocks for them).
+fn is_rtl_letter(c: char) -> bool {
+    matches!(c, '\u{0590}'..='\u{08FF}' | '\u{FB1D}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFC}'
+        | '\u{10800}'..='\u{10FFF}' | '\u{1E800}'..='\u{1EFFF}')
+        && c.is_alphabetic()
+}
+
+/// The font runs of a part of a text.
+fn font_runs_in(runs: &[FontRun], range: Range<usize>) -> SmallVec<[FontRun; 4]> {
+    let mut start = 0;
+    let mut out = SmallVec::new();
+    for run in runs {
+        let end = start + run.len;
+        let len = end.min(range.end).saturating_sub(start.max(range.start));
+        if len > 0 {
+            out.push(FontRun {
+                len,
+                font_id: run.font_id,
+            });
+        }
+        start = end;
+    }
+    out
 }
 
 /// A run of text with a single font.
