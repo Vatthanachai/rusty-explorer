@@ -89,7 +89,7 @@ Windows เก็บไอคอนที่เคยแสดงไว้ใน
 ตั้งแต่ 1.3.0-beta.1 ทุก release มีแอป Linux สำหรับ x86_64 และ aarch64 ต้องใช้ glibc 2.39 ขึ้นไป (เท่ากับ Ubuntu 24.04) เป็นรุ่นแรก ๆ ที่ลองแล้วบน Ubuntu 24.04 กับ GNOME และ KDE Plasma
 
 - **AppImage** `rusty-explorer-vX.Y.Z-linux-x86_64.AppImage`: ทำให้รันได้ด้วย `chmod +x` แล้วเปิด ปุ่ม **Check for updates** ใน Settings › About ดาวน์โหลดรุ่นใหม่ ตรวจลายเซ็น แล้วแทนที่ไฟล์เดิมให้
-- **`.deb`** (ตั้งแต่ release ถัดจาก 1.3.0-beta.2) สำหรับ Ubuntu 24.04, Debian 13 ขึ้นไป: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb` จะติดตั้งแอปพร้อมสิ่งที่ต้องใช้และใส่ในเมนูแอปให้ แบบนี้บอกเมื่อมีรุ่นใหม่ แล้วติดตั้งรุ่นใหม่ด้วยวิธีเดียวกัน
+- **`.deb`** (ตั้งแต่ 1.3.0) สำหรับ Ubuntu 24.04, Debian 13 ขึ้นไป: `sudo apt install ./rusty-explorer-vX.Y.Z-linux-x86_64.deb` จะติดตั้งแอปพร้อมสิ่งที่ต้องใช้และใส่ในเมนูแอปให้ แบบนี้บอกเมื่อมีรุ่นใหม่ แล้วติดตั้งรุ่นใหม่ด้วยวิธีเดียวกัน
 - **`.tar.gz`**: แตกไฟล์แล้วรัน `rusty-explorer` แบบนี้บอกเมื่อมีรุ่นใหม่แต่ไม่อัปเดตตัวเอง ถ้าต้องการให้อยู่ในเมนูแอป ให้รันคำสั่งนี้ในโฟลเดอร์ที่แตกออกมา (และรันอีกครั้งถ้าย้ายโฟลเดอร์)
 
 ```sh
@@ -133,7 +133,7 @@ git tag v1.2.0
 git push origin v1.2.0
 ```
 
-Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น แอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc และแอป Linux (x86_64 และ aarch64 เป็น AppImage และ `.tar.gz`) พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
+Workflow **Release** จะเผยแพร่ตัวติดตั้ง x64 และ ARM64 ที่ไม่มีลายเซ็น แอป Mac (Apple silicon และ Intel เป็น `.dmg` และ `.zip`) ที่เซ็นแบบ ad-hoc และแอป Linux (x86_64 และ aarch64 เป็น AppImage, `.deb` และ `.tar.gz`) พร้อมไฟล์ SHA-256 ลายเซ็น และ attestation ของแต่ละไฟล์บนหน้า Releases ของ fork
 ถ้า tag ตรงกับเวอร์ชันทดลอง เช่น `v1.2.0-beta.1` ระบบจะเผยแพร่เป็น GitHub prerelease
 
 ## แจ้งปัญหาและร่วมพัฒนา
