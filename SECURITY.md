@@ -19,7 +19,7 @@ Each release's installers, portable zips, (from 1.2.5) the Mac disk image and zi
   [GitHub CLI](https://cli.github.com):
 
   ```
-  gh attestation verify rusty-explorer-v1.2.5-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
+  gh attestation verify rusty-explorer-v1.3.0-win-x64-Setup.exe --repo Vatthanachai/rusty-explorer \
     --signer-workflow Vatthanachai/rusty-explorer/.github/workflows/fork-release.yml
   ```
 
