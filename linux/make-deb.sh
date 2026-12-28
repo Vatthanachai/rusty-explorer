@@ -10,6 +10,9 @@ chmod 755 "$work"
 root="$work/debian/rusty-explorer"
 install -D -m 755 "$program" "$root/usr/bin/rusty-explorer"
 install -D -m 644 linux/rusty-explorer.desktop "$root/usr/share/applications/rusty-explorer.desktop"
+# Without its MimeType: on a desktop that names no default of its own (Xfce with Thunar on Debian) the folder program is the first
+# by name, and installing the package made it ours. `xdg-mime default rusty-explorer.desktop inode/directory` still makes it so.
+sed -i '/^MimeType=/d' "$root/usr/share/applications/rusty-explorer.desktop"
 install -D -m 644 crates/rf-app/assets/rusty-explorer.png "$root/usr/share/icons/hicolor/256x256/apps/rusty-explorer.png"
 install -D -m 644 LICENSE "$root/usr/share/doc/rusty-explorer/copyright"
 find "$root" -type d -exec chmod 755 {} +
