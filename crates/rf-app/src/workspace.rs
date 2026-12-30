@@ -4651,7 +4651,7 @@ impl Workspace {
 
     /// Navigation row: back / forward / up / refresh, the Omnibar (one box for path, search and
     /// commands, like Files) and the Status Center button.
-    fn render_toolbar(&mut self, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_toolbar(&mut self, p: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let popups_open = self.popups_open(cx);
         let explorer_look = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
         let tab = self.active_tab().read(cx);
@@ -4674,7 +4674,7 @@ impl Workspace {
         } else if self.editing_address {
             crate::text_menu::input(&self.address).appearance(false).into_any_element()
         } else {
-            self.render_breadcrumb(&loc, p, cx).into_any_element()
+            self.render_breadcrumb(&loc, p, window, cx).into_any_element()
         };
         let focused = self.editing_address || searching;
         let chip = active_query.filter(|_| !searching).map(|q| {
@@ -5438,7 +5438,7 @@ impl Workspace {
             .into_any_element()
     }
 
-    fn render_breadcrumb(&mut self, loc: &Location, p: &Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_breadcrumb(&mut self, loc: &Location, p: &Palette, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let drop_bg = p.selection;
         // (the row fills the box; its own width, measured as it is laid out, is the room the segments have)
         let room = self.crumb_room.clone();
@@ -5475,16 +5475,26 @@ impl Workspace {
             other => vec![(crate::i18n::td(&other.title()), other.clone())],
         };
         // Too long for the address box: hide leading segments after the drive behind "…"
-        // (the current folder must stay visible). Widths are estimated from text length.
+        // (the current folder must stay visible). The names are measured: a guess from their number of letters gave the path more
+        // than there was, and the current folder's name was cut.
         let measured = self.crumb_room.get();
-        let budget = if measured > 0. { measured + 30. } else { self.viewport_w - 260. - 4. * 36. - 9. * 36. - 90. };
-        let est = |l: &str| l.chars().count() as f32 * 7.4 + 30.;
+        let room = if measured > 0. { measured } else { self.viewport_w - 260. - 4. * 36. - 9. * 36. - 90. };
+        let (text_px, rem) = (rems(0.875).to_pixels(window.rem_size()), f32::from(window.rem_size()));
+        let mut style = window.text_style();
+        let mut text_w = |l: &str, weight: FontWeight| {
+            style.font_weight = weight;
+            f32::from(window.text_system().layout_line(l, text_px, &[style.to_run(l.len())], None).width)
+        };
+        let last_ix = crumbs.len().saturating_sub(1);
+        let widths: Vec<f32> = crumbs
+            .iter()
+            .enumerate()
+            .map(|(i, (l, _))| text_w(&crate::rtl::display_text(l), if i == last_ix { FontWeight::MEDIUM } else { FontWeight::NORMAL }))
+            .collect();
+        let ellipsis = text_w("…", FontWeight::NORMAL);
         let mut crumbs = crumbs;
-        let mut hidden: Option<Location> = None;
-        while crumbs.len() > 2 && crumbs.iter().map(|(l, _)| est(l)).sum::<f32>() + 60. > budget {
-            let (_, loc) = crumbs.remove(1);
-            hidden = Some(loc);
-        }
+        let from = crumbs.len().min(1);
+        let hidden: Option<Location> = crumbs.drain(from..from + crumbs_to_hide(&widths, ellipsis, rem, room)).next_back().map(|(_, loc)| loc);
         let n = crumbs.len();
         let windows_theme = cx.global::<crate::settings::Settings>().windows_file_explorer_theme;
         let home_icon = div()
@@ -7330,6 +7340,25 @@ pub fn open_in_ide(dir: PathBuf, ide: String) {
 /// all it lights up (issue 835: the home button and the chevrons were shorter than the folders).
 const CRUMB_H: f32 = 24.0;
 
+/// How many of the address bar's crumbs, from the second on, give way to "…" so that the path fits into `room` (logical px). `widths`
+/// are the widths of their names, `ellipsis` that of "…"; the rest is what `render_breadcrumb` puts around them, at `rem` px a rem.
+/// The first (the drive) and the last (the current folder) always stay.
+fn crumbs_to_hide(widths: &[f32], ellipsis: f32, rem: f32, room: f32) -> usize {
+    let gap = 0.125 * rem;
+    let chevron = 12. + 0.25 * rem;
+    // a part of the path: the chevron before it, its name and the padding beside the name
+    let part = |name: f32| gap + chevron + gap + 0.75 * rem + name;
+    let home = 14. + 0.5 * rem;
+    let mut full = home + widths.iter().map(|w| part(*w)).sum::<f32>() + gap + chevron;
+    let most = widths.len().saturating_sub(2);
+    let mut hide = 0;
+    while hide < most && full + if hide > 0 { part(ellipsis) } else { 0. } > room {
+        hide += 1;
+        full -= part(widths[hide]);
+    }
+    hide
+}
+
 pub(crate) fn drop_files(paths: &ExternalPaths, dest: PathBuf, cx: &mut App) {
     drop_files_then(paths, dest, cx, |_| {});
 }
@@ -8064,7 +8093,7 @@ impl Render for Workspace {
             tab_claimed: self.tab_lens_claimed,
             plus_claimed: self.plus_lens_claimed,
         };
-        let toolbar = self.render_toolbar(&p, cx);
+        let toolbar = self.render_toolbar(&p, window, cx);
         let bookmarks_bar = self.render_bookmarks_bar(&p, window, cx);
         // the command bar acts on the tab's list: not in Settings, nor on Home's shelves…
         // (the Windows look keeps it on Home too by default, greyed out as Explorer's is: it went away and the page jumped up,
@@ -8972,7 +9001,7 @@ impl Render for Workspace {
 
 #[cfg(test)]
 mod tests {
-    use super::{breadcrumbs, format_selection_status, look_pair, parse_location, tab_hints};
+    use super::{breadcrumbs, crumbs_to_hide, format_selection_status, look_pair, parse_location, tab_hints};
     use crate::folder_view::SelectionDuration;
     use crate::t;
     use crate::workspace::tab_terminal_dir;
@@ -8990,6 +9019,23 @@ mod tests {
         assert_eq!(look_pair(&[(a.clone(), false), (c.clone(), true)], none), None);
         // an item inside an archive has no path to open
         assert_eq!(look_pair(&[(a.clone(), false), (b.clone(), false)], |p: &Path| p == b.as_path()), None);
+    }
+
+    #[test]
+    fn a_long_path_gives_way_before_the_current_folder_is_cut() {
+        // at 16 px a rem: home 22, each part 32 and its name, the last chevron 18
+        let names = [10., 50., 60., 70., 30.];
+        let whole = 22. + 5. * 32. + 220. + 18.;
+        assert_eq!(crumbs_to_hide(&names, 8., 16., whole), 0);
+        // one pixel short: the first folder goes, and "…" (40) comes
+        assert_eq!(crumbs_to_hide(&names, 8., 16., whole - 1.), 1);
+        assert_eq!(crumbs_to_hide(&names, 8., 16., whole - 82. + 40.), 1);
+        assert_eq!(crumbs_to_hide(&names, 8., 16., whole - 82. + 39.), 2);
+        // the drive and the current folder stay, however narrow it is
+        assert_eq!(crumbs_to_hide(&names, 8., 16., 0.), 3);
+        assert_eq!(crumbs_to_hide(&[10., 900.], 8., 16., 100.), 0);
+        assert_eq!(crumbs_to_hide(&[10.], 8., 16., 0.), 0);
+        assert_eq!(crumbs_to_hide(&[], 8., 16., 0.), 0);
     }
 
     // (drives, shares and the names Explorer gives folders)
