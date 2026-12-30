@@ -286,7 +286,7 @@ mod tests {
     }
 
     /// zbus 5 closed the connection at such a message, and the app got no answer from the bus any more (RUSTSEC-2026-0724, fixed in
-    /// our copy in vendor/zbus: this fails when an update loses it).
+    /// 5.19.1).
     #[test]
     fn an_unknown_header_field_or_flag_is_ignored() {
         use zbus::zvariant::{Endian, serialized};
