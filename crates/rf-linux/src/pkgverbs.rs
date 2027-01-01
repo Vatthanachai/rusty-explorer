@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use crate::sta::HWND;
+
 /// Where a command's icon lives. Never made here.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IconSpec {
@@ -24,7 +26,7 @@ pub fn load_icon(_spec: &IconSpec, _size: u32) -> Option<crate::thumbs::Bgra> {
     None
 }
 
-pub fn for_items(_items: &[PathBuf], _background: bool) -> Vec<Shown> {
+pub fn for_items(_owner: HWND, _items: &[PathBuf], _background: bool) -> Vec<Shown> {
     Vec::new()
 }
 
@@ -36,7 +38,7 @@ pub fn invoke(_id: usize) -> anyhow::Result<()> {
 mod tests {
     #[test]
     fn there_are_no_commands() {
-        assert!(super::for_items(&[], true).is_empty());
+        assert!(super::for_items(super::HWND::default(), &[], true).is_empty());
         assert!(super::invoke(0).is_err());
     }
 }
