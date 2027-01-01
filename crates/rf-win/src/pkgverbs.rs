@@ -501,11 +501,31 @@ fn parse_clsid(name: &str) -> Option<GUID> {
     GUID::try_from(name.trim().trim_matches(|c| c == '{' || c == '}')).ok()
 }
 
-/// The packaged apps' commands for `items` (the folder itself with `background`), as the menu shows them. On the shell STA.
+const SEND_TO_PHONE_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\Windows.SendToMyPhone";
+
+/// Windows' own "Send to My Phone" (Phone Link), and its icon. None where Windows does not have it.
+///
+/// WHY it is asked for by name: it is a class of Windows (ntshrui.dll) that File Explorer puts into its new menu itself. Phone Link
+/// declares no menu command in its manifest and the classic menu does not have it either, so neither of our two lists found it. Its
+/// `GetState` tells whether it shows (for files, not for folders).
+fn send_to_phone(hive: &windows_registry::Key, path: &str) -> Option<(Declared, Option<IconSpec>)> {
+    let key = hive.open(path).ok()?;
+    let clsid = parse_clsid(&key.get_string("ExplorerCommandHandler").ok()?)?;
+    // ("ntshrui.dll,-123": a bare name is a file of System32)
+    let system = PathBuf::from(crate::localized::expand_env(r"%SystemRoot%\System32"));
+    let icon = key.get_string("Icon").ok().and_then(|s| parse_icon_spec(&s, "", Some(&system)));
+    Some((Declared { clsid, types: vec!["*".into()], package_full: String::new(), package_root: system }, icon))
+}
+
+/// The packaged apps' commands for `items` (the folder itself with `background`), and Windows' "Send to My Phone" after them, as the
+/// menu shows them. On the shell STA.
 pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
     let blocked = blocked();
+    let (phone, phone_icon) = send_to_phone(windows_registry::LOCAL_MACHINE, SEND_TO_PHONE_KEY).unzip();
+    let phone_clsid = phone.as_ref().map(|d| d.clsid);
     let wanted: Vec<Declared> = declared()
         .into_iter()
+        .chain(phone)
         .filter(|d| applies(&d.types, items, background) && !is_terminal_here(&d.clsid) && !blocked.contains(&d.clsid))
         .collect();
     let mut keep = Vec::new();
@@ -514,7 +534,12 @@ pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
         for d in wanted {
             let made: windows::core::Result<IExplorerCommand> = unsafe { CoCreateInstance(&d.clsid, None, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER) };
             match made {
-                Ok(cmd) => out.extend(shown(&cmd, &array, &d.package_full, &d.package_root, &mut keep, 0)),
+                Ok(cmd) => out.extend(shown(&cmd, &array, &d.package_full, &d.package_root, &mut keep, 0).map(|mut s| {
+                    if s.icon.is_none() && Some(d.clsid) == phone_clsid {
+                        s.icon = phone_icon.clone().flatten();
+                    }
+                    s
+                })),
                 Err(e) => log::debug!("packaged menu command {:?}: {e}", d.clsid),
             }
         }
@@ -618,6 +643,30 @@ mod tests {
         assert!(!applies(&t(&["*"]), &[file.clone(), dir.clone()], false), "every item must fit");
         assert!(applies(&t(&["Drive"]), &[PathBuf::from("C:\\")], false));
         let _ = std::fs::remove_file(file);
+    }
+
+    /// "Send to My Phone" is read from where Windows registers it; a missing key, no class or a broken one is no command.
+    #[test]
+    fn send_to_my_phone_is_read_from_the_registry_and_a_broken_entry_is_none() {
+        let path = format!(r"Software\rf-pkgverbs-phone-{}", std::process::id());
+        let hive = windows_registry::CURRENT_USER;
+        assert!(send_to_phone(hive, &path).is_none());
+        let key = hive.create(&path).unwrap();
+        let empty = send_to_phone(hive, &path).is_none();
+        key.set_string("ExplorerCommandHandler", "not a class").unwrap();
+        let broken = send_to_phone(hive, &path).is_none();
+        key.set_string("ExplorerCommandHandler", "{2F788D0F-1317-441B-86D2-4725301BD49D}").unwrap();
+        let no_icon = send_to_phone(hive, &path);
+        key.set_string("Icon", "shell32.dll,-3").unwrap();
+        let whole = send_to_phone(hive, &path);
+        let _ = hive.remove_tree(&path);
+        assert!(empty && broken);
+        let (d, icon) = no_icon.expect("the command without an icon");
+        assert_eq!((d.clsid, icon), (GUID::from_u128(0x2F788D0F_1317_441B_86D2_4725301BD49D), None));
+        let note = [PathBuf::from(r"C:\rf-no-such-folder\note.txt")];
+        assert!(applies(&d.types, &note, false) && !applies(&d.types, &note, true));
+        let icon = whole.and_then(|(_, icon)| icon).expect("the icon of System32");
+        assert!(icon.path.is_absolute() && icon.index == Some(-3));
     }
 
     #[test]
