@@ -153,7 +153,7 @@ fn start_menu_job(target: ShellTarget, own: Vec<String>, send_to: bool, pkg_item
     let worker_times = times.clone();
     rf_win::sta::run(move |owner| {
         worker_times.lock().begun = Some(std::time::Instant::now());
-        let packaged = packaged_commands(rf_win::pkgverbs::for_items(&pkg_items, background));
+        let packaged = packaged_commands(rf_win::pkgverbs::for_items(owner, &pkg_items, background));
         let own: Vec<OwnProgram> = own
             .into_iter()
             .map(|program| {
