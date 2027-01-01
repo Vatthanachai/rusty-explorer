@@ -26,10 +26,12 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, CoCreateInstance, CoTaskMemFree};
+use windows::Win32::Foundation::{E_NOINTERFACE, E_NOTIMPL, E_POINTER, HWND};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CLSCTX_LOCAL_SERVER, CoCreateInstance, CoTaskMemFree, IServiceProvider, IServiceProvider_Impl};
+use windows::Win32::System::Ole::{IObjectWithSite, IOleWindow, IOleWindow_Impl};
 use windows::Win32::UI::Shell::Common::ITEMIDLIST;
-use windows::Win32::UI::Shell::{IExplorerCommand, IShellItemArray, ILCreateFromPathW, ILFree, SHCreateShellItemArrayFromIDLists};
-use windows::core::{GUID, PCWSTR};
+use windows::Win32::UI::Shell::{IExplorerCommand, IInitializeCommand, IShellItemArray, ILCreateFromPathW, ILFree, SHCreateShellItemArrayFromIDLists};
+use windows::core::{BOOL, GUID, IUnknownImpl, Interface, PCWSTR, implement, w};
 
 const PACKAGES: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 
@@ -501,11 +503,74 @@ fn parse_clsid(name: &str) -> Option<GUID> {
     GUID::try_from(name.trim().trim_matches(|c| c == '{' || c == '}')).ok()
 }
 
-/// The packaged apps' commands for `items` (the folder itself with `background`), as the menu shows them. On the shell STA.
-pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
+const SEND_TO_PHONE_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\CommandStore\shell\Windows.SendToMyPhone";
+
+/// Windows' own "Send to My Phone" (Phone Link), and its icon. None where Windows does not have it.
+///
+/// WHY it is asked for by name: it is a class of Windows (ntshrui.dll) that File Explorer puts into its new menu itself. Phone Link
+/// declares no menu command in its manifest and the classic menu does not have it either, so neither of our two lists found it. Its
+/// `GetState` tells whether it shows (for files, not for folders).
+fn send_to_phone(hive: &windows_registry::Key, path: &str) -> Option<(Declared, Option<IconSpec>)> {
+    let key = hive.open(path).ok()?;
+    let clsid = parse_clsid(&key.get_string("ExplorerCommandHandler").ok()?)?;
+    // ("ntshrui.dll,-123": a bare name is a file of System32)
+    let system = PathBuf::from(crate::localized::expand_env(r"%SystemRoot%\System32"));
+    let icon = key.get_string("Icon").ok().and_then(|s| parse_icon_spec(&s, "", Some(&system)));
+    Some((Declared { clsid, types: vec!["*".into()], package_full: String::new(), package_root: system }, icon))
+}
+
+/// What "Send to My Phone" asks for the window it works for.
+#[implement(IServiceProvider, IOleWindow, Agile = false)]
+struct WindowSite(HWND);
+
+impl IServiceProvider_Impl for WindowSite_Impl {
+    fn QueryService(&self, service: *const GUID, riid: *const GUID, out: *mut *mut core::ffi::c_void) -> windows::core::Result<()> {
+        if service.is_null() || riid.is_null() || out.is_null() {
+            return Err(E_POINTER.into());
+        }
+        // SAFETY: the three pointers were checked; `out` takes over the reference
+        unsafe {
+            *out = std::ptr::null_mut();
+            if *riid == IOleWindow::IID {
+                *out = self.to_interface::<IOleWindow>().into_raw();
+                return Ok(());
+            }
+        }
+        Err(E_NOINTERFACE.into())
+    }
+}
+
+impl IOleWindow_Impl for WindowSite_Impl {
+    fn GetWindow(&self) -> windows::core::Result<HWND> {
+        Ok(self.0)
+    }
+    fn ContextSensitiveHelp(&self, _: BOOL) -> windows::core::Result<()> {
+        Err(E_NOTIMPL.into())
+    }
+}
+
+/// Gives "Send to My Phone" what File Explorer gives it: its own name and a window.
+///
+/// WHY: without its name the command reads through a null pointer when it runs (ntshrui.dll) and ends the whole process; without a
+/// window it fails with "invalid window handle". An error here means it must not be shown.
+fn prepare_phone(cmd: &IExplorerCommand, owner: HWND) -> windows::core::Result<()> {
+    let site: IServiceProvider = WindowSite(owner).into();
+    unsafe {
+        cmd.cast::<IInitializeCommand>()?.Initialize(w!("Windows.SendToMyPhone"), None)?;
+        // (after the name: `SetSite` reads through the same pointer)
+        cmd.cast::<IObjectWithSite>()?.SetSite(&site)
+    }
+}
+
+/// The packaged apps' commands for `items` (the folder itself with `background`), and Windows' "Send to My Phone" after them, as the
+/// menu shows them. On the shell STA, with its window `owner`.
+pub fn for_items(owner: HWND, items: &[PathBuf], background: bool) -> Vec<Shown> {
     let blocked = blocked();
+    let (phone, phone_icon) = send_to_phone(windows_registry::LOCAL_MACHINE, SEND_TO_PHONE_KEY).unzip();
+    let phone_clsid = phone.as_ref().map(|d| d.clsid);
     let wanted: Vec<Declared> = declared()
         .into_iter()
+        .chain(phone)
         .filter(|d| applies(&d.types, items, background) && !is_terminal_here(&d.clsid) && !blocked.contains(&d.clsid))
         .collect();
     let mut keep = Vec::new();
@@ -513,8 +578,14 @@ pub fn for_items(items: &[PathBuf], background: bool) -> Vec<Shown> {
     if !wanted.is_empty() && let Ok(array) = item_array(items) {
         for d in wanted {
             let made: windows::core::Result<IExplorerCommand> = unsafe { CoCreateInstance(&d.clsid, None, CLSCTX_INPROC_SERVER | CLSCTX_LOCAL_SERVER) };
+            let made = made.and_then(|cmd| if Some(d.clsid) == phone_clsid { prepare_phone(&cmd, owner).map(|_| cmd) } else { Ok(cmd) });
             match made {
-                Ok(cmd) => out.extend(shown(&cmd, &array, &d.package_full, &d.package_root, &mut keep, 0)),
+                Ok(cmd) => out.extend(shown(&cmd, &array, &d.package_full, &d.package_root, &mut keep, 0).map(|mut s| {
+                    if s.icon.is_none() && Some(d.clsid) == phone_clsid {
+                        s.icon = phone_icon.clone().flatten();
+                    }
+                    s
+                })),
                 Err(e) => log::debug!("packaged menu command {:?}: {e}", d.clsid),
             }
         }
@@ -620,6 +691,41 @@ mod tests {
         let _ = std::fs::remove_file(file);
     }
 
+    /// "Send to My Phone" is read from where Windows registers it; a missing key, no class or a broken one is no command.
+    #[test]
+    fn send_to_my_phone_is_read_from_the_registry_and_a_broken_entry_is_none() {
+        let path = format!(r"Software\rf-pkgverbs-phone-{}", std::process::id());
+        let hive = windows_registry::CURRENT_USER;
+        assert!(send_to_phone(hive, &path).is_none());
+        let key = hive.create(&path).unwrap();
+        let empty = send_to_phone(hive, &path).is_none();
+        key.set_string("ExplorerCommandHandler", "not a class").unwrap();
+        let broken = send_to_phone(hive, &path).is_none();
+        key.set_string("ExplorerCommandHandler", "{2F788D0F-1317-441B-86D2-4725301BD49D}").unwrap();
+        let no_icon = send_to_phone(hive, &path);
+        key.set_string("Icon", "shell32.dll,-3").unwrap();
+        let whole = send_to_phone(hive, &path);
+        let _ = hive.remove_tree(&path);
+        assert!(empty && broken);
+        let (d, icon) = no_icon.expect("the command without an icon");
+        assert_eq!((d.clsid, icon), (GUID::from_u128(0x2F788D0F_1317_441B_86D2_4725301BD49D), None));
+        let note = [PathBuf::from(r"C:\rf-no-such-folder\note.txt")];
+        assert!(applies(&d.types, &note, false) && !applies(&d.types, &note, true));
+        let icon = whole.and_then(|(_, icon)| icon).expect("the icon of System32");
+        assert!(icon.path.is_absolute() && icon.index == Some(-3));
+    }
+
+    /// The site hands out its window and nothing else.
+    #[test]
+    fn the_phone_commands_site_gives_its_window() {
+        let owner = HWND(0x1234 as *mut _);
+        let site: IServiceProvider = WindowSite(owner).into();
+        let any = GUID::from_u128(1);
+        let window: IOleWindow = unsafe { site.QueryService(&any) }.unwrap();
+        assert_eq!(unsafe { window.GetWindow() }.unwrap(), owner);
+        assert!(unsafe { site.QueryService::<IExplorerCommand>(&any) }.is_err());
+    }
+
     #[test]
     fn an_icon_spec_normalizes_slashes_and_keeps_resource_index() {
         let exe = std::env::current_exe().unwrap();
@@ -697,6 +803,26 @@ mod manual {
         }
     }
 
+    /// Really sends a small file to the phone linked with this PC, the way the menu does. It ended the process while the command was
+    /// not given its name: `cargo test -p rf-win --lib send_a_file_to_the_phone -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn manual_send_a_file_to_the_phone() {
+        let file = std::env::temp_dir().join("rusty-phone-test.txt");
+        std::fs::write(&file, b"Test file: Send to My Phone").unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        crate::sta::run(move |owner| {
+            let shown = super::for_items(owner, &[file], false);
+            // (the phone's command is the last one; its title is in Windows' language)
+            let _ = tx.send(shown.last().map(|s| (s.title.clone(), super::invoke(s.id).map_err(|e| format!("{e:#}")))));
+        });
+        let ran = rx.recv_timeout(std::time::Duration::from_secs(30)).unwrap();
+        println!("{ran:?}");
+        // it works on after it answered
+        std::thread::sleep(std::time::Duration::from_secs(8));
+        assert!(ran.is_some_and(|(_, r)| r.is_ok()));
+    }
+
     /// This account's real packages: the commands for a folder, a text file and a folder's background (titles only; nothing runs).
     #[test]
     #[ignore]
@@ -711,7 +837,7 @@ mod manual {
         std::fs::write(&file, b"x").unwrap();
         println!("declared: {}", super::declared().len());
         for (what, items, bg) in [("folder", vec![dir.clone()], false), ("text file", vec![file.clone()], false), ("background", vec![dir.clone()], true)] {
-            let shown = super::for_items(&items, bg);
+            let shown = super::for_items(Default::default(), &items, bg);
             let line: Vec<String> = shown
                 .iter()
                 .map(|s| {
